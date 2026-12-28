@@ -88,7 +88,9 @@ export function createBuilder(hooks: Hooks): Builder {
       const { fins } = layout(design);
       return (fins.find((f) => f.id === id && !old.has(`${f.id}${f.z.toFixed(2)}`)) ?? fins.find((f) => f.id === id))?.spot ?? null;
     }
-    const i = design.findIndex((s, k) => s.id === id && before[k]?.id !== id);
+    // gleiche Teile gibt es mehrfach: das neue ist das, ohne das der alte Bauplan herauskommt
+    const old = JSON.stringify(before);
+    const i = design.findIndex((s, k) => s.id === id && JSON.stringify(remove(design, { section: k })) === old);
     return { section: i < 0 ? design.findIndex((s) => s.id === id) : i };
   };
 
@@ -134,7 +136,8 @@ export function createBuilder(hooks: Hooks): Builder {
     const id = itemId(h.item);
     const wide = isFin(id) ? 0.8 : 0.45;
     // einmal eingerastet, braucht es etwas mehr Zug
-    const near = at.off < wide * scale + (h.fit ? 62 : 40);
+    // kurze Raketen füllen das Bild: trotzdem muss man das Teil noch wegziehen können
+    const near = at.off < Math.min(wide * scale, isFin(id) ? 130 : 80) + (h.fit ? 62 : 40);
     const z = at.z - h.grip;
     let fit: Hold['fit'] = null;
     let key = '';

@@ -108,10 +108,12 @@ async function finger() {
   const at = await point(p, '.weight');
   await swipe(at, { x: at.x + 90, y: at.y + 4 });
   assert.ok(await p.evaluate(() => !JSON.parse(localStorage.getItem('missile-forge')).design), 'Drehen baut nichts um');
-  // quer ziehen nimmt den Tank ab
+  // zurückdrehen, dann den grossen Tank quer herausziehen
+  await swipe({ x: at.x + 90, y: at.y + 4 }, at);
   const now = await point(p, '.weight');
+  await p.screenshot({ path: '.shots/bau/f1-vorher.png' });
   await swipe(now, { x: now.x, y: now.y + 170 }, 'f1-abnehmen');
-  assert.equal((await stack(p)).split(' ').length, 3, await stack(p));
+  assert.equal(await stack(p), 'nose-4 body-2 engine-3');
   // Reihe blättern, dann ein Teil nach oben ziehen
   await tab(p, 'Rumpf');
   const card = await middle(p, '[data-part=body-3]');
@@ -153,8 +155,73 @@ async function wide() {
   return 'Querformat: antippen und seitlich ziehen';
 }
 
+/** Unter dem Zeiger liegt genau das Teil, das man bekommt; danach alles abnehmen und neu bauen */
+async function exact() {
+  const { p, close } = await open({ viewport: { width: 1280, height: 800 } }, old);
+  const names = ['nose-2', 'charge-2', 'body-1', 'brain-1', 'body-2', 'engine-2'];
+  /** Mitte eines Teils im Bild, aus der Szene gerechnet */
+  const at = (id) => p.evaluate(async (n) => {
+    const { partById } = await import('/src/core/parts.ts');
+    const { scene, camera } = game.workshop;
+    let g = null;
+    scene.traverse((o) => { if (o.name === n && o.children.length) g = o; });
+    const v = g.localToWorld(g.position.clone().set(0, 0, partById(n).length / 2)).project(camera);
+    return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (0.5 - v.y * 0.5) * innerHeight };
+  }, id);
+  const pull = async (a, b) => { await p.mouse.move(a.x, a.y); await p.mouse.down(); await p.mouse.move(a.x, a.y + 30, { steps: 3 }); await p.mouse.move(b.x, b.y, { steps: 8 }); await p.waitForTimeout(260); await p.mouse.up(); await p.waitForTimeout(120); };
+  let count = 0;
+  for (const turn of [0, 90, -110]) {
+    await p.evaluate(() => game.build('nose-2 charge-2 body-1 brain-1 body-2 engine-2 | fin-1@4.9'));
+    if (turn) { await p.mouse.move(450, 640); await p.mouse.down(); await p.mouse.move(450 + turn, 640, { steps: 8 }); await p.mouse.up(); }
+    await p.waitForTimeout(900);
+    await p.screenshot({ path: `.shots/bau/e${turn}.png` });
+    const points = {};
+    for (const n of names) points[n] = await at(n);
+    for (const n of names) {
+      const spot = await p.evaluate(({ x, y }) => { const s = game.workshop.touch(x, y).spot; return s && game.save.design[s.section].id; }, points[n]);
+      assert.equal(spot, n, `Drehung ${turn}: ${n} angefasst, ${spot} bekommen`);
+      count++;
+    }
+    // eins davon wirklich herausziehen
+    const n = { 0: 'body-1', 90: 'charge-2', '-110': 'body-2' }[turn];
+    await pull(points[n], { x: 450, y: 700 });
+    assert.equal(await stack(p), names.filter((q) => q !== n).join(' '), `Drehung ${turn}`);
+  }
+  // alles weg, neu laden, in wirrer Reihenfolge neu bauen
+  for (let i = 0; i < 9 && (await design(p)).length; i++) {
+    await p.evaluate(() => { const c = document.querySelector('.pick'); return c.hidden; });
+    const first = (await design(p))[0].id;
+    await p.waitForTimeout(350);
+    await pull(await at(first), { x: 450, y: 720 });
+  }
+  assert.equal((await design(p)).length, 0);
+  await p.screenshot({ path: '.shots/bau/e-leer.png' });
+  await p.reload(); await p.waitForSelector('#loading', { state: 'detached' });
+  assert.equal((await design(p)).length, 0, 'leer bleibt leer');
+  assert.ok(await p.isDisabled('.workshop .go'));
+  const from = async (shelf, id, x, y) => { await tab(p, shelf); const c = await middle(p, `[data-part=${id}]`); await pull(c, { x, y }); };
+  await tab(p, 'Flügel'); await p.click('[data-part=fin-1]');
+  assert.equal(await p.textContent('.toast'), 'Kein Platz am Rumpf');
+  await from('Antrieb', 'engine-2', 450, 400); assert.equal(await stack(p), 'engine-2');
+  await from('Rumpf', 'body-2', 450, 400); assert.equal(await stack(p), 'body-2 engine-2');
+  await from('Flügel', 'fin-2', 520, 420); assert.equal(await fins(p), 'fin-2');
+  await from('Spitze', 'nose-2', 300, 400); assert.equal(await stack(p), 'nose-2 body-2 engine-2');
+  assert.ok(await p.isEnabled('.workshop .go'));
+  await p.waitForTimeout(500);
+  const marks = await p.evaluate(() => JSON.stringify([game.workshop.marks(), game.workshop.scale, game.workshop.camera.position]));
+  assert.ok(!/null|NaN/.test(marks), marks);
+  await p.screenshot({ path: '.shots/bau/e-neu.png' });
+  // Tank S antippen und gleich wieder wegwerfen: alles wie vorher
+  await p.evaluate(() => game.build('1111'));
+  const before = JSON.stringify(await p.evaluate(() => game.save.design));
+  await tab(p, 'Rumpf'); await p.click('[data-part=body-1]'); await p.click('[aria-label="Abnehmen"]');
+  assert.equal(JSON.stringify(await design(p)), before);
+  await close();
+  return `Anfassen: ${count} Teile bei drei Drehungen, von null gebaut`;
+}
+
 const stop = setTimeout(() => { console.log('Zeit um'); process.exit(1); }, 45000);
-const done = await Promise.allSettled([mouse(), finger(), wide()]);
+const done = await Promise.allSettled([mouse(), finger(), wide(), exact()]);
 clearTimeout(stop);
 for (const d of done) console.log(d.status === 'fulfilled' ? `ok: ${d.value}` : `FEHLER ${d.reason.stack}`);
 console.log(errors.length ? `Seitenfehler:\n${errors.join('\n')}` : 'keine Seitenfehler');

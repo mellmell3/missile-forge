@@ -13,7 +13,7 @@ export type Design = readonly Section[];
 export interface Spot { readonly section: number; readonly fin?: number }
 
 /** Länger passt die Rakete unter kein Flugzeug */
-export const MAX_LENGTH = 6;
+export const MAX_LENGTH = 6.6;
 /** Durchmesser, Mass für die Flugruhe */
 export const CALIBER = 0.45;
 const SNAP = 0.05;
@@ -315,7 +315,7 @@ export const partsIn = (design: Design): PartId[] => [...new Set(design.flatMap(
 
 /** Gespeicherten Bauplan lesen; owned = was montiert sein darf. null = unbrauchbar */
 export function parseDesign(raw: unknown, owned: readonly PartId[]): Design | null {
-  if (!Array.isArray(raw) || raw.length === 0 || raw.length > 24) return null;
+  if (!Array.isArray(raw) || raw.length > 24) return null;
   const out: Section[] = [];
   const fins: { id: FinId; host: number; at: number }[] = [];
   let z = 0;

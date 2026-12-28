@@ -975,7 +975,8 @@ void main() {
         }
       }
     }
-    return d * MARGIN;
+    // einzelne Teile nicht riesig zeigen, sonst fehlt der Platz zum Ziehen
+    return Math.max(d, 1.6 * Math.hypot(1, 1 / tanH)) * MARGIN;
   }
 
   function pose(): void {

@@ -147,7 +147,9 @@ test('zehntausend Zufallsraketen: immer gültig, nie übermächtig', () => {
 test('Bauplan lesen: Fremdes und Kaputtes fällt weg', () => {
   const owned: PartId[] = partsIn(STARTER);
   assert.deepEqual(parseDesign(JSON.parse(JSON.stringify(STARTER)), owned), STARTER);
-  for (const bad of [null, 'x', [], [{ id: 'nose-4', fins: [] }], [{ id: 'fin-1' }], [{ id: 'body-1' }, { id: 'nose-1' }], [{ id: 'engine-1' }, { id: 'body-1' }], Array(9).fill({ id: 'body-1' }), [null]])
+  // alles abgenommen ist erlaubt
+  assert.deepEqual(parseDesign([], owned), []);
+  for (const bad of [null, 'x', [{ id: 'nose-4', fins: [] }], [{ id: 'fin-1' }], [{ id: 'body-1' }, { id: 'nose-1' }], [{ id: 'engine-1' }, { id: 'body-1' }], Array(9).fill({ id: 'body-1' }), [null]])
     assert.equal(parseDesign(bad, owned), null);
   const odd = parseDesign([{ id: 'nose-1' }, { id: 'body-1', fins: [{ id: 'fin-3', at: 0.4 }, { id: 'fin-1', at: 'x' }, { id: 'fin-1', at: 0.5 }, { id: 'fin-1', at: 99 }, { id: 'fin-1', at: 0.6 }, 7] }], owned)!;
   assert.equal(fins(odd), 'fin-1'); check(odd);
