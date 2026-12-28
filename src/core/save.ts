@@ -1,4 +1,5 @@
-import { PARTS, SLOTS, STARTER, partById, type Loadout, type PartId } from './parts.ts';
+import { fromLoadout, parseDesign, STARTER, type Design } from './design.ts';
+import { PARTS, partById, type PartId } from './parts.ts';
 import { SHIPS, shipById, type ShipId } from './ships.ts';
 
 export type Steering = 'finger' | 'tilt';
@@ -6,7 +7,8 @@ export interface Save {
   version: 1;
   coins: number;
   owned: PartId[];
-  loadout: Loadout;
+  /** kann auch unfertig sein */
+  design: Design;
   sunk: Partial<Record<ShipId, number>>;
   target: ShipId;
   steering: Steering;
@@ -14,14 +16,31 @@ export interface Save {
 }
 
 const KEY = 'missile-forge';
+/** Kopie des letzten Spielstands vor dem Baukasten */
+export const BACKUP = 'missile-forge-1.2';
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
 export const newSave = (): Save => ({
   version: 1, coins: 0, owned: PARTS.filter((p) => p.price === 0).map((p) => p.id),
-  loadout: { ...STARTER }, sunk: {}, target: 'dinghy', steering: 'finger', sound: true
+  design: STARTER, sunk: {}, target: 'dinghy', steering: 'finger', sound: true
 });
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+
+/** Bis Stand 1.2 waren Ruder und Flügel ein Teil */
+const WAS: Record<string, PartId[]> = { 'wings-1': ['fin-1'], 'wings-2': ['fin-2', 'wing-2'], 'wings-3': ['fin-3', 'wing-3'] };
+
+/** Rakete aus einem Stand vor dem Baukasten */
+function oldDesign(raw: Record<string, unknown>, owned: PartId[]): Design {
+  // der lange Körper besteht jetzt aus Tank L und Tank M
+  if (owned.includes('body-3') && !owned.includes('body-2')) owned.push('body-2');
+  const old = (raw.loadout ?? {}) as Record<string, unknown>;
+  const had = (slot: string) => {
+    const id = String(old[slot]);
+    return id.startsWith(`${slot}-`) && (WAS[id] ?? [id]).every((p) => owned.includes(p as PartId)) ? id : `${slot}-1`;
+  };
+  return fromLoadout({ nose: had('nose'), body: had('body'), wings: had('wings'), engine: had('engine') });
+}
 
 /** Nimmt nur, was gültig ist; Kaputtes fällt auf den Anfang zurück. */
 export function parseSave(text: string | null): Save {
@@ -36,15 +55,14 @@ export function parseSave(text: string | null): Save {
   save.coins = count(raw.coins);
   if (Array.isArray(raw.owned)) {
     for (const id of raw.owned) {
-      const part = typeof id === 'string' ? partById(id) : undefined;
-      if (part && !save.owned.includes(part.id)) save.owned.push(part.id);
+      for (const next of WAS[String(id)] ?? [id]) {
+        const part = typeof next === 'string' ? partById(next) : undefined;
+        if (part && !save.owned.includes(part.id)) save.owned.push(part.id);
+      }
     }
   }
-  const loadout = (raw.loadout ?? {}) as Record<string, unknown>;
-  for (const slot of SLOTS) {
-    const part = partById(String(loadout[slot]));
-    if (part?.slot === slot && save.owned.includes(part.id)) save.loadout[slot] = part.id;
-  }
+  if (raw.design === undefined) save.design = oldDesign(raw, save.owned);
+  else save.design = parseDesign(raw.design, save.owned) ?? STARTER;
   const sunk = (raw.sunk ?? {}) as Record<string, unknown>;
   for (const ship of SHIPS) {
     const n = count(sunk[ship.id]);
@@ -60,7 +78,9 @@ export function parseSave(text: string | null): Save {
 
 export function loadSave(store: Store): Save {
   try {
-    return parseSave(store.getItem(KEY));
+    const text = store.getItem(KEY);
+    if (text && !text.includes('"design"') && store.getItem(BACKUP) === null) store.setItem(BACKUP, text);
+    return parseSave(text);
   } catch {
     return newSave();
   }
@@ -81,18 +101,11 @@ export function isUnlocked(save: Save, id: ShipId): boolean {
   return i === 0 || (i > 0 && (save.sunk[SHIPS[i - 1]!.id] ?? 0) > 0);
 }
 
+/** Einmal kaufen, beliebig oft verbauen */
 export function buy(save: Save, id: PartId): boolean {
   const part = partById(id);
   if (!part || save.owned.includes(id) || save.coins < part.price) return false;
   save.coins -= part.price;
   save.owned.push(id);
-  save.loadout[part.slot] = id;
-  return true;
-}
-
-export function equip(save: Save, id: PartId): boolean {
-  const part = partById(id);
-  if (!part || !save.owned.includes(id)) return false;
-  save.loadout[part.slot] = id;
   return true;
 }

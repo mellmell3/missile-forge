@@ -11,6 +11,8 @@ export const DROP_TIME = 0.75;
 export const LAUNCH_ALTITUDE = 330;
 const MAX_PITCH = 1.35;
 const CEILING = 700;
+/** Drehung in rad/s, mit der die wackligste Rakete pendelt */
+const SHAKE = 0.6;
 
 export interface Flight {
   pos: Vec3;
@@ -56,8 +58,12 @@ export function stepFlight(f: Flight, stats: Stats, steer: { x: number; y: numbe
   const ease = 1 - Math.exp(-dt / 0.14);
   const sx = clamp(steer.x, -1, 1);
   const sy = clamp(steer.y, -1, 1);
-  f.yawRate += (-sx * max * control - f.yawRate) * ease;
-  f.pitchRate += (sy * max * control - f.pitchRate) * ease;
+  // schlecht ausgewogen: die Rakete pendelt schnell um die Achse und zieht dazu langsam weg
+  const shake = f.phase === 'drop' ? 0 : stats.wobble * SHAKE;
+  const wx = shake && shake * (Math.sin(f.time * 6.1) * 0.7 + Math.sin(f.time * 1.9 + 1) * 0.5);
+  const wy = shake && shake * (Math.sin(f.time * 7.3 + 2) * 0.6 + Math.sin(f.time * 2.3) * 0.4);
+  f.yawRate += (-sx * max * control + wx - f.yawRate) * ease;
+  f.pitchRate += (sy * max * control + wy - f.pitchRate) * ease;
   f.yaw += f.yawRate * dt;
   f.pitch = clamp(f.pitch + f.pitchRate * dt, -MAX_PITCH, MAX_PITCH);
   if (f.pos.y > CEILING && f.pitch > 0) f.pitch = Math.max(0, f.pitch - max * 1.5 * dt);

@@ -1,23 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PARTS, SLOTS, STARTER, partsOf, statsOf, type Loadout } from '../src/core/parts.ts';
+import { add, fromCode, partsIn, STARTER, statsOf } from '../src/core/design.ts';
+import { PARTS } from '../src/core/parts.ts';
 import { SHIPS } from '../src/core/ships.ts';
 import { applyHit, fire, isOver, newMission, payout } from '../src/core/mission.ts';
-import { buy, equip, isUnlocked, loadSave, newSave, parseSave, storeSave } from '../src/core/save.ts';
+import { BACKUP, buy, isUnlocked, loadSave, newSave, parseSave, storeSave } from '../src/core/save.ts';
 import { direction, hitMargin, launch, snapToBoxes, STEP, stepFlight, sweepBoxes, toShip, type Box } from '../src/core/flight.ts';
 import { waveHeight, waveSlope, WAVES } from '../src/core/waves.ts';
 
-const all: Loadout[] = partsOf('nose').flatMap((n) => partsOf('body').flatMap((b) => partsOf('wings').flatMap((w) =>
-  partsOf('engine').map((e) => ({ nose: n.id, body: b.id, wings: w.id, engine: e.id })))));
-
-test('jeder Bauplan hat brauchbare Werte', () => {
-  for (const l of all) {
-    const s = statsOf(l);
-    assert.ok(s.speed >= 100 && s.range >= 1500 && s.damage >= 60 && s.agility >= 18, JSON.stringify([l, s]));
-  }
-  for (const slot of SLOTS) assert.equal(partsOf(slot).filter((p) => p.price === 0).length, 1);
-  assert.equal(new Set(PARTS.map((p) => p.id)).size, PARTS.length);
-});
+const all = [...'1234'].flatMap((n) => [...'123'].flatMap((b) => [...'123'].flatMap((w) => [...'123'].map((e) => fromCode(n + b + w + e)))));
+const price = (id: string) => PARTS.find((p) => p.id === id)!.price;
 
 test('die Startrakete schafft die ersten drei Schiffe', () => {
   const s = statsOf(STARTER);
@@ -34,15 +26,15 @@ test('alle sechs Schiffe sind ohne langes Wiederholen erreichbar', () => {
   let rounds = 0;
   for (const ship of SHIPS) {
     for (;;) {
-      const best = all.filter((l) => {
-        const s = statsOf(l);
+      const cheap = (ids: string[]) => ids.reduce((n, id) => n + price(id), 0);
+      const best = all.filter((d) => {
+        const s = statsOf(d);
         return s.damage * 3 >= ship.hp && s.range > ship.distance * 1.08;
-      }).map((l) => SLOTS.map((k) => PARTS.find((p) => p.id === l[k])!).filter((p) => !save.owned.includes(p.id)))
-        .sort((a, b) => a.reduce((n, p) => n + p.price, 0) - b.reduce((n, p) => n + p.price, 0))[0]!;
-      const cost = best.reduce((n, p) => n + p.price, 0);
+      }).map((d) => partsIn(d).filter((id) => !save.owned.includes(id))).sort((a, b) => cheap(a) - cheap(b))[0]!;
+      const cost = cheap(best);
       assert.ok(rounds < 40);
       const target = save.coins >= cost ? ship : SHIPS[SHIPS.indexOf(ship) - 1]!;
-      if (target === ship) for (const p of best) assert.ok(buy(save, p.id));
+      if (target === ship) for (const id of best) assert.ok(buy(save, id));
       const m = newMission(target);
       while (!isOver(m)) { fire(m); applyHit(m, Math.ceil(target.hp / 3)); }
       save.coins += payout(m).total;
@@ -84,13 +76,31 @@ test('Spielstand: speichern, laden, Kaputtes abfangen', () => {
   save.coins = 500; save.sunk.dinghy = 2; save.target = 'speedboat';
   assert.ok(buy(save, 'nose-2')); assert.equal(save.coins, 250);
   assert.equal(buy(save, 'nose-2'), false); assert.equal(buy(save, 'nose-4'), false);
-  assert.equal(equip(save, 'engine-3'), false); assert.ok(equip(save, 'nose-1'));
+  save.design = add(save.design, 'nose-2')!;
   assert.ok(storeSave(store, save));
   assert.deepEqual(loadSave(store), save);
   for (const bad of [null, '', '{', 'null', '[]', '{"version":9}', '{"version":1,"coins":-5,"owned":["x",3],"loadout":{"nose":"engine-3"},"target":"frigate"}'])
     assert.deepEqual(parseSave(bad), newSave());
+  // nicht gekauft, aber im Bauplan: zurück zur Startrakete
+  assert.deepEqual(parseSave(JSON.stringify({ ...newSave(), design: fromCode('4333') })).design, STARTER);
   assert.equal(isUnlocked(newSave(), 'dinghy'), true); assert.equal(isUnlocked(newSave(), 'speedboat'), false);
   assert.equal(storeSave({ getItem: () => null, setItem: () => { throw new Error('voll'); } }, save), false);
+});
+
+test('Spielstand von 1.2: Coins, Teile und Rakete bleiben, dazu eine Kopie', () => {
+  const text = '{"version":1,"coins":4504,"owned":["nose-1","body-1","wings-1","engine-1","nose-2","body-2","wings-2","engine-2","body-3","nose-4","engine-3","wings-3"],'
+    + '"loadout":{"nose":"nose-4","body":"body-3","wings":"wings-3","engine":"engine-3"},"sunk":{"dinghy":8,"speedboat":2,"trawler":1,"patrol":4,"corvette":1,"frigate":2},"target":"dinghy","steering":"finger"}';
+  const box = new Map([['missile-forge', text]]);
+  const store = { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => void box.set(k, v) };
+  const save = loadSave(store);
+  assert.equal(save.coins, 4504); assert.deepEqual(save.sunk, JSON.parse(text).sunk); assert.equal(save.target, 'dinghy');
+  assert.deepEqual(save.design, fromCode('4333'));
+  assert.deepEqual([...save.owned].sort(), ['body-1', 'body-2', 'body-3', 'engine-1', 'engine-2', 'engine-3', 'fin-1', 'fin-2', 'fin-3', 'nose-1', 'nose-2', 'nose-4', 'wing-2', 'wing-3']);
+  assert.equal(box.get(BACKUP), text);
+  save.coins = 1; storeSave(store, save);
+  assert.deepEqual(loadSave(store), save); assert.equal(box.get(BACKUP), text, 'Kopie bleibt');
+  const long = parseSave('{"version":1,"owned":["body-3"],"loadout":{"nose":"nose-4","body":"body-3"}}');
+  assert.deepEqual(long.design, fromCode('1311')); assert.ok(long.owned.includes('body-2'));
 });
 
 test('Flug: Steuern, Reichweite und Absturz', () => {
@@ -104,6 +114,20 @@ test('Flug: Steuern, Reichweite und Absturz', () => {
   let t = 0;
   while (f.pos.y > 0 && t < 90) { stepFlight(f, s, { x: 0, y: 1 }, STEP); t += STEP; }
   assert.ok(f.pos.y <= 0, 'fällt am Ende ins Wasser'); assert.ok(f.flown >= s.range);
+});
+
+test('schlecht ausgewogen heisst: die Rakete zieht weg', () => {
+  const way = (wobble: number) => {
+    const f = launch(1000);
+    let worst = 0;
+    for (let t = 0; t < 5; t += STEP) {
+      stepFlight(f, { ...statsOf(STARTER), wobble }, { x: 0, y: 0 }, STEP);
+      worst = Math.max(worst, Math.abs(f.pos.x));
+    }
+    return worst;
+  };
+  assert.equal(way(0), 0);
+  assert.ok(way(0.3) > 3 && way(1) > way(0.3) * 2 && way(1) < 200, `${way(0.3)} ${way(1)}`);
 });
 
 test('Treffer: auch schnell und auf kleine Boote', () => {

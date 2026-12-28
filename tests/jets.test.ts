@@ -1,11 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { add, fromCode, STARTER } from '../src/core/design.ts';
 import { jetFor } from '../src/core/jets.ts';
 
-test('grössere Teile bringen den besseren Jet', () => {
-  assert.equal(jetFor(['nose-1', 'body-1', 'wings-1', 'engine-1']).tier, 1);
-  assert.equal(jetFor(['nose-1', 'wings-3', 'engine-3']).tier, 1);
-  assert.equal(jetFor(['nose-1', 'body-2']).tier, 2);
-  assert.equal(jetFor(['nose-3', 'body-2']).tier, 3);
-  assert.equal(jetFor(['nose-4', 'nose-1']).tier, 4);
+test('je schwerer und länger die Rakete, desto besser der Jet', () => {
+  assert.equal(jetFor(STARTER).tier, 1);
+  assert.equal(jetFor(fromCode('1113')).tier, 1);
+  assert.equal(jetFor(fromCode('2211')).tier, 2);
+  assert.equal(jetFor(fromCode('3222')).tier, 3);
+  assert.equal(jetFor(fromCode('4111')).tier, 4);
+  assert.equal(jetFor(fromCode('4333')).tier, 4);
+  let d = STARTER;
+  for (let i = 0; i < 3; i++) d = add(d, 'charge-2') ?? d;
+  assert.ok(jetFor(d).tier >= 3, 'auch viele kleine Teile wiegen');
 });

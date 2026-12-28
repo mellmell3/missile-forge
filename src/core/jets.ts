@@ -1,6 +1,6 @@
-import type { PartId } from './parts.ts';
+import { balanceOf, lengthOf, type Design } from './design.ts';
 
-/** Trägerflugzeuge, erfunden. Je grösser die Raketenteile, desto moderner der Jet. */
+/** Trägerflugzeuge, erfunden. Je grösser und schwerer die Rakete, desto moderner der Jet. */
 export type JetTier = 1 | 2 | 3 | 4;
 export interface JetDef {
   tier: JetTier;
@@ -16,13 +16,12 @@ export const JETS: readonly JetDef[] = [
   { tier: 4, name: 'Eule', speed: 145 }
 ];
 
-/** Ab diesem Teil braucht es mindestens diesen Jet. */
-const NEEDS: Partial<Record<PartId, JetTier>> = {
-  'nose-2': 2, 'body-2': 2, 'nose-3': 3, 'body-3': 3, 'nose-4': 4
-};
-
-/** Der Jet, den diese Teile brauchen: für die montierten der Träger, für alle gekauften der beste bisher */
-export function jetFor(parts: readonly PartId[]): JetDef {
-  const tier = parts.reduce<number>((best, id) => Math.max(best, NEEDS[id] ?? 1), 1);
-  return JETS[tier - 1]!;
+/** Der Jet, der diese Rakete tragen kann: nach Gewicht, Länge und Dicke der Spitze */
+export function jetFor(design: Design): JetDef {
+  const { mass } = balanceOf(design);
+  const length = lengthOf(design);
+  const nose = Number(design.find((s) => s.id.startsWith('nose'))?.id.slice(-1) ?? 1);
+  const weight = mass < 330 ? 1 : mass < 450 ? 2 : mass < 620 ? 3 : 4;
+  const long = length < 4.4 ? 1 : length < 5 ? 2 : 3;
+  return JETS[Math.max(nose, weight, long) - 1]!;
 }
