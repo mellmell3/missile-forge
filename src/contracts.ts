@@ -6,6 +6,7 @@
 import type { Camera, Color, Group, Object3D, PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderer } from 'three';
 import type { Box } from './core/flight.ts';
 import type { Loadout, PartId } from './core/parts.ts';
+import type { JetTier } from './core/jets.ts';
 import type { ShipId } from './core/ships.ts';
 
 /** src/world/environment.ts → createEnvironment(renderer, scene) */
@@ -107,3 +108,20 @@ export interface Workshop {
   dispose(): void;
 }
 export type CreateWorkshop = (renderer: WebGLRenderer) => Workshop;
+
+/** src/models/jets.ts → createJet(tier). Lokal wie die Rakete: -Z Bug, +Y oben, Ursprung im Schwerpunkt. */
+export interface Jet {
+  group: Group;
+  length: number;
+  span: number;
+  /** Aufhängepunkt: hier liegt die Mitte der Raketenoberseite (Rakete parallel zum Rumpf) */
+  hardpoint: Vector3;
+  /** 0…1 = normaler Schub, bis 2 = Nachbrenner (nur wo es passt); time für das Flackern */
+  setThrottle(amount: number, time: number): void;
+  /** Ruder bewegen, je -1…1 (roll > 0 = rechts tiefer, pitch > 0 = Nase hoch) */
+  steer(roll: number, pitch: number): void;
+  /** Waffenschacht 0 = zu … 1 = offen (nur Stufe 4, sonst ohne Wirkung) */
+  setBay(open: number): void;
+  dispose(): void;
+}
+export type CreateJet = (tier: JetTier) => Jet;
