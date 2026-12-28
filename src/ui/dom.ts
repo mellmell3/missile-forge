@@ -35,6 +35,12 @@ export const icons = {
   undo: () => svg('<path d="M8.500 5L4.500 9l4 4"/><path d="M4.500 9H14a5 5 0 010 10H9"/>'),
   remove: () => svg('<path d="M5 7.500h14M10 7V4.500h4V7M7 7.500l.8 12h8.400l.8-12M10.300 11v5M13.700 11v5"/>'),
   tune: () => svg('<path d="M4 7.5h7M17 7.5h3M4 16.5h3M13 16.5h7"/><circle cx="14" cy="7.5" r="2.7"/><circle cx="10" cy="16.5" r="2.7"/>'),
+  radar: () => svg('<path d="M12 12L18.500 5.500"/><path d="M19.800 8.200A8.600 8.600 0 1112 3.400"/><path d="M15.600 13.600A4 4 0 1112 8"/><circle cx="12" cy="12" r="1.200" fill="currentColor"/>'),
+  shield: () => svg('<path d="M12 3.500l7 2.500v5.500c0 4.500-3 7.500-7 9-4-1.500-7-4.500-7-9V6z" fill="currentColor" stroke="none"/>'),
+  ping: () => svg('<circle cx="12" cy="12" r="1.600" fill="currentColor"/><path d="M8.300 15.700a5.200 5.200 0 010-7.400M15.700 8.300a5.200 5.200 0 010 7.400M5.500 18.500a9.200 9.200 0 010-13M18.500 5.500a9.200 9.200 0 010 13"/>'),
+  call: () => svg('<path d="M4.500 5.500h15v10h-8l-4 3.500v-3.500h-3z"/><path d="M10.400 9.200a1.700 1.700 0 113 1.100c-.7.600-1.300.8-1.300 1.700M12.100 13.700v.1"/>'),
+  inform: () => svg('<path d="M4.500 5.500h15v10h-8l-4 3.500v-3.500h-3z"/><path d="M12 10v3M12 8v.1"/>'),
+  warn: () => svg('<path d="M12 4l9 15.500H3z"/><path d="M12 10v4.500M12 17v.1"/>'),
   done: () => svg('<path d="M5 12.5l4.700 4.700L19 7.500"/>'),
   missile: () => svg('<path d="M12 2.500c2 2 2.700 4.300 2.700 6.500v6.500h-5.400V9c0-2.200.7-4.500 2.700-6.500z" fill="currentColor" stroke="none"/><path d="M9.300 13l-2.800 3.500V19l2.800-1.500M14.700 13l2.800 3.500V19l-2.800-1.500" fill="currentColor" stroke="none"/>')
 };

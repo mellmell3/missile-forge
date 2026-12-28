@@ -9,6 +9,12 @@ export const STEP = 1 / 120;
 /** Sekunden freier Fall, bevor der Antrieb zündet */
 export const DROP_TIME = 0.75;
 export const LAUNCH_ALTITUDE = 330;
+/** Start von der Küste: Mitte der Rakete auf der Rampe, Steigung der Schiene, Brennzeit und Schub der Startstufe */
+export const RAMP = { height: 7.4, pitch: 0.6 };
+export const BOOST_TIME = 1.9;
+const BOOST = 66;
+/** So lange legt sich die Rakete nach der Startstufe von selbst flach */
+const TIP_OVER = 2.6;
 const MAX_PITCH = 1.35;
 const CEILING = 700;
 /** Drehung in rad/s, mit der die wackligste Rakete pendelt */
@@ -28,7 +34,20 @@ export interface Flight {
   time: number;
   /** mit Antrieb geflogene Meter */
   flown: number;
-  phase: 'drop' | 'burn' | 'empty';
+  /** kam von der Rampe */
+  ramp?: boolean;
+  phase: 'drop' | 'boost' | 'burn' | 'empty';
+}
+/** Eigener Antrieb zündet erst nach dem Abwurf oder der Startstufe; vorher lenkt sie kaum */
+export const isFree = (f: Flight): boolean => f.phase === 'burn' || f.phase === 'empty';
+
+/** Von der Rampe bei 0/0 in Richtung yaw */
+export function launchFromRamp(yaw: number): Flight {
+  return {
+    pos: { x: 0, y: RAMP.height, z: 0 },
+    yaw, pitch: RAMP.pitch, roll: 0, yawRate: 0, pitchRate: 0,
+    speed: 6, fall: 0, time: 0, flown: 0, phase: 'boost'
+  };
 }
 
 /** speed = Tempo des Trägerflugzeugs */
@@ -50,27 +69,32 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 /** steer: x rechts, y hoch, je -1…1 */
 export function stepFlight(f: Flight, stats: Stats, steer: { x: number; y: number }, dt: number): void {
   f.time += dt;
-  if (f.phase === 'drop' && f.time >= DROP_TIME) f.phase = 'burn';
+  if ((f.phase === 'drop' && f.time >= DROP_TIME) || (f.phase === 'boost' && f.time >= BOOST_TIME)) {
+    f.ramp = f.phase === 'boost';
+    f.phase = 'burn';
+  }
 
   const burning = f.phase === 'burn';
-  const control = f.phase === 'drop' ? 0.25 : burning ? 1 : 0.45;
+  const control = f.phase === 'drop' ? 0.25 : f.phase === 'boost' ? 0 : burning ? 1 : 0.45;
   const max = (stats.agility * Math.PI) / 180;
   const ease = 1 - Math.exp(-dt / 0.14);
   const sx = clamp(steer.x, -1, 1);
   const sy = clamp(steer.y, -1, 1);
   // schlecht ausgewogen: die Rakete pendelt schnell um die Achse und zieht dazu langsam weg
-  const shake = f.phase === 'drop' ? 0 : stats.wobble * SHAKE;
+  const shake = !isFree(f) ? 0 : stats.wobble * SHAKE;
   const wx = shake && shake * (Math.sin(f.time * 6.1) * 0.7 + Math.sin(f.time * 1.9 + 1) * 0.5);
   const wy = shake && shake * (Math.sin(f.time * 7.3 + 2) * 0.6 + Math.sin(f.time * 2.3) * 0.4);
   f.yawRate += (-sx * max * control + wx - f.yawRate) * ease;
   f.pitchRate += (sy * max * control + wy - f.pitchRate) * ease;
   f.yaw += f.yawRate * dt;
   f.pitch = clamp(f.pitch + f.pitchRate * dt, -MAX_PITCH, MAX_PITCH);
+  if (f.ramp && f.time < BOOST_TIME + TIP_OVER) f.pitch += (-0.05 - f.pitch) * (1 - Math.exp(-dt / 0.65)) * (1 - Math.abs(sy));
   if (f.pos.y > CEILING && f.pitch > 0) f.pitch = Math.max(0, f.pitch - max * 1.5 * dt);
   const bank = clamp((f.yawRate / max) * 0.95, -1, 1);
   f.roll += (bank - f.roll) * (1 - Math.exp(-dt / 0.2));
 
   if (f.phase === 'drop') f.fall += 9.81 * dt;
+  else if (f.phase === 'boost') f.speed += BOOST * dt;
   else if (burning) {
     f.speed += (stats.speed - f.speed) * (1 - Math.exp(-dt / 0.7));
     f.fall += (0 - f.fall) * (1 - Math.exp(-dt / 0.45));

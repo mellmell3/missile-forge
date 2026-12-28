@@ -5,7 +5,8 @@ import { coins, h, icons } from './dom.ts';
 
 export interface Hud {
   root: HTMLElement;
-  begin(mission: Mission, hint: string): void;
+  /** post = Schuss aus der Zentrale: Kontakt statt Schiffsname, Raketen auf Vorrat */
+  begin(mission: Mission, hint: string, post?: { name: string; left: number }): void;
   frame(data: Readout, input: Input, flying: boolean): void;
   impact(outcome: Outcome, damage: number, mission: Mission): void;
   /** «Nächste Rakete» anbieten */
@@ -80,12 +81,15 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
 
   return {
     root,
-    begin(mission, text) {
+    begin(mission, text, post) {
       calm();
       root.hidden = false;
       root.dataset.flying = '';
-      drawAmmo(mission.left, mission.ship.missiles);
-      name.textContent = mission.ship.name;
+      drawAmmo(post ? post.left : mission.left, post ? Math.min(6, post.left) : mission.ship.missiles);
+      name.textContent = post?.name ?? mission.ship.name;
+      root.toggleAttribute('data-post', !!post);
+      quit.replaceChildren(...(post ? ['Abbruch'] : [icons.close()]));
+      quit.setAttribute('aria-label', post ? 'Rakete sprengen' : 'Einsatz beenden');
       life.style.width = `${(mission.hp / mission.ship.hp) * 100}%`;
       hinting = !!text;
       hint.textContent = text;
@@ -135,7 +139,9 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
         fuel.toggleAttribute('data-empty', data.empty);
         fuelText.textContent = data.empty ? 'Antrieb leer' : 'Reichweite';
       }
-      if (hull.hidden === data.armed) hull.hidden = !data.armed;
+      // in der Zentrale verrät die Anzeige nicht, wer schiessen kann
+      const shield = data.armed || root.hasAttribute('data-post');
+      if (hull.hidden === shield) hull.hidden = !shield;
       if (data.hull !== lastHull) {
         if (data.hull < lastHull) {
           hurt.classList.remove('on');
@@ -169,7 +175,7 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
       void flash.offsetWidth;
       if (outcome === 'hit' || outcome === 'sunk') flash.classList.add('on');
       life.style.width = `${(mission.hp / mission.ship.hp) * 100}%`;
-      banner.textContent = outcome === 'miss' ? 'Daneben' : outcome === 'shot' ? 'Abgeschossen' : outcome === 'sunk' ? 'Versenkt' : `Treffer −${coins(damage)}`;
+      banner.textContent = outcome === 'miss' ? 'Daneben' : outcome === 'shot' ? 'Abgeschossen' : outcome === 'abort' ? 'Abgebrochen' : outcome === 'sunk' ? 'Versenkt' : `Treffer −${coins(damage)}`;
       banner.className = `banner on ${outcome}`;
     },
     offerNext(left, go) {

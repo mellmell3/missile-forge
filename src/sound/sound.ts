@@ -6,7 +6,7 @@ import type { Noise } from '../game/battle.ts';
 import { LOOPS, distant, levels, type LoopName, type Scene, type Voice } from './mix.ts';
 import type { ClipName } from './recipes.ts';
 
-export type Tap = 'click' | 'mount' | 'coins' | 'win';
+export type Tap = 'click' | 'mount' | 'coins' | 'win' | 'ping' | 'radio' | 'alarm';
 export interface Sound {
   /** ein oder aus */
   on: boolean;
@@ -37,7 +37,8 @@ const VOICES: Record<Noise, (power: number) => Voice> = {
   hurt: (p) => ({ clip: 'hurt', gain: Math.min(0.9, 0.5 + p / 60), pitch: 1, near: 1e4, gap: 0.08 })
 };
 const TAPS: Record<Tap, { gain: number; pitch: number }> = {
-  click: { gain: 0.16, pitch: 1 }, mount: { gain: 0.4, pitch: 1 }, coins: { gain: 0.3, pitch: 1 }, win: { gain: 0.42, pitch: 1 }
+  click: { gain: 0.16, pitch: 1 }, mount: { gain: 0.4, pitch: 1 }, coins: { gain: 0.3, pitch: 1 }, win: { gain: 0.42, pitch: 1 },
+  ping: { gain: 0.2, pitch: 1 }, radio: { gain: 0.2, pitch: 1 }, alarm: { gain: 0.34, pitch: 1 }
 };
 const MAX_VOICES = 20;
 

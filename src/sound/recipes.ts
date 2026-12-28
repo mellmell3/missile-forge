@@ -149,6 +149,29 @@ export const RECIPES = {
     for (const [at, f, a] of [[0, 1568, 0.7], [0.075, 2093, 0.9], [0.16, 2637, 0.6]] as const) t.ring(at, [[f, 1, 0.14], [f * 1.503, 0.4, 0.09], [f * 2.76, 0.28, 0.05]], a);
     return once(t, 0.7, 0.2);
   },
+  /** Radar: ein reiner Ton, der im Raum verklingt */
+  ping: () => {
+    const t = new Track(RATE, 1.3, 79);
+    t.ring(0, [[1175, 0.8, 0.16], [2350, 0.12, 0.07]], 0.9);
+    t.ring(0.24, [[1175, 0.8, 0.13]], 0.22);
+    t.ring(0.48, [[1175, 0.8, 0.12]], 0.09);
+    return once(t, 0.6, 0.3);
+  },
+  /** Funk: kurzes Rauschen beim Drücken und Loslassen der Taste */
+  radio: () => {
+    const t = new Track(RATE, 0.42, 83);
+    const n = t.filter(t.noise(), 'band', 1900, 1.2);
+    t.add(n, (x) => 0.7 * hit(0.03, 0.002)(x) + (x > 0.04 && x < 0.24 ? 0.24 : 0) + 0.8 * hit(0.035, 0.002, 0.25)(x));
+    t.ring(0, [[1450, 0.5, 0.01]], 0.4);
+    return once(t.drive(1.3), 0.6, 0.08);
+  },
+  /** Basis getroffen: zwei tiefe Hornstösse */
+  alarm: () => {
+    const t = new Track(RATE, 1.5, 89);
+    const horn = (p: number) => Math.tanh(1.8 * Math.sin(p) + 0.5 * Math.sin(2 * p));
+    for (const at of [0, 0.55]) for (const f of [311, 392]) t.add(t.tone(() => f, horn), (x) => (x < at || x > at + 0.42 ? 0 : 0.34 * Math.min(1, (x - at) / 0.03) * Math.min(1, (at + 0.42 - x) / 0.06)));
+    return once(t, 0.75, 0.2);
+  },
   /** Schiff versenkt: tiefer, warmer Akkord */
   win: () => {
     const t = new Track(RATE, 3.4, 73);

@@ -6,6 +6,7 @@ import {
   WRAPS, type FinId, type Metal, type PartId, type SectionId, type Shelf, type Trim
 } from '../core/parts.ts';
 import { isUnlocked, type Save } from '../core/save.ts';
+import { reachOf } from '../core/shift.ts';
 import { SHIPS, type ShipId } from '../core/ships.ts';
 import { createBuilder, type Builder } from './builder.ts';
 import { coins, h, icons } from './dom.ts';
@@ -24,6 +25,8 @@ export interface Panel {
   note(text: string): void;
 }
 
+/** Was die geplante Schicht verlangt */
+export interface DutyBrief { title: string; range: number; hp: number; missiles: number; toughest: string }
 interface Hooks {
   save: Save;
   workshop: Workshop;
@@ -33,6 +36,12 @@ interface Hooks {
   /** Bauplan, Teile oder Ziel geändert */
   changed(): void;
   start(): void;
+  /** Zentrale öffnen */
+  central(): void;
+  /** Rakete wird gerade für eine Schicht gebaut; null = nicht */
+  duty(): DutyBrief | null;
+  /** doch keine Schicht */
+  leaveDuty(): void;
   steering(): void;
   sound(): void;
   heard(kind: 'mount' | 'coins' | 'click'): void;
@@ -96,9 +105,11 @@ export function createPanel(hooks: Hooks): Panel {
   const tabs = h('div.tabs', { role: 'tablist' });
   const cards = h('div.cards');
   const goal = h('div.goal');
-  const start = h('button.go', { type: 'button', onclick: () => hooks.start() }, 'Start');
+  const start = h('button.go', { type: 'button', onclick: () => (hooks.duty() ? hooks.central() : hooks.start()) }, 'Start');
+  const centralButton = h('button.quiet.post', { type: 'button', onclick: () => (hooks.duty() ? hooks.leaveDuty() : hooks.central()) });
+  const launch = h('div.row.launch', null, centralButton, start);
   const toast = h('p.toast', { role: 'status', hidden: true });
-  const side = h('section.side', null, stats, balance, tabs, cards, goal, start);
+  const side = h('section.side', null, stats, balance, tabs, cards, goal, launch);
   const root = h('div.workshop', null, weight, air, top, bar, toast, side);
   let toastTimer = 0;
 
@@ -292,6 +303,21 @@ export function createPanel(hooks: Hooks): Panel {
   };
 
   const drawGoal = () => {
+    const duty = hooks.duty();
+    const lacking = missing(save.design);
+    centralButton.replaceChildren(...(duty ? ['Schiffe'] : [icons.radar(), 'Zentrale']));
+    if (duty) {
+      const stats = statsOf(builder.shown);
+      const reach = reachOf(stats.range);
+      const hits = hitsFor(duty.hp, stats.damage);
+      goal.replaceChildren(h('span'), h('div.ship.need', null,
+        h('strong', null, duty.title),
+        h('small', null, h('span', { class: reach < duty.range ? 'far' : '' }, `${coins(reach)} m von ${coins(duty.range)} m`)),
+        h('small', null, h('span', { class: hits > 3 ? 'far' : '' }, Number.isFinite(hits) ? `${duty.toughest}: ${hits} Treffer` : 'Spitze fehlt'))), h('span'));
+      start.disabled = !!lacking;
+      start.textContent = lacking ?? 'Zum Einsatzplan';
+      return;
+    }
     const ship = SHIPS[target]!;
     const open = isUnlocked(save, ship.id);
     const { range, damage } = statsOf(builder.shown);

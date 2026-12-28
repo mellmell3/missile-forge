@@ -1,15 +1,17 @@
 import './ui/style.css';
 import { missing } from './core/design.ts';
 import { jetFor } from './core/jets.ts';
-import { isUnlocked, loadSave, newSave, storeSave } from './core/save.ts';
+import { bookShift, isUnlocked, loadSave, newSave, storeSave } from './core/save.ts';
 import { isOver, payout, type Mission } from './core/mission.ts';
 import { SHIPS, shipById, type ShipDef } from './core/ships.ts';
+import { fireAt, settle, type Contact } from './core/shift.ts';
 import { createBattle } from './game/battle.ts';
 import { allowTilt, createInput } from './game/input.ts';
 import { createRenderer } from './game/renderer.ts';
 import { shipThumbs } from './game/ship-thumbs.ts';
 import { createWorkshop } from './models/workshop.ts';
 import { createSound } from './sound/sound.ts';
+import { createCentral } from './ui/central.ts';
 import { createHud } from './ui/hud.ts';
 import { createPanel } from './ui/panel.ts';
 
@@ -36,7 +38,11 @@ const fresh = !(() => {
 const save = store ? loadSave(store) : newSave();
 const renderer = createRenderer(canvas);
 
-let screen: 'workshop' | 'battle' = 'workshop';
+let screen: 'workshop' | 'battle' | 'central' = 'workshop';
+/** Rakete wird für eine Schicht gebaut */
+let planning = false;
+/** Kontakt der Zentrale, auf den gerade geschossen wird */
+let contact: Contact | null = null;
 let paused = false;
 /** laufende Verzögerungen des Einsatzes, werden beim Verlassen gelöscht */
 let timers: number[] = [];
@@ -76,6 +82,13 @@ const panel = createPanel({
     preparing = window.setTimeout(() => battle.prepare(carrier), 60);
   },
   start: () => void startMission(shipById(save.target)!),
+  central: () => toCentral(),
+  duty: () => (planning ? central.brief() : null),
+  leaveDuty: () => {
+    planning = false;
+    panel.draw();
+    resize();
+  },
   heard: (kind) => sound.tap(kind),
   sound: () => toggleSound(),
   steering: async () => {
@@ -93,7 +106,26 @@ function toggleSound(): void {
   panel.draw();
 }
 const hud = createHud({ camera: () => battle.toggleCamera(), quit: () => finish() });
-ui.append(panel.root, hud.root);
+const central = createCentral({
+  save,
+  fire: (c) => void shootAt(c),
+  build: () => {
+    planning = true;
+    toWorkshop();
+  },
+  home: () => {
+    planning = false;
+    toWorkshop();
+  },
+  heard: (kind) => sound.tap(kind),
+  sound: () => toggleSound(),
+  booked: (level, result) => {
+    bookShift(save, level, result.grade, result.coins);
+    persist();
+    if (result.coins) later(500, () => sound.tap('coins'));
+  }
+});
+ui.append(panel.root, hud.root, central.root);
 panel.refresh();
 const battle = createBattle(renderer, input);
 battle.onNoise = (kind, distance, pan, power) => sound.noise(kind, distance, pan, power);
@@ -119,8 +151,8 @@ let cardAt = 0;
 /** Neu frei nach dem ersten Versenken, für die Ergebniskarte */
 let news = '';
 
-async function startMission(def: ShipDef): Promise<void> {
-  if (!isUnlocked(save, def.id) || missing(save.design)) return;
+/** Alles bereit machen für den Flug */
+async function enterBattle(): Promise<void> {
   // iOS vergisst die Erlaubnis beim Schliessen, darum bei jedem Start fragen
   input.mode = save.steering === 'tilt' && (await allowTilt()) ? 'tilt' : 'finger';
   cancel();
@@ -132,8 +164,48 @@ async function startMission(def: ShipDef): Promise<void> {
   news = '';
   Object.assign(pace, { frames: -10, sum: 0, settled: false });
   panel.root.hidden = true;
+  central.hide();
+}
+
+async function startMission(def: ShipDef): Promise<void> {
+  if (!isUnlocked(save, def.id) || missing(save.design)) return;
+  await enterBattle();
+  contact = null;
   battle.begin(def, save.design, jetFor(save.design));
   hud.begin(battle.mission!, hint());
+}
+
+/** Schuss aus der Zentrale: gleicher Flug, aber von der Küste. Verbucht wird erst am Schichtende. */
+async function shootAt(target: Contact): Promise<void> {
+  const { shift } = central;
+  if (!shift || contact) return;
+  contact = target;
+  await enterBattle();
+  fireAt(shift, target);
+  const { x, z, heading, hp } = target;
+  battle.begin(shipById(target.ship)!, save.design, jetFor(save.design), { x, z, heading, hp, speed: target.halt > 0 ? 0 : target.speed, armed: target.side === 'enemy' });
+  hud.begin(battle.mission!, Object.keys(save.sunk).length || save.grades.length ? '' : hint(), { name: `Kontakt ${target.id}`, left: shift.missiles });
+}
+function backToRadar(): void {
+  const { shift } = central;
+  const at = battle.where();
+  if (shift && contact && battle.mission && at) settle(shift, contact, battle.mission.hp, at);
+  contact = null;
+  cancel();
+  sound.hush();
+  battle.leave();
+  hud.clear();
+  paused = false;
+  screen = 'central';
+  central.resume();
+}
+function toCentral(): void {
+  if (missing(save.design)) return;
+  cancel();
+  screen = 'central';
+  planning = false;
+  panel.root.hidden = true;
+  central.plan();
 }
 
 function toWorkshop(): void {
@@ -141,6 +213,7 @@ function toWorkshop(): void {
   sound.hush();
   battle.leave();
   hud.clear();
+  central.hide();
   screen = 'workshop';
   panel.root.hidden = false;
   // ein schneller zweiter Tipp soll nicht den Knopf darunter treffen
@@ -170,6 +243,7 @@ function book(mission: Mission): void {
 function finish(): void {
   const { mission } = battle;
   if (!mission) return;
+  if (contact) return battle.phase === 'fly' ? battle.abort() : backToRadar();
   if (cardAt) {
     if (performance.now() - cardAt > 400) toWorkshop();
     return;
@@ -189,6 +263,7 @@ function finish(): void {
 battle.onImpact = (outcome, damage) => {
   const mission = battle.mission!;
   hud.impact(outcome, damage, mission);
+  if (contact) return void later(outcome === 'sunk' ? 4200 : outcome === 'hit' ? 2800 : 1900, backToRadar);
   if (isOver(mission)) {
     book(mission);
     later(outcome === 'sunk' ? 3800 : 2200, finish);
@@ -200,6 +275,7 @@ battle.onImpact = (outcome, damage) => {
 
 window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyM' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) toggleSound();
+  if (screen === 'central' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && central.key(e.code)) return e.preventDefault();
   if (screen !== 'battle' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.code === 'KeyC') battle.toggleCamera();
   if ((e.code === 'Space' || e.code === 'Enter') && !(document.activeElement instanceof HTMLButtonElement)) {
@@ -231,7 +307,7 @@ document.addEventListener('visibilitychange', () => {
 canvas.addEventListener('webglcontextlost', () => (paused = true));
 canvas.addEventListener('webglcontextrestored', () => {
   const { mission } = battle;
-  if (mission?.hits) book(mission);
+  if (mission?.hits && !contact) book(mission);
   location.reload();
 });
 
@@ -244,6 +320,7 @@ function resize(): void {
   renderer.setSize(w, h, false);
   battle.resize(w, h);
   hud.resize();
+  if (screen === 'central') central.resize();
   if (screen === 'workshop') {
     const free = panel.free();
     workshop.resize(w, h, free);
@@ -289,7 +366,8 @@ function frame(now: number): void {
 const bench = { place: 'workshop', jet: Infinity, tier: 0, thrust: 0, speed: 0, nose: 0, tense: false } as const;
 function draw(now: number, dt: number): void {
   if (sound.held !== paused) sound.held = paused;
-  sound.update(screen === 'workshop' ? bench : battle.ear());
+  sound.update(screen === 'battle' ? battle.ear() : bench);
+  if (screen === 'central') return central.update(dt);
   if (screen === 'workshop') {
     workshop.update(now / 1000, dt);
     panel.frame();
@@ -317,6 +395,6 @@ setTimeout(() => loading.remove(), 700);
 
 if (import.meta.env.DEV) {
   const { attach } = await import('../dev/pilot.ts');
-  const game = { save, battle, workshop, panel, hud, input, renderer, sound, startMission, toWorkshop, finish, draw };
+  const game = { save, battle, central, shootAt, toCentral, workshop, panel, hud, input, renderer, sound, startMission, toWorkshop, finish, draw };
   Object.assign(window, { game: Object.assign(game, attach(game)) });
 }

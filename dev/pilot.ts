@@ -1,13 +1,14 @@
 /** Nur für Prüfungen: spielt selbst und startet jedes Schiff (window.game in der Konsole). */
 import type { Battle } from '../src/game/battle.ts';
 import type { Input } from '../src/game/input.ts';
+import type { Central } from '../src/ui/central.ts';
 import type { Save } from '../src/core/save.ts';
 import { PARTS } from '../src/core/parts.ts';
 import { SHIPS, shipById, type ShipDef } from '../src/core/ships.ts';
 import { waveHeight } from '../src/core/waves.ts';
 import { design } from './design.ts';
 
-interface Game { panel: { refresh(): void }; battle: Battle; input: Input; save: Save; renderer: { setAnimationLoop(f: null): void }; draw(now: number, dt: number): void; startMission(def: ShipDef): Promise<void> }
+interface Game { central: Central; resize?(): void; toCentral(): void; panel: { refresh(): void }; battle: Battle; input: Input; save: Save; renderer: { setAnimationLoop(f: null): void }; draw(now: number, dt: number): void; startMission(def: ShipDef): Promise<void> }
 
 export function attach(game: Game) {
   const human = game.input.read;
@@ -49,6 +50,22 @@ export function attach(game: Game) {
       game.save.owned = PARTS.map((p) => p.id);
       game.save.design = design(text);
       game.panel.refresh();
+    },
+    /** Schicht i öffnen und beginnen; alle davor gelten als bestanden */
+    watch(level = 0) {
+      game.save.grades = Array.from({ length: level }, () => 5);
+      game.toCentral();
+      while (!game.central.root.querySelector<HTMLButtonElement>('[aria-label="Nächste Schicht"]')!.disabled) game.central.root.querySelector<HTMLButtonElement>('[aria-label="Nächste Schicht"]')!.click();
+    },
+    /** Radaruhr von Hand weiterdrehen, bis until() stimmt */
+    tick(until: () => boolean, max = 60): number {
+      game.renderer.setAnimationLoop(null);
+      let t = 0;
+      while (t < max && !until()) {
+        game.central.update(1 / 30);
+        t += 1 / 30;
+      }
+      return t;
     },
     /** Schiff starten, auch wenn es noch gesperrt ist; best = beste Rakete montieren */
     go(id: string, best = false) {

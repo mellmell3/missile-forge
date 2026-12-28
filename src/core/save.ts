@@ -1,5 +1,6 @@
 import { fromLoadout, parseDesign, STARTER, type Design } from './design.ts';
 import { METALS, PARTS, partById, type Metal, type PartId } from './parts.ts';
+import { DUTIES } from './duties.ts';
 import { SHIPS, shipById, type ShipId } from './ships.ts';
 
 export type Steering = 'finger' | 'tilt';
@@ -13,6 +14,8 @@ export interface Save {
   design: Design;
   sunk: Partial<Record<ShipId, number>>;
   target: ShipId;
+  /** beste Note je bestandener Schicht der Zentrale, der Reihe nach */
+  grades: number[];
   steering: Steering;
   sound: boolean;
 }
@@ -24,7 +27,7 @@ type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
 export const newSave = (): Save => ({
   version: 1, coins: 0, owned: PARTS.filter((p) => p.price === 0).map((p) => p.id),
-  metals: [], design: STARTER, sunk: {}, target: 'dinghy', steering: 'finger', sound: true
+  metals: [], design: STARTER, sunk: {}, target: 'dinghy', grades: [], steering: 'finger', sound: true
 });
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -74,6 +77,11 @@ export function parseSave(text: string | null): Save {
   }
   const target = shipById(String(raw.target));
   if (target && isUnlocked(save, target.id)) save.target = target.id;
+  if (Array.isArray(raw.grades)) {
+    const list = raw.grades.slice(0, DUTIES.length);
+    const bad = list.findIndex((g) => typeof g !== 'number' || !(g >= 4 && g <= 6));
+    save.grades = list.slice(0, bad < 0 ? undefined : bad) as number[];
+  }
   if (raw.steering === 'tilt') save.steering = 'tilt';
   // ältere Spielstände kennen das Feld nicht: Ton an
   if (raw.sound === false) save.sound = false;
@@ -119,4 +127,13 @@ export function buyMetal(save: Save, metal: Metal): boolean {
   save.coins -= METALS[metal].price;
   save.metals.push(metal);
   return true;
+}
+
+/** Schicht verbuchen: Coins und beste Note; true = neue Schicht frei */
+export function bookShift(save: Save, level: number, grade: number, coins: number): boolean {
+  save.coins += Math.max(0, Math.round(coins));
+  if (grade < 4 || level > save.grades.length) return false;
+  const next = level === save.grades.length;
+  save.grades[level] = Math.max(save.grades[level] ?? 0, grade);
+  return next && level + 1 < DUTIES.length;
 }
