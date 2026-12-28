@@ -49,8 +49,8 @@ const panel = createPanel({
   save, touch,
   changed: () => {
     persist();
-    // nach dem Kauf gleich bauen, nicht erst beim Start
-    setTimeout(() => battle.prepare(jetFor(save.owned)), 60);
+    // beim Montieren gleich bauen, nicht erst beim Start
+    setTimeout(() => battle.prepare(jetFor(Object.values(save.loadout))), 60);
   },
   show: (loadout) => workshop.setLoadout(loadout),
   start: () => void startMission(shipById(save.target)!),
@@ -91,7 +91,7 @@ async function startMission(def: ShipDef): Promise<void> {
   news = '';
   Object.assign(pace, { frames: -10, sum: 0, settled: false });
   panel.root.hidden = true;
-  battle.begin(def, save.loadout, jetFor(save.owned));
+  battle.begin(def, save.loadout, jetFor(Object.values(save.loadout)));
   hud.begin(battle.mission!, hint());
 }
 
@@ -269,7 +269,7 @@ function draw(now: number, dt: number): void {
 
 resize();
 panel.setThumbs(workshop.thumbnails(192), shipThumbs(renderer, battle.envMap));
-battle.prepare(jetFor(save.owned));
+battle.prepare(jetFor(Object.values(save.loadout)));
 await battle.warmUp();
 resize();
 last = performance.now();

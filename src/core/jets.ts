@@ -21,8 +21,8 @@ const NEEDS: Partial<Record<PartId, JetTier>> = {
   'nose-2': 2, 'body-2': 2, 'nose-3': 3, 'body-3': 3, 'nose-4': 4
 };
 
-/** Der beste Jet, den die gekauften Teile freischalten (wird nie wieder schlechter) */
-export function jetFor(owned: readonly PartId[]): JetDef {
-  const tier = owned.reduce<number>((best, id) => Math.max(best, NEEDS[id] ?? 1), 1);
+/** Der Jet, den diese Teile brauchen: für die montierten der Träger, für alle gekauften der beste bisher */
+export function jetFor(parts: readonly PartId[]): JetDef {
+  const tier = parts.reduce<number>((best, id) => Math.max(best, NEEDS[id] ?? 1), 1);
   return JETS[tier - 1]!;
 }
