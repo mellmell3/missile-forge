@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Prüfseite Werkstatt</title>
+<style>
+html,body{margin:0;height:100%;background:#0c1014;overflow:hidden;touch-action:none}
+canvas{display:block;position:absolute;inset:0;width:100%;height:100%}
+#free{position:absolute;outline:1px dashed #f80;pointer-events:none;display:none}
+#panel{position:absolute;background:#11161be8;border:1px solid #2a323a;box-sizing:border-box;pointer-events:none;display:none}
+#sheet{position:absolute;inset:0;background:#11161b;display:none;flex-wrap:wrap;gap:12px;padding:16px;align-content:flex-start;font:12px system-ui;color:#9aa6b0}
+</style>
+</head>
+<body><canvas id="c"></canvas><div id="free"></div><div id="panel"></div><div id="sheet"></div><script type="module" src="./workshop.ts"></script></body>
+</html>

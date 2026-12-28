@@ -4,7 +4,7 @@ import { PARTS, SLOTS, STARTER, partsOf, statsOf, type Loadout } from '../src/co
 import { SHIPS } from '../src/core/ships.ts';
 import { applyHit, fire, isOver, MISSILES, newMission, payout } from '../src/core/mission.ts';
 import { buy, equip, isUnlocked, loadSave, newSave, parseSave, storeSave } from '../src/core/save.ts';
-import { direction, hitMargin, launch, STEP, stepFlight, sweepBoxes, toShip, type Box } from '../src/core/flight.ts';
+import { direction, hitMargin, launch, snapToBoxes, STEP, stepFlight, sweepBoxes, toShip, type Box } from '../src/core/flight.ts';
 import { waveHeight, waveSlope, WAVES } from '../src/core/waves.ts';
 
 const all: Loadout[] = partsOf('nose').flatMap((n) => partsOf('body').flatMap((b) => partsOf('wings').flatMap((w) =>
@@ -105,6 +105,7 @@ test('Treffer: auch schnell und auf kleine Boote', () => {
   assert.ok(hit && Math.abs(hit.y - 1) < 1e-6);
   assert.equal(sweepBoxes({ x: 9, y: 60, z: 0 }, { x: 9, y: -60, z: 0 }, boxes, 0), null);
   assert.ok(hitMargin(7) > hitMargin(142));
+  assert.deepEqual(snapToBoxes({ x: 5, y: 0.5, z: -9 }, boxes), { x: 3, y: 0.5, z: -1.2 });
   // toShip ist die Umkehrung von rotation.y
   const h = 0.7; const l = { x: 5, z: 2 };
   const w = { x: 10 + Math.cos(h) * l.x + Math.sin(h) * l.z, y: 1, z: -4 - Math.sin(h) * l.x + Math.cos(h) * l.z };

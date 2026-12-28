@@ -1,0 +1,56 @@
+/** Nur für Prüfungen: spielt selbst und startet jedes Schiff (window.game in der Konsole). */
+import type { Battle } from '../src/game/battle.ts';
+import type { Input } from '../src/game/input.ts';
+import type { Save } from '../src/core/save.ts';
+import { PARTS, SLOTS, type PartId } from '../src/core/parts.ts';
+import { SHIPS, shipById, type ShipDef } from '../src/core/ships.ts';
+import { waveHeight } from '../src/core/waves.ts';
+
+interface Game { battle: Battle; input: Input; save: Save; renderer: { setAnimationLoop(f: null): void }; draw(now: number, dt: number): void; startMission(def: ShipDef): Promise<void> }
+
+export function attach(game: Game) {
+  const human = game.input.read;
+  const pilot = { on: false, /** Zielfehler in Metern */ missX: 0, missY: 0 };
+  game.input.read = (dt) => {
+    const s = game.battle.state();
+    if (!pilot.on || !s) return human(dt);
+    const { flight: f, track: t, stats, def } = s;
+    const dist = Math.hypot(f.pos.x - t.x, f.pos.z - t.z);
+    const eta = dist / Math.max(60, stats.speed);
+    const x = t.x + Math.cos(t.heading) * t.speed * eta + pilot.missX - f.pos.x;
+    const z = t.z - Math.sin(t.heading) * t.speed * eta - f.pos.z;
+    const y = waveHeight(t.x, t.z, 0) + def.length * 0.03 + pilot.missY + eta * f.fall * 0.5 - f.pos.y;
+    let yaw = Math.atan2(-x, -z) - f.yaw;
+    yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+    const pitch = Math.atan2(y, Math.hypot(x, z)) - f.pitch;
+    const max = (stats.agility * Math.PI) / 180;
+    const c = (v: number) => Math.max(-1, Math.min(1, v));
+    return { x: c((-yaw * 2.2) / max), y: c((pitch * 2.2) / max) };
+  };
+  let clock = 0;
+  return {
+    pilot,
+    /** Uhr anhalten und in festen Schritten weiterrechnen, bis until() stimmt (für schnelle, gleiche Bilder) */
+    run(until: () => boolean, max = 60): number {
+      game.renderer.setAnimationLoop(null);
+      let t = 0;
+      while (t < max && !until()) {
+        game.battle.update(1 / 60);
+        t += 1 / 60;
+      }
+      game.draw((clock += 16), 0);
+      return t;
+    },
+    /** Schiff starten, auch wenn es noch gesperrt ist; best = beste Rakete montieren */
+    go(id: string, best = false) {
+      const i = SHIPS.findIndex((s) => s.id === id);
+      for (const s of SHIPS.slice(0, i)) game.save.sunk[s.id] ??= 1;
+      if (best) for (const slot of SLOTS) {
+        const part = PARTS.filter((p) => p.slot === slot).at(-1)!.id as PartId;
+        if (!game.save.owned.includes(part)) game.save.owned.push(part);
+        game.save.loadout[slot] = part;
+      }
+      void game.startMission(shipById(id)!);
+    }
+  };
+}

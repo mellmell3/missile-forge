@@ -162,6 +162,9 @@ let last = 0;
 function frame(now: number): void {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
+  draw(now, dt);
+}
+function draw(now: number, dt: number): void {
   if (screen === 'workshop') {
     workshop.update(now / 1000, dt);
     renderer.render(workshop.scene, workshop.camera);
@@ -184,4 +187,8 @@ renderer.setAnimationLoop(frame);
 loading.classList.add('gone');
 setTimeout(() => loading.remove(), 700);
 
-if (import.meta.env.DEV) Object.assign(window, { game: { save, battle, workshop, panel, hud, input, renderer, startMission, toWorkshop, finish, frame } });
+if (import.meta.env.DEV) {
+  const { attach } = await import('../dev/pilot.ts');
+  const game = { save, battle, workshop, panel, hud, input, renderer, startMission, toWorkshop, finish, draw };
+  Object.assign(window, { game: Object.assign(game, attach(game)) });
+}

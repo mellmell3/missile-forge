@@ -114,6 +114,21 @@ export function sweepBoxes(a: Vec3, b: Vec3, boxes: readonly Box[], margin: numb
   return { x: a.x + d[0]! * best, y: a.y + d[1]! * best, z: a.z + d[2]! * best };
 }
 
+/** Nächster Punkt auf (oder in) einem der Kästen, damit die Explosion am Schiff sitzt */
+export function snapToBoxes(p: Vec3, boxes: readonly Box[]): Vec3 {
+  let best = p;
+  let bestD = Infinity;
+  for (const { min, max } of boxes) {
+    const q = { x: clamp(p.x, min[0], max[0]), y: clamp(p.y, min[1], max[1]), z: clamp(p.z, min[2], max[2]) };
+    const d = (q.x - p.x) ** 2 + (q.y - p.y) ** 2 + (q.z - p.z) ** 2;
+    if (d < bestD) {
+      bestD = d;
+      best = q;
+    }
+  }
+  return best;
+}
+
 /** Weltpunkt → Schiffsraum (nur Ort und Kurs; Wellenschaukeln fängt der Rand auf) */
 export function toShip(p: Vec3, ship: { x: number; y: number; z: number; heading: number }): Vec3 {
   const x = p.x - ship.x;

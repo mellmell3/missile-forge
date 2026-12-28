@@ -1,0 +1,1551 @@
+/**
+ * Raketenteile und zusammengebaute Rakete. Alles erfunden, alles im Code erzeugt.
+ * Achsen: -Z Spitze, Ursprung in der Mitte. Flügel und Ruder stehen im X (45°),
+ * damit unten Platz für den Ständer und dazwischen für die Lufteinläufe bleibt.
+ */
+import {
+  AddEquation, BufferAttribute, BufferGeometry, Color, CustomBlending, DataTexture, DoubleSide, Group,
+  InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh,
+  MeshStandardMaterial, OneFactor, RepeatWrapping, RGBAFormat, ShaderMaterial, Sphere, UniformsLib, UniformsUtils,
+  Vector3, Vector4, ZeroFactor, type Object3D
+} from 'three';
+import type { CreateMissile, CreatePart } from '../contracts.ts';
+import { partById, SLOTS, type Loadout, type PartId, type Slot } from '../core/parts.ts';
+
+/** Radius des Körpers = Anschluss aller Teile */
+export const RADIUS = 0.225;
+const R = RADIUS;
+const GIRTH = 2 * Math.PI * R;
+/** Länge einer Kachel der Blechtextur in Metern (Umfang × HULL_V) */
+const HULL_V = 1.6;
+
+const LENGTHS: Record<Exclude<PartId, `wings-${string}`>, number> = {
+  'nose-1': 0.56, 'nose-2': 1.12, 'nose-3': 0.92, 'nose-4': 1.24,
+  'body-1': 2.72, 'body-2': 3.28, 'body-3': 3.86,
+  'engine-1': 0.52, 'engine-2': 0.78, 'engine-3': 0.9
+};
+const lengthOf = (id: PartId): number => LENGTHS[id as keyof typeof LENGTHS] ?? 0;
+
+// ───────────────────────────── Farbtöne ─────────────────────────────
+
+/** Oberfläche: Farbe (linear), Metall, Rauheit, Kantenabrieb, Blechfugen (negativ = im Schatten) */
+export interface Tone { c: readonly [number, number, number]; m: number; r: number; w: number; h: number }
+export function tone(hex: number, m: number, r: number, w = 0, h = 0): Tone {
+  const c = new Color(hex);
+  return { c: [c.r, c.g, c.b], m, r, w, h };
+}
+const paint = (hex: number, r = 0.52, h = 0): Tone => tone(hex, 0, r, 0.95, h);
+
+const STEEL = tone(0xa9adb0, 1, 0.34);
+const IRON = tone(0x64686c, 1, 0.44);
+const DARK_IRON = tone(0x3a3d41, 1, 0.5);
+const RUBBER = tone(0x191b1d, 0, 0.82);
+const VOID = tone(0x0a0b0c, 0, 0.95, 0, -1);
+const SOOT = tone(0x1b1a1a, 0.6, 0.75, 0, -0.8);
+const GLASS = tone(0x4b6478, 0.95, 0.05);
+const IRIS = tone(0x8f9498, 1, 0.2);
+const PUPIL = tone(0x7c2c16, 0.9, 0.07);
+const RED = paint(0x521f19, 0.6);
+const MARK = paint(0x8d8b80, 0.6);
+
+// ───────────────────────────── Geometrie-Baukasten ─────────────────────────────
+
+type P = readonly [number, number, Tone?];
+type V = readonly [number, number, number];
+
+/** Sammelt Flächen für eine einzige Geometrie (ein Zeichenaufruf). */
+export class Builder {
+  private pos: number[] = [];
+  private nor: number[] = [];
+  private uv: number[] = [];
+  private dec: number[] = [];
+  private col: number[] = [];
+  private pbr: number[] = [];
+  private idx: number[] = [];
+  private m = new Matrix4();
+  private p = new Vector3();
+
+  get count(): number { return this.pos.length / 3; }
+
+  /** Zeichnet innerhalb von draw um m verschoben/gedreht */
+  at(m: Matrix4, draw: () => void): void {
+    const old = this.m.clone();
+    this.m.multiply(m);
+    draw();
+    this.m.copy(old);
+  }
+
+  /** draw rundherum, z = Drehung um die Längsachse; lokale +Y zeigt nach aussen */
+  around(count: number, start: number, draw: (i: number) => void): void {
+    for (let i = 0; i < count; i++) {
+      this.at(new Matrix4().makeRotationZ(start + (i / count) * 2 * Math.PI - Math.PI / 2), () => draw(i));
+    }
+  }
+
+  vertex(x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, t: Tone, wear = 0, du = 0, dv = 0): number {
+    const p = this.p.set(x, y, z).applyMatrix4(this.m);
+    this.pos.push(p.x, p.y, p.z);
+    p.set(nx, ny, nz).transformDirection(this.m);
+    this.nor.push(p.x, p.y, p.z);
+    this.uv.push(u, v);
+    this.dec.push(du, dv);
+    this.col.push(t.c[0], t.c[1], t.c[2]);
+    this.pbr.push(t.m, t.r, wear * t.w, t.h);
+    return this.count - 1;
+  }
+
+  tri(a: number, b: number, c: number): void { this.idx.push(a, b, c); }
+
+  /** Ebenes Vieleck; dreht sich selbst nach aussen (normal). Punkte im Kreis. */
+  poly(points: readonly V[], normals: V | readonly V[], t: Tone, wear: number | readonly number[] = 0): void {
+    const each = Array.isArray(normals[0]) ? (normals as readonly V[]) : null;
+    const n = each ? each[0]! : (normals as V);
+    const [a, b, c] = [points[0]!, points[1]!, points[2]!];
+    const e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as const;
+    const f = [c[0] - a[0], c[1] - a[1], c[2] - a[2]] as const;
+    const s = each ? each.reduce((q, k) => [q[0] + k[0], q[1] + k[1], q[2] + k[2]], [0, 0, 0]) : n;
+    const flip = (e[1] * f[2] - e[2] * f[1]) * s[0]! + (e[2] * f[0] - e[0] * f[2]) * s[1]! + (e[0] * f[1] - e[1] * f[0]) * s[2]! < 0;
+    // Texturachsen nach der grössten Richtung der Normale
+    const ax = Math.abs(n[0]);
+    const ay = Math.abs(n[1]);
+    const az = Math.abs(n[2]);
+    const ids = points.map((p, i) => {
+      const k = each ? each[i]! : n;
+      const uv: [number, number] = ax >= ay && ax >= az ? [p[1], p[2]] : ay >= az ? [p[0], p[2]] : [p[0], p[1]];
+      return this.vertex(p[0], p[1], p[2], k[0], k[1], k[2], uv[0] + 0.31, uv[1] + 0.17, t, typeof wear === 'number' ? wear : wear[i]!);
+    });
+    for (let i = 1; i < ids.length - 1; i++) {
+      if (flip) this.tri(ids[0]!, ids[i + 1]!, ids[i]!);
+      else this.tri(ids[0]!, ids[i]!, ids[i + 1]!);
+    }
+  }
+
+  /**
+   * Drehteil: Profil [Radius, z] von vorn nach hinten (und innen wieder nach vorn).
+   * Ein Tone in der Liste gilt ab dort; ein Tone am Punkt gibt weiche Übergänge.
+   * Knicke nach aussen werden fein gerundet und reiben sich ab, damit Kanten Licht fangen.
+   */
+  turn(items: readonly (P | Tone)[], seg = 64, bevel = 0.004, v0 = 0): void {
+    interface Pt { r: number; z: number; a: Tone; b: Tone; round?: boolean }
+    let cur = STEEL;
+    let pts: Pt[] = [];
+    for (const it of items) {
+      if (!Array.isArray(it)) {
+        cur = it as Tone;
+        const last = pts.at(-1);
+        if (last) last.b = cur;
+      } else {
+        const [r, z, own] = it as P;
+        pts.push({ r, z, a: own ?? cur, b: own ?? cur });
+      }
+    }
+    pts = pts.filter((p, i) => i === 0 || Math.hypot(p.r - pts[i - 1]!.r, p.z - pts[i - 1]!.z) > 1e-6);
+    const dir = (p: Pt, q: Pt): [number, number, number] => {
+      const l = Math.hypot(q.r - p.r, q.z - p.z);
+      return [(q.r - p.r) / l, (q.z - p.z) / l, l];
+    };
+    const out: Pt[] = [];
+    pts.forEach((p, i) => {
+      const before = pts[i - 1];
+      const after = pts[i + 1];
+      if (before && after) {
+        const d1 = dir(before, p);
+        const d2 = dir(p, after);
+        const cos = d1[0] * d2[0] + d1[1] * d2[1];
+        const convex = d2[0] * d1[1] - d2[1] * d1[0] < 0;
+        const c = Math.min(bevel, d1[2] * 0.3, d2[2] * 0.3);
+        if (cos < 0.85 && convex && c > 0.0004) {
+          out.push({ r: p.r - d1[0] * c, z: p.z - d1[1] * c, a: p.a, b: p.a, round: true });
+          out.push({ r: p.r + d2[0] * c, z: p.z + d2[1] * c, a: p.b, b: p.b });
+          return;
+        }
+      }
+      out.push(p);
+    });
+
+    const n = out.length - 1;
+    const normals = Array.from({ length: n }, (_, i) => {
+      const d = dir(out[i]!, out[i + 1]!);
+      return [d[1], -d[0]] as [number, number];
+    });
+    const joint = (i: number): [number, number] => {
+      // gemeinsame Normale am Punkt i, falls der Übergang weich ist
+      const a = normals[i - 1]!;
+      const b = normals[i]!;
+      const l = Math.hypot(a[0] + b[0], a[1] + b[1]) || 1;
+      return [(a[0] + b[0]) / l, (a[1] + b[1]) / l];
+    };
+    const soft = (i: number) => i > 0 && i < n && normals[i - 1]![0] * normals[i]![0] + normals[i - 1]![1] * normals[i]![1] >= 0.85;
+
+    let prev = '';
+    let ring = -1;
+    const emit = (r: number, z: number, nr: number, nz: number, t: Tone, wear: number, v: number): number => {
+      const key = `${r.toFixed(5)},${z.toFixed(5)},${nr.toFixed(3)},${nz.toFixed(3)},${wear},${t.c.join()},${t.m},${t.r},${t.h}`;
+      if (key === prev) return ring;
+      prev = key;
+      ring = this.count;
+      for (let i = 0; i <= seg; i++) {
+        const a = (i / seg) * 2 * Math.PI - Math.PI / 2;
+        const cs = Math.cos(a);
+        const sn = Math.sin(a);
+        this.vertex(r * cs, r * sn, z, nr * cs, nr * sn, nz, (i / seg) * GIRTH, v, t, wear);
+      }
+      return ring;
+    };
+    const join = (a: number, b: number, tipA: boolean, tipB: boolean) => {
+      for (let i = 0; i < seg; i++) {
+        if (!tipA) this.tri(a + i, a + i + 1, b + i);
+        if (!tipB) this.tri(a + i + 1, b + i + 1, b + i);
+      }
+    };
+    let v = v0;
+    for (let i = 0; i < n; i++) {
+      const p = out[i]!;
+      const q = out[i + 1]!;
+      const [dr, dz, len] = dir(p, q);
+      const flat = normals[i]!;
+      const bev = p.round === true;
+      const n0 = bev ? normals[i - 1]! : soft(i) && !out[i - 1]?.round ? joint(i) : flat;
+      const n1 = bev ? normals[i + 1]! : soft(i + 1) && !q.round ? joint(i + 1) : flat;
+      const w0 = p.b.w > 0 && (bev || out[i - 1]?.round) ? 1 : 0;
+      const w1 = q.a.w > 0 && (bev || q.round) ? 1 : 0;
+      let a = emit(p.r, p.z, n0[0], n0[1], p.b, w0, v);
+      let tip = p.r < 1e-5;
+      // Abrieb bleibt nahe an der Kante
+      const near = Math.min(0.016, len * 0.3);
+      if (!bev && w0 && p.b.w > 0 && len > 0.012) {
+        const b = emit(p.r + dr * near, p.z + dz * near, n0[0], n0[1], p.b, 0, v + near);
+        join(a, b, tip, false);
+        a = b;
+        tip = false;
+      }
+      if (!bev && w1 && q.a.w > 0 && len > 0.012) {
+        const b = emit(q.r - dr * near, q.z - dz * near, n1[0], n1[1], q.a, 0, v + len - near);
+        join(a, b, tip, false);
+        a = b;
+        tip = false;
+      }
+      v += len;
+      const b = emit(q.r, q.z, n1[0], n1[1], q.a, w1, v);
+      join(a, b, tip, q.r < 1e-5);
+    }
+  }
+
+  /** Quader mit gefasten, abgeriebenen Kanten (Mitte und volle Masse) */
+  box(cx: number, cy: number, cz: number, sx: number, sy: number, sz: number, t: Tone, bevel = 0.004): void {
+    const c = [cx, cy, cz];
+    const h = [sx / 2, sy / 2, sz / 2];
+    const e = Math.min(bevel, h[0]! * 0.6, h[1]! * 0.6, h[2]! * 0.6);
+    const point = (v: readonly number[]): V => [c[0]! + v[0]!, c[1]! + v[1]!, c[2]! + v[2]!];
+    const axis = (k: number, s: number): V => [k === 0 ? s : 0, k === 1 ? s : 0, k === 2 ? s : 0];
+    for (let k = 0; k < 3; k++) {
+      const l = (k + 1) % 3;
+      const m = (k + 2) % 3;
+      for (const s of [-1, 1]) {
+        const corner = (a: number, b: number): V => {
+          const v = [0, 0, 0];
+          v[k] = s * h[k]!;
+          v[l] = a * (h[l]! - e);
+          v[m] = b * (h[m]! - e);
+          return point(v);
+        };
+        this.poly([corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)], axis(k, s), t);
+        // Kante zwischen den Seiten k und l, längs m
+        for (const q of [-1, 1]) {
+          const on = (face: number, b: number): V => {
+            const v = [0, 0, 0];
+            v[k] = s * (h[k]! - (face === k ? 0 : e));
+            v[l] = q * (h[l]! - (face === l ? 0 : e));
+            v[m] = b * (h[m]! - e);
+            return point(v);
+          };
+          const nk = axis(k, s);
+          const nl = axis(l, q);
+          this.poly([on(k, -1), on(k, 1), on(l, 1), on(l, -1)], [nk, nk, nl, nl], t, 1);
+        }
+      }
+    }
+    for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) {
+      const v = (k: number): V => point([x * (h[0]! - (k === 0 ? 0 : e)), y * (h[1]! - (k === 1 ? 0 : e)), z * (h[2]! - (k === 2 ? 0 : e))]);
+      this.poly([v(0), v(1), v(2)], [axis(0, x), axis(1, y), axis(2, z)], t, 1);
+    }
+  }
+
+  /**
+   * Flosse: Spannweite +Y, Tiefe Z (vorn = kleines z), Dicke X.
+   * stations von innen nach aussen: [y, z vorn, z hinten, Dicke]; le/te = Breite der Schneiden
+   */
+  fin(stations: readonly (readonly [number, number, number, number])[], t: Tone, le = 0.05, te = 0.03): void {
+    const s = stations.slice();
+    // Zusatzstreifen, damit der Abrieb nur an der Aussenkante liegt
+    const [p, q] = [s.at(-2)!, s.at(-1)!];
+    const k = 1 - Math.min(0.5, 0.022 / Math.max(0.001, q[0] - p[0]));
+    s.splice(-1, 0, [0, 1, 2, 3].map((i) => p[i]! + (q[i]! - p[i]!) * k) as [number, number, number, number]);
+    const blunt = 0.0022;
+    const row = (st: readonly [number, number, number, number], side: number): V[] => {
+      const [y, z0, z1, d] = st;
+      const c = z1 - z0;
+      const l = Math.min(le, c * 0.4);
+      const m = Math.min(te, c * 0.3);
+      return [[side * blunt, y, z0], [(side * d) / 2, y, z0 + l], [(side * d) / 2, y, z1 - m], [side * blunt, y, z1]];
+    };
+    for (let i = 0; i < s.length - 1; i++) {
+      const tipA = i === s.length - 1 ? 1 : 0;
+      const tipB = i + 1 === s.length - 1 ? 1 : 0;
+      for (const side of [-1, 1]) {
+        const a = row(s[i]!, side);
+        const b = row(s[i + 1]!, side);
+        for (let j = 0; j < 3; j++) {
+          const e = [a[j + 1]![0] - a[j]![0], a[j + 1]![1] - a[j]![1], a[j + 1]![2] - a[j]![2]] as const;
+          const f = [b[j]![0] - a[j]![0], b[j]![1] - a[j]![1], b[j]![2] - a[j]![2]] as const;
+          const g = [b[j + 1]![0] - a[j]![0], b[j + 1]![1] - a[j]![1], b[j + 1]![2] - a[j]![2]] as const;
+          const w = Math.hypot(...f) > 1e-6 ? f : g;
+          let nx = e[1] * w[2] - e[2] * w[1];
+          let ny = e[2] * w[0] - e[0] * w[2];
+          let nz = e[0] * w[1] - e[1] * w[0];
+          const l = Math.hypot(nx, ny, nz) * Math.sign(nx * side || 1) || 1;
+          nx /= l; ny /= l; nz /= l;
+          const edge = (at: number, tip: number) => Math.max(tip, at === 0 ? 1 : at === 3 ? 0.8 : 0.12);
+          this.poly([a[j]!, a[j + 1]!, b[j + 1]!, b[j]!], [nx, ny, nz], t,
+            [edge(j, tipA), edge(j + 1, tipA), edge(j + 1, tipB), edge(j, tipB)]);
+        }
+      }
+      const [l1, r1, l2, r2] = [row(s[i]!, -1), row(s[i]!, 1), row(s[i + 1]!, -1), row(s[i + 1]!, 1)];
+      this.poly([l1[0]!, r1[0]!, r2[0]!, l2[0]!], [0, 0.2, -0.98], t, 1);
+      this.poly([l1[3]!, r1[3]!, r2[3]!, l2[3]!], [0, 0.1, 0.99], t, 1);
+    }
+    const [l, r] = [row(s.at(-1)!, -1), row(s.at(-1)!, 1)];
+    this.poly([l[0]!, l[1]!, l[2]!, l[3]!, r[3]!, r[2]!, r[1]!, r[0]!], [0, 1, 0], t, 0.8);
+  }
+
+  /** Kleine Schraube nach +Y */
+  bolt(x: number, y: number, z: number, size: number, t: Tone = STEEL): void {
+    const m = new Matrix4().makeRotationX(Math.PI / 2).setPosition(x, y, z);
+    // turn dreht um Z; nach der Drehung zeigt -Z nach +Y
+    this.at(m, () => this.turn([t, [0, -size * 0.62], [size * 0.74, -size * 0.6], [size, -size * 0.32], [size, size * 0.2]], 8, 0));
+  }
+
+  /** Blechfeld oder Zeichen aus dem Abziehbild-Atlas, auf den Zylinder gelegt. angle = Mitte, z = Mitte */
+  decal(cell: DecalName, angle: number, z: number, length: number, t: Tone, r = R): void {
+    const [x, y, w, h] = DECALS[cell];
+    const arc = (length * h) / w / r;
+    const n = Math.max(2, Math.ceil(arc / 0.1));
+    const first = this.count;
+    for (let i = 0; i <= n; i++) {
+      const a = angle + (i / n - 0.5) * arc;
+      const u = (((a + Math.PI / 2) / (2 * Math.PI)) % 1) * GIRTH;
+      for (let j = 0; j <= 1; j++) {
+        const zz = z + (j - 0.5) * length;
+        this.vertex((r + 0.0012) * Math.cos(a), (r + 0.0012) * Math.sin(a), zz, Math.cos(a), Math.sin(a), 0, u, zz, t, 0,
+          (x + 1 + j * (w - 2)) / ATLAS_W, (y + 1 + (i / n) * (h - 2)) / ATLAS_H);
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      const a = first + i * 2;
+      this.tri(a, a + 2, a + 1);
+      this.tri(a + 2, a + 3, a + 1);
+    }
+  }
+
+  build(): BufferGeometry {
+    const g = new BufferGeometry();
+    const f32 = (a: number[], n: number) => new BufferAttribute(new Float32Array(a), n);
+    g.setAttribute('position', f32(this.pos, 3));
+    g.setAttribute('normal', f32(this.nor, 3));
+    g.setAttribute('uv', f32(this.uv, 2));
+    g.setAttribute('decal', f32(this.dec, 2));
+    g.setAttribute('color', f32(this.col, 3));
+    g.setAttribute('pbr', f32(this.pbr, 4));
+    g.setIndex(new BufferAttribute(this.count > 65535 ? new Uint32Array(this.idx) : new Uint16Array(this.idx), 1));
+    g.computeBoundingBox();
+    g.computeBoundingSphere();
+    return g;
+  }
+}
+
+// ───────────────────────────── Texturen ─────────────────────────────
+
+const ATLAS_W = 1024;
+const ATLAS_H = 512;
+/** Felder im Atlas [x, y, Breite, Höhe]; x ab 768 wird rot gedruckt */
+const DECALS = {
+  panel: [16, 16, 240, 176], hatch: [272, 16, 368, 112], port: [656, 16, 104, 104],
+  lines: [16, 208, 240, 80], center: [272, 144, 104, 104], bars: [392, 144, 176, 72], arrow: [584, 144, 168, 64],
+  chevrons: [16, 304, 480, 56], dashes: [16, 376, 480, 40],
+  warn: [784, 16, 112, 112], stop: [784, 144, 224, 48], redbars: [784, 208, 200, 72]
+} as const;
+export type DecalName = keyof typeof DECALS;
+
+function random(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Kachelbares Wolkenrauschen 0…1 */
+export function clouds(size: number, freq: number, octaves: number, seed: number, gain = 0.5): Float32Array {
+  const out = new Float32Array(size * size);
+  const rnd = random(seed);
+  let amp = 1;
+  let sum = 0;
+  for (let o = 0; o < octaves; o++, freq *= 2, amp *= gain) {
+    sum += amp;
+    const lattice = Float32Array.from({ length: freq * freq }, rnd);
+    const row = new Float32Array(freq + 1);
+    const step = freq / size;
+    for (let y = 0; y < size; y++) {
+      const fy = y * step;
+      const y0 = Math.floor(fy);
+      const ty = fy - y0;
+      const sy = ty * ty * ty * (ty * (ty * 6 - 15) + 10);
+      const a = y0 * freq;
+      const b = ((y0 + 1) % freq) * freq;
+      for (let i = 0; i <= freq; i++) row[i] = lattice[a + (i % freq)]! * (1 - sy) + lattice[b + (i % freq)]! * sy;
+      for (let x = 0; x < size; x++) {
+        const fx = x * step;
+        const x0 = Math.floor(fx);
+        const tx = fx - x0;
+        const sx = tx * tx * tx * (tx * (tx * 6 - 15) + 10);
+        out[y * size + x]! += amp * (row[x0]! * (1 - sx) + row[x0 + 1]! * sx);
+      }
+    }
+  }
+  for (let i = 0; i < out.length; i++) out[i]! /= sum;
+  return out;
+}
+
+function sheet(w: number, h: number, fill: string): CanvasRenderingContext2D {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const c = canvas.getContext('2d', { willReadFrequently: true })!;
+  c.fillStyle = fill;
+  c.fillRect(0, 0, w, h);
+  return c;
+}
+
+export function dataTexture(data: Uint8Array<ArrayBuffer>, w: number, h: number): DataTexture {
+  const t = new DataTexture(data, w, h, RGBAFormat);
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.magFilter = LinearFilter;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 8;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** R Wolken, G Kratzer, B feines Korn, A mittlere Flecken. Kachelt. */
+function bakeGrunge(): DataTexture {
+  const n = 512;
+  const soft = clouds(n, 4, 5, 11, 0.55);
+  const grain = clouds(n, 32, 3, 23, 0.7);
+  const spots = clouds(n, 12, 3, 37);
+  const c = sheet(n, n, '#000');
+  const rnd = random(5);
+  c.lineCap = 'round';
+  for (let i = 0; i < 90; i++) {
+    const a = (rnd() < 0.7 ? Math.PI / 2 : 0) + (rnd() - 0.5) * 0.9;
+    const l = 8 + rnd() ** 3 * 150;
+    const x = rnd() * n;
+    const y = rnd() * n;
+    c.strokeStyle = `rgba(255,255,255,${0.15 + rnd() ** 2 * 0.75})`;
+    c.lineWidth = 0.5 + rnd() * 0.8;
+    for (const ox of [-n, 0, n]) for (const oy of [-n, 0, n]) {
+      c.beginPath();
+      c.moveTo(x + ox, y + oy);
+      c.lineTo(x + ox + Math.cos(a) * l, y + oy + Math.sin(a) * l);
+      c.stroke();
+    }
+  }
+  const scratch = c.getImageData(0, 0, n, n).data;
+  const out = new Uint8Array(n * n * 4);
+  const spread = (v: number, k: number) => Math.max(0, Math.min(255, (0.5 + (v - 0.5) * k) * 255));
+  for (let i = 0; i < n * n; i++) {
+    out[i * 4] = spread(soft[i]!, 2.1);
+    out[i * 4 + 1] = scratch[i * 4]!;
+    out[i * 4 + 2] = spread(grain[i]!, 1.9);
+    out[i * 4 + 3] = spread(spots[i]!, 2);
+  }
+  return dataTexture(out, n, n);
+}
+
+/** Höhenbild + Zeichenbild → RG Normale, B Fuge (dunkel), A Farbe des Zeichens */
+function bakeRelief(height: CanvasRenderingContext2D, marks: CanvasRenderingContext2D, wave: Float32Array | null, strength: number): DataTexture {
+  const w = height.canvas.width;
+  const h = height.canvas.height;
+  const src = height.getImageData(0, 0, w, h).data;
+  const ink = marks.getImageData(0, 0, w, h).data;
+  const at = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) at[i] = src[i * 4]! / 255 + (wave ? wave[i]! : 0);
+  const out = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const up = ((y + h - 1) % h) * w;
+    const down = ((y + 1) % h) * w;
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      const nx = (at[row + ((x + w - 1) % w)]! - at[row + ((x + 1) % w)]!) * strength;
+      const ny = (at[up + x]! - at[down + x]!) * strength;
+      const l = 127 / Math.sqrt(nx * nx + ny * ny + 1);
+      const i = row + x;
+      out[i * 4] = 128 + nx * l;
+      out[i * 4 + 1] = 128 + ny * l;
+      out[i * 4 + 2] = Math.max(0, 128 - src[i * 4]!) * 2;
+      out[i * 4 + 3] = ink[i * 4]!;
+    }
+  }
+  return dataTexture(out, w, h);
+}
+
+const GREY = '#808080';
+function groove(c: CanvasRenderingContext2D, width: number, path: () => void): void {
+  c.beginPath();
+  path();
+  c.strokeStyle = 'rgba(0,0,0,0.3)';
+  c.lineWidth = width * 2.4;
+  c.stroke();
+  c.strokeStyle = '#1c1c1c';
+  c.lineWidth = width;
+  c.stroke();
+}
+function rivet(c: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  c.fillStyle = 'rgba(0,0,0,0.42)';
+  c.beginPath();
+  c.arc(x, y, r + 1, 0, 7);
+  c.fill();
+  c.fillStyle = '#a4a4a4';
+  c.beginPath();
+  c.arc(x, y, r, 0, 7);
+  c.fill();
+}
+function screw(c: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  c.fillStyle = '#404040';
+  c.beginPath();
+  c.arc(x, y, r + 1.2, 0, 7);
+  c.fill();
+  c.fillStyle = '#8c8c8c';
+  c.beginPath();
+  c.arc(x, y, r, 0, 7);
+  c.fill();
+  c.strokeStyle = '#303030';
+  c.lineWidth = 1.4;
+  c.beginPath();
+  c.moveTo(x - r * 0.7, y - r * 0.5);
+  c.lineTo(x + r * 0.7, y + r * 0.5);
+  c.stroke();
+}
+
+/** Blechhaut: u = Umfang, v = HULL_V Meter. Kachelt in beide Richtungen. */
+function bakeHull(): DataTexture {
+  const n = 1024;
+  const c = sheet(n, n, GREY);
+  const seamsV = [40, 552];
+  const seamsU = [[0.14, 0.64], [0.36, 0.86]];
+  for (const y of seamsV) {
+    groove(c, 2.2, () => { c.moveTo(-9, y); c.lineTo(n + 9, y); });
+    for (let x = 11; x < n; x += 21.333) {
+      rivet(c, x, y - 13, 2.3);
+      rivet(c, x, y + 13, 2.3);
+    }
+  }
+  seamsU.forEach((list, k) => {
+    const y0 = seamsV[k]!;
+    const y1 = k ? n + seamsV[0]! : seamsV[1]!;
+    for (const u of list) {
+      const x = u * n;
+      for (const o of k ? [0, -n] : [0]) {
+        groove(c, 1.8, () => { c.moveTo(x, y0 + o); c.lineTo(x, y1 + o); });
+        for (let y = y0 + 34; y < y1 - 26; y += 21) {
+          rivet(c, x - 11, y + o, 2.1);
+          rivet(c, x + 11, y + o, 2.1);
+        }
+      }
+    }
+  });
+  // sanfte Dellen brechen die Spiegelung
+  const wave = clouds(n, 7, 2, 71);
+  for (let i = 0; i < wave.length; i++) wave[i]! *= 1.5;
+  return bakeRelief(c, sheet(n, n, '#000'), wave, 1.6);
+}
+
+function roundRect(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r);
+  c.closePath();
+}
+
+function bakeDecals(): DataTexture {
+  const c = sheet(ATLAS_W, ATLAS_H, GREY);
+  const k = sheet(ATLAS_W, ATLAS_H, '#000');
+  const rnd = random(9);
+  k.fillStyle = k.strokeStyle = '#fff';
+  /** Zeilen wie Schrift, aber ohne lesbare Wörter */
+  const script = (x: number, y: number, w: number, h: number, size: number) => {
+    let cx = x;
+    while (cx < x + w - size) {
+      const l = size * (0.35 + rnd() * 0.5);
+      if (rnd() > 0.16) {
+        k.fillRect(cx, y, l * 0.32, h);
+        if (rnd() > 0.35) k.fillRect(cx, y, l, h * 0.24);
+        if (rnd() > 0.4) k.fillRect(cx, y + h * 0.76, l, h * 0.24);
+        if (rnd() > 0.6) k.fillRect(cx + l * 0.68, y, l * 0.32, h);
+      }
+      cx += l + size * 0.22;
+    }
+  };
+  {
+    const [x, y, w, h] = DECALS.panel;
+    groove(c, 3, () => roundRect(c, x + 14, y + 14, w - 28, h - 28, 18));
+    for (let i = 0; i < 4; i++) for (const yy of [y + 29, y + h - 29]) screw(c, x + 32 + (i * (w - 64)) / 3, yy, 5);
+    for (const xx of [x + 32, x + w - 32]) screw(c, xx, y + h / 2, 5);
+    script(x + 62, y + 66, 120, 12, 13);
+    script(x + 62, y + 88, 80, 12, 13);
+  }
+  {
+    const [x, y, w, h] = DECALS.hatch;
+    groove(c, 3, () => roundRect(c, x + 12, y + 12, w - 24, h - 24, 12));
+    for (let i = 0; i < 7; i++) for (const yy of [y + 25, y + h - 25]) screw(c, x + 28 + (i * (w - 56)) / 6, yy, 4.4);
+    groove(c, 2.4, () => roundRect(c, x + w - 118, y + 42, 72, 28, 8));
+    script(x + 44, y + 48, 150, 14, 15);
+  }
+  {
+    const [x, y, w] = DECALS.port;
+    const m = w / 2;
+    groove(c, 3, () => { c.moveTo(x + m + 38, y + m); c.arc(x + m, y + m, 38, 0, 7); });
+    groove(c, 2, () => { c.moveTo(x + m + 20, y + m); c.arc(x + m, y + m, 20, 0, 7); });
+    for (let i = 0; i < 8; i++) screw(c, x + m + Math.cos((i * Math.PI) / 4) * 29, y + m + Math.sin((i * Math.PI) / 4) * 29, 3.2);
+  }
+  {
+    const [x, y, w] = DECALS.lines;
+    script(x + 8, y + 6, w - 16, 22, 22);
+    script(x + 8, y + 38, w * 0.6, 12, 12);
+    script(x + 8, y + 58, w * 0.75, 12, 12);
+  }
+  {
+    // geviertelter Kreis: Schwerpunkt
+    const [x, y, w] = DECALS.center;
+    const m = w / 2;
+    k.lineWidth = 5;
+    k.beginPath();
+    k.arc(x + m, y + m, 40, 0, 7);
+    k.stroke();
+    for (const a of [0, Math.PI]) {
+      k.beginPath();
+      k.moveTo(x + m, y + m);
+      k.arc(x + m, y + m, 40, a, a + Math.PI / 2);
+      k.fill();
+    }
+  }
+  {
+    const [x, y, w, h] = DECALS.bars;
+    for (let i = 0, cx = x + 8; cx < x + w - 14; i++) {
+      const b = 3 + rnd() * 9;
+      if (i % 2 === 0) k.fillRect(cx, y + 8, b, h - 16);
+      cx += b;
+    }
+  }
+  {
+    const [x, y, w, h] = DECALS.arrow;
+    k.fillRect(x + 50, y + h / 2 - 7, w - 62, 14);
+    k.beginPath();
+    k.moveTo(x + 8, y + h / 2);
+    k.lineTo(x + 56, y + 8);
+    k.lineTo(x + 56, y + h - 8);
+    k.fill();
+  }
+  {
+    const [x, y, w, h] = DECALS.chevrons;
+    for (let i = 0; i < 9; i++) {
+      const cx = x + 10 + i * 51;
+      k.beginPath();
+      k.moveTo(cx, y + 6);
+      k.lineTo(cx + 25, y + 6);
+      k.lineTo(Math.min(x + w - 4, cx + 49), y + h - 6);
+      k.lineTo(cx + 24, y + h - 6);
+      k.fill();
+    }
+  }
+  {
+    const [x, y, w, h] = DECALS.dashes;
+    for (let i = 0; i < 12; i++) k.fillRect(x + 8 + i * ((w - 16) / 12), y + h / 2 - 5, 24, 10);
+  }
+  {
+    const [x, y, w, h] = DECALS.warn;
+    k.lineWidth = 9;
+    k.lineJoin = 'round';
+    k.beginPath();
+    k.moveTo(x + w / 2, y + 14);
+    k.lineTo(x + w - 14, y + h - 18);
+    k.lineTo(x + 14, y + h - 18);
+    k.closePath();
+    k.stroke();
+    k.fillRect(x + w / 2 - 5, y + 44, 10, 26);
+    k.fillRect(x + w / 2 - 5, y + 76, 10, 9);
+  }
+  {
+    const [x, y, w, h] = DECALS.stop;
+    k.fillRect(x + 6, y + 6, w - 12, 8);
+    k.fillRect(x + 6, y + h - 14, w - 12, 8);
+    script(x + 14, y + 20, w - 30, 9, 11);
+  }
+  {
+    const [x, y, w] = DECALS.redbars;
+    script(x + 8, y + 8, w - 16, 26, 26);
+    script(x + 8, y + 46, w * 0.7, 14, 14);
+  }
+  return bakeRelief(c, k, null, 1.5);
+}
+
+// ───────────────────────────── Gemeinsame Bestände (gezählt) ─────────────────────────────
+
+interface Shared {
+  grunge: DataTexture;
+  skin: MeshStandardMaterial;
+  /** eine Flamme für alle Raketen, sonst würde bei jedem Abschuss neu übersetzt */
+  flame: ShaderMaterial;
+  free(): void;
+}
+let shared: Shared | null = null;
+let users = 0;
+
+function makeShared(): Shared {
+  const grunge = bakeGrunge();
+  const hull = bakeHull();
+  const decals = bakeDecals();
+  const skin = new MeshStandardMaterial({ vertexColors: true });
+  skin.name = 'skin';
+  skin.onBeforeCompile = (s) => {
+    s.uniforms.uGrunge = { value: grunge };
+    s.uniforms.uHull = { value: hull };
+    s.uniforms.uDecal = { value: decals };
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>
+attribute vec2 decal;
+attribute vec4 pbr;
+varying vec2 vSkin;
+varying vec2 vDecal;
+varying vec4 vPbr;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vSkin = uv;
+vDecal = decal;
+vPbr = pbr;`);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform sampler2D uGrunge;
+uniform sampler2D uHull;
+uniform sampler2D uDecal;
+varying vec2 vSkin;
+varying vec2 vDecal;
+varying vec4 vPbr;
+// Tangenten aus den Ableitungen, wie in three
+mat3 skinFrame(vec3 p, vec3 n, vec2 q) {
+  vec3 q0 = dFdx(p);
+  vec3 q1 = dFdy(p);
+  vec2 s0 = dFdx(q);
+  vec2 s1 = dFdy(q);
+  vec3 a = cross(q1, n);
+  vec3 b = cross(n, q0);
+  vec3 t = a * s0.x + b * s1.x;
+  vec3 u = a * s0.y + b * s1.y;
+  float d = max(dot(t, t), dot(u, u));
+  float k = d == 0.0 ? 0.0 : inversesqrt(d);
+  return mat3(t * k, u * k, n);
+}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+vec4 skA = texture2D(uGrunge, vSkin * ${(2 / GIRTH).toFixed(5)});
+vec4 skB = texture2D(uGrunge, vSkin * ${(1 / GIRTH).toFixed(5)} + vec2(0.0, 0.37));
+vec4 skH = texture2D(uHull, vSkin * vec2(${(1 / GIRTH).toFixed(5)}, ${(1 / HULL_V).toFixed(5)}));
+vec4 skD = texture2D(uDecal, vDecal);
+float skHull = max(vPbr.w, 0.0);
+float skOpen = 1.0 + min(vPbr.w, 0.0);
+float skPaint = 1.0 - vPbr.x;
+float skVary = smoothstep(0.08, 0.3, vPbr.y);
+float skGroove = max(skH.b * skHull, skD.b);
+float skNoise = skA.b * 0.6 + skB.a * 0.4;
+// Schmutz, Zeichen, Kratzer, abgeriebene Kanten
+diffuseColor.rgb *= mix(1.0, 0.74 + 0.5 * skB.r, skVary);
+diffuseColor.rgb = mix(diffuseColor.rgb, vDecal.x > 0.75 ? vec3(0.27, 0.045, 0.03) : vec3(0.44, 0.44, 0.40),
+  skD.a * 0.9 * smoothstep(0.12, 0.42, skNoise));
+float skChip = smoothstep(0.0, 0.14, vPbr.z - 0.42 - skNoise * 0.72);
+float skBare = skPaint * max(skChip, skA.g * 0.34 * skVary);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.305, 0.31), skBare);
+diffuseColor.rgb *= 1.0 - 0.72 * skGroove;`)
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = vPbr.y + skVary * ((skA.r - 0.5) * 0.2 + (skB.r - 0.5) * 0.24 + skGroove * 0.3);
+roughnessFactor = clamp(mix(roughnessFactor, 0.36, skBare), 0.045, 1.0);`)
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mix(vPbr.x, 1.0, skBare * 0.85);')
+      .replace('#include <normal_fragment_maps>', `{
+  vec2 k = (skH.rg * 2.0 - 1.004) * skHull + (skD.gr * 2.0 - 1.004);
+  normal = normalize(skinFrame(-vViewPosition, normal, vSkin) * vec3(k, 1.0));
+}`)
+      .replace('#include <aomap_fragment>', `float skAo = (1.0 - 0.6 * skGroove) * skOpen;
+reflectedLight.indirectDiffuse *= skAo;
+reflectedLight.indirectSpecular *= skAo;
+reflectedLight.directDiffuse *= mix(skAo, 1.0, 0.4);
+reflectedLight.directSpecular *= skAo;`);
+  };
+  skin.customProgramCacheKey = () => 'missile-skin';
+  const flame = flameMaterial(grunge);
+  return {
+    grunge, skin, flame,
+    free() {
+      // Prozessorseite bleibt; three lädt bei Bedarf wieder hoch
+      for (const t of [grunge, hull, decals]) t.dispose();
+      skin.dispose();
+      flame.dispose();
+    }
+  };
+}
+
+/** Material mit Lack, Metall, Kratzern; braucht Geometrie aus dem Builder */
+export function acquireSkin(): { material: MeshStandardMaterial; flame: ShaderMaterial; grunge: DataTexture; release(): void } {
+  shared ??= makeShared();
+  users++;
+  let held = true;
+  const s = shared;
+  return {
+    material: s.skin,
+    flame: s.flame,
+    grunge: s.grunge,
+    release() {
+      if (!held) return;
+      held = false;
+      if (--users === 0) s.free();
+    }
+  };
+}
+
+const geometries = new Map<string, { geometry: BufferGeometry; users: number }>();
+function takeGeometry(key: string, make: (b: Builder) => void): BufferGeometry {
+  let entry = geometries.get(key);
+  if (!entry) {
+    const b = new Builder();
+    make(b);
+    entry = { geometry: b.build(), users: 0 };
+    geometries.set(key, entry);
+  }
+  entry.users++;
+  return entry.geometry;
+}
+function dropGeometry(key: string): void {
+  const entry = geometries.get(key);
+  if (entry && --entry.users === 0) entry.geometry.dispose();
+}
+
+// ───────────────────────────── Teile ─────────────────────────────
+
+/** Fuge am Anschluss: beide Seiten tauchen leicht ein, es bleibt eine dunkle Linie */
+const JOINT_IN: readonly P[] = [[R - 0.012, -0.012], [R - 0.012, 0.003], [R, 0.003]];
+const jointOut = (z: number): P[] => [[R, z - 0.003], [R - 0.012, z - 0.003], [R - 0.012, z + 0.012]];
+
+/** Bogen als Profilpunkte: f(0…1) → [r, z] */
+const curve = (n: number, f: (t: number) => P): P[] =>
+  Array.from({ length: n + 1 }, (_, i) => f(i / n));
+
+/** Aufgesetzter Ring */
+const hoop = (b: Builder, t: Tone, r: number, z: number, width: number, height: number, seg = 64): void =>
+  b.turn([t, [r - 0.004, z - width / 2], [r + height, z - width / 2], [r + height, z + width / 2], [r - 0.004, z + width / 2]], seg, Math.min(0.005, height * 0.5));
+
+const NOSE: Record<string, (b: Builder) => void> = {
+  'nose-1': (b) => {
+    const base = paint(0x565c5c, 0.5, 0.5);
+    const L = lengthOf('nose-1');
+    const eye = 0.125;
+    const lens = (a: number): readonly [number, number] => [eye * Math.sin(a), eye * (1 - Math.cos(a))];
+    b.turn([
+      ...curve(4, (t) => [...lens(t * 0.3), t < 0.6 ? PUPIL : tone(0x35120c, 0.9, 0.07)] as P), IRIS, ...curve(2, (t) => lens(0.3 + t * 0.09)),
+      GLASS, ...curve(8, (t) => lens(0.39 + t * 0.86)),
+      RUBBER, [0.128, 0.092], [0.134, 0.082], STEEL, [0.152, 0.082], [0.162, 0.094], [0.162, 0.112],
+      base, [0.170, 0.116],
+      ...curve(12, (t) => { const a = 0.857 + t * (Math.PI / 2 - 0.857); return [R * Math.sin(a), 0.36 - 0.355 * Math.cos(a)]; }),
+      [R, 0.4], DARK_IRON, [R + 0.007, 0.4], [R + 0.007, 0.436], base, [R, 0.436], ...jointOut(L)
+    ], 72);
+    b.around(8, Math.PI / 8, () => b.bolt(0, 0.1625, 0.1, 0.008));
+    b.around(4, 0, () => b.box(0, R + 0.002, 0.49, 0.05, 0.016, 0.06, DARK_IRON));
+  },
+  'nose-2': (b) => {
+    const L = lengthOf('nose-2');
+    const radome = tone(0x85877f, 0, 0.44, 0.7);
+    const base = paint(0x474d50, 0.5, 0.4);
+    const z0 = 0.1;
+    const long = 0.9;
+    const rho = (R * R + long * long) / (2 * R);
+    const ogive = (z: number): readonly [number, number] => [Math.sqrt(rho * rho - (long - z) ** 2) + R - rho, z0 + z];
+    b.turn([
+      STEEL, [0, 0], [0.007, 0.006], [0.009, 0.1], ...curve(4, (t) => ogive(0.02 + t * 0.09)),
+      radome, ...curve(16, (t) => ogive(0.11 + t * 0.47)), DARK_IRON, ...curve(2, (t) => ogive(0.58 + t * 0.03)),
+      base, ...curve(10, (t) => ogive(0.61 + t * 0.29)), ...jointOut(L)
+    ], 72);
+    b.around(4, Math.PI / 4, () => {
+      b.fin([[0.16, 0.66, 1.0, 0.026], [0.225, 0.7, 1.0, 0.022], [0.4, 0.88, 1.01, 0.012]], paint(0x363b3e), 0.05, 0.02);
+      b.box(0, 0.213, 0.92, 0.045, 0.03, 0.17, IRON);
+    });
+    b.around(12, 0, () => b.bolt(0, R - 0.004, 1.05, 0.007));
+  },
+  'nose-3': (b) => {
+    const L = lengthOf('nose-3');
+    const armour = paint(0x4a4e4b, 0.56, 0);
+    b.turn([
+      STEEL, [0, 0], [0.075, 0], [0.092, 0.016], [0.092, 0.05], armour, [0.125, 0.05],
+      [0.235, 0.056], [0.3, 0.115], [0.318, 0.16], [0.318, 0.4], DARK_IRON, [0.292, 0.4], [0.292, 0.428],
+      IRON, [0.345, 0.428], [0.345, 0.55], DARK_IRON, [0.3, 0.55], [0.3, 0.572], armour, [0.31, 0.572],
+      ...curve(10, (t) => [0.268 + 0.042 * Math.cos(t * Math.PI), 0.6 + t * 0.2] as const), [R, 0.8], ...jointOut(L)
+    ], 72, 0.007);
+    b.around(16, 0, () => b.bolt(0, 0.345, 0.489, 0.0165));
+    b.around(8, Math.PI / 8, () => {
+      b.box(0, 0.322, 0.282, 0.075, 0.03, 0.215, armour, 0.008);
+      b.bolt(0, 0.337, 0.21, 0.011);
+      b.bolt(0, 0.337, 0.354, 0.011);
+    });
+    b.around(8, 0, () => b.at(new Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, 0.18, 0.054), () => b.bolt(0, 0, 0, 0.015)));
+    b.around(4, 0, () => b.box(0, 0.243, 0.7, 0.045, 0.1, 0.2, IRON, 0.008));
+  },
+  'nose-4': (b) => {
+    const L = lengthOf('nose-4');
+    const skin = paint(0x363b3e, 0.46, 0.8);
+    const B = 0.42;
+    const dome = (z: number): readonly [number, number] => [B * Math.sqrt(Math.max(0, 1 - ((0.56 - z) / 0.51) ** 2)), z];
+    const by = (a: number, c: number, n: number) => curve(n, (t) => dome(a + (c - a) * t));
+    b.turn([
+      STEEL, [0, 0], [0.03, 0], [0.046, 0.014], [0.046, 0.05], IRON, [0.085, 0.052], [0.1, 0.064],
+      skin, [dome(0.066)[0], 0.066],
+      ...curve(8, (t) => dome(0.07 + 0.1 * t * t)), IRON, [dome(0.17)[0] + 0.009, 0.172], [dome(0.2)[0] + 0.009, 0.198], skin, dome(0.2),
+      ...by(0.205, 0.295, 6), MARK, ...by(0.3, 0.312, 1), RED, ...by(0.312, 0.41, 4), MARK, ...by(0.41, 0.422, 1),
+      skin, ...by(0.43, 0.56, 5), [B, 0.66], DARK_IRON, [B + 0.008, 0.66], [B + 0.008, 0.7], skin, [B, 0.7],
+      ...curve(14, (t) => [B - (B - 0.245) * (0.5 - 0.5 * Math.cos(t * Math.PI)), 0.72 + t * 0.34] as const),
+      IRON, [0.262, 1.06], [0.262, 1.13], skin, [R, 1.13], ...jointOut(L)
+    ], 80, 0.005);
+    b.around(20, 0, () => b.at(new Matrix4().makeRotationX(-0.72).setPosition(0, dome(0.185)[0] + 0.009, 0.185), () => b.bolt(0, 0, 0, 0.008)));
+    // versenkte Fenster der Zünder
+    b.around(6, Math.PI / 6, () => b.at(new Matrix4().makeRotationX(-0.36).setPosition(0, dome(0.252)[0], 0.252), () => {
+      b.box(0, 0, 0, 0.09, 0.016, 0.05, DARK_IRON, 0.005);
+      b.box(0, 0.004, 0, 0.066, 0.012, 0.028, GLASS, 0.002);
+    }));
+    b.around(12, 0, () => b.bolt(0, 0.262, 1.095, 0.012));
+    b.around(24, 0, () => b.bolt(0, B + 0.007, 0.68, 0.008));
+    // Streben am Hals
+    b.around(8, 0, () => {
+      b.fin([[0.22, 0.8, 1.05, 0.03], [0.3, 0.8, 0.99, 0.03], [0.385, 0.8, 0.86, 0.03]], IRON, 0.004, 0.004);
+    });
+    b.around(4, Math.PI / 4, () => b.box(0, 0.424, 0.585, 0.06, 0.02, 0.09, DARK_IRON));
+  }
+};
+
+const lugs = (b: Builder, zs: readonly number[]): void => {
+  for (const z of zs) {
+    b.at(new Matrix4(), () => {
+      b.box(0, R + 0.004, z, 0.075, 0.018, 0.15, IRON, 0.005);
+      b.box(0, R + 0.026, z, 0.026, 0.04, 0.085, STEEL, 0.006);
+      b.bolt(0.024, R + 0.012, z - 0.058, 0.008);
+      b.bolt(-0.024, R + 0.012, z - 0.058, 0.008);
+      b.bolt(0.024, R + 0.012, z + 0.058, 0.008);
+      b.bolt(-0.024, R + 0.012, z + 0.058, 0.008);
+    });
+  }
+};
+/** Kabelkanal auf der Seite angle */
+const duct = (b: Builder, angle: number, z0: number, z1: number, t: Tone): void => {
+  b.at(new Matrix4().makeRotationZ(angle - Math.PI / 2), () => {
+    const mid = (z0 + z1) / 2;
+    b.box(0, R + 0.012, mid, 0.07, 0.036, z1 - z0, t, 0.009);
+    for (const [z, s] of [[z0, -1], [z1, 1]] as const) b.box(0, R + 0.004, z + s * 0.03, 0.05, 0.024, 0.08, DARK_IRON, 0.008);
+    const n = Math.max(2, Math.round((z1 - z0) / 0.42));
+    for (let i = 0; i <= n; i++) {
+      const z = z0 + 0.05 + ((z1 - z0 - 0.1) * i) / n;
+      b.box(0, R + 0.009, z, 0.105, 0.05, 0.03, IRON, 0.005);
+      b.bolt(0.043, R + 0.034, z, 0.006);
+      b.bolt(-0.043, R + 0.034, z, 0.006);
+    }
+  });
+};
+
+const BODY: Record<string, (b: Builder) => void> = {
+  'body-1': (b) => {
+    const L = lengthOf('body-1');
+    const skin = paint(0x5b6052, 0.55, 1);
+    const band = paint(0x3e4337, 0.55, 0);
+    b.turn([skin, ...JOINT_IN, [R, 0.16], band, [R + 0.004, 0.16], [R + 0.004, 0.27], skin, [R, 0.27],
+      [R, L - 0.12], IRON, [R + 0.005, L - 0.12], [R + 0.005, L - 0.07], skin, [R, L - 0.07], ...jointOut(L)]);
+    hoop(b, IRON, R, 0.84, 0.045, 0.007);
+    lugs(b, [L * 0.36, L * 0.62]);
+    for (const a of [0, Math.PI]) {
+      b.decal('panel', a, 1.12, 0.3, skin);
+      b.decal('lines', a + 0.1, 0.56, 0.27, skin);
+      b.decal('warn', a - 0.75, 0.6, 0.12, skin);
+      b.decal('center', a + 0.6, L / 2 + 0.02, 0.11, skin);
+      b.decal('arrow', a - 0.5, 1.5, 0.17, skin);
+      b.decal('port', a + 0.05, 1.62, 0.12, skin);
+    }
+  },
+  'body-2': (b) => {
+    const L = lengthOf('body-2');
+    const skin = paint(0x58636a, 0.5, 1);
+    const light = paint(0x7b8383, 0.52, 0);
+    b.turn([skin, ...JOINT_IN, [R, 0.1], light, [R, 0.24], skin, [R, 0.29], light, [R, 0.32], skin,
+      [R, L - 0.12], IRON, [R + 0.005, L - 0.12], [R + 0.005, L - 0.07], skin, [R, L - 0.07], ...jointOut(L)], 64, 0.004, 0.62);
+    // Schelle mit Schrauben
+    const belt = 0.92;
+    hoop(b, IRON, R, belt, 0.13, 0.014);
+    hoop(b, STEEL, R + 0.012, belt, 0.03, 0.008);
+    b.around(12, 0.13, () => { b.bolt(0, R + 0.014, belt - 0.043, 0.01); b.bolt(0, R + 0.014, belt + 0.043, 0.01); });
+    lugs(b, [L * 0.38, L * 0.62]);
+    for (const a of [0, Math.PI]) {
+      duct(b, a, 1.08, 1.98, paint(0x454e54, 0.55));
+      b.decal('hatch', a + 0.05, 0.6, 0.38, skin);
+      b.decal('stop', a + 0.78, 0.62, 0.2, skin);
+      b.decal('lines', a - 0.62, 1.42, 0.26, skin);
+      b.decal('panel', a + 0.72, 1.62, 0.28, skin);
+      b.decal('center', a - 0.62, 1.78, 0.1, skin);
+    }
+  },
+  'body-3': (b) => {
+    const L = lengthOf('body-3');
+    const skin = paint(0x50575c, 0.46, 1);
+    const pale = paint(0x747a78, 0.5, 1);
+    const cuts = [0.5, 1.16, 2.06, 2.72] as const;
+    b.turn([skin, ...JOINT_IN, [R, cuts[0]], pale, [R, cuts[1]], skin, [R, cuts[2]], skin, [R, cuts[3]],
+      skin, [R, L - 0.12], IRON, [R + 0.005, L - 0.12], [R + 0.005, L - 0.07], skin, [R, L - 0.07], ...jointOut(L)], 64, 0.004, 0.3);
+    for (const z of cuts) {
+      hoop(b, STEEL, R, z, 0.075, 0.016);
+      hoop(b, DARK_IRON, R, z - 0.052, 0.028, 0.009);
+      hoop(b, DARK_IRON, R, z + 0.052, 0.028, 0.009);
+      b.around(16, 0, () => b.bolt(0, R + 0.016, z, 0.0085, IRON));
+    }
+    lugs(b, [L * 0.38, L * 0.64]);
+    for (const a of [0, Math.PI]) {
+      duct(b, a, 1.27, 1.95, paint(0x33383c, 0.5));
+      duct(b, a, 2.17, 2.61, paint(0x33383c, 0.5));
+      b.decal('hatch', a, 0.83, 0.42, pale);
+      b.decal('redbars', a + 0.72, 0.8, 0.24, pale);
+      b.decal('chevrons', a - 0.62, 0.83, 0.42, pale);
+      b.decal('panel', a + 0.75, 1.5, 0.29, skin);
+      b.decal('panel', a + 0.75, 1.84, 0.29, skin);
+      b.decal('lines', a - 0.68, 1.6, 0.3, skin);
+      b.decal('center', a - 0.68, 1.9, 0.1, skin);
+      b.decal('port', a + 0.7, 2.36, 0.12, skin);
+      b.decal('bars', a - 0.66, 2.38, 0.18, skin);
+      b.decal('lines', a + 0.02, 0.27, 0.24, skin);
+    }
+  }
+};
+
+/** Flügel richten sich nach der Körperlänge; Ruder werden einzeln bewegt. */
+interface WingPlan {
+  /** Drehachse der Ruder, z im Körper */
+  hinge(body: number): number;
+  fixed(b: Builder, body: number): void;
+  /** ein Ruder, radial +Y, Ursprung = Drehachse auf der Raketenachse */
+  fin(b: Builder): void;
+  /** Körperlänge fürs Vorschaubild und Bereich der Trägerhülse */
+  show: { body: number; from: number };
+}
+const WING_TONES = { klein: paint(0x363c3f, 0.66), delta: paint(0x4d5453, 0.66, 0.55), kreuz: paint(0x434944, 0.66, 0.5) };
+const boss = (b: Builder, z: number, size = 0.055): void => {
+  b.around(4, Math.PI / 4, () => {
+    const m = new Matrix4().makeRotationX(Math.PI / 2).setPosition(0, R, z);
+    b.at(m, () => b.turn([IRON, [0, -0.02], [size * 0.8, -0.02], [size, -0.006], [size, 0.02]], 24, 0.003));
+  });
+};
+const WINGS: Record<string, WingPlan> = {
+  'wings-1': {
+    hinge: (n) => n - 0.34,
+    fixed: (b, n) => {
+      hoop(b, WING_TONES.klein, R, n - 0.35, 0.36, 0.009);
+      hoop(b, IRON, R + 0.006, n - 0.525, 0.03, 0.008);
+      hoop(b, IRON, R + 0.006, n - 0.175, 0.03, 0.008);
+      boss(b, n - 0.34);
+    },
+    fin: (b) => {
+      b.fin([[R + 0.02, -0.2, 0.17, 0.034], [R + 0.36, 0.0, 0.19, 0.014]], WING_TONES.klein, 0.06, 0.03);
+      b.box(0, R + 0.035, -0.01, 0.05, 0.03, 0.2, IRON, 0.007);
+    },
+    show: { body: 1.05, from: 0.32 }
+  },
+  'wings-2': {
+    hinge: (n) => n - 0.2,
+    fixed: (b, n) => {
+      const root = Math.min(1.95, n * 0.56);
+      const z1 = n - 0.33;
+      const z0 = z1 - root;
+      hoop(b, WING_TONES.delta, R, z0 + 0.09, 0.06, 0.01);
+      hoop(b, IRON, R, z1 - 0.03, 0.05, 0.01);
+      boss(b, n - 0.2, 0.05);
+      b.around(4, Math.PI / 4, () => {
+        // langer Vorläufer, dann die grosse Fläche
+        b.fin([[R - 0.02, z0, z1, 0.05], [R + 0.05, z0 + 0.24, z1, 0.04], [R + 0.26, z0 + root * 0.52, z1, 0.028], [R + 0.52, z0 + root * 0.8, z1, 0.014]],
+          WING_TONES.delta, 0.07, 0.03);
+        b.box(0, R + 0.008, (z0 + z1) / 2 + 0.1, 0.085, 0.03, root - 0.24, paint(0x4a5150), 0.008);
+        for (let i = 0; i < 6; i++) for (const x of [-0.033, 0.033]) b.bolt(x, R + 0.023, z0 + 0.32 + (i * (root - 0.46)) / 5, 0.006);
+      });
+    },
+    fin: (b) => {
+      b.fin([[R + 0.025, -0.1, 0.15, 0.028], [R + 0.5, -0.1, 0.1, 0.012]], paint(0x3b4143, 0.5), 0.03, 0.03);
+      b.box(0, R + 0.03, 0, 0.045, 0.03, 0.12, IRON, 0.006);
+    },
+    show: { body: 2.5, from: 0.62 }
+  },
+  'wings-3': {
+    hinge: (n) => n - 0.24,
+    fixed: (b, n) => {
+      const mid = 0.12 + n * 0.36;
+      for (const z of [mid - 0.36, mid + 0.36]) {
+        hoop(b, IRON, R, z, 0.07, 0.014);
+        b.around(12, 0.13, () => b.bolt(0, R + 0.014, z, 0.009));
+      }
+      hoop(b, WING_TONES.kreuz, R, mid, 0.62, 0.007);
+      b.around(4, Math.PI / 4, () => {
+        b.fin([[R - 0.01, mid - 0.42, mid + 0.4, 0.052], [R + 0.3, mid - 0.2, mid + 0.4, 0.036], [R + 0.8, mid + 0.14, mid + 0.42, 0.014]],
+          WING_TONES.kreuz, 0.075, 0.04);
+        b.box(0, R + 0.018, mid + 0.01, 0.1, 0.05, 0.66, paint(0x363b3a), 0.012);
+        for (let i = 0; i < 4; i++) for (const x of [-0.036, 0.036]) b.bolt(x, R + 0.043, mid - 0.25 + i * 0.17, 0.008);
+        b.box(0, R + 0.8, mid + 0.28, 0.022, 0.022, 0.32, IRON, 0.006);
+      });
+      hoop(b, WING_TONES.kreuz, R, n - 0.24, 0.2, 0.01);
+      boss(b, n - 0.24, 0.06);
+    },
+    fin: (b) => {
+      // Gitterruder: Rahmen mit Rautengitter
+      const y0 = R + 0.1;
+      const h = 0.36;
+      const w = 0.3;
+      const d = 0.085;
+      const bar = 0.012;
+      const lattice = tone(0x3b4043, 0.8, 0.62);
+      const frame = tone(0x44494c, 0.85, 0.6);
+      const mid = y0 + h / 2;
+      b.box(0, R + 0.05, 0, 0.055, 0.13, 0.07, IRON, 0.008);
+      for (const s of [-1, 1]) {
+        b.box((s * w) / 2, mid, 0, bar * 1.5, h + bar, d + 0.012, frame, 0.004);
+        b.box(0, mid + (s * h) / 2, 0, w, bar * 1.5, d + 0.012, frame, 0.004);
+      }
+      const step = 0.12;
+      for (const s of [-1, 1]) {
+        for (let k = -h; k < w + h; k += step) {
+          // Gerade x = -w/2 + k ± y, auf den Rahmen gekürzt
+          const y1 = Math.max(0, -k);
+          const y2 = Math.min(h, w - k);
+          if (y2 - y1 < 0.02) continue;
+          const c = (y1 + y2) / 2;
+          const m = new Matrix4().makeRotationZ((-s * Math.PI) / 4).setPosition(s * (-w / 2 + k + c), y0 + c, 0);
+          b.at(m, () => b.box(0, 0, 0, bar * 0.55, (y2 - y1) * Math.SQRT2, d, lattice, 0.001));
+        }
+      }
+    },
+    show: { body: 2.1, from: 0.35 }
+  }
+};
+
+/** Anlassfarben von Stahl: vom heissen Hals (Stroh, Purpur, Blau) zum kühlen Rand */
+const HEAT = [
+  tone(0x7d766c, 1, 0.38), tone(0x94805e, 1, 0.35), tone(0x776068, 1, 0.34),
+  tone(0x56617a, 1, 0.34), tone(0x65707a, 1, 0.37), tone(0x74777a, 1, 0.38)
+] as const;
+function heat(t: number): Tone {
+  const x = Math.max(0, Math.min(0.9999, t)) * (HEAT.length - 1);
+  const i = Math.floor(x);
+  const f = x - i;
+  const a = HEAT[i]!;
+  const b = HEAT[i + 1]!;
+  const mix = (p: number, q: number) => p + (q - p) * f;
+  return { c: [mix(a.c[0], b.c[0]), mix(a.c[1], b.c[1]), mix(a.c[2], b.c[2])], m: 1, r: mix(a.r, b.r), w: 0, h: 0 };
+}
+
+/** Stab in der Ebene y/z von Punkt zu Punkt */
+function strut(b: Builder, y0: number, z0: number, y1: number, z1: number, size: number, t: Tone): void {
+  const m = new Matrix4().makeRotationX(-Math.atan2(y1 - y0, z1 - z0)).setPosition(0, (y0 + y1) / 2, (z0 + z1) / 2);
+  b.at(m, () => b.box(0, 0, 0, size, size, Math.hypot(y1 - y0, z1 - z0), t, size * 0.28));
+}
+
+const ENGINE: Record<string, (b: Builder) => void> = {
+  'engine-1': (b) => {
+    const L = lengthOf('engine-1');
+    const skin = paint(0x4b4f49, 0.55, 0.3);
+    b.turn([
+      skin, ...JOINT_IN, [R, 0.04], ...curve(8, (t) => [R - 0.062 * t * t, 0.05 + t * 0.17] as const),
+      IRON, [0.172, 0.22], [0.172, 0.255], DARK_IRON, [0.118, 0.255], [0.1, 0.262],
+      ...curve(8, (t) => [0.1 + 0.052 * t, 0.262 + t * (L - 0.262), heat(0.1 + t * 0.9)] as const),
+      IRON, [0.158, L - 0.004], [0.158, L], [0.14, L], SOOT, ...curve(4, (t) => [0.14 - 0.095 * t, L - t * 0.2] as const), VOID, [0, L - 0.2]
+    ], 64, 0.003);
+    hoop(b, STEEL, 0.142, L - 0.05, 0.016, 0.006);
+    b.around(8, Math.PI / 8, () => b.bolt(0, 0.172, 0.238, 0.009));
+  },
+  'engine-2': (b) => {
+    const L = lengthOf('engine-2');
+    const skin = paint(0x41474c, 0.5, 0.3);
+    const bell = (t: number): number => 0.082 + 0.176 * Math.pow(t, 0.62);
+    const z0 = 0.31;
+    b.turn([
+      skin, ...JOINT_IN, [R, 0.13], IRON, [R + 0.012, 0.13], [R + 0.012, 0.175], DARK_IRON, [0.205, 0.175],
+      ...curve(8, (t) => [0.205 - 0.11 * (1 - Math.cos((t * Math.PI) / 2)) - 0.014 * t, 0.18 + 0.1 * Math.sin((t * Math.PI) / 2)] as const), [0.082, 0.3],
+      ...curve(20, (t) => [bell(t), z0 + t * (L - z0), heat(0.05 + t * 0.95)] as const),
+      STEEL, [bell(1) + 0.008, L - 0.012], [bell(1) + 0.008, L], [bell(1) - 0.012, L],
+      tone(0x4a4440, 0.9, 0.55, 0, -0.45), ...curve(8, (t) => [bell(1 - t) - 0.012, L - t * (L - z0) + 0.001] as const), VOID, [0, z0 + 0.04]
+    ], 72, 0.004);
+    // Verteilerring, Reifen, Streben und Leitungen
+    hoop(b, STEEL, 0.13, 0.36, 0.04, 0.03);
+    for (const t of [0.36, 0.56, 0.78]) hoop(b, IRON, bell(t), z0 + t * (L - z0), 0.014, 0.009);
+    b.around(12, 0.13, () => b.bolt(0, R + 0.012, 0.152, 0.0095));
+    b.around(4, 0, () => {
+      strut(b, 0.196, 0.18, 0.152, 0.37, 0.024, STEEL);
+      b.box(0, 0.196, 0.185, 0.045, 0.03, 0.03, IRON, 0.006);
+    });
+    b.around(4, Math.PI / 4, () => {
+      strut(b, 0.172, 0.2, 0.148, 0.35, 0.036, tone(0x7e6549, 1, 0.38));
+    });
+  },
+  'engine-3': (b) => {
+    const L = lengthOf('engine-3');
+    const skin = paint(0x3a4045, 0.44, 0.4);
+    const dark = paint(0x2b3033, 0.5);
+    b.turn([
+      skin, ...JOINT_IN, [R, 0.06], ...curve(8, (t) => [R + 0.045 * (0.5 - 0.5 * Math.cos(t * Math.PI)), 0.07 + t * 0.12] as const),
+      [0.27, 0.55], IRON, [0.284, 0.55], [0.284, 0.6], DARK_IRON, [0.255, 0.6], [0.255, 0.62],
+      ...curve(10, (t) => [0.262 - 0.055 * t * t, 0.62 + t * (L - 0.62), heat(0.95 - t * 0.75)] as const),
+      IRON, [0.194, L], tone(0x3a3230, 0.9, 0.5, 0, -0.55), ...curve(5, (t) => [0.194 + 0.012 * t, L - t * 0.16] as const),
+      SOOT, [0.2, 0.7], VOID, [0.2, 0.62], [0, 0.62]
+    ], 72, 0.004);
+    // Lamellen der Schubdüse
+    const lobes = 18;
+    b.around(lobes, 0, () => {
+      b.at(new Matrix4().makeRotationX(0.19).setPosition(0, 0.243, 0.755), () => b.box(0, 0, 0, 0.05, 0.012, 0.265, heat(0.42), 0.004));
+    });
+    // innen: Ringe und Kegel
+    for (const r of [0.07, 0.125]) {
+      b.turn([tone(0x5a4a40, 1, 0.45, 0, -0.35), [r, 0.76], [r + 0.012, 0.75], [r + 0.012, 0.79], [r, 0.79], [r, 0.76]], 40, 0.002);
+    }
+    b.turn([tone(0x3d3430, 1, 0.5, 0, -0.3), [0.05, 0.66], ...curve(6, (t) => [0.05 * (1 - t), 0.7 + t * 0.12] as const)], 32, 0);
+    b.around(6, 0, () => b.box(0, 0.1, 0.77, 0.014, 0.19, 0.02, tone(0x4a3d36, 1, 0.5, 0, -0.35), 0.002));
+    // vier Lufteinläufe zwischen den Rudern
+    b.around(4, 0, () => intake(b, skin, dark));
+    b.around(16, Math.PI / 16, () => b.bolt(0, 0.284, 0.575, 0.009));
+  }
+};
+
+/** Einlauf nach +Y: schräger Mund vorn, dunkles Inneres, läuft hinten in die Verkleidung */
+function intake(b: Builder, skin: Tone, dark: Tone): void {
+  const w = 0.085;
+  const y0 = 0.2;
+  const top = 0.4;
+  const lip = 0.014;
+  const mouth = (y: number) => 0.05 + (y - 0.236) * 0.55;
+  const tail = 0.58;
+  // Seiten und Decke mit schräger Vorderkante
+  for (const s of [-1, 1]) {
+    b.poly([[s * w, y0, mouth(y0)], [s * w, top - 0.02, mouth(top)], [s * w, top - 0.02, 0.4], [s * w, 0.27, tail], [s * w, y0, tail]], [s, 0, 0], skin);
+    b.poly([[s * (w - lip), y0, mouth(y0) + 0.004], [s * (w - lip), top - 0.02 - lip, mouth(top) + 0.004], [s * (w - lip), top - 0.02 - lip, 0.36], [s * (w - lip), y0, 0.36]], [-s, 0, 0], VOID);
+    b.poly([[s * w, y0, mouth(y0)], [s * w, top - 0.02, mouth(top)], [s * (w - lip), top - 0.02 - lip, mouth(top) + 0.004], [s * (w - lip), y0, mouth(y0) + 0.004]], [0, 0.4, -0.9], IRON);
+    b.poly([[s * w, top - 0.02, mouth(top)], [s * (w - 0.02), top, mouth(top)], [s * (w - 0.02), top, 0.4], [s * w, top - 0.02, 0.4]], [[s, 0, 0], [0, 1, 0], [0, 1, 0], [s, 0, 0]], skin, 1);
+    b.poly([[s * w, top - 0.02, 0.4], [s * (w - 0.02), top, 0.4], [s * (w - 0.02), 0.285, tail], [s * w, 0.27, tail]], [[s, 0, 0], [0, 0.85, 0.5], [0, 0.85, 0.5], [s, 0, 0]], skin, 0.7);
+  }
+  const x = w - 0.02;
+  b.poly([[-x, top, mouth(top)], [x, top, mouth(top)], [x, top, 0.4], [-x, top, 0.4]], [0, 1, 0], skin);
+  b.poly([[-x, top, 0.4], [x, top, 0.4], [x, 0.285, tail], [-x, 0.285, tail]], [0, 0.85, 0.5], dark);
+  b.poly([[-x, top, mouth(top)], [x, top, mouth(top)], [w - lip, top - 0.02 - lip, mouth(top) + 0.004], [lip - w, top - 0.02 - lip, mouth(top) + 0.004]], [0, 0.4, -0.9], IRON);
+  b.poly([[lip - w, top - 0.02 - lip, mouth(top)], [w - lip, top - 0.02 - lip, mouth(top)], [w - lip, top - 0.02 - lip, 0.36], [lip - w, top - 0.02 - lip, 0.36]], [0, -1, 0], VOID);
+  b.poly([[lip - w, y0, 0.3], [w - lip, y0, 0.3], [w - lip, top, 0.3], [lip - w, top, 0.3]], [0, 0, -1], VOID);
+  // Rampe
+  b.fin([[0.2, 0.0, 0.3, 0.05], [0.285, 0.13, 0.3, 0.05]], DARK_IRON, 0.05, 0.01);
+  for (const z of [0.2, 0.34]) b.box(0, top + 0.002, z, 0.1, 0.008, 0.022, dark, 0.003);
+}
+
+// ───────────────────────────── Flamme ─────────────────────────────
+
+interface FlameLook {
+  length: number;
+  radius: number;
+  diamonds: number;
+  /** Farben: Hülle, Mitte, Kern */
+  outer: readonly [number, number, number];
+  inner: readonly [number, number, number];
+  core: readonly [number, number, number];
+}
+const FLAMES: Record<string, FlameLook> = {
+  'engine-1': { length: 1.7, radius: 0.12, diamonds: 0, outer: [1.0, 0.25, 0.035], inner: [1.0, 0.5, 0.11], core: [1.0, 0.8, 0.45] },
+  'engine-2': { length: 3.1, radius: 0.21, diamonds: 4, outer: [1.0, 0.24, 0.035], inner: [1.0, 0.52, 0.13], core: [1.0, 0.86, 0.56] },
+  'engine-3': { length: 4.1, radius: 0.2, diamonds: 6, outer: [0.85, 0.27, 0.11], inner: [0.72, 0.58, 0.55], core: [0.7, 0.88, 1.0] }
+};
+
+/**
+ * Flamme aus weichen Leuchtkörpern (Gauss-Ellipsoide). Jeder wird zur Kamera gedreht und passend
+ * verkürzt: Von der Seite entsteht ein Strahl, von hinten ein heller Kern.
+ */
+function flameGeometry(id: string): InstancedBufferGeometry {
+  const f = FLAMES[id]!;
+  const g = new InstancedBufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  const shape: number[] = [];
+  const tint: number[] = [];
+  const add = (z: number, sr: number, sz: number, c: readonly number[], power: number, seed: number) => {
+    shape.push(z, sr, sz, seed);
+    tint.push(c[0]! * power, c[1]! * power, c[2]! * power, 0);
+  };
+  const { length: L, radius: r } = f;
+  // Schein um die Düse, Hülle, Strahl, Kern; Leuchtwerte klein, weil sich viele überlagern
+  add(0.05, r * 3.2, r * 3.2, f.outer, 0.022, 0.5);
+  for (let i = 0; i < 11; i++) {
+    const t = i / 10;
+    const wide = 0.6 + 0.62 * Math.sin(Math.min(1, t * 1.7) * Math.PI * 0.5) - 0.35 * t * t;
+    add(t * L * 0.9, r * wide * 0.66, L * 0.075, f.outer, 0.19 * (1 - t * 0.95) ** 1.15, i);
+  }
+  for (let i = 0; i < 9; i++) {
+    const t = i / 8;
+    add(t * L * 0.7, r * (0.42 - 0.17 * t), L * 0.062, f.inner, 0.2 * (1 - t * 0.95) ** 1.05, 20 + i);
+  }
+  for (let i = 0; i < 4; i++) add(i * L * 0.05, r * (0.3 - i * 0.045), L * 0.04, f.core, 0.3 - i * 0.06, 40 + i);
+  const step = r * 2.15;
+  for (let i = 0; i < f.diamonds; i++) {
+    const fade = 1 - i / (f.diamonds + 0.4);
+    add(step * (i + 1), r * 0.23 * (0.7 + fade * 0.45), r * 0.36, f.core, 0.36 * fade ** 1.5, 60 + i);
+  }
+  g.setAttribute('shape', new InstancedBufferAttribute(new Float32Array(shape), 4));
+  g.setAttribute('tint', new InstancedBufferAttribute(new Float32Array(tint), 4));
+  g.instanceCount = shape.length / 4;
+  g.boundingSphere = new Sphere(new Vector3(0, 0, L / 2), L);
+  return g;
+}
+
+function flameMaterial(grunge: DataTexture): ShaderMaterial {
+  const material = new ShaderMaterial({
+    name: 'flame', transparent: true, depthWrite: false, fog: true, side: DoubleSide,
+    blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneFactor,
+    blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor,
+    uniforms: UniformsUtils.merge([UniformsLib.fog, { uFlow: { value: new Vector4() }, uNoise: { value: null } }]),
+    vertexShader: `
+attribute vec4 shape;
+attribute vec4 tint;
+uniform vec4 uFlow; // x Schub, y Zeit
+varying vec2 vQ;
+varying vec4 vFlow;
+varying vec3 vTint;
+#include <common>
+#include <fog_pars_vertex>
+void main() {
+  float amount = uFlow.x;
+  float t = uFlow.y;
+  float seed = shape.w;
+  float flick = 1.0 + 0.13 * sin(t * 41.0 + seed * 5.1) + 0.09 * sin(t * 67.0 + seed * 2.3);
+  float reach = mix(0.35, 1.0, amount) * (1.0 + 0.05 * sin(t * 23.0) + 0.04 * sin(t * 57.0 + 1.0));
+  float sr = shape.y * mix(0.7, 1.0, amount) * (1.0 + 0.05 * sin(t * 53.0 + seed * 3.7));
+  float sz = shape.z * reach;
+  vec4 mvPosition = modelViewMatrix * vec4(0.0, 0.0, shape.x * reach, 1.0);
+  vec3 axis = normalize((modelViewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
+  vec3 view = normalize(mvPosition.xyz);
+  float along = dot(axis, view);
+  vec3 flat3 = axis - view * along;
+  float sine = length(flat3);
+  vec3 e1 = sine > 0.02 ? flat3 / sine : normalize(cross(view, vec3(0.0, 1.0, 0.0)));
+  vec3 e2 = cross(view, e1);
+  float s1 = sqrt(sz * sz * sine * sine + sr * sr * along * along);
+  // von hinten schaut man durch die ganze Länge: heller, aber gebremst
+  float depth = pow(sz / s1, 0.35);
+  vQ = position.xy;
+  mvPosition.xyz += (e1 * position.x * s1 + e2 * position.y * sr) * 2.7;
+  vFlow = vec4((position.x * s1 * 2.7 + shape.x * reach * sine) * 0.55 - t * 3.1, position.y * sr * 2.7 * 1.9 + seed * 0.013, sine, 0.0);
+  vTint = tint.rgb * flick * depth * smoothstep(0.0, 0.25, amount) * mix(0.6, 1.0, amount);
+  gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}`,
+    fragmentShader: `
+uniform sampler2D uNoise;
+varying vec2 vQ;
+varying vec4 vFlow;
+varying vec3 vTint;
+#include <common>
+#include <fog_pars_fragment>
+void main() {
+  float d = dot(vQ, vQ);
+  if (d > 1.0) discard;
+  float g = exp(-3.6 * d) - 0.0273;
+  float n = texture2D(uNoise, vFlow.xy).r;
+  g *= mix(1.0, 0.45 + 1.1 * n, 0.3 + 0.7 * vFlow.z * smoothstep(0.0, 0.5, d));
+  gl_FragColor = vec4(vTint * g, 1.0);
+  #ifdef USE_FOG
+    #ifdef FOG_EXP2
+      gl_FragColor.rgb *= exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
+    #else
+      gl_FragColor.rgb *= 1.0 - smoothstep(fogNear, fogFar, vFogDepth);
+    #endif
+  #endif
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`
+  });
+  material.uniforms.uNoise!.value = grunge;
+  return material;
+}
+
+// ───────────────────────────── Zusammenbau ─────────────────────────────
+
+const FIN_ANGLES = [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4];
+const MAX_DEFLECT = 0.42;
+
+/** Vier Ruder als ein Zeichenaufruf */
+class Fins {
+  readonly mesh: InstancedMesh;
+  private z: number;
+  private m = new Matrix4();
+  private turnY = new Matrix4();
+
+  constructor(geometry: BufferGeometry, material: MeshStandardMaterial, z: number) {
+    this.mesh = new InstancedMesh(geometry, material, 4);
+    this.mesh.name = 'fins';
+    this.mesh.castShadow = this.mesh.receiveShadow = true;
+    this.z = z;
+    this.steer(0, 0);
+    this.mesh.computeBoundingSphere();
+    this.mesh.computeBoundingBox();
+  }
+
+  /** Hinterkante schlägt zur gewünschten Seite aus: rechts → +X, hoch → +Y */
+  steer(x: number, y: number): void {
+    for (let i = 0; i < 4; i++) {
+      const a = FIN_ANGLES[i]!;
+      const d = Math.max(-1, Math.min(1, (x * Math.sin(a) - y * Math.cos(a)) * 1.2)) * MAX_DEFLECT;
+      this.m.makeRotationZ(a - Math.PI / 2).multiply(this.turnY.makeRotationY(d)).setPosition(0, 0, this.z);
+      this.mesh.setMatrixAt(i, this.m);
+    }
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+
+/** Hält Material und Geometrien einer Rakete fest und gibt sie einmal frei */
+class Kit {
+  readonly skin = acquireSkin();
+  private keys: string[] = [];
+
+  mesh(key: string, make: (b: Builder) => void): Mesh {
+    const mesh = new Mesh(this.geometry(key, make), this.skin.material);
+    mesh.name = key;
+    mesh.castShadow = mesh.receiveShadow = true;
+    return mesh;
+  }
+  geometry(key: string, make: (b: Builder) => void): BufferGeometry {
+    this.keys.push(key);
+    return takeGeometry(key, make);
+  }
+  dispose(): void {
+    for (const key of this.keys) dropGeometry(key);
+    this.keys.length = 0;
+    this.skin.release();
+  }
+}
+
+const pick = (loadout: Loadout, slot: Slot): PartId => (partById(loadout[slot])?.slot === slot ? loadout[slot] : (`${slot}-1` as PartId));
+
+/**
+ * Die Gruppe enthält je Steckplatz eine Untergruppe mit dem Namen des Steckplatzes
+ * (nose, body, wings, engine); die Werkstatt schiebt sie einzeln hinein.
+ */
+export const createMissile: CreateMissile = (loadout) => {
+  const kit = new Kit();
+  const group = new Group();
+  group.name = 'missile';
+  const [nose, body, wings, engine] = [pick(loadout, 'nose'), pick(loadout, 'body'), pick(loadout, 'wings'), pick(loadout, 'engine')];
+  const long = lengthOf(body);
+  const length = lengthOf(nose) + long + lengthOf(engine);
+  const front = -length / 2;
+  const slots = {} as Record<Slot, Group>;
+  const start: Record<Slot, number> = {
+    nose: front, body: front + lengthOf(nose), wings: front + lengthOf(nose), engine: front + lengthOf(nose) + long
+  };
+  for (const slot of SLOTS) {
+    const g = new Group();
+    g.name = slot;
+    g.position.z = start[slot];
+    slots[slot] = g;
+    group.add(g);
+  }
+  slots.nose.add(kit.mesh(nose, NOSE[nose]!));
+  slots.body.add(kit.mesh(body, BODY[body]!));
+  slots.engine.add(kit.mesh(engine, ENGINE[engine]!));
+  const plan = WINGS[wings]!;
+  slots.wings.add(kit.mesh(`${wings}/${body}`, (b) => plan.fixed(b, long)));
+  const fins = new Fins(kit.geometry(`${wings}/fin`, (b) => plan.fin(b)), kit.skin.material, plan.hinge(long));
+  slots.wings.add(fins.mesh);
+
+  const flame = new Mesh(flameGeometry(engine), kit.skin.flame);
+  flame.name = 'flame';
+  flame.position.z = lengthOf(engine) - 0.03;
+  flame.renderOrder = 5;
+  flame.visible = false;
+  slots.engine.add(flame);
+  // Schub und Zeit gehören zur Rakete, das Material teilen sich alle
+  const flow = new Vector4();
+  flame.onBeforeRender = () => {
+    (flame.material.uniforms.uFlow!.value as Vector4).copy(flow);
+    flame.material.uniformsNeedUpdate = true;
+  };
+
+  let alive = true;
+  return {
+    group,
+    length,
+    nozzle: new Vector3(0, 0, length / 2),
+    noseCamera: new Vector3(0, 0, front - 0.12),
+    setThrust(amount, time) {
+      const a = Math.max(0, Math.min(1, amount));
+      flame.visible = a > 0.01;
+      // Zeit klein halten, sonst ruckelt das Flackern bei wenig Genauigkeit
+      flow.set(a, time % 1000, 0, 0);
+    },
+    steer: (x, y) => fins.steer(x, y),
+    dispose() {
+      if (!alive) return;
+      alive = false;
+      group.removeFromParent();
+      flame.geometry.dispose();
+      fins.mesh.dispose();
+      kit.dispose();
+    }
+  };
+};
+
+/** Einzelteil um den Ursprung. Freigeben mit part.userData.dispose(). */
+export const createPart: CreatePart = (partId) => {
+  const kit = new Kit();
+  const group: Object3D = new Group();
+  group.name = partId;
+  const slot = partById(partId)?.slot ?? 'nose';
+  const inner = new Group();
+  group.add(inner);
+  if (slot === 'wings') {
+    const plan = WINGS[partId]!;
+    const { body, from } = plan.show;
+    inner.add(kit.mesh(`${partId}/show`, (b) => {
+      plan.fixed(b, body);
+      // kurze Hülse, die die Flossen zusammenhält
+      const cap = (z: number, s: number): P[] => (s < 0
+        ? [[0, z + 0.03], [R - 0.05, z + 0.03], [R - 0.05, z], [R, z]]
+        : [[R, z], [R - 0.05, z], [R - 0.05, z - 0.03], [0, z - 0.03]]);
+      b.turn([DARK_IRON, ...cap(from, -1), paint(0x2c3134, 0.55, 0.4), ...cap(body - 0.02, 1)], 64);
+    }));
+    const fins = new Fins(kit.geometry(`${partId}/fin`, (b) => plan.fin(b)), kit.skin.material, plan.hinge(body));
+    inner.add(fins.mesh);
+    inner.position.z = -(from + body) / 2;
+    group.userData.dispose = () => { fins.mesh.dispose(); kit.dispose(); };
+  } else {
+    const make = { nose: NOSE, body: BODY, engine: ENGINE }[slot][partId]!;
+    const long = lengthOf(partId);
+    inner.add(kit.mesh(partId, make));
+    // Anschlussplatten, damit man nicht hineinsieht
+    inner.add(kit.mesh(`${slot}/${long}/cap`, (b) => {
+      const plate = (z: number, s: number) => {
+        const pts: P[] = [[0, z - s * 0.012], [R * 0.5, z - s * 0.012], [R * 0.55, z - s * 0.002], [R - 0.013, z - s * 0.002]];
+        b.turn([DARK_IRON, ...(s < 0 ? pts : pts.reverse())], 48);
+        b.around(8, 0, () => b.at(new Matrix4().makeRotationX(s < 0 ? -Math.PI / 2 : Math.PI / 2).setPosition(0, R * 0.75, z), () => b.bolt(0, 0, 0, 0.012)));
+      };
+      if (slot !== 'nose') plate(0, -1);
+      if (slot !== 'engine') plate(long, 1);
+    }));
+    inner.position.z = -long / 2;
+    group.userData.dispose = () => kit.dispose();
+  }
+  return group;
+};

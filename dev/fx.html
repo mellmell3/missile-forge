@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Prüfseite Effekte</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+canvas{display:block;width:100vw;height:100vh}
+#bar{position:fixed;left:8px;top:8px;display:flex;gap:6px;flex-wrap:wrap}
+#bar button{font:13px system-ui;padding:6px 10px;background:#0009;color:#ccc;border:1px solid #555;border-radius:6px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="bar" hidden></div>
+<script type="module" src="./fx.ts"></script>
+</body>
+</html>

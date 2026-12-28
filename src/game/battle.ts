@@ -1,6 +1,6 @@
 import { Matrix4, PerspectiveCamera, Quaternion, Scene, Vector3, type WebGLRenderer } from 'three';
 import type { Emitter, Environment, Fx, Missile, Ship } from '../contracts.ts';
-import { DROP_TIME, STEP, direction, hitMargin, launch, stepFlight, sweepBoxes, toShip, type Flight } from '../core/flight.ts';
+import { DROP_TIME, STEP, direction, hitMargin, launch, snapToBoxes, stepFlight, sweepBoxes, toShip, type Flight } from '../core/flight.ts';
 import { applyHit, fire, newMission, type Mission } from '../core/mission.ts';
 import { statsOf, type Loadout, type Stats } from '../core/parts.ts';
 import type { ShipDef } from '../core/ships.ts';
@@ -45,6 +45,8 @@ export interface Battle {
   /** Flug abbrechen, Bild auf das Schiff */
   endFlight(): void;
   leave(): void;
+  /** laufender Flug, für Prüfungen */
+  state(): { flight: Flight; track: Track; stats: Stats; def: ShipDef } | null;
   envMap: Environment['envMap'];
 }
 
@@ -114,6 +116,14 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     quat.setFromRotationMatrix(m4);
   };
 
+  /** Abstand, bei dem das ganze Schiff ins Bild passt, auch im Hochformat */
+  const watchRadius = (type: ShipDef, size: number, heading: number) => {
+    const wide = Math.tan((camera.fov * Math.PI) / 360) * camera.aspect;
+    const half = type.length * (0.44 * Math.abs(Math.cos(heading - watch.angle)) + 0.1) + 3;
+    const depth = type.length * 0.55 * Math.abs(Math.sin(heading - watch.angle));
+    return Math.max(size * 3.6, half / Math.min(0.62, wide) + type.length * 0.12 + depth);
+  };
+
   const impact = (outcome: Outcome, damage: number) => {
     phase = 'impact';
     dropMissile();
@@ -127,21 +137,25 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     const damage = Math.min(stats.damage, mission.hp);
     const down = applyHit(mission, stats.damage);
     ship.hit(at, damage / def.hp, fx);
-    let size = Math.min(20, 4 + stats.damage / 24);
-    if (down) size = Math.max(size, Math.min(26, 3 + def.length * 0.16));
-    fx.explosion(world, size, { water: world.y < size * 0.45 });
-    fx.debris(world, Math.round(10 + size * 1.6), 0.25 + size * 0.05, size * 1.5);
-    fx.sparks(world, Math.round(24 + size * 3), 14 + size * 1.6);
+    // Beim letzten Treffer eher klein, damit man das Auseinanderbrechen sieht; den Rest macht das Schiff selbst
+    const size = down ? Math.min(17, 2.6 + def.length * 0.1) : Math.min(15, 4 + stats.damage / 34);
+    fx.explosion(world, size, { water: local.y < 1.5 });
     if (down) {
       sinking = true;
       ship.sink(at, fx);
+      env.addFoam(world.x, world.z, 4 + def.length * 0.16);
     }
     shake = 1;
     watch.ship = true;
     watch.at.copy(world);
-    watch.radius = Math.max(size * 3.4, def.length * 1.05 + 12);
+    // Abendlicht seitlich im Bild: zeigt Form und Rauch
+    // die Seite wählen, von der man das Schiff mehr quer sieht
+    const sun = Math.atan2(-env.sunDirection.x, -env.sunDirection.z);
+    const across = (a: number) => Math.abs(Math.cos(track!.heading - a));
+    const wider = across(sun + 0.6) > across(sun - 0.6);
+    watch.angle = sun + (wider ? 0.6 : -0.6);
+    watch.radius = watchRadius(def, size, track.heading);
     watch.lift = watch.radius * 0.24 + 3;
-    watch.angle = Math.atan2(camera.position.x - world.x, camera.position.z - world.z) + 0.35;
     impact(down ? 'sunk' : 'hit', damage);
   };
 
@@ -176,7 +190,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     if (near && f.pos.y < ship.height + 12) {
       const pose = { x: track.x, y: ship.group.position.y, z: track.z, heading: track.heading };
       const hit = sweepBoxes(toShip({ x: ax, y: ay, z: az }, pose), toShip(f.pos, pose), ship.boxes, hitMargin(def.length));
-      if (hit) return strike(hit);
+      if (hit) return strike(snapToBoxes(hit, ship.boxes));
     }
     if (f.pos.y <= waveHeight(f.pos.x, f.pos.z, time)) splashDown(f);
   };
@@ -197,10 +211,11 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     roll.setFromAxisAngle(v.set(0, 0, 1), flight.roll * 0.55);
     w.copy(missile.noseCamera).applyQuaternion(quat).add(pos);
     camera.position.lerpVectors(from, w, b);
-    camera.position.y += Math.sin(Math.PI * b) * 1.1;
+    // im Bogen über die Rakete, nie hindurch
+    camera.position.add(v.set(0, Math.sin(Math.PI * b) * 2.3, 0).applyQuaternion(quat));
     camera.quaternion.copy(look).slerp(quat, b);
     camera.quaternion.multiply(roll.slerp(IDENTITY, 1 - (0.25 + 0.75 * b)));
-    missile.group.visible = b < 0.97;
+    missile.group.visible = b < 0.9;
     const rumble = 0.0016 * flight.speed / 130 * (0.4 + b);
     camera.rotateX(Math.sin(time * 71) * rumble);
     camera.rotateY(Math.sin(time * 57 + 1) * rumble);
@@ -355,18 +370,19 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       renderer.render(scene, camera);
       fx.clear();
       scene.remove(m.group, s.group);
+      // s bleibt bestehen: hält den übersetzten Schiffs-Schattierer am Leben
       m.dispose();
-      s.dispose();
     },
     envMap: env.envMap,
+    state: () => (phase === 'fly' && flight && track && def ? { flight, track, stats, def } : null),
     endFlight() {
       if (phase !== 'fly' || !track || !def) return;
       dropMissile();
       watch.ship = true;
       watch.at.set(track.x, 2, track.z);
-      watch.radius = def.length * 1.2 + 16;
-      watch.lift = watch.radius * 0.24 + 3;
       watch.angle = bearing;
+      watch.radius = watchRadius(def, 0, track.heading);
+      watch.lift = watch.radius * 0.24 + 3;
       phase = 'impact';
     },
     leave() {
