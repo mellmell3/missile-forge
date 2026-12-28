@@ -30,6 +30,8 @@ export const icons = {
   close: () => svg('<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>'),
   finger: () => svg('<circle cx="12" cy="12" r="3.2"/><path d="M12 3.2v2.6M12 18.2v2.6M3.2 12h2.6M18.2 12h2.6"/>'),
   tilt: () => svg('<rect x="8" y="4" width="8" height="16" rx="1.8" transform="rotate(18 12 12)"/><path d="M3.5 9.5C3.2 12 3.7 14.4 5 16.4M20.5 14.5c.3-2.500-.2-4.900-1.500-6.900"/>'),
+  sound: () => svg('<path d="M4 9.500v5h3.500l4.500 4V5.500l-4.500 4z"/><path d="M15.500 9.200c1.500 1.600 1.500 4 0 5.600M18 6.800c3 2.900 3 7.500 0 10.400"/>'),
+  mute: () => svg('<path d="M4 9.500v5h3.500l4.500 4V5.500l-4.500 4z"/><path d="M16 9.800l4.500 4.500M20.500 9.800L16 14.300"/>'),
   missile: () => svg('<path d="M12 2.500c2 2 2.700 4.300 2.700 6.500v6.500h-5.400V9c0-2.200.7-4.500 2.700-6.500z" fill="currentColor" stroke="none"/><path d="M9.300 13l-2.800 3.500V19l2.800-1.500M14.700 13l2.800 3.500V19l-2.800-1.500" fill="currentColor" stroke="none"/>')
 };
 

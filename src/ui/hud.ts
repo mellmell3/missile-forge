@@ -154,7 +154,8 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
         move(ring, s.x0, s.y0);
         move(knob, s.x - s.x0, s.y - s.y0);
       }
-      if (hinting && input.used) {
+      // spätestens beim Zielen aus dem Weg
+      if (hinting && (input.used || data.distance < 500)) {
         hinting = false;
         hint.hidden = true;
       }

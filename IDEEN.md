@@ -113,7 +113,7 @@
 | Stand | Thema | Nummern |
 | --- | --- | --- |
 | 1.1 | Grundspiel (fertig) | 1, 2, 5, 7, 8, 9, 12, 13, 18, 23, 28, 29, 30, 31, 38, 45, 47, 65, 68, 76, 77 |
-| 1.2 | Gegenwehr und Ton | 39, 69 |
+| 1.2 | Gegenwehr und Ton (fertig) | 39, 69 |
 | 1.3 | Genauer treffen | 37, 48, 78, 82 |
 | 1.4 | Grössere Schiffe, Teile verbessern | 25, 32, 33 |
 | 1.5 | Anflug und Abwehr | 40, 41, 42, 79, 83 |

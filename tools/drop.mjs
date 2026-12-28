@@ -17,7 +17,7 @@ try {
     const parts = { nose: 'nose-' + c[0], body: 'body-' + c[1], wings: 'wings-' + c[2], engine: 'engine-' + c[3] };
     for (const id of [...need, ...Object.values(parts)]) if (!game.save.owned.includes(id)) game.save.owned.push(id);
     Object.assign(game.save.loadout, parts);
-    game.pilot.on = true;
+    game.pilot.on = game.battle.peace = true;
     game.go('${ship}');
   })()`);
   const shots = [];

@@ -16,7 +16,7 @@ try {
   p.on('crash', () => console.log('[ABSTURZ]'));
   await p.goto('http://localhost:5183/');
   await p.waitForFunction('window.game', null, { timeout: 30000 });
-  await p.evaluate(`document.querySelector('#loading')?.remove(); game.pilot.on = true; game.go('${id}', ${has('--best')}); ${hp ? `game.battle.mission.hp = ${hp}` : ''}`);
+  await p.evaluate(`document.querySelector('#loading')?.remove(); game.pilot.on = game.battle.peace = true; game.go('${id}', ${has('--best')}); ${hp ? `game.battle.mission.hp = ${hp}` : ''}`);
   const snap = (name) => p.screenshot({ path: `${prefix}-${name}.png` });
   const run = (until, max) => p.evaluate(`game.run(() => ${until}, ${max ?? 60})`);
   await run('game.battle.phase === "fly" && game.battle.readout.distance < 450');

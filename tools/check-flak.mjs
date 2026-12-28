@@ -1,0 +1,107 @@
+/** Sonderfälle von Flak und Ton (Testserver auf 5183): node tools/check-flak.mjs */
+import { chromium } from 'playwright-core';
+import assert from 'node:assert/strict';
+const errors = [];
+const open = async () => {
+  const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const p = await b.newPage({ viewport: { width: 1000, height: 625 } });
+  p.on('pageerror', (e) => errors.push(e.stack));
+  p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await p.goto('http://localhost:5183/');
+  await p.waitForFunction('window.game', null, { timeout: 25000 });
+  await p.waitForSelector('#loading', { state: 'detached', timeout: 25000 });
+  return { p, close: () => b.close() };
+};
+const run = (p, until, max = 40) => p.evaluate(`game.run(() => ${until}, ${max})`);
+const banner = (p) => p.textContent('.banner');
+/** Geschütze, die immer treffen (oder nie) */
+const guns = (p, damage, radius) => p.evaluate(`import('/src/core/flak.ts').then(({ GUN_TYPES }) => { for (const g of Object.values(GUN_TYPES)) Object.assign(g, { damage: ${damage}, radius: ${radius} }); })`);
+const parts = (p) => p.evaluate("game.save.loadout = { nose: 'nose-4', body: 'body-3', wings: 'wings-2', engine: 'engine-2' }; game.pilot.on = true;");
+const under = 'game.battle.carry === 0 && game.battle.readout.distance < 1200';
+
+async function shotDown() {
+  const { p, close } = await open();
+  await parts(p); await guns(p, 200, 90);
+  await p.evaluate("game.go('frigate')");
+  for (let shot = 1; shot <= 4; shot++) {
+    await run(p, "game.battle.phase === 'impact'");
+    assert.equal(await banner(p), 'Abgeschossen');
+    assert.equal(await p.evaluate('game.battle.mission.left'), 4 - shot);
+    await run(p, 'false', 1.5);
+    if (shot < 4) {
+      await p.waitForSelector('.sheet .go');
+      assert.equal(await p.textContent('.sheet .go'), shot === 3 ? 'Letzte Rakete' : 'Nächste Rakete');
+      await p.click('.sheet .go');
+      await run(p, 'false', 0.2);
+      assert.equal(await p.evaluate('game.battle.readout.hull'), 1, 'neue Rakete ist heil');
+    }
+  }
+  await p.waitForSelector('.sheet.card');
+  assert.match(await p.textContent('.sheet h2'), /entkommen/);
+  assert.equal(await p.evaluate('game.save.coins'), 0);
+  await close();
+  return 'viermal abgeschossen, Karte kommt';
+}
+
+async function quitAndPause() {
+  const { p, close } = await open();
+  await parts(p); await guns(p, 12, 30);
+  await p.click('.tabs button:nth-child(2)');
+  await p.waitForFunction('game.sound.state().ready === 20', null, { timeout: 9000 });
+  await p.evaluate("game.go('corvette')");
+  await run(p, `${under} && game.battle.readout.hull < 0.9`);
+  // Seite weg: Spiel und Ton halten an
+  await p.evaluate("game.draw(performance.now(), 0); Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); game.draw(performance.now(), 0);");
+  await p.waitForFunction("game.sound.state().context === 'suspended'", null, { timeout: 3000 });
+  await p.evaluate("Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); game.draw(performance.now(), 0);");
+  await p.waitForTimeout(150);
+  assert.equal(await p.evaluate('game.sound.state().context'), 'suspended', 'bleibt bis «Weiter» still');
+  await p.click('.sheet .go');
+  await p.waitForFunction("game.sound.state().context === 'running'", null, { timeout: 3000 });
+  // X mitten im Feuer: nichts getroffen, also gleich zurück in die Werkstatt
+  await p.click('[aria-label="Einsatz beenden"]');
+  assert.ok(await p.isVisible('.purse'));
+  await p.evaluate("window.t = setInterval(() => game.draw(performance.now(), 0.016), 30)");
+  await p.waitForTimeout(3200);
+  const loops = await p.evaluate('game.sound.state().loops');
+  for (const [name, gain] of Object.entries(loops)) assert.ok(name === 'music' ? gain > 0.1 : gain < 0.01, `${name} ${gain}`);
+  // Ton aus mit M und mit dem Knopf wieder an
+  await p.keyboard.press('KeyM');
+  await p.waitForFunction("game.sound.state().context === 'suspended'", null, { timeout: 3000 });
+  assert.equal(await p.evaluate("JSON.parse(localStorage.getItem('missile-forge')).sound"), false);
+  await p.click('[aria-label="Ton an"]');
+  await p.waitForFunction("game.sound.state().context === 'running'", null, { timeout: 3000 });
+  assert.ok(await p.isVisible('[aria-label="Ton aus"]'));
+  await close();
+  return 'Pause, X und Ton an/aus';
+}
+
+async function sinkUnderFire() {
+  const { p, close } = await open();
+  await parts(p); await guns(p, 0, 1);
+  // Geschütze feuern bis zuletzt, damit beim Treffer noch Granaten unterwegs sind
+  await p.evaluate("import('/src/core/flak.ts').then(({ FLAK_STOP }) => Object.assign(FLAK_STOP, { time: 0.2, gap: 40 }))");
+  await p.evaluate("game.go('frigate'); game.battle.mission.hp = 100;");
+  await run(p, "game.battle.phase === 'impact'");
+  assert.equal(await banner(p), 'Versenkt');
+  await p.evaluate('window.shots = 0; const n = game.battle.onNoise; game.battle.onNoise = (k, ...r) => { if (/gun/i.test(k)) shots++; n(k, ...r); };');
+  await run(p, 'false', 14);
+  assert.equal(await p.evaluate('shots'), 0, 'sinkendes Schiff schiesst nicht');
+  await p.screenshot({ path: '.shots/flak/sinkt.png' });
+  const memory = [];
+  for (let i = 0; i < 4; i++) {
+    await p.evaluate("game.toWorkshop(); game.go('frigate')");
+    await run(p, 'game.battle.readout.distance < 2500');
+    memory.push(await p.evaluate('game.renderer.info.memory.geometries'));
+  }
+  assert.ok(memory[3] <= memory[1], `Speicher wächst: ${memory}`);
+  await close();
+  return `Sinken unter Feuer, Speicher ${memory}`;
+}
+
+const stop = setTimeout(() => { console.log('Zeit um'); process.exit(1); }, 45000);
+const done = await Promise.allSettled([shotDown(), quitAndPause(), sinkUnderFire()]);
+clearTimeout(stop);
+for (const d of done) console.log(d.status === 'fulfilled' ? `ok: ${d.value}` : `FEHLER ${d.reason.stack}`);
+console.log(errors.length ? `Seitenfehler:\n${errors.join('\n')}` : 'keine Seitenfehler');
+process.exit(errors.length || done.some((d) => d.status === 'rejected') ? 1 : 0);

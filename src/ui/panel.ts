@@ -8,6 +8,8 @@ export interface Panel {
   root: HTMLElement;
   /** alles neu zeichnen (nach Kauf, Rückkehr aus dem Einsatz …) */
   refresh(): void;
+  /** nur neu zeichnen, die Auswahl bleibt */
+  draw(): void;
   setThumbs(parts: Record<PartId, string>, ships: Partial<Record<ShipId, string>>): void;
   /** Bereich, in dem die Rakete frei zu sehen ist */
   free(): { x: number; y: number; width: number; height: number };
@@ -21,6 +23,8 @@ interface Hooks {
   show(loadout: Loadout): void;
   start(): void;
   steering(): void;
+  sound(): void;
+  heard(kind: 'mount' | 'coins'): void;
 }
 
 export function createPanel(hooks: Hooks): Panel {
@@ -35,7 +39,8 @@ export function createPanel(hooks: Hooks): Panel {
 
   const purse = h('div.purse', { 'aria-label': 'Coins' });
   const steerButton = h('button.round', { type: 'button', onclick: () => hooks.steering() });
-  const top = h('header.top', null, purse, hooks.touch && steerButton);
+  const soundButton = h('button.round', { type: 'button', onclick: () => hooks.sound() });
+  const top = h('header.top', null, purse, h('div.tools', null, hooks.touch && steerButton, soundButton));
   const stats = h('div.stats');
   const tabs = h('div.tabs', { role: 'tablist' });
   const cards = h('div.cards');
@@ -78,6 +83,7 @@ export function createPanel(hooks: Hooks): Panel {
   const pick = (id: PartId) => {
     if (save.owned.includes(id)) {
       preview = null;
+      if (save.loadout[slot] !== id) hooks.heard('mount');
       equip(save, id);
       hooks.changed();
     } else if (preview === id) {
@@ -86,6 +92,8 @@ export function createPanel(hooks: Hooks): Panel {
       const before = jetFor(save.owned);
       if (!buy(save, id)) return;
       preview = null;
+      hooks.heard('coins');
+      hooks.heard('mount');
       hooks.changed();
       const jet = jetFor(save.owned);
       if (jet !== before) note(`Neuer Jet: ${jet.name}`);
@@ -157,6 +165,8 @@ export function createPanel(hooks: Hooks): Panel {
     purse.replaceChildren(icons.coin(), coins(save.coins));
     const tilt = save.steering === 'tilt';
     steerButton.replaceChildren(tilt ? icons.tilt() : icons.finger(), tilt ? 'Neigen' : 'Finger');
+    soundButton.replaceChildren(save.sound ? icons.sound() : icons.mute());
+    soundButton.setAttribute('aria-label', save.sound ? 'Ton aus' : 'Ton an');
     steerButton.setAttribute('aria-label', `Steuerung: ${tilt ? 'Neigen' : 'Finger'}`);
     drawStats();
     drawCards();
@@ -166,6 +176,7 @@ export function createPanel(hooks: Hooks): Panel {
 
   return {
     root,
+    draw,
     refresh() {
       preview = null;
       target = SHIPS.findIndex((s) => s.id === save.target);

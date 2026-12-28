@@ -156,7 +156,8 @@ button:disabled { cursor: default; }
 .foe strong { font: 400 22px/1 var(--label); }
 .foe .bar { height: 5px; margin-top: 5px; background: rgb(12 16 19 / 0.5); }
 .foe .bar b { background: var(--warn); transition: width 0.5s; }
-.tools { display: flex; gap: 8px; width: 96px; justify-content: flex-end; }
+.tools { display: flex; gap: 8px; justify-content: flex-end; }
+.hud .tools { width: 96px; }
 .hud:is(:not([data-flying]), [data-carried]) :is(.mark, .arrow, .aim, .gauges, .tools button:first-child) { visibility: hidden; }
 .mark, .arrow, .aim, .stick { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
 .mark { --r: 20px; }

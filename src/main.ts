@@ -8,6 +8,7 @@ import { allowTilt, createInput } from './game/input.ts';
 import { createRenderer } from './game/renderer.ts';
 import { shipThumbs } from './game/ship-thumbs.ts';
 import { createWorkshop } from './models/workshop.ts';
+import { createSound } from './sound/sound.ts';
 import { createHud } from './ui/hud.ts';
 import { createPanel } from './ui/panel.ts';
 
@@ -41,6 +42,7 @@ input.mode = save.steering;
 const workshop = createWorkshop(renderer);
 workshop.setLoadout(save.loadout);
 
+const sound = createSound(save.sound);
 const persist = () => {
   if (store) storeSave(store, save);
 };
@@ -54,6 +56,8 @@ const panel = createPanel({
   },
   show: (loadout) => workshop.setLoadout(loadout),
   start: () => void startMission(shipById(save.target)!),
+  heard: (kind) => sound.tap(kind),
+  sound: () => toggleSound(),
   steering: async () => {
     if (save.steering === 'finger' && !(await allowTilt())) return panel.note('Neigen geht hier nicht');
     save.steering = save.steering === 'finger' ? 'tilt' : 'finger';
@@ -63,9 +67,19 @@ const panel = createPanel({
     workshop.setLoadout(save.loadout);
   }
 });
+function toggleSound(): void {
+  save.sound = !save.sound;
+  sound.on = save.sound;
+  persist();
+  panel.draw();
+}
 const hud = createHud({ camera: () => battle.toggleCamera(), quit: () => finish() });
 ui.append(panel.root, hud.root);
 const battle = createBattle(renderer, input);
+battle.onNoise = (kind, distance, pan, power) => sound.noise(kind, distance, pan, power);
+document.addEventListener('click', (e) => {
+  if (e.target instanceof Element && e.target.closest('button')) sound.tap('click');
+}, true);
 
 /** Der Hinweis auf die Flak kommt einmal pro Besuch */
 let warned = false;
@@ -146,6 +160,8 @@ function finish(): void {
   battle.endFlight();
   battle.makeRoom();
   cardAt = performance.now();
+  if (mission.hp <= 0) sound.tap('win');
+  if (payout(mission).total) later(mission.hp <= 0 ? 700 : 100, () => sound.tap('coins'));
   hud.result(mission, news, { label: 'Nochmal', go: () => void startMission(mission.ship) }, toWorkshop);
 }
 
@@ -179,6 +195,7 @@ for (const type of ['pointerup', 'pointercancel'] as const)
     workshop.release();
   });
 window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyM' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) toggleSound();
   if (screen !== 'battle' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.code === 'KeyC') battle.toggleCamera();
   if ((e.code === 'Space' || e.code === 'Enter') && !(document.activeElement instanceof HTMLButtonElement)) {
@@ -202,6 +219,8 @@ document.addEventListener('visibilitychange', () => {
   hud.pause(() => {
     input.reset();
     paused = false;
+    // gleich hier: iOS will das Wecken direkt aus dem Tippen
+    sound.held = false;
   });
 });
 // Grafikspeicher weg (Handy war lange im Hintergrund): anhalten, danach sauber neu laden
@@ -259,7 +278,10 @@ function frame(now: number): void {
   last = now;
   draw(now, dt);
 }
+const bench = { place: 'workshop', jet: Infinity, tier: 0, thrust: 0, speed: 0, nose: 0, tense: false } as const;
 function draw(now: number, dt: number): void {
+  if (sound.held !== paused) sound.held = paused;
+  sound.update(screen === 'workshop' ? bench : battle.ear());
   if (screen === 'workshop') {
     workshop.update(now / 1000, dt);
     renderer.render(workshop.scene, workshop.camera);
@@ -285,6 +307,6 @@ setTimeout(() => loading.remove(), 700);
 
 if (import.meta.env.DEV) {
   const { attach } = await import('../dev/pilot.ts');
-  const game = { save, battle, workshop, panel, hud, input, renderer, startMission, toWorkshop, finish, draw };
+  const game = { save, battle, workshop, panel, hud, input, renderer, sound, startMission, toWorkshop, finish, draw };
   Object.assign(window, { game: Object.assign(game, attach(game)) });
 }

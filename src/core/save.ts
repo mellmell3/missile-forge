@@ -10,6 +10,7 @@ export interface Save {
   sunk: Partial<Record<ShipId, number>>;
   target: ShipId;
   steering: Steering;
+  sound: boolean;
 }
 
 const KEY = 'missile-forge';
@@ -17,7 +18,7 @@ type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
 export const newSave = (): Save => ({
   version: 1, coins: 0, owned: PARTS.filter((p) => p.price === 0).map((p) => p.id),
-  loadout: { ...STARTER }, sunk: {}, target: 'dinghy', steering: 'finger'
+  loadout: { ...STARTER }, sunk: {}, target: 'dinghy', steering: 'finger', sound: true
 });
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -52,6 +53,8 @@ export function parseSave(text: string | null): Save {
   const target = shipById(String(raw.target));
   if (target && isUnlocked(save, target.id)) save.target = target.id;
   if (raw.steering === 'tilt') save.steering = 'tilt';
+  // ältere Spielstände kennen das Feld nicht: Ton an
+  if (raw.sound === false) save.sound = false;
   return save;
 }
 

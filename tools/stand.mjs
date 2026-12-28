@@ -1,4 +1,7 @@
-/** Bild für die Tabelle im README: node tools/stand.mjs 1.1 → docs/screenshots/stand-1.1.jpg (Werkstatt, Jet, Flug, Treffer) */
+/**
+ * Bild für die Tabelle im README: node tools/stand.mjs 1.2 → docs/screenshots/stand-1.2.jpg
+ * Vier Szenen, passend zu dem, was im jeweiligen Stand neu ist.
+ */
 import { chromium } from 'playwright-core';
 import { mkdir } from 'node:fs/promises';
 const stand = process.argv[2];
@@ -13,14 +16,51 @@ try {
   await p.waitForSelector('#loading', { state: 'detached' });
   const shots = [];
   const snap = async () => shots.push((await p.screenshot({ type: 'png' })).toString('base64'));
-  await snap();
-  await p.evaluate("game.save.sunk.dinghy = 1; game.pilot.on = true; game.go('trawler'); game.battle.mission.hp = 50; game.run(() => game.battle.carry < 1.95)");
-  await snap();
-  await p.evaluate("game.run(() => game.battle.carry === 0); game.run(() => false, 2.6)");
-  await snap();
-  await p.evaluate("game.run(() => game.battle.phase === 'impact'); game.run(() => false, 2.3)");
-  await p.waitForTimeout(600);
-  await snap();
+  const run = (until) => p.evaluate(`game.run(() => ${until}, 40)`);
+  const scenes = {
+    '1.1': async () => {
+      await snap();
+      await p.evaluate("game.save.sunk.dinghy = 1; game.pilot.on = game.battle.peace = true; game.go('trawler'); game.battle.mission.hp = 50; game.run(() => game.battle.carry < 1.95)");
+      await snap();
+      await p.evaluate("game.run(() => game.battle.carry === 0); game.run(() => false, 2.6)");
+      await snap();
+      await p.evaluate("game.run(() => game.battle.phase === 'impact'); game.run(() => false, 2.3)");
+      await p.waitForTimeout(600);
+      await snap();
+    },
+    '1.2': async () => {
+      const seed = (n) => p.evaluate(`{ let s = ${n}; Math.random = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; }`);
+      const parts = (n) => p.evaluate(`{ const [a, b, c, d] = '${n}'; game.save.loadout = { nose: 'nose-' + a, body: 'body-' + b, wings: 'wings-' + c, engine: 'engine-' + d }; game.workshop.setLoadout(game.save.loadout); }`);
+      const settle = async () => { await p.waitForTimeout(650); await snap(); };
+      // Geschütz feuert, aus der Nähe
+      await p.evaluate('game.pilot.on = true; document.querySelector(".hud").style.visibility = "hidden"');
+      await parts('4333');
+      await p.evaluate("game.go('patrol'); window.n = 0; const note = game.battle.onNoise; game.battle.onNoise = (k, ...r) => { if (k === 'gun') n++; note(k, ...r); }; game.run(() => n >= 2, 40)");
+      await p.evaluate(`(() => { const { flight, track } = game.battle.state(); const x = track.x + Math.cos(track.heading) * 15.4, z = track.z - Math.sin(track.heading) * 15.4;
+        const a = Math.atan2(flight.pos.x - x, flight.pos.z - z) + 0.9, cam = game.battle.camera;
+        cam.position.set(x + Math.sin(a) * 17, 9.6, z + Math.cos(a) * 17); cam.lookAt(x, 5.6, z); cam.updateMatrixWorld(); game.renderer.render(game.battle.scene, cam); })()`);
+      await snap();
+      await p.evaluate('document.querySelector(".hud").style.visibility = ""; game.toWorkshop()');
+      // im Feuer
+      await parts('4311'); await seed(7);
+      await p.evaluate("game.go('frigate')");
+      await run('game.battle.carry === 0 && game.battle.readout.distance < 850');
+      await settle();
+      await p.evaluate('game.toWorkshop()');
+      // abgeschossen
+      await seed(21);
+      await p.evaluate("game.go('frigate')");
+      await run("game.battle.phase === 'impact'"); await run('false'.concat(' || (window.k = (window.k ?? 0) + 1) > 24'));
+      await settle();
+      await p.evaluate('game.toWorkshop()');
+      // versenkt
+      await parts('4333'); await seed(3);
+      await p.evaluate("game.battle.peace = true; game.go('corvette'); game.battle.mission.hp = 100");
+      await run("game.battle.phase === 'impact'"); await p.evaluate('game.run(() => false, 2.3)');
+      await settle();
+    }
+  };
+  await scenes[stand]();
   await p.setViewportSize({ width: 1280, height: 724 });
   await p.setContent(`<body style="margin:0;background:#0c1013;display:grid;grid-template-columns:1fr 1fr;gap:4px">${shots.map((s) => `<img style="width:100%;display:block" src="data:image/png;base64,${s}">`).join('')}</body>`);
   await p.waitForTimeout(200);

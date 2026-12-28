@@ -70,6 +70,13 @@ test('Coins: Grösse, Treffer und übrige Raketen zählen', () => {
   assert.ok(isOver(miss)); assert.equal(payout(miss).total, 0);
 });
 
+test('Ton: an als Vorgabe, auch bei Spielständen von früher', () => {
+  assert.equal(parseSave('{"version":1,"coins":4504,"sunk":{"dinghy":1}}').sound, true);
+  assert.equal(parseSave('{"version":1,"coins":4504,"sunk":{"dinghy":1}}').coins, 4504);
+  const quiet = { ...newSave(), sound: false };
+  assert.equal(parseSave(JSON.stringify(quiet)).sound, false);
+});
+
 test('Spielstand: speichern, laden, Kaputtes abfangen', () => {
   const box = new Map<string, string>();
   const store = { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => void box.set(k, v) };

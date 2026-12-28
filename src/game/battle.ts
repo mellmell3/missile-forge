@@ -13,6 +13,7 @@ import { createShip } from '../models/ships.ts';
 import { createEnvironment } from '../world/environment.ts';
 import { createFx } from '../world/fx.ts';
 import { createCarrier } from './carrier.ts';
+import type { Scene as Ear } from '../sound/mix.ts';
 import type { Input } from './input.ts';
 
 export type Phase = 'idle' | 'fly' | 'impact';
@@ -54,8 +55,10 @@ export interface Battle {
   /** Platz für die Ergebniskarte machen (nur im flachen Querformat nötig) */
   makeRoom(): void;
   onImpact: (outcome: Outcome, damage: number) => void;
-  /** distance = Meter bis zur Kamera */
-  onNoise: (kind: Noise, distance: number, power: number) => void;
+  /** distance = Meter bis zur Kamera, pan = -1 links … 1 rechts */
+  onNoise: (kind: Noise, distance: number, pan: number, power: number) => void;
+  /** Dauergeräusche für das Mischpult */
+  ear(): Ear;
   /** Flak ausschalten, für Prüfungen */
   peace: boolean;
   update(dt: number): void;
@@ -136,7 +139,19 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     distance: 0, fuel: 1, empty: false, nose: false, carried: false, hull: 1, armed: false
   };
 
-  const noise = (kind: Noise, at: Vector3, power = 1) => battle.onNoise(kind, camera.position.distanceTo(at), power);
+  const heard = new Vector3();
+  const noise = (kind: Noise, at: Vector3, power = 1) => {
+    const distance = camera.position.distanceTo(at);
+    battle.onNoise(kind, distance, heard.copy(at).applyMatrix4(camera.matrixWorldInverse).x / Math.max(1, distance), power);
+  };
+  /** Folgeexplosionen löst das Schiff selbst aus */
+  const shipFx: Fx = {
+    ...fx,
+    explosion(at, size, opts) {
+      fx.explosion(at, size, opts);
+      noise('blast', at, size * 0.8);
+    }
+  };
 
   const dropMissile = () => {
     trail?.stop();
@@ -510,7 +525,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       }
       boat.place(course.x, course.z, course.heading, time);
       flak?.guns.forEach((g, i) => boat.aimGun(i, g.aim, g.lift));
-      boat.update(time, dt, fx);
+      boat.update(time, dt, shipFx);
       env.setWake(course.x, course.z, course.heading, type.length, type.beam, (course.speed / type.speed) * (1 - boat.sunk));
       if (carry > 0) hangJet(rest);
       carrier.show(rest, time);
@@ -590,6 +605,18 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       carrier.hide();
       // s bleibt bestehen: hält den übersetzten Schiffs-Schattierer am Leben
       m.dispose();
+    },
+    ear() {
+      const { jet, near } = carrier;
+      const flying = phase === 'fly' && !!flight;
+      return {
+        place: 'battle', tier: jetDef.tier - 1,
+        jet: jet && near ? camera.position.distanceTo(jet.group.position) : Infinity,
+        thrust: flying && flight!.phase === 'burn' ? 1 : 0,
+        speed: flying ? flight!.speed : 0,
+        nose: flying ? blend : 0,
+        tense: flying && carry <= 0
+      };
     },
     envMap: env.envMap,
     get carry() { return carry; },

@@ -21,7 +21,7 @@ try {
     let s = ${value('--seed', 7)}; Math.random = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
     game.pilot.on = true; game.pilot.dodge = ${value('--dodge', 0)};
     ${parts} game.go('${id}', ${flags.includes('--best')});
-    window.log = []; const noise = game.battle.onNoise; game.battle.onNoise = (k, d, n) => { log.push(k); noise(k, d, n); };`);
+    window.log = []; const noise = game.battle.onNoise; game.battle.onNoise = (k, ...more) => { log.push(k); noise(k, ...more); };`);
   const run = (until, max = 40) => p.evaluate(`game.run(() => ${until}, ${max})`);
   for (const d of [1500, 1150, 850, 600, 380]) {
     await run(`game.battle.phase === 'impact' || (game.battle.carry === 0 && game.battle.readout.distance < ${d})`);
