@@ -177,6 +177,21 @@
 137. Flugzeuge auf dem Radar: gleiche Regeln, andere Raketen
 138. Eigene Schiffe schützen und begleiten
 
+**Echter und cooler**
+139. Fernglas auf dem Turm: Schiff heranzoomen und selbst schauen, ob es Geschütze, Netze oder eine Flagge hat
+140. Kontrollraum in 3D: dunkler Raum, Pult, leuchtende Schirme, Fenster aufs Meer
+141. Funkstimmen: Antworten hört man mit Rauschen, nicht nur als Text
+142. Echtes Radarbild: Wellen und Regen stören, Echos flackern
+143. Warnschuss: Rakete vor den Bug setzen, bevor man wirklich trifft
+144. Helikopter hinschicken, der nachsieht: sicher, dauert aber
+145. Basis nimmt Schaden: Radar flackert, Rampe lädt langsamer
+146. Rampe laden: Rakete fährt auf die Schiene, Sirene, Warnlicht, Countdown
+147. Echte Nacht: Mond, Sterne, Lichter der Schiffe, Feuerschein auf dem Wasser
+148. Flug spüren: Wind drückt, Kamera zittert, Luft flimmert hinter der Düse
+149. Spitzenkamera wie ein echtes Videobild: Rauschen, Bild reisst beim Einschlag ab
+150. Schiffe leben: drehende Radare, Flaggen, Leute an Deck, Bugwelle nach Tempo
+151. Schichten hängen zusammen: wer entkommt, kommt später zurück
+
 # Fahrplan: alles, Schritt für Schritt
 
 | Stand | Thema | Nummern |
@@ -199,5 +214,6 @@
 | 2.6 | Aufträge und Belohnung | 10, 11, 24, 55, 56, 57, 59, 60, 61 |
 | 2.7 | Extras | 4, 6, 27, 51, 62, 63, 70, 71 |
 
+Noch nicht eingeplant: 139 bis 151.
 Boris entscheidet später: 64 (braucht einen Server) und der Name (72 bis 75).
 Ersetzt durch eine andere Wahl: 3 (statt 2), 46 (statt 45), 66 und 67 (statt 65).
