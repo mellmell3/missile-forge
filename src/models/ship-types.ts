@@ -2,6 +2,17 @@ import type { Hull } from './ship-hull.ts';
 import type { Builder } from './ship-build.ts';
 import type { Lamp, ShipLook } from './ship-material.ts';
 
+/** Drehbares Geschütz; Turm und Rohr sind in Ruhelage im Schiffsraum gebaut. */
+export interface Turret {
+  mount: Builder;
+  tube: Builder;
+  /** Drehpunkt des Turms auf Höhe der Rohrachse */
+  x: number; y: number; z: number;
+  rest: number;
+  /** Rohr: Erhöhung im Modell, Abstand der Kippachse vom Drehpunkt, Länge ab dort */
+  tilt: number; lead: number; length: number;
+}
+
 /** Was ein Schiffsentwurf liefert */
 export interface ShipModel {
   build: Builder;
@@ -10,6 +21,8 @@ export interface ShipModel {
   lamps: Lamp[];
   /** drehendes Radar: eigener Baukasten und Ort */
   spin?: { build: Builder; x: number; y: number; z: number; speed: number };
+  /** Geschütze, gleiche Reihenfolge wie GUNS in core/flak.ts */
+  guns?: Turret[];
   /** Decksabstand im Innern an der Bruchstelle */
   floor: number;
   /** Farbe der abgerissenen Bleche */

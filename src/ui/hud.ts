@@ -1,6 +1,6 @@
 import type { Outcome, Readout } from '../game/battle.ts';
 import type { Input } from '../game/input.ts';
-import { MISSILES, payout, type Mission } from '../core/mission.ts';
+import { payout, type Mission } from '../core/mission.ts';
 import { coins, h, icons } from './dom.ts';
 
 export interface Hud {
@@ -48,18 +48,23 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
   const fuelBar = h('b');
   const fuel = h('div.fuel', null, h('span.bar', null, fuelBar), h('small', null, 'Reichweite'));
   const fuelText = fuel.lastElementChild as HTMLElement;
+  const hullBar = h('b');
+  const hull = h('div.hull', null, h('span.bar', null, hullBar), h('small', null, 'Rakete'));
+  const gauges = h('div.gauges', null, fuel, hull);
+  const hurt = h('div.hurt');
   const hint = h('p.hint');
   const banner = h('p.banner', { role: 'status' });
   const flash = h('div.flash');
   const sheet = h('div.sheet');
-  const root = h('div.hud', { hidden: true }, flash, mark, arrow, aim, ring, h('header.top', null, ammo, head, h('div.tools', null, camera, quit)), fuel, hint, banner, sheet);
+  const root = h('div.hud', { hidden: true }, flash, hurt, mark, arrow, aim, ring, h('header.top', null, ammo, head, h('div.tools', null, camera, quit)), gauges, hint, banner, sheet);
 
   let hinting = false;
   let lastRange = -1;
   let wasEmpty: boolean | null = null;
+  let lastHull = 1;
   const safe = { t: 0, r: 0, b: 0, l: 0 };
 
-  const drawAmmo = (left: number) => ammo.replaceChildren(...Array.from({ length: MISSILES }, (_, i) => {
+  const drawAmmo = (left: number, all: number) => ammo.replaceChildren(...Array.from({ length: all }, (_, i) => {
     const icon = icons.missile();
     if (i >= left) icon.dataset.used = '';
     return icon;
@@ -79,7 +84,7 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
       calm();
       root.hidden = false;
       root.dataset.flying = '';
-      drawAmmo(mission.left);
+      drawAmmo(mission.left, mission.ship.missiles);
       name.textContent = mission.ship.name;
       life.style.width = `${(mission.hp / mission.ship.hp) * 100}%`;
       hinting = !!text;
@@ -87,6 +92,8 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
       hint.hidden = !text;
       flash.classList.remove('on');
       wasEmpty = null;
+      lastHull = 1;
+      hurt.classList.remove('on');
     },
     frame(data, input, flying) {
       if (!flying) return;
@@ -128,6 +135,17 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
         fuel.toggleAttribute('data-empty', data.empty);
         fuelText.textContent = data.empty ? 'Antrieb leer' : 'Reichweite';
       }
+      if (hull.hidden === data.armed) hull.hidden = !data.armed;
+      if (data.hull !== lastHull) {
+        if (data.hull < lastHull) {
+          hurt.classList.remove('on');
+          void hurt.offsetWidth;
+          hurt.classList.add('on');
+        }
+        lastHull = data.hull;
+      }
+      hullBar.style.transform = `scaleX(${data.hull.toFixed(3)})`;
+      hull.toggleAttribute('data-low', data.hull < 0.45);
       root.toggleAttribute('data-nose', data.nose);
       root.toggleAttribute('data-carried', data.carried);
       const s = input.stick;
@@ -148,9 +166,9 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
       ring.hidden = true;
       flash.classList.remove('on');
       void flash.offsetWidth;
-      if (outcome !== 'miss') flash.classList.add('on');
+      if (outcome === 'hit' || outcome === 'sunk') flash.classList.add('on');
       life.style.width = `${(mission.hp / mission.ship.hp) * 100}%`;
-      banner.textContent = outcome === 'miss' ? 'Daneben' : outcome === 'sunk' ? 'Versenkt' : `Treffer −${coins(damage)}`;
+      banner.textContent = outcome === 'miss' ? 'Daneben' : outcome === 'shot' ? 'Abgeschossen' : outcome === 'sunk' ? 'Versenkt' : `Treffer −${coins(damage)}`;
       banner.className = `banner on ${outcome}`;
     },
     offerNext(left, go) {

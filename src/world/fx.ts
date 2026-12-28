@@ -338,7 +338,7 @@ export const createFx = ((scene: Scene): LitFx => {
 
   function emitter(kind: EmitterKind, size: number): Emitter {
     const e: Source = {
-      kind, size, position: new Vector3(), strength: 1, last: new Vector3(), started: false, stopped: false, due: rnd(), due2: rnd(),
+      kind, size, position: new Vector3(), strength: 1, last: new Vector3(), started: false, stopped: false, soot: 0, due: rnd(), due2: rnd(),
       stop() { e.stopped = true; }
     };
     sources.push(e);
@@ -450,6 +450,66 @@ export const createFx = ((scene: Scene): LitFx => {
       // vorne dünn und glühend, damit die Rakete frei bleibt; dicht wird es erst dahinter
       s.heat = 1.1; s.cool = 24; s.fadeIn = 0.08; s.fadeOut = 0.12; s.erode = 0.03; s.erodeEnd = 0.7; s.alpha = 0.85 * Math.min(1, e.strength);
       white(s, 0.5);
+      if (e.soot > 0) {
+        // beschädigt: schwarz, dichter und unruhig
+        const k = 0.62 * (1 - e.soot) + 0.05;
+        s.r = s.r * k; s.g = s.g * k; s.b = s.b * k;
+        s.size *= 1 + e.soot * 0.7; s.sizeEnd *= 1 + e.soot * 0.5; s.swirl += 3 * e.soot; s.alpha = Math.min(1, s.alpha * (1 + 0.2 * e.soot)); s.cool = 24 - 17 * e.soot;
+      }
+      particles.add();
+    }
+  }
+
+  function tracer(at: Vector3, velocity: Vector3, life: number, heavy: boolean): void {
+    const s = particles.reset();
+    s.x = at.x; s.y = at.y; s.z = at.z;
+    s.vx = velocity.x; s.vy = velocity.y; s.vz = velocity.z;
+    s.life = life; s.tile = SPARK; s.glow = 1; s.heat = heavy ? 0.74 : 0.62;
+    s.r = 1; s.g = 0.62; s.b = 0.3;
+    s.size = s.sizeEnd = heavy ? 0.3 : 0.17; s.axisSpeed = heavy ? 0.02 : 0.014; s.fadeOut = 0.97;
+    particles.add();
+  }
+
+  function muzzle(at: Vector3, d: Vector3, heavy: boolean): void {
+    const w = heavy ? 2.4 : 0.8;
+    const s = particles.reset();
+    s.x = at.x + d.x * w * 0.6; s.y = at.y + d.y * w * 0.6; s.z = at.z + d.z * w * 0.6;
+    s.tile = GLOW; s.glow = 1; s.r = 1; s.g = 0.75; s.b = 0.45; s.heat = heavy ? 4 : 2; s.cool = 30;
+    s.size = w * 1.3; s.sizeEnd = w * 2.2; s.grow = 20; s.life = heavy ? 0.13 : 0.06;
+    particles.add();
+    for (let i = 0; i < (heavy ? 5 : 1); i++) {
+      const p = particles.reset();
+      const v = w * range(6, 16);
+      p.x = at.x; p.y = at.y; p.z = at.z;
+      p.vx = d.x * v + range(-1, 1); p.vy = d.y * v + range(-1, 1); p.vz = d.z * v + range(-1, 1);
+      p.drag = 4; p.wind = 0.9; p.lift = 0.5; p.size = w * 0.25; p.sizeEnd = w * range(0.9, 1.5); p.grow = 3;
+      p.rot = rnd() * TAU; p.tile = pick(WISP, WISPS); p.heat = 0.9; p.cool = 7; p.life = range(0.9, 1.7) * (heavy ? 1 : 0.5); p.erodeEnd = 0.85; p.alpha = 0.6;
+      white(p, 0.42);
+      particles.add();
+    }
+  }
+
+  function flak(at: Vector3, heavy: boolean): void {
+    const w = heavy ? 5.2 : 1.7;
+    const s = particles.reset();
+    s.x = at.x; s.y = at.y; s.z = at.z; s.tile = GLOW; s.glow = 1; s.r = 1; s.g = 0.72; s.b = 0.42;
+    s.heat = heavy ? 5 : 2.4; s.cool = 26; s.size = w * 0.8; s.sizeEnd = w * 1.5; s.grow = 16; s.life = heavy ? 0.16 : 0.09;
+    particles.add();
+    sparks(at, heavy ? 12 : 3, heavy ? 42 : 24);
+    // Wolke aus wenigen Ballen: innen dicht, bleibt mit dem Wind stehen
+    for (let i = 0; i < (heavy ? 8 : 2); i++) {
+      const p = particles.reset();
+      const a = rnd() * TAU;
+      const up = range(-0.9, 0.9);
+      const flat = Math.sqrt(1 - up * up);
+      const v = w * range(1.2, 4.4);
+      p.x = at.x; p.y = at.y; p.z = at.z;
+      p.vx = Math.cos(a) * flat * v; p.vy = up * v; p.vz = Math.sin(a) * flat * v;
+      p.drag = 5; p.wind = 1; p.lift = 0.15; p.swirl = w * 0.3;
+      p.size = w * range(0.16, 0.26); p.sizeEnd = w * range(0.5, 0.85); p.grow = 5; p.rot = rnd() * TAU; p.spin = range(-0.3, 0.3);
+      p.tile = pick(0, PUFFS); p.warp = 0.3; p.heat = range(0.8, 1.1); p.cool = 6; p.life = range(3.4, 5.6) * (heavy ? 1 : 0.55);
+      p.fadeOut = 0.35; p.erodeEnd = 0.9; p.alpha = 0.92;
+      soot(p, 0.8);
       particles.add();
     }
   }
@@ -514,6 +574,9 @@ export const createFx = ((scene: Scene): LitFx => {
     debris: throwDebris,
     sparks,
     emitter,
+    tracer,
+    muzzle,
+    flak,
     update(time: number, step: number, camera: Camera): void {
       const dt = Math.min(0.1, Math.max(0, step));
       now = time;

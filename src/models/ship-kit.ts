@@ -1,6 +1,7 @@
 /** Wiederkehrende Einzelteile in echter Grösse: Türen, Relings, Boote, Masten, Winden. */
 import { Builder, mix, mix3, type P2, type Place, type V3, type WindowRow } from './ship-build.ts';
 import type { Hull } from './ship-hull.ts';
+import type { Turret } from './ship-types.ts';
 
 export interface HouseSpec {
   x0: number;
@@ -318,40 +319,49 @@ export function onSide(h: HouseSpec, x: number, y: number): Place {
 }
 
 /** Geschützturm mit Kanten, Rohr zeigt nach +X. Ursprung auf Deck. */
-export function gun(b: Builder, p: Place, color: number, barrel = 5.2, lift = 0.07): void {
-  b.whole(() => b.at(p, () => {
-    const skin = { rough: 0.55, wear: 0.6, panel: 0.25, rust: 0.12 } as const;
-    b.paint(0x4a5155, STEEL).cyl([0, 0, 0], [0, 0.42, 0], 1.75, 1.68, 28);
-    b.paint(color, skin);
+export function gun(b: Builder, p: Place & { x: number; y: number }, color: number, barrel = 5.2, lift = 0.07): Turret {
+  const skin = { rough: 0.55, wear: 0.6, panel: 0.25, rust: 0.12 } as const;
+  const [mount, tube] = [new Builder(3), new Builder(4)];
+  mount.whole(() => mount.at(p, () => {
+    mount.paint(0x4a5155, STEEL).cyl([0, 0, 0], [0, 0.42, 0], 1.75, 1.68, 28);
+    mount.paint(color, skin);
     const foot: P2[] = [[-1.75, 1.25], [0.85, 1.55], [2.05, 0.72], [2.05, -0.72], [0.85, -1.55], [-1.75, -1.25], [-2.1, -0.7], [-2.1, 0.7]];
     const mid: P2[] = foot.map((q) => [q[0] * 1.02, q[1] * 1.04]);
     const top: P2[] = [[-1.35, 0.72], [0.2, 0.82], [0.72, 0.42], [0.72, -0.42], [0.2, -0.82], [-1.35, -0.72], [-1.55, -0.4], [-1.55, 0.4]];
-    b.prism(foot, 0.42, 1.05, { top: mid, cap: false });
-    b.prism(mid, 1.05, 2.35, { top, rows: 2 });
-    b.at({ x: 1.25, y: 1.42, z: 0, rz: lift }, () => {
-      b.paint(0x2f3437, { rough: 0.6, metal: 0.4 }).soft(0.1, -0.32, 0, 0.9, 0.64, 0.7, 0.12, 2);
-      b.paint(color, skin).cyl([0.3, 0, 0], [barrel * 0.36, 0, 0], 0.21, 0.17, 16);
-      b.paint(0x3b4144, { rough: 0.45, metal: 0.6, wear: 0.5 });
-      b.cyl([barrel * 0.34, 0, 0], [barrel, 0, 0], 0.12, 0.09, 14);
-      b.cyl([barrel * 0.93, 0, 0], [barrel * 1.01, 0, 0], 0.14, 0.14, 14);
-    });
-    b.paint(0x4a5155, STEEL).soft(-0.9, 2.3, 0.3, 0.6, 0.16, 0.5, 0.05, 1);
-    b.soft(-1.85, 0.9, 0, 0.7, 0.7, 0.8, 0.06, 1);
-    b.addShade([p.x! - 1.9, p.y!, (p.z ?? 0) - 1.4], [p.x! + 1.8, p.y! + 2.2, (p.z ?? 0) + 1.4]);
-  }));
+    mount.prism(foot, 0.42, 1.05, { top: mid, cap: false });
+    mount.prism(mid, 1.05, 2.35, { top, rows: 2 });
+    mount.paint(0x4a5155, STEEL).soft(-0.9, 2.3, 0.3, 0.6, 0.16, 0.5, 0.05, 1);
+    mount.soft(-1.85, 0.9, 0, 0.7, 0.7, 0.8, 0.06, 1);
+  }), p.x);
+  tube.whole(() => tube.at(p, () => tube.at({ x: 1.25, y: 1.42, z: 0, rz: lift }, () => {
+    tube.paint(0x2f3437, { rough: 0.6, metal: 0.4 }).soft(0.1, -0.32, 0, 0.9, 0.64, 0.7, 0.12, 2);
+    tube.paint(color, skin).cyl([0.3, 0, 0], [barrel * 0.36, 0, 0], 0.21, 0.17, 16);
+    tube.paint(0x3b4144, { rough: 0.45, metal: 0.6, wear: 0.5 });
+    tube.cyl([barrel * 0.34, 0, 0], [barrel, 0, 0], 0.12, 0.09, 14);
+    tube.cyl([barrel * 0.93, 0, 0], [barrel * 1.01, 0, 0], 0.14, 0.14, 14);
+  })), p.x);
+  const s = p.s ?? 1;
+  const z = p.z ?? 0;
+  b.addShade([p.x - 1.9, p.y, z - 1.4], [p.x + 1.8, p.y + 2.2, z + 1.4]);
+  return { mount, tube, x: p.x, y: p.y + 1.42 * s, z, rest: p.ry ?? 0, tilt: lift, lead: 1.25 * s, length: barrel * s };
 }
 
 /** Kleiner Abwehrturm mit Kuppel */
-export function pointGun(b: Builder, p: Place, color: number): void {
-  b.whole(() => b.at(p, () => {
-    b.paint(0x474e52, STEEL).cyl([0, 0, 0], [0, 0.5, 0], 0.95, 0.85, 20);
-    b.paint(color, { rough: 0.5, wear: 0.5 });
-    b.soft(0, 0.5, 0, 1.3, 1.1, 1.35, 0.16, 3);
-    b.paint(0xc2c5c2, { rough: 0.4, wear: 0.4 }).cyl([-0.1, 1.55, 0], [-0.1, 2.35, 0], 0.46, 0.46, 20, 0);
-    b.ball([-0.1, 2.35, 0], 0.46, 0.46, 0.46, 20, 6, 90, 180);
-    b.paint(0x33393c, { rough: 0.45, metal: 0.6 });
-    for (const [y, z] of [[1.0, 0.12], [1.0, -0.12], [1.2, 0]] as const) b.cyl([0.55, y, z], [2.0, y + 0.1, z], 0.06, 0.05, 8);
-  }));
+export function pointGun(p: Place & { x: number; y: number }, color: number): Turret {
+  const [mount, tube] = [new Builder(3), new Builder(4)];
+  mount.whole(() => mount.at(p, () => {
+    mount.paint(0x474e52, STEEL).cyl([0, 0, 0], [0, 0.5, 0], 0.95, 0.85, 20);
+    mount.paint(color, { rough: 0.5, wear: 0.5 });
+    mount.soft(0, 0.5, 0, 1.3, 1.1, 1.35, 0.16, 3);
+    mount.paint(0xc2c5c2, { rough: 0.4, wear: 0.4 }).cyl([-0.1, 1.55, 0], [-0.1, 2.35, 0], 0.46, 0.46, 20, 0);
+    mount.ball([-0.1, 2.35, 0], 0.46, 0.46, 0.46, 20, 6, 90, 180);
+  }), p.x);
+  tube.whole(() => tube.at(p, () => {
+    tube.paint(0x33393c, { rough: 0.45, metal: 0.6 });
+    for (const [y, z] of [[1.0, 0.12], [1.0, -0.12], [1.2, 0]] as const) tube.cyl([0.4, y, z], [2.0, y + 0.1, z], 0.06, 0.05, 8);
+  }), p.x);
+  const s = p.s ?? 1;
+  return { mount, tube, x: p.x, y: p.y + 1.1 * s, z: p.z ?? 0, rest: p.ry ?? 0, tilt: 0.06, lead: 0.4 * s, length: 1.65 * s };
 }
 
 /** Feld mit Startluken, in einen niedrigen Block eingelassen; Ursprung Mitte auf Deck */

@@ -2,7 +2,8 @@ import { Matrix4, PerspectiveCamera, Quaternion, Scene, Vector3, type WebGLRende
 import type { Emitter, Environment, Fx, Missile, Ship } from '../contracts.ts';
 import { DROP_TIME, LAUNCH_ALTITUDE, STEP, direction, hitMargin, launch, snapToBoxes, stepFlight, sweepBoxes, toShip, type Flight } from '../core/flight.ts';
 import { JETS, type JetDef } from '../core/jets.ts';
-import { MISSILES, applyHit, fire, newMission, type Mission } from '../core/mission.ts';
+import { HULL, newFlak, resetFlak, stepFlak, type Flak } from '../core/flak.ts';
+import { applyHit, fire, newMission, type Mission } from '../core/mission.ts';
 import { statsOf, type Loadout, type Stats } from '../core/parts.ts';
 import type { ShipDef } from '../core/ships.ts';
 import { startTrack, stepTrack, type Track } from '../core/track.ts';
@@ -15,7 +16,9 @@ import { createCarrier } from './carrier.ts';
 import type { Input } from './input.ts';
 
 export type Phase = 'idle' | 'fly' | 'impact';
-export type Outcome = 'hit' | 'sunk' | 'miss';
+export type Outcome = 'hit' | 'sunk' | 'miss' | 'shot';
+/** Was man hört. at = Ort in der Welt, power je nach Art (Grösse in m oder Schaden) */
+export type Noise = 'release' | 'ignite' | 'gun' | 'pointGun' | 'burst' | 'pointBurst' | 'hurt' | 'blast' | 'splash' | 'sink';
 
 /** Was die Anzeige jeden Frame braucht */
 export interface Readout {
@@ -29,6 +32,9 @@ export interface Readout {
   nose: boolean;
   /** hängt noch am Flugzeug */
   carried: boolean;
+  /** Zustand der Rakete 0…1; armed = das Schiff kann schiessen */
+  hull: number;
+  armed: boolean;
 }
 
 export interface Battle {
@@ -48,6 +54,10 @@ export interface Battle {
   /** Platz für die Ergebniskarte machen (nur im flachen Querformat nötig) */
   makeRoom(): void;
   onImpact: (outcome: Outcome, damage: number) => void;
+  /** distance = Meter bis zur Kamera */
+  onNoise: (kind: Noise, distance: number, power: number) => void;
+  /** Flak ausschalten, für Prüfungen */
+  peace: boolean;
   update(dt: number): void;
   resize(width: number, height: number): void;
   /** Schattierer vorab übersetzen, damit der erste Flug nicht ruckelt */
@@ -94,6 +104,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   let carry = 0;
   /** Ort des Abwurfs: von hier stimmt die Entfernung zum Schiff */
   const releaseAt = new Vector3();
+  let flak: Flak | null = null;
   let sinking = false;
   let bearing = 0;
 
@@ -122,8 +133,10 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   const from = new Vector3();
   const readout: Readout = {
     target: { x: 0, y: 0, behind: false, size: 0 }, aim: { x: 0, y: 0 },
-    distance: 0, fuel: 1, empty: false, nose: false, carried: false
+    distance: 0, fuel: 1, empty: false, nose: false, carried: false, hull: 1, armed: false
   };
+
+  const noise = (kind: Noise, at: Vector3, power = 1) => battle.onNoise(kind, camera.position.distanceTo(at), power);
 
   const dropMissile = () => {
     trail?.stop();
@@ -179,9 +192,11 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     // Beim letzten Treffer eher klein, damit man das Auseinanderbrechen sieht; den Rest macht das Schiff selbst
     const size = down ? Math.min(17, 2.6 + def.length * 0.1) : Math.min(15, 4 + stats.damage / 34);
     fx.explosion(world, size, { water: local.y < 1.5, brief: true });
+    noise('blast', world, size);
     if (down) {
       sinking = true;
       ship.sink(at, fx);
+      noise('sink', world, def.length);
       env.addFoam(world.x, world.z, 4 + def.length * 0.16);
     }
     shake = 1;
@@ -201,6 +216,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   const splashDown = (f: Flight) => {
     v.set(f.pos.x, waveHeight(f.pos.x, f.pos.z, time), f.pos.z);
     const size = Math.min(16, 4 + stats.damage / 32);
+    noise('splash', v, size);
     fx.splash(v, 10 + size * 1.4);
     fx.explosion(v, size * 0.45, { water: true });
     env.addFoam(v.x, v.z, 5 + size);
@@ -220,6 +236,63 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     impact('miss', 0);
   };
 
+  /** Abgeschossen: Explosion in der Luft, dahinter das Schiff */
+  const shotDown = (f: Flight) => {
+    if (!track) return;
+    const at = new Vector3(f.pos.x, f.pos.y, f.pos.z);
+    const size = Math.min(9, 4 + stats.damage / 70);
+    fx.explosion(at, size, { brief: true });
+    fx.debris(at, 14, 0.5, 22);
+    noise('blast', at, size);
+    shake = 0.9;
+    watch.ship = false;
+    watch.at.copy(at);
+    watch.radius = 44 + size * 2;
+    watch.lift = at.y + watch.radius * 0.2;
+    watch.angle = Math.atan2(at.x - track.x, at.z - track.z) + 0.22 * Math.min(1, halfWidth() * 1.5);
+    impact('shot', 0);
+  };
+  const shooting = {
+    shot(gun: Flak['guns'][number], shell: Flak['shells'][number]) {
+      if (!ship || !flak) return;
+      const heavy = shell.kind === 'main';
+      const mouth = ship.muzzle(flak.guns.indexOf(gun), new Vector3());
+      const speed = Math.hypot(shell.vel.x, shell.vel.y, shell.vel.z);
+      // von der Mündung zum Zerlegepunkt, in der gleichen Zeit
+      const way = v.set(shell.pos.x + shell.vel.x * shell.fuse, shell.pos.y + shell.vel.y * shell.fuse, shell.pos.z + shell.vel.z * shell.fuse).sub(mouth);
+      fx.tracer(mouth, way.divideScalar(shell.fuse), shell.fuse, heavy);
+      fx.muzzle(mouth, way.divideScalar(speed), heavy);
+      noise(heavy ? 'gun' : 'pointGun', mouth);
+    },
+    burst(shell: Flak['shells'][number], damage: number) {
+      const heavy = shell.kind === 'main';
+      v.set(shell.pos.x, shell.pos.y, shell.pos.z);
+      // am Ende der Bahn kurz über dem Wasser: einfach nass
+      if (v.y < 2) return;
+      fx.flak(v, heavy);
+      noise(heavy ? 'burst' : 'pointBurst', v);
+      if (!damage || !flight) return;
+      shake = Math.min(1, shake + 0.25 + damage / 60);
+      fx.sparks(v.set(flight.pos.x, flight.pos.y, flight.pos.z), 10, 22);
+      noise('hurt', v, damage);
+    }
+  };
+  const seen = { pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 } };
+  const defend = () => {
+    if (!flak || !track || !flak.guns.length) return;
+    let target: typeof seen | null = null;
+    if (phase === 'fly' && flight && carry <= 0 && flight.phase !== 'drop' && !sinking && !battle.peace) {
+      const d = direction(flight);
+      target = seen;
+      Object.assign(seen.pos, flight.pos);
+      seen.vel.x = d.x * flight.speed;
+      seen.vel.y = d.y * flight.speed - flight.fall;
+      seen.vel.z = d.z * flight.speed;
+    }
+    stepFlak(flak, track, target, STEP, Math.random, shooting);
+    if (target && flight && flak.hull <= 0) shotDown(flight);
+  };
+
   const release = () => {
     if (!flight || carry <= 0) return;
     carry = 0;
@@ -229,6 +302,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     input.reset();
     hangJet(0);
     carrier.release();
+    noise('release', pos);
   };
   /** Flugzeug über die Rakete setzen */
   const hangJet = (ahead: number) => {
@@ -255,6 +329,10 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     time += STEP;
     if (track && def) stepTrack(track, def, STEP, sinking);
     carrier.step();
+    advance();
+    defend();
+  };
+  const advance = () => {
     if (phase !== 'fly' || !flight || !ship || !def || !track) return;
     const f = flight;
     if (carry > 0) return carryOn(f);
@@ -262,7 +340,9 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     const ax = f.pos.x;
     const ay = f.pos.y;
     const az = f.pos.z;
+    const hanging = f.phase === 'drop';
     stepFlight(f, stats, steer, STEP);
+    if (hanging && f.phase !== 'drop') noise('ignite', v.set(f.pos.x, f.pos.y, f.pos.z));
     missile?.steer(steer.x, steer.y);
     const near = Math.hypot(f.pos.x - track.x, f.pos.z - track.z) < def.length + 20;
     if (near && f.pos.y < ship.height + 12) {
@@ -311,8 +391,11 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     camera.quaternion.multiply(roll.slerp(IDENTITY, 1 - (0.25 + 0.75 * b)));
     missile.group.visible = b < 0.9;
     const rumble = 0.0016 * flight.speed / 130 * (0.4 + b);
-    camera.rotateX(Math.sin(time * 71) * rumble);
-    camera.rotateY(Math.sin(time * 57 + 1) * rumble);
+    // Treffer der Flak rütteln
+    const jolt = shake * shake * 0.045;
+    camera.rotateX(Math.sin(time * 71) * rumble + Math.sin(time * 43) * jolt);
+    camera.rotateY(Math.sin(time * 57 + 1) * rumble + Math.sin(time * 37 + 2) * jolt * 0.7);
+    camera.rotateZ(Math.sin(time * 31 + 1) * jolt * 0.6);
   };
 
   const watchCamera = (dt: number) => {
@@ -352,6 +435,8 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     get mission() { return mission; },
     readout,
     onImpact: () => {},
+    onNoise: () => {},
+    peace: false,
     prepare: (next) => carrier.prepare(next),
     begin(shipDef, parts, next) {
       battle.leave();
@@ -367,6 +452,8 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       ship = boat;
       scene.add(boat.group);
       sinking = false;
+      flak = newFlak(shipDef.id);
+      readout.armed = flak.guns.length > 0;
       view = 'auto';
       time = 20 + Math.random() * 60;
       bearing = (Math.random() - 0.5) * 0.5;
@@ -376,10 +463,11 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     shoot() {
       if (!mission || !def || !track || !loadout || !fire(mission)) return false;
       dropMissile();
+      if (flak) resetFlak(flak);
       flight = launch(def.distance, bearing, jetDef.speed);
       // flacher Sinkflug auf das Ziel zu, damit es vor der Rakete zu sehen ist
       flight.pitch = -Math.atan2(LAUNCH_ALTITUDE, def.distance) * 0.75;
-      const first = mission.left === MISSILES - 1;
+      const first = mission.left === def.missiles - 1;
       carry = first ? CARRY : CARRY_NEXT;
       swing = { from: first ? 1 : 0.5, time: carry };
       releaseAt.set(track.x + Math.sin(bearing) * def.distance, LAUNCH_ALTITUDE, track.z + Math.cos(bearing) * def.distance);
@@ -421,6 +509,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
         rest -= STEP;
       }
       boat.place(course.x, course.z, course.heading, time);
+      flak?.guns.forEach((g, i) => boat.aimGun(i, g.aim, g.lift));
       boat.update(time, dt, fx);
       env.setWake(course.x, course.z, course.heading, type.length, type.beam, (course.speed / type.speed) * (1 - boat.sunk));
       if (carry > 0) hangJet(rest);
@@ -441,6 +530,8 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
           trail ??= fx.emitter('trail', 1);
           trail.position.copy(rocket.nozzle).applyQuaternion(rocket.group.quaternion).add(pos);
           trail.strength = thrust;
+          // erst ab dem ersten rechten Treffer sichtbar
+          trail.soot = flak ? Math.min(1, Math.max(0, (HULL - flak.hull - 15) / 45)) : 0;
         } else if (trail) {
           trail.stop();
           trail = null;
@@ -449,6 +540,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
         readout.fuel = Math.max(0, 1 - flight.flown / stats.range);
         readout.empty = flight.phase === 'empty';
         readout.carried = carry > 0.2;
+        readout.hull = flak ? flak.hull / HULL : 1;
         flyCamera(dt);
       } else watchCamera(dt);
 
@@ -528,6 +620,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       ship = null;
       track = null;
       def = null;
+      flak = null;
       mission = null;
       phase = 'idle';
       rest = 0;

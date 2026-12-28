@@ -119,7 +119,7 @@ export function patrol(): ShipModel {
   b.soft(5.6, 9.75, 1.2, 0.5, 0.45, 0.6, 0.1, 2);
 
   // Vordeck
-  gun(b, { x: 15.4, y: main(0.82) - 0.03, z: 0, s: 0.72 }, 0x7a858b, 5.0, 0.06);
+  const guns = [gun(b, { x: 15.4, y: main(0.82) - 0.03, z: 0, s: 0.72 }, 0x7a858b, 5.0, 0.06)];
   breakwater(b, 18.2, main(0.88), 1.9, 0.55, 0x727c82);
   winch(b, 20.4, main(0.925) - 0.02, 0, 1.2, 0.28, 0x6f777a);
   b.both(() => {
@@ -145,7 +145,7 @@ export function patrol(): ShipModel {
   const spin = new Builder(5);
   radarBar(spin, 2.5);
   return {
-    build: b, hull, floor: 2.1, skin: grey, shade: 0.7,
+    build: b, hull, guns, floor: 2.1, skin: grey, shade: 0.7,
     look: { bottom: 0x4b231c, bootTop: 0.5, frame: 0.9, tear: 0.9 },
     lamps: [
       { x: 1.1, y: 16.7, z: 0, color: WHITE, size: 1.6 }, { x: 5.2, y: 7.55, z: 3.65, color: GREEN, size: 1.0 }, { x: 5.2, y: 7.55, z: -3.65, color: RED, size: 1.0 },
@@ -248,10 +248,10 @@ export function corvette(): ShipModel {
   for (const x of [-11.8, -9.8]) for (const z of [-0.95, 0.95]) b.cyl([x, 13.0, z], [x - 0.25, 13.6, z], 0.55, 0.55, 18);
   tubes(b, -4.4, 9.62, 1, 2, 0x606b72);
   tubes(b, -4.4 + 0.01, 9.62, -1, 2, 0x606b72);
-  pointGun(b, { x: -17.6, y: 9.65, z: 0, ry: Math.PI, s: 1.05 }, 0x6e7a81);
+  const rear = pointGun({ x: -17.6, y: 9.65, z: 0, ry: Math.PI, s: 1.05 }, 0x6e7a81);
 
   // Vordeck
-  gun(b, { x: 30.4, y: deck(0.83) - 0.04, z: 0, s: 1.12 }, 0x6a767d, 6.2, 0.06);
+  const guns = [gun(b, { x: 30.4, y: deck(0.83) - 0.04, z: 0, s: 1.12 }, 0x6a767d, 6.2, 0.06), rear];
   breakwater(b, 36.4, deck(0.895) - 0.02, 2.4, 0.75, 0x606b72);
   hatchField(b, 26.6, deck(0.79) - 0.03, 0, 2, 3, 0.8, 0.35, 0x606b72);
   winch(b, 39.6, deck(0.93) - 0.03, 0, 1.6, 0.36, 0x626b70);
@@ -284,7 +284,7 @@ export function corvette(): ShipModel {
   const spin = new Builder(5);
   radarBar(spin, 3.0);
   return {
-    build: b, hull, floor: 2.5, skin: grey, shade: 1.05,
+    build: b, hull, guns, floor: 2.5, skin: grey, shade: 1.05,
     look: { bottom: 0x47211b, bootTop: 0.7, frame: 1.2, tear: 1.35, pad: [-34.5, 4.6, 0.16, 1] },
     lamps: [
       { x: 5.5, y: 26.5, z: 0, color: WHITE, size: 2.2 }, { x: 13.4, y: 12.2, z: 4.35, color: GREEN, size: 1.3 }, { x: 13.4, y: 12.2, z: -4.35, color: RED, size: 1.3 },
@@ -334,7 +334,7 @@ export function frigate(): ShipModel {
   // Leitstand über dem Landedeck
   const tower: HouseSpec = { x0: -44.9, x1: -40.8, y0: 13.3, y1: 15.7, w: 2.0, side: 0.12, back: -0.3, front: 0.3, hit: false };
   house(b, { ...tower, roof: deckPaint, win: { back: { y0: 0.95, y1: 1.85, w: 0.85, gap: 0.12, margin: 0.15, lit: 0.6 }, side: { y0: 0.95, y1: 1.8, w: 0.9, gap: 0.15, margin: 0.3, lit: 0.4 } } }, wall);
-  pointGun(b, { x: -34, y: 13.32, z: 0, ry: Math.PI, s: 1.25 }, 0x727c81);
+  const rear = pointGun({ x: -34, y: 13.32, z: 0, ry: Math.PI, s: 1.25 }, 0x727c81);
 
   // Mittelschiff schmaler: Seitendecks mit Beibooten
   const mid: HouseSpec = { x0: -26, x1: 6.5, y0: 6.45, y1: 10.9, w: 5.1, side: 0.2, hit: true, rows: 3, cols: 7, room: true };
@@ -441,10 +441,10 @@ export function frigate(): ShipModel {
 
   // Vordeck: Lukenfeld, Geschütz, Wellenbrecher, Ankergeschirr
   hatchField(b, 42.6, deck(0.8) - 0.05, 0, 4, 6, 1.05, 0.85, 0x5d676c);
-  gun(b, { x: 52.2, y: deck(0.867) - 0.05, z: 0, s: 1.4 }, 0x6d777c, 6.4, 0.06);
+  const main = gun(b, { x: 52.2, y: deck(0.867) - 0.05, z: 0, s: 1.4 }, 0x6d777c, 6.4, 0.06);
   breakwater(b, 59.4, deck(0.918) - 0.02, 2.7, 0.95, 0x5d676c);
   winch(b, 62.4, deck(0.94) - 0.03, 0, 1.8, 0.42, 0x646c70);
-  pointGun(b, { x: 34, y: 11.2, z: 0, s: 1.1 }, 0x727c81);
+  const guns = [main, pointGun({ x: 34, y: 11.2, z: 0, s: 1.1 }, 0x727c81), rear];
   b.both(() => {
     for (const x of [65, 57.8, 47.5, -24.4, -47, -67.5]) {
       const s = hull.station(x, 7);
@@ -471,7 +471,7 @@ export function frigate(): ShipModel {
   const spin = new Builder(5);
   radarBar(spin, 5.2);
   return {
-    build: b, hull, floor: 2.7, skin: grey, shade: 1.4,
+    build: b, hull, guns, floor: 2.7, skin: grey, shade: 1.4,
     look: { bottom: 0x47211b, bootTop: 0.9, frame: 1.4, tear: 1.9, pad: [-57, 6.0, 0.2, 1] },
     lamps: [
       { x: 15, y: 39.8, z: 0, color: WHITE, size: 2.8 }, { x: -17.7, y: 25.8, z: 0, color: WHITE, size: 2.4 },

@@ -1,8 +1,5 @@
 import type { ShipDef } from './ships.ts';
 
-/** Raketen pro Einsatz (nötig für den Bonus «übrige Raketen») */
-export const MISSILES = 3;
-
 export interface Mission {
   ship: ShipDef;
   hp: number;
@@ -12,7 +9,7 @@ export interface Mission {
 }
 export interface Payout { ship: number; hits: number; spare: number; total: number }
 
-export const newMission = (ship: ShipDef): Mission => ({ ship, hp: ship.hp, left: MISSILES, hits: 0, dealt: 0 });
+export const newMission = (ship: ShipDef): Mission => ({ ship, hp: ship.hp, left: ship.missiles, hits: 0, dealt: 0 });
 
 export function fire(m: Mission): boolean {
   if (m.left <= 0 || m.hp <= 0) return false;

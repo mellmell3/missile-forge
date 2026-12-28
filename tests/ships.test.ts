@@ -19,7 +19,7 @@ function fakeFx() {
     sparks: (p: Vector3) => { point(p); calls.sparks++; },
     splash: (p: Vector3) => { point(p); calls.splash++; },
     emitter: () => {
-      const e: Emitter = { position: new Vector3(), strength: 1, stop: () => { live.delete(e); } };
+      const e: Emitter = { position: new Vector3(), strength: 1, soot: 0, stop: () => { live.delete(e); } };
       live.add(e);
       all.push(e);
       return e;

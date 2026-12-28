@@ -101,4 +101,28 @@
 76. Rakete hängt am Flugzeug, je grösser die Bombe, desto moderner der Jet
 77. Steuern mit dem Finger am Handy, mit WASD am PC
 
-**Stand 1.1:** 1, 2, 5, 7, 12, 13, 18, 23, 29, 30, 31, 38, 45, 47, 65, 68, 76, 77
+78. Kampfspuren: getroffene Schiffe werden langsamer, bekommen Schlagseite oder verlieren ein Geschütz
+79. Tiefflug-Bonus: mehr Coins knapp über den Wellen
+80. Rettungsboote beim Sinken
+81. Hangar: Jets in 3D ansehen und umlackieren
+82. Trefferkarte nach dem Einsatz
+83. Startplatz wählen: hoch und weit ist sicherer, tief und nah gibt mehr Coins
+
+# Fahrplan: alles, Schritt für Schritt
+
+| Stand | Thema | Nummern |
+| --- | --- | --- |
+| 1.1 | Grundspiel (fertig) | 1, 2, 5, 7, 8, 9, 12, 13, 18, 23, 28, 29, 30, 31, 38, 45, 47, 65, 68, 76, 77 |
+| 1.2 | Gegenwehr und Ton | 39, 69 |
+| 1.3 | Genauer treffen | 37, 48, 78, 82 |
+| 1.4 | Grössere Schiffe, Teile verbessern | 25, 32, 33 |
+| 1.5 | Anflug und Abwehr | 40, 41, 42, 79, 83 |
+| 1.6 | Neue Gegner | 34, 35, 44, 80 |
+| 1.7 | Welt | 52, 53, 54, 58 |
+| 1.8 | Endgegner und Spezialspitzen | 15, 16, 36, 43 |
+| 1.9 | Werkstatt und Hangar | 14, 17, 19, 20, 21, 22, 26, 49, 50, 81 |
+| 2.0 | Aufträge und Belohnung | 10, 11, 24, 55, 56, 57, 59, 60, 61 |
+| 2.1 | Extras | 4, 6, 27, 51, 62, 63, 70, 71 |
+
+Boris entscheidet später: 64 (braucht einen Server) und der Name (72 bis 75).
+Ersetzt durch eine andere Wahl: 3 (statt 2), 46 (statt 45), 66 und 67 (statt 65).

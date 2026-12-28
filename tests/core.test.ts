@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PARTS, SLOTS, STARTER, partsOf, statsOf, type Loadout } from '../src/core/parts.ts';
 import { SHIPS } from '../src/core/ships.ts';
-import { applyHit, fire, isOver, MISSILES, newMission, payout } from '../src/core/mission.ts';
+import { applyHit, fire, isOver, newMission, payout } from '../src/core/mission.ts';
 import { buy, equip, isUnlocked, loadSave, newSave, parseSave, storeSave } from '../src/core/save.ts';
 import { direction, hitMargin, launch, snapToBoxes, STEP, stepFlight, sweepBoxes, toShip, type Box } from '../src/core/flight.ts';
 import { waveHeight, waveSlope, WAVES } from '../src/core/waves.ts';
@@ -22,11 +22,11 @@ test('jeder Bauplan hat brauchbare Werte', () => {
 test('die Startrakete schafft die ersten drei Schiffe', () => {
   const s = statsOf(STARTER);
   for (const ship of SHIPS.slice(0, 3)) {
-    assert.ok(s.damage * MISSILES >= ship.hp, ship.name);
+    assert.ok(s.damage * ship.missiles >= ship.hp, ship.name);
     assert.ok(s.range > ship.distance * 1.08, ship.name);
   }
   assert.ok(s.damage >= SHIPS[0]!.hp);
-  assert.ok(s.damage * MISSILES < SHIPS[3]!.hp);
+  assert.ok(s.damage * SHIPS[3]!.missiles < SHIPS[3]!.hp);
 });
 
 test('alle sechs Schiffe sind ohne langes Wiederholen erreichbar', () => {
@@ -36,7 +36,7 @@ test('alle sechs Schiffe sind ohne langes Wiederholen erreichbar', () => {
     for (;;) {
       const best = all.filter((l) => {
         const s = statsOf(l);
-        return s.damage * MISSILES >= ship.hp && s.range > ship.distance * 1.08;
+        return s.damage * 3 >= ship.hp && s.range > ship.distance * 1.08;
       }).map((l) => SLOTS.map((k) => PARTS.find((p) => p.id === l[k])!).filter((p) => !save.owned.includes(p.id)))
         .sort((a, b) => a.reduce((n, p) => n + p.price, 0) - b.reduce((n, p) => n + p.price, 0))[0]!;
       const cost = best.reduce((n, p) => n + p.price, 0);
@@ -44,7 +44,7 @@ test('alle sechs Schiffe sind ohne langes Wiederholen erreichbar', () => {
       const target = save.coins >= cost ? ship : SHIPS[SHIPS.indexOf(ship) - 1]!;
       if (target === ship) for (const p of best) assert.ok(buy(save, p.id));
       const m = newMission(target);
-      while (!isOver(m)) { fire(m); applyHit(m, Math.ceil(target.hp / MISSILES)); }
+      while (!isOver(m)) { fire(m); applyHit(m, Math.ceil(target.hp / 3)); }
       save.coins += payout(m).total;
       save.sunk[target.id] = 1;
       rounds++;

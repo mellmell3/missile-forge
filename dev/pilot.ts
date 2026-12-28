@@ -10,7 +10,7 @@ interface Game { battle: Battle; input: Input; save: Save; renderer: { setAnimat
 
 export function attach(game: Game) {
   const human = game.input.read;
-  const pilot = { on: false, /** Zielfehler in Metern */ missX: 0, missY: 0 };
+  const pilot = { on: false, /** Zielfehler in Metern */ missX: 0, missY: 0, /** Schlangenlinie 0…1, solange geschossen wird */ dodge: 0 };
   game.input.read = (dt) => {
     const s = game.battle.state();
     if (!pilot.on || !s) return human(dt);
@@ -20,8 +20,10 @@ export function attach(game: Game) {
     const x = t.x + Math.cos(t.heading) * t.speed * eta + pilot.missX - f.pos.x;
     const z = t.z - Math.sin(t.heading) * t.speed * eta - f.pos.z;
     const y = waveHeight(t.x, t.z, 0) + def.length * 0.03 + pilot.missY + eta * f.fall * 0.5 - f.pos.y;
+    const turn = pilot.dodge && dist < 2000 && dist > Math.max(460, f.speed * 2.9) ? pilot.dodge * 0.35 * ((stats.agility * Math.PI) / 180) : 0;
     let yaw = Math.atan2(-x, -z) - f.yaw;
     yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+    yaw += turn * Math.sin(f.time * 2.6);
     const pitch = Math.atan2(y, Math.hypot(x, z)) - f.pitch;
     const max = (stats.agility * Math.PI) / 180;
     const c = (v: number) => Math.max(-1, Math.min(1, v));

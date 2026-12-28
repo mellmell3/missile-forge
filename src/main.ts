@@ -67,7 +67,13 @@ const hud = createHud({ camera: () => battle.toggleCamera(), quit: () => finish(
 ui.append(panel.root, hud.root);
 const battle = createBattle(renderer, input);
 
+/** Der Hinweis auf die Flak kommt einmal pro Besuch */
+let warned = false;
 const hint = (): string => {
+  if (battle.readout.armed && !warned) {
+    warned = true;
+    return 'Flak! Kurven fliegen';
+  }
   const refused = save.steering === 'tilt' && input.mode !== 'tilt';
   if (Object.keys(save.sunk).length && !refused) return '';
   return !touch ? 'WASD zum Steuern' : input.mode === 'tilt' ? 'Handy neigen' : 'Ziehen zum Steuern';

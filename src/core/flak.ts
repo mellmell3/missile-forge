@@ -1,0 +1,171 @@
+/**
+ * Flak der Kriegsschiffe. Reine Rechnung, ohne three.
+ * Die Geschütze zielen dorthin, wo die Rakete bei gleichem Kurs wäre: Wer geradeaus fliegt, wird getroffen, wer kurvt, kaum.
+ */
+import type { Vec3 } from './flight.ts';
+import type { ShipId, ShipPose } from './ships.ts';
+
+export type GunKind = 'main' | 'point';
+export interface GunDef {
+  kind: GunKind;
+  /** Drehpunkt im Schiffsraum, y = Höhe des Rohrs; barrel = Abstand bis zur Mündung */
+  x: number; y: number; z: number;
+  barrel: number;
+  /** Ruhelage: Drehung um y, 0 = Rohr zum Bug */
+  rest: number;
+}
+interface GunType {
+  /** Geschossgeschwindigkeit m/s, grösste Schussweite m */
+  speed: number; reach: number;
+  /** Schüsse pro Salve, Abstand der Schüsse und Pause danach in s */
+  salvo: number; every: number; pause: number;
+  /** jeder wievielte Schuss gezielt ist; die anderen platzen als Sperrfeuer vor der Rakete */
+  aimed: number;
+  /** Streuung in m pro m Entfernung */
+  spread: number;
+  /** Wirkradius in m und Schaden im Zentrum (die Rakete hat 100) */
+  radius: number; damage: number;
+  /** Drehgeschwindigkeit rad/s */
+  turn: number;
+}
+export const GUN_TYPES: Record<GunKind, GunType> = {
+  main: { speed: 620, reach: 1900, salvo: 3, every: 0.4, pause: 0.9, aimed: 3, spread: 0.006, radius: 15, damage: 36, turn: 1.3 },
+  point: { speed: 720, reach: 1200, salvo: 8, every: 0.1, pause: 1.6, aimed: 2, spread: 0.009, radius: 6, damage: 13, turn: 2.4 }
+};
+/** Die letzten Sekunden (mindestens so viele Meter) schiessen sie nicht mehr: Zum Ausweichen bliebe keine Zeit, der Rest gehört dem Zielen. */
+export const FLAK_STOP = { time: 2.9, gap: 460 };
+export const HULL = 100;
+/** So weit drehen die Türme aus der Ruhelage, in rad */
+const ARC = 2.4;
+
+export const GUNS: Partial<Record<ShipId, readonly GunDef[]>> = {
+  patrol: [{ kind: 'main', x: 15.4, y: 5.3, z: 0, barrel: 4.5, rest: 0 }],
+  corvette: [
+    { kind: 'main', x: 30.4, y: 7.45, z: 0, barrel: 8.4, rest: 0 },
+    { kind: 'point', x: -17.6, y: 10.8, z: 0, barrel: 2.1, rest: Math.PI }
+  ],
+  frigate: [
+    { kind: 'main', x: 52.2, y: 10.45, z: 0, barrel: 10.7, rest: 0 },
+    { kind: 'point', x: 34, y: 12.4, z: 0, barrel: 2.2, rest: 0 },
+    { kind: 'point', x: -34, y: 14.7, z: 0, barrel: 2.5, rest: Math.PI }
+  ]
+};
+
+export interface GunState {
+  def: GunDef;
+  /** jetzige Drehung des Turms und Erhöhung des Rohrs */
+  aim: number;
+  lift: number;
+  wait: number;
+  shots: number;
+}
+export interface Shell { pos: Vec3; vel: Vec3; kind: GunKind; age: number; fuse: number }
+export interface Flak {
+  guns: GunState[];
+  shells: Shell[];
+  /** Zustand der fliegenden Rakete, 0 = abgeschossen */
+  hull: number;
+  /** Kurs, wie ihn die Feuerleitung sieht (etwas verspätet) */
+  seen: Vec3 | null;
+}
+export interface FlakEvents {
+  shot(gun: GunState, shell: Shell): void;
+  /** Granate geht hoch; damage 0 = daneben */
+  burst(shell: Shell, damage: number): void;
+}
+
+export const newFlak = (id: ShipId): Flak => ({
+  guns: (GUNS[id] ?? []).map((def, i) => ({ def, aim: def.rest, lift: 0, wait: 0.3 + i * 0.7, shots: 0 })), shells: [], hull: HULL, seen: null
+});
+/** neue Rakete: heil, und die Feuerleitung muss sie erst wieder finden */
+export function resetFlak(f: Flak): void {
+  f.hull = HULL;
+  f.seen = null;
+  f.shells.length = 0;
+  f.guns.forEach((g, i) => {
+    g.wait = 0.3 + i * 0.7;
+    g.shots = 0;
+  });
+}
+
+const turnTo = (from: number, to: number, step: number): number => {
+  const d = Math.atan2(Math.sin(to - from), Math.cos(to - from));
+  return Math.abs(d) <= step ? to : from + Math.sign(d) * step;
+};
+const off = (a: number, b: number): number => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+
+/** target = null: nichts zu beschiessen (kein Antrieb, sinkendes Schiff …); Granaten in der Luft fliegen weiter. */
+export function stepFlak(f: Flak, ship: ShipPose, target: { pos: Vec3; vel: Vec3 } | null, dt: number, rnd: () => number, on: FlakEvents): void {
+  if (target) {
+    const k = f.seen ? 1 - Math.exp(-dt / 0.3) : 1;
+    f.seen ??= { ...target.vel };
+    f.seen.x += (target.vel.x - f.seen.x) * k;
+    f.seen.y += (target.vel.y - f.seen.y) * k;
+    f.seen.z += (target.vel.z - f.seen.z) * k;
+  } else f.seen = null;
+  const c = Math.cos(ship.heading);
+  const s = Math.sin(ship.heading);
+  const quiet = target ? Math.max(FLAK_STOP.gap, FLAK_STOP.time * Math.hypot(target.vel.x, target.vel.y, target.vel.z)) : 0;
+  const gauss = () => Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd());
+
+  for (const g of f.guns) {
+    const type = GUN_TYPES[g.def.kind];
+    g.wait -= dt;
+    const from = { x: ship.x + c * g.def.x + s * g.def.z, y: g.def.y, z: ship.z - s * g.def.x + c * g.def.z };
+    const gap = target ? Math.hypot(target.pos.x - from.x, target.pos.y - from.y, target.pos.z - from.z) : Infinity;
+    if (!target || !f.seen || gap > type.reach * 1.25) {
+      if (!target && f.shells.length === 0) {
+        g.aim = turnTo(g.aim, g.def.rest, type.turn * 0.4 * dt);
+        g.lift = turnTo(g.lift, 0, type.turn * 0.2 * dt);
+      }
+      continue;
+    }
+    // Vorhalt: Flugzeit und Treffpunkt nacheinander annähern
+    let time = gap / type.speed;
+    const at = { x: 0, y: 0, z: 0 };
+    for (let i = 0; i < 3; i++) {
+      at.x = target.pos.x + f.seen.x * time - from.x;
+      at.y = target.pos.y + f.seen.y * time - from.y;
+      at.z = target.pos.z + f.seen.z * time - from.z;
+      time = Math.hypot(at.x, at.y, at.z) / type.speed;
+    }
+    const want = Math.atan2(-at.z, at.x) - ship.heading;
+    // nicht durch die eigenen Aufbauten
+    if (off(want, g.def.rest) > ARC) continue;
+    g.aim = turnTo(g.aim, want, type.turn * dt);
+    g.lift = turnTo(g.lift, Math.max(0, Math.atan2(at.y, Math.hypot(at.x, at.z))), type.turn * dt);
+    if (g.wait > 0 || gap > type.reach || gap < quiet || off(g.aim, want) > 0.05) continue;
+    const barrage = g.shots % type.aimed !== 0;
+    const wide = type.spread * gap * (barrage ? 3 : 1);
+    at.x += gauss() * wide;
+    at.y += gauss() * wide;
+    at.z += gauss() * wide;
+    const far = Math.hypot(at.x, at.y, at.z);
+    const vel = { x: (at.x / far) * type.speed, y: (at.y / far) * type.speed, z: (at.z / far) * type.speed };
+    const shell: Shell = { pos: { ...from }, vel, kind: g.def.kind, age: 0, fuse: (far / type.speed) * (barrage ? 0.96 - 0.16 * rnd() : 1) };
+    f.shells.push(shell);
+    g.shots++;
+    if (g.shots >= type.salvo) {
+      g.shots = 0;
+      g.wait = type.pause * (0.85 + 0.3 * rnd());
+    } else g.wait = type.every;
+    on.shot(g, shell);
+  }
+
+  for (let i = f.shells.length - 1; i >= 0; i--) {
+    const shell = f.shells[i]!;
+    const type = GUN_TYPES[shell.kind];
+    const step = Math.min(dt, shell.fuse - shell.age);
+    shell.pos.x += shell.vel.x * step;
+    shell.pos.y += shell.vel.y * step;
+    shell.pos.z += shell.vel.z * step;
+    shell.age += dt;
+    if (shell.age < shell.fuse) continue;
+    f.shells.splice(i, 1);
+    const d = target ? Math.hypot(target.pos.x - shell.pos.x, target.pos.y - shell.pos.y, target.pos.z - shell.pos.z) : Infinity;
+    // innen voll, aussen auslaufend
+    const damage = d < type.radius ? type.damage * Math.min(1, 1.5 * (1 - d / type.radius)) : 0;
+    f.hull = Math.max(0, f.hull - damage);
+    on.burst(shell, damage);
+  }
+}

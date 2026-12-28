@@ -32,6 +32,8 @@ export interface Emitter {
   position: Vector3;
   /** 0 = aus, 1 = normal */
   strength: number;
+  /** nur «trail»: 0 = weisse Abgase … 1 = schwarzer Rauch einer beschädigten Rakete */
+  soot: number;
   /** hört auf zu erzeugen; vorhandene Teilchen laufen aus */
   stop(): void;
 }
@@ -48,6 +50,12 @@ export interface Fx {
   debris(at: Vector3, count: number, size: number, spread: number): void;
   sparks(at: Vector3, count: number, speed: number): void;
   emitter(kind: EmitterKind, size: number): Emitter;
+  /** Leuchtspur mit fester Flugzeit; heavy = grosses Geschütz */
+  tracer(at: Vector3, velocity: Vector3, life: number, heavy: boolean): void;
+  /** Mündungsfeuer in Schussrichtung (Einheitsvektor) */
+  muzzle(at: Vector3, direction: Vector3, heavy: boolean): void;
+  /** Granate zerplatzt in der Luft: Blitz und schwarze Wolke */
+  flak(at: Vector3, heavy: boolean): void;
   update(time: number, dt: number, camera: Camera): void;
   /** alles sofort weg (neuer Einsatz) */
   clear(): void;
@@ -68,6 +76,10 @@ export interface Ship {
   hit(local: Vector3, power: number, fx: Fx): void;
   /** Bricht an dieser Stelle auseinander und sinkt; beide Teile kippen, brennen, gehen unter */
   sink(local: Vector3, fx: Fx): void;
+  /** Geschütz i ausrichten: aim um y (0 = Bug), lift = Rohr nach oben, in rad */
+  aimGun(i: number, aim: number, lift: number): void;
+  /** Mündung von Geschütz i in der Welt */
+  muzzle(i: number, out: Vector3): Vector3;
   /** 0 = schwimmt … 1 = ganz weg */
   readonly sunk: number;
   update(time: number, dt: number, fx: Fx): void;

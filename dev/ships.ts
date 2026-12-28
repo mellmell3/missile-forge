@@ -162,11 +162,12 @@ function simpleFx(scene: Scene): Fx & { step(dt: number): void } {
     debris(at, count, size, spread) {
       for (let i = 0; i < count; i++) add(4, at, size, 0, 3, spread * 0.8, spread, 9.8);
     },
+    tracer() {}, muzzle() {}, flak() {},
     sparks(at, count, speed) {
       for (let i = 0; i < count; i++) add(3, at, 0.14, 0, 1.2, speed * 0.7, speed * 0.6, 9.8);
     },
     emitter(kind, size) {
-      const e: E = { emitter: { position: new Vector3(0, -99, 0), strength: 1, stop: () => { e.on = false; } }, kind, size, debt: 0, on: true };
+      const e: E = { emitter: { position: new Vector3(0, -99, 0), strength: 1, soot: 0, stop: () => { e.on = false; } }, kind, size, debt: 0, on: true };
       emitters.push(e);
       return e.emitter;
     },
@@ -381,7 +382,7 @@ const api = {
       renderer.render(scene, camera); // wie im Spiel: Szene läuft schon, bevor das Schiff kommt
       const ship = createShip(d.id);
       scene.add(ship.group);
-      const quiet = { emitter: () => ({ position: new Vector3(), strength: 1, stop() {} }), explosion() {}, debris() {}, sparks() {}, splash() {} } as unknown as Fx;
+      const quiet = { emitter: () => ({ position: new Vector3(), strength: 1, soot: 0, stop() {} }), explosion() {}, debris() {}, sparks() {}, splash() {} } as unknown as Fx;
       const run = (from: number, steps: number): number => {
         const start = performance.now();
         for (let i = 0; i < steps; i++) {
