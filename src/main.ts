@@ -1,6 +1,7 @@
 import './ui/style.css';
-import { isUnlocked, loadSave, storeSave } from './core/save.ts';
-import { isOver, payout } from './core/mission.ts';
+import { jetFor } from './core/jets.ts';
+import { isUnlocked, loadSave, newSave, storeSave } from './core/save.ts';
+import { isOver, payout, type Mission } from './core/mission.ts';
 import { SHIPS, shipById, type ShipDef } from './core/ships.ts';
 import { createBattle } from './game/battle.ts';
 import { allowTilt, createInput } from './game/input.ts';
@@ -14,7 +15,15 @@ const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const ui = document.querySelector<HTMLElement>('#ui')!;
 const loading = document.querySelector<HTMLElement>('#loading')!;
 const touch = matchMedia('(pointer: coarse)').matches;
-const save = loadSave(localStorage);
+/** Sind Websitedaten gesperrt, läuft das Spiel ohne Speichern. */
+const store = (() => {
+  try {
+    return localStorage;
+  } catch {
+    return null;
+  }
+})();
+const save = store ? loadSave(store) : newSave();
 const renderer = createRenderer(canvas);
 
 let screen: 'workshop' | 'battle' = 'workshop';
@@ -32,10 +41,17 @@ input.mode = save.steering;
 const workshop = createWorkshop(renderer);
 workshop.setLoadout(save.loadout);
 
-const persist = () => void storeSave(localStorage, save);
+const persist = () => {
+  if (store) storeSave(store, save);
+};
 
 const panel = createPanel({
-  save, touch, changed: persist,
+  save, touch,
+  changed: () => {
+    persist();
+    // nach dem Kauf gleich bauen, nicht erst beim Start
+    setTimeout(() => battle.prepare(jetFor(save.owned)), 60);
+  },
   show: (loadout) => workshop.setLoadout(loadout),
   start: () => void startMission(shipById(save.target)!),
   steering: async () => {
@@ -44,6 +60,7 @@ const panel = createPanel({
     input.mode = save.steering;
     persist();
     panel.refresh();
+    workshop.setLoadout(save.loadout);
   }
 });
 const hud = createHud({ camera: () => battle.toggleCamera(), quit: () => finish() });
@@ -51,19 +68,30 @@ ui.append(panel.root, hud.root);
 const battle = createBattle(renderer, input);
 
 const hint = (): string => {
-  if (Object.keys(save.sunk).length) return '';
-  return !touch ? 'Mit der Maus steuern' : save.steering === 'tilt' ? 'Handy neigen' : 'Ziehen zum Steuern';
+  const refused = save.steering === 'tilt' && input.mode !== 'tilt';
+  if (Object.keys(save.sunk).length && !refused) return '';
+  return !touch ? 'WASD zum Steuern' : input.mode === 'tilt' ? 'Handy neigen' : 'Ziehen zum Steuern';
 };
+
+/** Einsatz schon verbucht? Zeitpunkt der Ergebniskarte (0 = noch keine) */
+let booked = false;
+let cardAt = 0;
+/** Neu frei nach dem ersten Versenken, für die Ergebniskarte */
+let news = '';
 
 async function startMission(def: ShipDef): Promise<void> {
   if (!isUnlocked(save, def.id)) return;
   // iOS vergisst die Erlaubnis beim Schliessen, darum bei jedem Start fragen
-  if (save.steering === 'tilt') input.mode = (await allowTilt()) ? 'tilt' : 'finger';
+  input.mode = save.steering === 'tilt' && (await allowTilt()) ? 'tilt' : 'finger';
   cancel();
   screen = 'battle';
   paused = false;
+  booked = false;
+  cardAt = 0;
+  news = '';
+  Object.assign(pace, { frames: -10, sum: 0, settled: false });
   panel.root.hidden = true;
-  battle.begin(def, save.loadout);
+  battle.begin(def, save.loadout, jetFor(save.owned));
   hud.begin(battle.mission!, hint());
 }
 
@@ -73,33 +101,55 @@ function toWorkshop(): void {
   hud.clear();
   screen = 'workshop';
   panel.root.hidden = false;
+  // ein schneller zweiter Tipp soll nicht den Knopf darunter treffen
+  panel.root.inert = true;
+  setTimeout(() => (panel.root.inert = false), 350);
   panel.refresh();
   workshop.setLoadout(save.loadout);
+  ratio = START_RATIO;
   resize();
 }
 
-/** Einsatz abrechnen und Ergebnis zeigen */
-function finish(): void {
-  const mission = battle.mission;
-  if (!mission) return;
-  cancel();
-  const def = mission.ship;
-  const sunk = mission.hp <= 0;
+/** Coins und Fortschritt genau einmal gutschreiben, sobald der Einsatz entschieden ist */
+function book(mission: Mission): void {
+  if (booked) return;
+  booked = true;
+  const { id } = mission.ship;
   save.coins += payout(mission).total;
-  if (sunk) save.sunk[def.id] = (save.sunk[def.id] ?? 0) + 1;
-  const next = SHIPS[SHIPS.indexOf(def) + 1];
-  if (sunk && next && (save.sunk[next.id] ?? 0) === 0) save.target = next.id;
+  if (mission.hp <= 0) {
+    const next = SHIPS[SHIPS.indexOf(mission.ship) + 1];
+    if (next && !isUnlocked(save, next.id)) news = `Neu: ${next.name}`;
+    save.sunk[id] = (save.sunk[id] ?? 0) + 1;
+    if (next && !save.sunk[next.id]) save.target = next.id;
+  }
   persist();
+}
+
+/** Ergebnis zeigen; ist es schon da, zurück in die Werkstatt */
+function finish(): void {
+  const { mission } = battle;
+  if (!mission) return;
+  if (cardAt) {
+    if (performance.now() - cardAt > 400) toWorkshop();
+    return;
+  }
+  cancel();
+  paused = false;
+  book(mission);
   if (battle.phase === 'fly' && mission.hits === 0) return toWorkshop();
   battle.endFlight();
-  hud.result(mission, { label: 'Nochmal', go: () => void startMission(def) }, toWorkshop);
+  battle.makeRoom();
+  cardAt = performance.now();
+  hud.result(mission, news, { label: 'Nochmal', go: () => void startMission(mission.ship) }, toWorkshop);
 }
 
 battle.onImpact = (outcome, damage) => {
   const mission = battle.mission!;
   hud.impact(outcome, damage, mission);
-  if (isOver(mission)) later(outcome === 'sunk' ? 3800 : 2200, finish);
-  else later(1100, () => hud.offerNext(mission.left, () => {
+  if (isOver(mission)) {
+    book(mission);
+    later(outcome === 'sunk' ? 3800 : 2200, finish);
+  } else later(1100, () => hud.offerNext(mission.left, () => {
     battle.shoot();
     hud.begin(mission, '');
   }));
@@ -123,38 +173,77 @@ for (const type of ['pointerup', 'pointercancel'] as const)
     workshop.release();
   });
 window.addEventListener('keydown', (e) => {
-  if (screen !== 'battle' || e.repeat) return;
+  if (screen !== 'battle' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.code === 'KeyC') battle.toggleCamera();
-  if ((e.code === 'Space' || e.code === 'Enter') && !(document.activeElement instanceof HTMLButtonElement))
-    document.querySelector<HTMLButtonElement>('[data-primary]')?.click();
+  if ((e.code === 'Space' || e.code === 'Enter') && !(document.activeElement instanceof HTMLButtonElement)) {
+    const button = document.querySelector<HTMLButtonElement>('[data-primary]');
+    if (button) button.click();
+    else if (!paused) battle.dropNow();
+  }
+});
+// Kurz tippen wirft die Rakete sofort ab; Ziehen nicht, damit man schon vorher den Finger auflegen kann.
+let tap: { id: number; x: number; y: number; t: number } | null = null;
+canvas.addEventListener('pointerdown', (e) => (tap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp }));
+canvas.addEventListener('pointerup', (e) => {
+  if (screen !== 'battle' || paused || e.pointerId !== tap?.id) return;
+  if (e.timeStamp - tap.t < 260 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 10) battle.dropNow();
 });
 
 // Weg vom Bild: Flug anhalten
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden || screen !== 'battle' || battle.phase !== 'fly' || paused) return;
   paused = true;
-  hud.pause(() => (paused = false));
+  hud.pause(() => {
+    input.reset();
+    paused = false;
+  });
+});
+// Grafikspeicher weg (Handy war lange im Hintergrund): anhalten, danach sauber neu laden
+canvas.addEventListener('webglcontextlost', () => (paused = true));
+canvas.addEventListener('webglcontextrestored', () => {
+  const { mission } = battle;
+  if (mission?.hits) book(mission);
+  location.reload();
 });
 
-let ratio = Math.min(devicePixelRatio, 2);
+const START_RATIO = Math.min(devicePixelRatio, 2);
+let ratio = START_RATIO;
 function resize(): void {
   const w = innerWidth;
   const h = innerHeight;
   renderer.setPixelRatio(ratio);
   renderer.setSize(w, h, false);
   battle.resize(w, h);
+  hud.resize();
   if (screen === 'workshop') workshop.resize(w, h, panel.free());
 }
 window.addEventListener('resize', resize);
 
-/** Wird es zäh, sinkt zuerst die Auflösung. */
-let slow = 0;
+/**
+ * Wird es zäh, sinkt die Auflösung. Bringt das nichts (etwa weil das Handy im Stromsparmodus auf 30 Bilder
+ * begrenzt), kommt die volle Auflösung zurück.
+ */
+const pace = { frames: -10, sum: 0, before: 0, settled: false };
+const setRatio = (next: number) => {
+  ratio = next;
+  pace.frames = -10;
+  pace.sum = 0;
+  resize();
+};
 const adapt = (dt: number) => {
-  slow = dt > 1 / 42 ? slow + 1 : Math.max(0, slow - 2);
-  if (slow > 40 && ratio > 1) {
-    ratio = Math.max(1, ratio - 0.25);
-    slow = 0;
-    resize();
+  if (pace.settled || START_RATIO <= 1) return;
+  if (++pace.frames <= 0) return;
+  pace.sum += dt;
+  if (pace.frames < 60) return;
+  const mean = pace.sum / pace.frames;
+  pace.frames = 0;
+  pace.sum = 0;
+  if (ratio > 1 && mean > 1 / 50) {
+    pace.before = mean;
+    setRatio(1);
+  } else if (ratio <= 1) {
+    pace.settled = true;
+    if (mean > pace.before * 0.9) setRatio(START_RATIO);
   }
 };
 
@@ -180,6 +269,7 @@ function draw(now: number, dt: number): void {
 
 resize();
 panel.setThumbs(workshop.thumbnails(192), shipThumbs(renderer, battle.envMap));
+battle.prepare(jetFor(save.owned));
 await battle.warmUp();
 resize();
 last = performance.now();

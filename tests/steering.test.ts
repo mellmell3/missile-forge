@@ -1,17 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { attitude, fromDrag, fromMouse, fromTilt } from '../src/core/steering.ts';
+import { attitude, fromDrag, fromKey, fromTilt } from '../src/core/steering.ts';
 import { startTrack, stepTrack } from '../src/core/track.ts';
 import { SHIPS } from '../src/core/ships.ts';
 import { STEP } from '../src/core/flight.ts';
 
-test('Finger und Maus: rechts ist rechts, hoch ist hoch, nie über 1', () => {
+test('Finger: rechts ist rechts, hoch ist hoch, nie über 1', () => {
   const s = fromDrag(40, -40, 78);
   assert.ok(s.x > 0 && s.y > 0);
   const far = fromDrag(900, 900, 78);
   assert.ok(Math.hypot(far.x, far.y) <= 1.001 && far.x > 0.5 && far.y < -0.5);
-  assert.deepEqual(fromMouse(500, 400, 1000, 800), { x: 0, y: 0 });
-  assert.ok(fromMouse(900, 400, 1000, 800).x > 0.9);
+});
+
+test('Tasten: kurz getippt fein, gehalten voll', () => {
+  assert.ok(fromKey(0) > 0.2 && fromKey(0) < 0.5);
+  assert.ok(fromKey(0.2) > fromKey(0));
+  assert.ok(fromKey(0.5) < 0.8);
+  assert.equal(fromKey(9), 1);
 });
 
 test('Neigen hoch und quer', () => {

@@ -37,8 +37,11 @@ export interface Emitter {
 }
 /** src/world/fx.ts → createFx(scene) */
 export interface Fx {
-  /** size in Metern (Radius des Feuerballs): 4 = Schlauchboot, 25 = Fregatte */
-  explosion(at: Vector3, size: number, opts?: { water?: boolean }): void;
+  /**
+   * size in Metern (Radius des Feuerballs): 4 = Schlauchboot, 25 = Fregatte.
+   * brief = kurze Rauchsäule, für Treffer auf fahrenden Schiffen (deren eigener Rauch fährt mit)
+   */
+  explosion(at: Vector3, size: number, opts?: { water?: boolean; brief?: boolean }): void;
   /** Wassersäule, height in Metern */
   splash(at: Vector3, height: number): void;
   /** Trümmer fliegen im Bogen und klatschen ins Wasser */

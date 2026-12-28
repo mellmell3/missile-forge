@@ -1,4 +1,5 @@
 import { SLOTS, SLOT_NAMES, STAT_KEYS, STAT_MAX, STAT_NAMES, STAT_UNITS, partById, partsOf, statsOf, type Loadout, type PartId, type Slot } from '../core/parts.ts';
+import { jetFor } from '../core/jets.ts';
 import { buy, equip, isUnlocked, type Save } from '../core/save.ts';
 import { SHIPS, type ShipId } from '../core/ships.ts';
 import { coins, h, icons } from './dom.ts';
@@ -27,6 +28,7 @@ export function createPanel(hooks: Hooks): Panel {
   let slot: Slot = 'nose';
   /** angesehenes, noch nicht gekauftes Teil */
   let preview: PartId | null = null;
+  let previewAt = 0;
   let thumbs: Partial<Record<PartId, string>> = {};
   let ships: Partial<Record<ShipId, string>> = {};
   let target = SHIPS.findIndex((s) => s.id === save.target);
@@ -66,16 +68,31 @@ export function createPanel(hooks: Hooks): Panel {
     }));
   };
 
+  const note = (text: string) => {
+    toast.textContent = text;
+    toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => (toast.hidden = true), 2600);
+  };
+
   const pick = (id: PartId) => {
     if (save.owned.includes(id)) {
       preview = null;
       equip(save, id);
       hooks.changed();
     } else if (preview === id) {
+      // Doppeltipp soll nicht aus Versehen kaufen
+      if (performance.now() - previewAt < 400) return;
+      const before = jetFor(save.owned);
       if (!buy(save, id)) return;
       preview = null;
       hooks.changed();
-    } else preview = id;
+      const jet = jetFor(save.owned);
+      if (jet !== before) note(`Neuer Jet: ${jet.name}`);
+    } else {
+      preview = id;
+      previewAt = performance.now();
+    }
     hooks.show(shown());
     draw();
   };
@@ -99,7 +116,7 @@ export function createPanel(hooks: Hooks): Panel {
       const poor = save.coins < part.price;
       let tag: HTMLElement;
       if (owned) tag = h('span.tag', null, save.loadout[slot] === part.id ? 'Montiert' : 'Montieren');
-      else if (viewed) tag = h(poor ? 'span.tag.poor' : 'span.tag.buy', null, poor ? `Fehlen ${coins(part.price - save.coins)}` : 'Kaufen');
+      else if (viewed) tag = h(poor ? 'span.tag.poor' : 'span.tag.buy', null, poor ? `Noch ${coins(part.price - save.coins)}` : 'Kaufen');
       else tag = h(poor ? 'span.tag.price.dear' : 'span.tag.price', null, icons.coin(), coins(part.price));
       return h('button.card', {
         type: 'button', 'data-part': part.id, 'data-on': on ? '' : undefined, 'data-view': viewed ? '' : undefined,
@@ -111,7 +128,7 @@ export function createPanel(hooks: Hooks): Panel {
   const drawGoal = () => {
     const ship = SHIPS[target]!;
     const open = isUnlocked(save, ship.id);
-    const range = statsOf(save.loadout).range;
+    const range = statsOf(shown()).range;
     const step = (d: number) => () => {
       target = Math.min(SHIPS.length - 1, Math.max(0, target + d));
       const id = SHIPS[target]!.id;
@@ -132,6 +149,8 @@ export function createPanel(hooks: Hooks): Panel {
         h('span.pips', null, ...SHIPS.map((s, i) => h('i', { 'data-now': i === target ? '' : undefined, 'data-done': save.sunk[s.id] ? '' : undefined })))),
       h('button.step', { type: 'button', 'aria-label': 'Grösseres Schiff', disabled: target === SHIPS.length - 1, onclick: step(1) }, icons.right()));
     start.disabled = !open;
+    // angesehenes Teil fliegt nicht mit, solange es nicht gekauft ist
+    start.textContent = preview ? `Start ohne ${partById(preview)!.name}` : 'Start';
   };
 
   const draw = () => {
@@ -165,12 +184,7 @@ export function createPanel(hooks: Hooks): Panel {
         ? { x: 0, y: t.bottom, width: s.left, height: innerHeight - t.bottom - 12 }
         : { x: 0, y: t.bottom, width: innerWidth, height: Math.max(80, s.top - t.bottom) };
     },
-    note(text) {
-      toast.textContent = text;
-      toast.hidden = false;
-      clearTimeout(toastTimer);
-      toastTimer = window.setTimeout(() => (toast.hidden = true), 2600);
-    }
+    note
   };
 }
 

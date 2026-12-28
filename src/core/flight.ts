@@ -9,7 +9,6 @@ export const STEP = 1 / 120;
 /** Sekunden freier Fall, bevor der Antrieb zündet */
 export const DROP_TIME = 0.75;
 export const LAUNCH_ALTITUDE = 330;
-const LAUNCH_SPEED = 85;
 const MAX_PITCH = 1.35;
 const CEILING = 700;
 
@@ -30,11 +29,12 @@ export interface Flight {
   phase: 'drop' | 'burn' | 'empty';
 }
 
-export function launch(distance: number, yaw = 0): Flight {
+/** speed = Tempo des Trägerflugzeugs */
+export function launch(distance: number, yaw = 0, speed = 85): Flight {
   return {
     pos: { x: 0, y: LAUNCH_ALTITUDE, z: distance },
     yaw, pitch: 0, roll: 0, yawRate: 0, pitchRate: 0,
-    speed: LAUNCH_SPEED, fall: 0, time: 0, flown: 0, phase: 'drop'
+    speed, fall: 0, time: 0, flown: 0, phase: 'drop'
   };
 }
 

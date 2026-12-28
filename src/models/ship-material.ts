@@ -409,8 +409,8 @@ export function createShipMaterials(look: ShipLook): ShipMaterials {
     uGrime: { value: grime },
     uTime: { value: 0 },
     uPower: { value: 1 },
-    uHits: { value: Array.from({ length: MAX_HITS }, () => new Vector4()) },
-    uHeat: { value: new Vector4() },
+    uHits: { value: Array.from({ length: MAX_HITS }, () => new Vector4(0, 0, 0, 0)) },
+    uHeat: { value: new Vector4(0, 0, 0, 0) },
     uBottom: { value: new Color(look.bottom) },
     uPad: { value: new Vector4(...(look.pad ?? [0, 0, 0, 0])) },
     uShape: { value: new Vector4(look.bootTop, look.frame, look.tear, 1 / (look.tear * 13)) }

@@ -12,11 +12,20 @@ export function fromDrag(dx: number, dy: number, radius: number): Steer {
   return { x: curve(dx * k), y: curve(-dy * k) };
 }
 
-/** Maus: Abstand von der Bildmitte */
-export function fromMouse(x: number, y: number, width: number, height: number): Steer {
-  const r = Math.min(width, height) * 0.42;
-  const s = fromDrag(x - width / 2, y - height / 2, r);
-  return Math.hypot(s.x, s.y) < 0.01 ? { x: 0, y: 0 } : s;
+/** Eine Achse der Tasten: Richtung, Haltedauer und geglätteter Ausschlag */
+export interface KeyAxis { way: number; held: number; out: number }
+export const keyAxis = (): KeyAxis => ({ way: 0, held: 0, out: 0 });
+/**
+ * Tasten: beim Antippen fein, beim Halten voll. held = Sekunden, seit die Richtung gedrückt ist.
+ * Werte aus einer Simulation mit Reaktionszeit; steiler wird es bei kleinen Booten ungenau.
+ */
+export const fromKey = (held: number): number => Math.min(1, 0.35 + Math.max(0, held) * 0.5);
+export function stepKey(a: KeyAxis, sum: number, dt: number): number {
+  const way = Math.sign(sum);
+  a.held = way === a.way ? a.held + dt : 0;
+  a.way = way;
+  a.out += (way * fromKey(a.held) - a.out) * (1 - Math.exp(-dt / 0.04));
+  return a.out;
 }
 
 const RAD = Math.PI / 180;

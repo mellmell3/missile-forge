@@ -10,18 +10,35 @@ export interface Hud {
   impact(outcome: Outcome, damage: number, mission: Mission): void;
   /** «Nächste Rakete» anbieten */
   offerNext(left: number, go: () => void): void;
-  result(mission: Mission, again: { label: string; go: () => void }, workshop: () => void): void;
+  /** news = was neu frei ist, leer = nichts */
+  result(mission: Mission, news: string, again: { label: string; go: () => void }, workshop: () => void): void;
   pause(resume: () => void): void;
   clear(): void;
+  /** Ränder neu messen (Kerbe, Home-Balken) */
+  resize(): void;
 }
+
+/** Knopf, der auch mit dem zweiten Finger geht, während der erste steuert (dann gibt es kein «click») */
+const alsoSecond = (button: HTMLButtonElement, go: () => void): HTMLButtonElement => {
+  let at = -1000;
+  button.addEventListener('pointerup', (e) => {
+    if (e.pointerType !== 'touch' || e.isPrimary) return;
+    at = e.timeStamp;
+    go();
+  });
+  button.addEventListener('click', (e) => {
+    if (e.timeStamp - at > 500) go();
+  });
+  return button;
+};
 
 export function createHud(hooks: { camera(): void; quit(): void }): Hud {
   const ammo = h('div.ammo', { 'aria-label': 'Raketen' });
   const name = h('strong');
   const life = h('b');
   const head = h('div.foe', null, name, h('span.bar', null, life));
-  const camera = h('button.round', { type: 'button', 'aria-label': 'Kamera wechseln', onclick: hooks.camera }, icons.camera());
-  const quit = h('button.round', { type: 'button', 'aria-label': 'Einsatz beenden', onclick: hooks.quit }, icons.close());
+  const camera = alsoSecond(h('button.round', { type: 'button', 'aria-label': 'Kamera wechseln' }, icons.camera()), hooks.camera);
+  const quit = alsoSecond(h('button.round', { type: 'button', 'aria-label': 'Einsatz beenden' }, icons.close()), hooks.quit);
   const mark = h('div.mark', null, h('span'));
   const range = mark.firstElementChild as HTMLElement;
   const arrow = h('div.arrow', null, icons.right());
@@ -40,6 +57,7 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
   let hinting = false;
   let lastRange = -1;
   let wasEmpty: boolean | null = null;
+  const safe = { t: 0, r: 0, b: 0, l: 0 };
 
   const drawAmmo = (left: number) => ammo.replaceChildren(...Array.from({ length: MISSILES }, (_, i) => {
     const icon = icons.missile();
@@ -80,11 +98,18 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
       mark.hidden = off;
       arrow.hidden = !off;
       if (off) {
-        let dx = target.x - w / 2;
-        let dy = target.y - ht / 2;
+        // frei von Kerbe, Kopfzeile und Reichweite
+        const l = margin + safe.l;
+        const r = w - margin - safe.r;
+        const t = 84 + safe.t;
+        const b = ht - 74 - safe.b;
+        const cx = (l + r) / 2;
+        const cy = (t + b) / 2;
+        let dx = target.x - cx;
+        let dy = target.y - cy;
         if (target.behind) { dx = -dx; dy = -dy; }
-        const k = Math.min((w / 2 - margin) / Math.max(1, Math.abs(dx)), (ht / 2 - margin) / Math.max(1, Math.abs(dy)));
-        arrow.style.transform = `translate(${(w / 2 + dx * k).toFixed(1)}px, ${(ht / 2 + dy * k).toFixed(1)}px) rotate(${Math.atan2(dy, dx).toFixed(3)}rad)`;
+        const k = Math.min((r - l) / 2 / Math.max(1, Math.abs(dx)), (b - t) / 2 / Math.max(1, Math.abs(dy)));
+        arrow.style.transform = `translate(${(cx + dx * k).toFixed(1)}px, ${(cy + dy * k).toFixed(1)}px) rotate(${Math.atan2(dy, dx).toFixed(3)}rad)`;
       } else {
         const r = Math.max(15, Math.min(w * 0.4, target.size + 10));
         move(mark, target.x, target.y);
@@ -104,6 +129,7 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
         fuelText.textContent = data.empty ? 'Antrieb leer' : 'Reichweite';
       }
       root.toggleAttribute('data-nose', data.nose);
+      root.toggleAttribute('data-carried', data.carried);
       const s = input.stick;
       ring.hidden = !s;
       if (s) {
@@ -131,7 +157,7 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
       sheet.className = 'sheet on';
       sheet.replaceChildren(primary(left === 1 ? 'Letzte Rakete' : 'Nächste Rakete', go));
     },
-    result(mission, again, workshop) {
+    result(mission, news, again, workshop) {
       const pay = payout(mission);
       const sunk = mission.hp <= 0;
       delete root.dataset.flying;
@@ -145,6 +171,7 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
         h('h2', null, sunk ? `${mission.ship.name} versenkt` : `${mission.ship.name} entkommen`),
         h('ul', null, line('Schiff', pay.ship), line('Treffer', pay.hits), line('Übrige Raketen', pay.spare)),
         h('p.sum', null, icons.coin(), coins(pay.total)),
+        news && h('p.news', null, news),
         h('div.row', null, h('button.quiet', { type: 'button', onclick: workshop }, 'Werkstatt'), primary(again.label, again.go)));
     },
     pause(resume) {
@@ -158,6 +185,11 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
       calm();
       root.hidden = true;
       delete root.dataset.flying;
+    },
+    resize() {
+      const css = getComputedStyle(root);
+      const px = (name: string) => parseFloat(css.getPropertyValue(name)) || 0;
+      Object.assign(safe, { t: px('--sat'), r: px('--sar'), b: px('--sab'), l: px('--sal') });
     }
   };
 }

@@ -233,7 +233,7 @@ export const createFx = ((scene: Scene): LitFx => {
     rings.add(x, z, base * 1.2, height * 0.42, 5 * k, 1, 0.95, rnd());
   }
 
-  function explosion(at: Vector3, size: number, opts?: { water?: boolean }): void {
+  function explosion(at: Vector3, size: number, opts?: { water?: boolean; brief?: boolean }): void {
     const { x, y, z } = at;
     // Zeitmass: gross = langsam und schwer
     const k = Math.sqrt(size / 12);
@@ -294,7 +294,7 @@ export const createFx = ((scene: Scene): LitFx => {
     sparks(at0, 50 + Math.round(size * 1.5), 16 + 10 * Math.sqrt(size));
 
     // 4. Rauchsäule
-    columns.push({ x, y, z, size, age: 0, life: 7 * Math.sqrt(k), due: 0 });
+    columns.push({ x, y, z, size, age: 0, life: (opts?.brief ? 1.2 : 7) * Math.sqrt(k), due: 0 });
 
     // 5. Druckwelle und Wasser
     const level = waveHeight(x, z, now);

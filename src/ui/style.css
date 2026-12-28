@@ -149,14 +149,14 @@ button:disabled { cursor: default; }
 .hud { position: absolute; inset: 0; }
 .hud .top { align-items: flex-start; }
 .ammo { display: flex; width: 96px; height: 44px; align-items: center; }
-.ammo .icon { width: 25px; height: 25px; margin-right: -3px; }
+.ammo .icon { width: 25px; height: 25px; margin-right: -3px; filter: drop-shadow(0 0 2px rgb(0 0 0 / 0.7)); }
 .ammo [data-used] { opacity: 0.22; }
 .foe { width: min(240px, 40vw); text-align: center; padding-top: 5px; text-shadow: 0 1px 6px rgb(0 0 0 / 0.6); }
 .foe strong { font: 400 22px/1 var(--label); }
 .foe .bar { height: 5px; margin-top: 5px; background: rgb(12 16 19 / 0.5); }
 .foe .bar b { background: var(--warn); transition: width 0.5s; }
 .tools { display: flex; gap: 8px; width: 96px; justify-content: flex-end; }
-.hud:not([data-flying]) :is(.mark, .arrow, .aim, .fuel, .tools button:first-child) { visibility: hidden; }
+.hud:is(:not([data-flying]), [data-carried]) :is(.mark, .arrow, .aim, .fuel, .tools button:first-child) { visibility: hidden; }
 .mark, .arrow, .aim, .stick { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
 .mark { --r: 20px; }
 .mark::before {
@@ -180,12 +180,13 @@ button:disabled { cursor: default; }
 .stick i { position: absolute; }
 .stick i::before { content: ''; position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; border-radius: 50%; background: rgb(214 226 232 / 0.22); }
 .fuel { position: absolute; left: 50%; bottom: calc(18px + var(--sab)); width: min(300px, 62vw); transform: translateX(-50%); text-align: center; }
+.hud:has(.sheet.on) .fuel { visibility: hidden; }
 .fuel .bar { background: rgb(12 16 19 / 0.5); }
 .fuel .bar b { width: 100%; transform-origin: left; }
 .fuel small { display: block; margin-top: 4px; font-size: 12px; text-shadow: 0 1px 4px rgb(0 0 0 / 0.8); }
 .fuel[data-empty] small { color: var(--warn); font-size: 15px; font-weight: 600; }
 .hint { position: absolute; left: 0; right: 0; top: calc(84px + var(--sat)); text-align: center; font: 400 27px/1.1 var(--label); text-shadow: 0 1px 8px rgb(0 0 0 / 0.7); }
-.hud[data-nose]::after {
+.hud[data-nose]::before {
   content: ''; position: absolute; inset: 0; pointer-events: none;
   background: radial-gradient(ellipse at center, transparent 52%, rgb(4 7 9 / 0.62) 100%);
 }
@@ -210,12 +211,15 @@ button:disabled { cursor: default; }
 .sheet li b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .sum { display: flex; align-items: center; gap: 8px; font: 400 42px/1 var(--label); color: var(--brass); }
 .sum .icon { width: 30px; height: 30px; margin-top: -6px; }
+.news { color: var(--up); font-weight: 600; }
 .row { display: grid; grid-template-columns: auto 1fr; gap: 10px; }
-.row .go { padding-inline: 12px; font-size: 24px; white-space: nowrap; }
+.row .go { height: 54px; padding-inline: 12px; font-size: 24px; white-space: nowrap; }
 .quiet { height: 54px; padding: 0 16px; border-radius: var(--cut); box-shadow: inset 0 0 0 1px var(--line); }
 @media (max-height: 480px) {
   .banner { font-size: 40px; top: calc(58px + var(--sat)); }
   .sheet { bottom: calc(12px + var(--sab)); }
-  .sheet.card { padding: 12px 14px; gap: 7px; left: auto; right: calc(14px + var(--sar)); transform: none; }
+  .fuel { left: calc(24px + var(--sal)); transform: none; width: 180px; text-align: left; }
+  .row :is(.go, .quiet) { height: 46px; }
+  .sheet.card { width: 300px; padding: 12px 14px; gap: 7px; left: auto; right: calc(14px + var(--sar)); transform: none; }
 }
 @media (prefers-reduced-motion: reduce) { .flash.on, .banner.on, .sheet.on { animation: none; } }

@@ -1,7 +1,7 @@
 /**
  * Echter Ablauf ohne Autopilot-Abkürzungen: tippen, ziehen, treffen, verdienen, kaufen, neu laden.
  *   node tools/check.mjs [adresse]
- * Gesteuert wird mit echten Touch- und Maus-Ereignissen; nur das Ziel wird aus der Anzeige abgelesen.
+ * Gesteuert wird mit echten Touch- und Tasten-Ereignissen; nur das Ziel wird aus der Anzeige abgelesen.
  */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
@@ -23,8 +23,16 @@ const saved = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('missile-f
 /** Zielmarke und Kreis aus der Anzeige lesen */
 const aim = (p) => p.evaluate(() => {
   const at = (s) => { const n = document.querySelector(s); const m = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(n?.style.transform ?? ''); return n && !n.hidden && m ? [+m[1], +m[2]] : null; };
-  return { mark: at('.mark') ?? at('.arrow'), aim: at('.aim'), flying: document.querySelector('.hud')?.dataset.flying === '' };
+  return { mark: at('.mark') ?? at('.arrow'), aim: at('.aim'), flying: document.querySelector('.hud')?.dataset.flying === '', carried: document.querySelector('.hud')?.hasAttribute('data-carried') };
 });
+
+/** Neues Spiel mit so viel Geld */
+const rich = async (p, coins) => {
+  await p.evaluate((c) => localStorage.setItem('missile-forge', JSON.stringify({ version: 1, coins: c, sunk: { dinghy: 1 }, target: 'speedboat' })), coins);
+  await p.reload();
+  await p.waitForSelector('#loading', { state: 'detached' });
+};
+const flying = (p) => p.waitForFunction(() => { const h = document.querySelector('.hud'); return h?.dataset.flying === '' && !h.hasAttribute('data-carried'); });
 
 async function touchRun() {
   const p = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
@@ -34,11 +42,12 @@ async function touchRun() {
   await p.tap('.go');
   for (let shot = 0; shot < 3; shot++) {
     await p.waitForFunction(() => document.querySelector('.hud')?.dataset.flying === '');
+    // Finger schon auflegen, während die Rakete noch hängt: darf nichts auslösen
     await touch('touchStart', 195, 600);
     for (;;) {
       const s = await aim(p);
       if (!s.flying) break;
-      if (s.mark && s.aim) {
+      if (!s.carried && s.mark && s.aim) {
         const c = (v) => Math.max(-70, Math.min(70, v * 0.9));
         await touch('touchMove', 195 + c(s.mark[0] - s.aim[0]), 600 + c(s.mark[1] - s.aim[1]));
       }
@@ -57,32 +66,70 @@ async function touchRun() {
   assert.equal(after.target, 'speedboat');
   await p.tap('.quiet');
   assert.equal(await p.textContent('.purse'), String(after.coins));
-  // kaufen: erst ansehen, dann kaufen; zu teuer bleibt gesperrt
-  await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('missile-forge')); s.coins = 260; localStorage.setItem('missile-forge', JSON.stringify(s)); });
-  await p.reload();
-  await p.waitForSelector('#loading', { state: 'detached' });
-  await p.tap('[data-part=nose-3]'); await p.tap('[data-part=nose-3]');
+  await p.context().close();
+}
+
+/** Kaufen, neuer Jet, danach mit WASD ein Schnellboot treffen; X zahlt nur einmal */
+async function keysRun() {
+  const p = await open({ viewport: { width: 1280, height: 800 } });
+  await rich(p, 260);
+  await p.click('[data-part=nose-3]'); await p.waitForTimeout(450); await p.click('[data-part=nose-3]');
   assert.equal((await saved(p)).coins, 260);
-  await p.tap('[data-part=nose-2]');
-  assert.equal((await saved(p)).coins, 260, 'Ansehen kostet nichts');
-  await p.tap('[data-part=nose-2]');
-  await p.reload();
-  await p.waitForSelector('#loading', { state: 'detached' });
+  await p.click('[data-part=nose-2]'); await p.click('[data-part=nose-2]');
+  assert.equal((await saved(p)).coins, 260, 'Doppelklick kauft nicht');
+  assert.equal(await p.textContent('.workshop .go'), 'Start ohne Keil');
+  await p.waitForTimeout(450); await p.click('[data-part=nose-2]');
+  assert.equal(await p.textContent('.toast'), 'Neuer Jet: Bussard');
   const end = await saved(p);
   assert.equal(end.coins, 10); assert.equal(end.loadout.nose, 'nose-2');
   assert.equal(await p.textContent('.ship strong'), 'Schnellboot');
-  console.log('Kaufen, Speichern, Neuladen: ok');
-  // gesperrtes Schiff
-  await p.tap('[aria-label="Grösseres Schiff"]');
-  assert.ok(await p.isDisabled('.workshop .go'));
+  await p.click('[aria-label="Grösseres Schiff"]');
+  assert.ok(await p.isDisabled('.workshop .go'), 'gesperrtes Schiff');
+  await p.click('[aria-label="Kleineres Schiff"]');
+  console.log('Kaufen, neuer Jet, gesperrtes Schiff: ok');
+  await p.click('.workshop .go');
+  let hit = '';
+  for (let shot = 0; shot < 3 && !(await p.$('.sheet.card')); shot++) {
+    await flying(p);
+    const held = new Set();
+    const want = async (key, on) => { if (on !== held.has(key)) { on ? held.add(key) : held.delete(key); await p.keyboard[on ? 'down' : 'up'](key); } };
+    let last = null;
+    for (;;) {
+      const s = await aim(p);
+      if (!s.flying) break;
+      if (s.mark && s.aim) {
+        const e = [s.mark[0] - s.aim[0], s.mark[1] - s.aim[1]];
+        const d = last ? [e[0] + (e[0] - last[0]) * 5, e[1] + (e[1] - last[1]) * 5] : e;
+        last = e;
+        await want('KeyD', d[0] > 9); await want('KeyA', d[0] < -9); await want('KeyS', d[1] > 9); await want('KeyW', d[1] < -9);
+      }
+      await p.waitForTimeout(25);
+    }
+    for (const k of [...held]) await want(k, false);
+    const banner = await p.textContent('.banner');
+    hit += `${banner} `;
+    await p.waitForSelector('.sheet.on', { timeout: 15000 });
+    if (await p.$('.sheet.card')) break;
+    await p.keyboard.press('Space');
+  }
+  const coins = (await saved(p)).coins;
+  console.log('WASD:', hit, coins);
+  assert.match(hit, /Treffer|Versenkt/, 'mit WASD nichts getroffen');
+  assert.ok(coins > 10);
+  await p.waitForTimeout(450);
+  await p.click('[aria-label="Einsatz beenden"]');
+  assert.ok(await p.isVisible('.purse'), 'X schliesst die Karte');
+  assert.equal((await saved(p)).coins, coins, 'X zahlt nicht nochmals');
   await p.context().close();
 }
 
 async function missRun() {
   const p = await open({ viewport: { width: 1280, height: 800 } });
   await p.click('.go');
-  // Maus nach oben: Reichweite aufbrauchen, danach fällt die Rakete ins Meer
-  await p.mouse.move(640, 392);
+  await p.keyboard.press('Space'); // sofort abwerfen
+  await flying(p);
+  // kurz hochziehen: Reichweite aufbrauchen, danach fällt die Rakete ins Meer
+  await p.keyboard.down('KeyW'); await p.waitForTimeout(1500); await p.keyboard.up('KeyW');
   let empty = false;
   for (;;) {
     const s = await p.evaluate(() => [document.querySelector('.hud').dataset.flying === '', !!document.querySelector('.fuel[data-empty]')]);
@@ -92,6 +139,7 @@ async function missRun() {
   }
   console.log('Daneben:', await p.textContent('.banner'), 'leer geflogen:', empty);
   assert.equal(await p.textContent('.banner'), 'Daneben');
+  assert.ok(empty);
   await p.screenshot({ path: '.shots/main/check-miss.png' });
   await p.context().close();
 }
@@ -100,24 +148,24 @@ async function loseRun() {
   const p = await open({ viewport: { width: 1280, height: 800 } });
   await p.click('.go');
   await p.waitForFunction(() => document.querySelector('.hud').dataset.flying === '');
-  await p.mouse.move(640, 700); // steil ins Wasser
-  await p.waitForSelector('.sheet .go', { timeout: 20000 }); await p.keyboard.press('Space');
-  await p.waitForFunction(() => document.querySelector('.hud').dataset.flying === '');
-  await p.mouse.move(640, 701);
-  await p.waitForSelector('.sheet .go', { timeout: 20000 }); await p.click('.sheet .go');
-  await p.waitForFunction(() => document.querySelector('.hud').dataset.flying === '');
-  await p.mouse.move(640, 702);
-  await p.waitForSelector('.sheet.card', { timeout: 20000 });
+  await p.keyboard.down('KeyS'); // steil ins Wasser
+  for (let shot = 0; shot < 3; shot++) {
+    await p.waitForTimeout(200);
+    if (!(await p.$('.sheet.on'))) await p.keyboard.press('Space');
+    await flying(p);
+    await p.waitForSelector(shot < 2 ? '.sheet .go' : '.sheet.card', { timeout: 20000 });
+    if (shot < 2) await p.keyboard.press('Space');
+  }
   assert.match(await p.textContent('.sheet h2'), /entkommen/);
   assert.equal((await saved(p)).coins, 0);
-  await p.click('.quiet'); assert.ok(await p.isEnabled('.workshop .go'));
+  await p.click('.quiet'); await p.waitForTimeout(400); assert.ok(await p.isEnabled('.workshop .go'));
   console.log('Alle Raketen daneben, danach weiter spielbar: ok');
   await p.context().close();
 }
 
 const stop = setTimeout(() => { console.log('Zeit um'); process.exit(1); }, 40000);
 try {
-  const done = await Promise.allSettled([touchRun(), missRun(), loseRun()]);
+  const done = await Promise.allSettled([touchRun(), keysRun(), missRun(), loseRun()]);
   for (const d of done) if (d.status === 'rejected') console.log('FEHLER', d.reason);
   console.log(errors.length ? `Seitenfehler:\n${errors.join('\n')}` : 'keine Seitenfehler');
   process.exitCode = errors.length || done.some((d) => d.status === 'rejected') ? 1 : 0;
