@@ -5,7 +5,7 @@
  */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
-const url = process.argv[2] ?? 'http://localhost:5183/';
+const url = process.argv[2] ?? (process.env.MF ?? 'http://localhost:5183/');
 const errors = [];
 /** Je Teil ein eigener Browser: Chrome beendet sich unsichtbar nach 30 Sekunden selbst. */
 const open = async (options) => {

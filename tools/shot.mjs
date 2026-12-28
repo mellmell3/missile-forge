@@ -29,7 +29,7 @@ try {
   const page = await browser.newPage({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch });
   page.on('console', (m) => console.log(`[${m.type()}] ${m.text()}`));
   page.on('pageerror', (e) => { failed = true; console.log(`[SEITENFEHLER] ${e.stack ?? e}`); });
-  await page.goto(`http://localhost:5183/${path}`, { waitUntil: 'load' });
+  await page.goto(`${process.env.MF ?? 'http://localhost:5183/'}${path}`, { waitUntil: 'load' });
   await page.waitForTimeout(500);
   for (const [kind, value] of steps) {
     if (kind === '--wait') await page.waitForTimeout(Number(value));

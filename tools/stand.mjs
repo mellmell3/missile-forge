@@ -11,7 +11,7 @@ try {
   await mkdir('docs/screenshots', { recursive: true });
   const p = await b.newPage({ viewport: { width: 1120, height: 630 } });
   p.on('pageerror', (e) => console.log(`[SEITENFEHLER] ${e.stack}`));
-  await p.goto('http://localhost:5183/');
+  await p.goto((process.env.MF ?? 'http://localhost:5183/'));
   await p.waitForFunction('window.game');
   await p.waitForSelector('#loading', { state: 'detached' });
   const shots = [];

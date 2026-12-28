@@ -15,7 +15,7 @@ try {
   const p = await b.newPage({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
   p.on('pageerror', (e) => console.log(`[SEITENFEHLER] ${e.stack}`));
   p.on('console', (m) => ['error', 'warning'].includes(m.type()) && console.log(`[${m.type()}] ${m.text()}`));
-  await p.goto('http://localhost:5183/');
+  await p.goto((process.env.MF ?? 'http://localhost:5183/'));
   await p.waitForFunction('window.game', null, { timeout: 25000 });
   await p.evaluate(`document.querySelector('#loading')?.remove();
     let s = ${value('--seed', 7)}; Math.random = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };

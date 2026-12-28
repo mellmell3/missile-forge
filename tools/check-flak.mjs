@@ -7,7 +7,7 @@ const open = async () => {
   const p = await b.newPage({ viewport: { width: 1000, height: 625 } });
   p.on('pageerror', (e) => errors.push(e.stack));
   p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await p.goto('http://localhost:5183/');
+  await p.goto((process.env.MF ?? 'http://localhost:5183/'));
   await p.waitForFunction('window.game', null, { timeout: 25000 });
   await p.waitForSelector('#loading', { state: 'detached', timeout: 25000 });
   return { p, close: () => b.close() };

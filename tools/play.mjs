@@ -14,7 +14,7 @@ try {
   p.on('console', (m) => m.type() !== 'debug' && console.log(`[${m.type()}] ${m.text()}`));
   p.on('pageerror', (e) => console.log(`[SEITENFEHLER] ${e.stack}`));
   p.on('crash', () => console.log('[ABSTURZ]'));
-  await p.goto('http://localhost:5183/');
+  await p.goto((process.env.MF ?? 'http://localhost:5183/'));
   await p.waitForFunction('window.game', null, { timeout: 30000 });
   await p.evaluate(`document.querySelector('#loading')?.remove(); game.pilot.on = game.battle.peace = true; game.go('${id}', ${has('--best')}); ${hp ? `game.battle.mission.hp = ${hp}` : ''}`);
   const snap = (name) => p.screenshot({ path: `${prefix}-${name}.png` });
