@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { add, balanceOf, heir, itemAt, lengthOf, paintAll, trimAt, fromCode, idAt, insert, joints, layout, MAX_LENGTH, missing, mount, parseDesign, partsIn, remove, shift, STARTER, statsOf, type Design } from '../src/core/design.ts';
+import { add, balanceOf, heir, itemAt, lengthOf, trimAll, trimAt, fromCode, idAt, insert, joints, layout, MAX_LENGTH, missing, mount, parseDesign, partsIn, remove, shift, STARTER, statsOf, type Design } from '../src/core/design.ts';
 import { cleanTrim, COLORS, finPart, isFin, PARTS, partsOf, sectionOf, sectionPart, WRAPS, type PartId, type Trim } from '../src/core/parts.ts';
 import { hitsFor } from '../src/core/mission.ts';
 import { SHIPS } from '../src/core/ships.ts';
@@ -155,7 +155,7 @@ test('Zufallsraketen mit Anpassungen: nichts geht beim Umstecken oder Speichern 
       assert.deepEqual(now, was);
     }
     // Lack ändert nie die Werte
-    assert.deepEqual(statsOf(paintAll(d, { color: 3, wrap: 1 })), statsOf(d));
+    assert.deepEqual(statsOf(trimAll(d, { color: 3, wrap: 1 })), statsOf(d));
   }
   assert.ok(moved > 800, `nur ${moved} verschoben`);
 });

@@ -1,6 +1,10 @@
 import type { Workshop } from '../contracts.ts';
 import { balanceOf, lengthOf, missing, partsIn, statsOf } from '../core/design.ts';
-import { SHELF_NAMES, SHELVES, STAT_KEYS, STAT_MAX, STAT_NAMES, STAT_UNITS, isFin, partById, partsOf, sectionPart, type PartId, type Shelf } from '../core/parts.ts';
+import { hitsFor } from '../core/mission.ts';
+import {
+  COLORS, finOf, hasMetal, isFin, METALS, partById, partsOf, sectionOf, sectionPart, SHELF_NAMES, SHELVES, spanOf, STAT_KEYS, STAT_MAX, STAT_NAMES, STAT_UNITS,
+  WRAPS, type FinId, type Metal, type PartId, type SectionId, type Shelf, type Trim
+} from '../core/parts.ts';
 import { isUnlocked, type Save } from '../core/save.ts';
 import { SHIPS, type ShipId } from '../core/ships.ts';
 import { createBuilder, type Builder } from './builder.ts';
@@ -40,9 +44,17 @@ const MOODS = {
   stiff: ['träge', 'Flügel etwas nach vorn']
 } as const;
 
+/** Was sich anpassen lässt */
+type Topic = 'color' | 'wrap' | 'metal' | 'size';
+const TOPICS: readonly Topic[] = ['color', 'wrap', 'metal', 'size'];
+const TOPIC_NAMES = { color: 'Farbe', wrap: 'Muster', metal: 'Material' } as const;
+
 export function createPanel(hooks: Hooks): Panel {
   const { save } = hooks;
   let shelf: Shelf = 'nose';
+  /** Teile anpassen statt aussuchen; all = ganze Rakete */
+  let topic: Topic | null = null;
+  let all = false;
   let thumbs: Partial<Record<PartId, string>> = {};
   let ships: Partial<Record<ShipId, string>> = {};
   let target = SHIPS.findIndex((s) => s.id === save.target);
@@ -59,8 +71,19 @@ export function createPanel(hooks: Hooks): Panel {
   const label = h('strong');
   const before = h('button.step', { type: 'button', 'aria-label': 'Nach vorn', onclick: () => builder.nudge(-1) }, icons.left());
   const after = h('button.step', { type: 'button', 'aria-label': 'Nach hinten', onclick: () => builder.nudge(1) }, icons.right());
-  const bar = h('div.pick', { hidden: true }, before, label, after,
-    h('button.step', { type: 'button', 'aria-label': 'Abnehmen', onclick: () => builder.drop() }, icons.remove()));
+  const tune = (next: Topic | null) => {
+    topic = next;
+    all = false;
+    cards.scrollLeft = 0;
+    draw();
+  };
+  const one = h('button', { type: 'button', onclick: () => { all = false; draw(); } });
+  const every = h('button', { type: 'button', onclick: () => { all = true; draw(); } }, 'Ganze Rakete');
+  const scope = h('div.scope', null, one, every);
+  const tuneButton = h('button.step', { type: 'button', 'aria-label': 'Anpassen', onclick: () => tune('color') }, icons.tune());
+  const doneButton = h('button.step', { type: 'button', 'aria-label': 'Fertig', onclick: () => tune(null) }, icons.done());
+  const removeButton = h('button.step', { type: 'button', 'aria-label': 'Abnehmen', onclick: () => builder.drop() }, icons.remove());
+  const bar = h('div.pick', { hidden: true }, before, label, after, tuneButton, removeButton, scope, doneButton);
   const balance = h('button.balance', { type: 'button', onclick: () => note(tip) });
   let tip = '';
   const stats = h('div.stats');
@@ -161,7 +184,76 @@ export function createPanel(hooks: Hooks): Panel {
     return p.damage ? `Schaden ${p.damage}` : 'hält ruhig';
   };
 
+  /** Karte zum Anpassen: Bild, Name, Unterzeile */
+  const option = (key: string, on: boolean, picture: HTMLElement, name: string, tag: HTMLElement, change: Trim, viewed = false) => h('button.card', {
+    type: 'button', 'data-option': key, 'data-on': on ? '' : undefined, 'data-view': viewed ? '' : undefined, 'aria-pressed': String(on),
+    onclick: () => builder.adjust(change, all && !('size' in change))
+  }, picture, h('strong', null, name), tag);
+  const hex = (color: number) => `#${COLORS[color]!.hex.toString(16).padStart(6, '0')}`;
+  const drawOptions = (item: { readonly id: PartId } & Trim) => {
+    const { id } = item;
+    const { steps } = partById(id)!;
+    const can = (t: Topic) => (t === 'size' ? !!steps && !all : t !== 'metal' || all || hasMetal(id));
+    if (!can(topic!)) topic = 'color';
+    tabs.replaceChildren(...TOPICS.map((t) => h('button', {
+      type: 'button', role: 'tab', 'aria-selected': String(t === topic), disabled: !can(t),
+      onclick: () => {
+        topic = t;
+        cards.scrollLeft = 0;
+        if (builder.trial) builder.adjust({}, all);
+        draw();
+      }
+    }, t === 'size' ? (isFin(id) ? 'Grösse' : 'Länge') : TOPIC_NAMES[t])));
+    const items = all ? builder.shown.flatMap((s): ({ readonly id: PartId } & Trim)[] => [s, ...s.fins]) : [item];
+    const same = (test: (x: { readonly id: PartId } & Trim) => boolean) => items.every(test);
+    const list: HTMLElement[] = [];
+    const blank = () => h('span.tag', null, '');
+    if (topic === 'color') COLORS.forEach((c, i) => list.push(option(`color-${i}`, same((x) => (x.color ?? 0) === i),
+      h('i.swatch', { 'data-plain': i ? undefined : '', style: i ? `--c:${hex(i)}` : '' }), c.name, blank(), { color: i })));
+    if (topic === 'wrap') WRAPS.forEach((name, i) => list.push(option(`wrap-${i}`, same((x) => (x.wrap ?? 0) === i),
+      h('i.swatch', { 'data-wrap': i, style: item.color ? `--c:${hex(item.color)}` : '' }), name, blank(), { wrap: i })));
+    if (topic === 'metal') {
+      const fits = items.filter((x) => hasMetal(x.id));
+      const card = (metal: Metal | undefined, name: string, does: string) => {
+        const viewed = !!metal && builder.trial === metal;
+        const owned = !metal || save.metals.includes(metal);
+        const price = metal ? METALS[metal].price : 0;
+        const poor = save.coins < price;
+        const tag = owned ? h('span.tag', null, does)
+          : viewed ? h(poor ? 'span.tag.poor' : 'span.tag.buy', null, poor ? `Noch ${coins(price - save.coins)}` : 'Kaufen')
+          : h(poor ? 'span.tag.price.dear' : 'span.tag.price', null, icons.coin(), coins(price));
+        list.push(option(metal ?? 'alu', !viewed && fits.every((x) => x.metal === metal), h('i.swatch', { 'data-metal': metal ?? 'alu' }), name, tag, { metal }, viewed));
+      };
+      card(undefined, 'Alu', 'normal');
+      card('steel', METALS.steel.name, 'schwer, zäh');
+      card('carbon', METALS.carbon.name, 'leicht, heikel');
+    }
+    if (topic === 'size' && steps) {
+      const [lo, hi] = steps;
+      for (let size = lo; size <= hi; size++) {
+        const next = { ...item, size };
+        const on = (item.size ?? 0) === size;
+        if (isFin(id)) {
+          const p = finOf(next as { id: FinId });
+          const part = Math.round(spanOf(size) * 100);
+          list.push(option(`size-${size}`, on, h('i.span', { style: `--s:${spanOf(size) / spanOf(hi)}` }), `${part} %`, h('span.tag', null, `${Math.round(p.mass)} kg`), { size }));
+        } else {
+          const p = sectionOf(next as { id: SectionId });
+          const what = p.range ? `${coins(p.range)} m` : `Schaden ${p.damage}`;
+          const top = sectionOf({ ...next, size: hi } as { id: SectionId }).length;
+          list.push(option(`size-${size}`, on, h('i.long', { style: `--s:${p.length / top}` }), `${p.length.toFixed(1)} m`, h('span.tag', null, what), { size }));
+        }
+      }
+    }
+    cards.toggleAttribute('data-long', list.length > 4);
+    cards.replaceChildren(...list);
+  };
+
   const drawCards = () => {
+    const { chosen } = builder;
+    if (topic && !chosen) topic = null;
+    cards.toggleAttribute('data-tune', !!topic);
+    if (topic && chosen) return drawOptions(chosen);
     tabs.replaceChildren(...SHELVES.map((s) => h('button', {
       type: 'button', role: 'tab', 'aria-selected': String(s === shelf),
       onclick: () => {
@@ -194,7 +286,9 @@ export function createPanel(hooks: Hooks): Panel {
   const drawGoal = () => {
     const ship = SHIPS[target]!;
     const open = isUnlocked(save, ship.id);
-    const { range } = statsOf(builder.shown);
+    const { range, damage } = statsOf(builder.shown);
+    const hits = hitsFor(ship.hp, damage);
+    const enough = hits <= ship.missiles;
     const step = (d: number) => () => {
       target = Math.min(SHIPS.length - 1, Math.max(0, target + d));
       const id = SHIPS[target]!.id;
@@ -210,7 +304,8 @@ export function createPanel(hooks: Hooks): Panel {
         ships[ship.id] ? h('img', { src: ships[ship.id], alt: '' }) : h('span.blank'),
         h('strong', null, ship.name),
         open
-          ? h('small', null, `Stärke ${coins(ship.hp)} · `, h('span', { class: range < ship.distance ? 'far' : '' }, `${coins(ship.distance)} m`))
+          ? h('small', null, h('span', { class: enough ? '' : 'far' }, !Number.isFinite(hits) ? 'Spitze fehlt' : enough ? `${hits} Treffer nötig` : `${hits} Treffer, nur ${ship.missiles} Raketen`),
+            ' · ', h('span', { class: range < ship.distance ? 'far' : '' }, `${coins(ship.distance)} m`))
           : h('small', null, icons.lock(), `Zuerst ${SHIPS[target - 1]!.name}`),
         h('span.pips', null, ...SHIPS.map((s, i) => h('i', { 'data-now': i === target ? '' : undefined, 'data-done': save.sunk[s.id] ? '' : undefined })))),
       h('button.step', { type: 'button', 'aria-label': 'Grösseres Schiff', disabled: target === SHIPS.length - 1, onclick: step(1) }, icons.right()));
@@ -225,10 +320,17 @@ export function createPanel(hooks: Hooks): Panel {
     bar.hidden = !chosen;
     undoButton.disabled = !builder.canUndo;
     if (!chosen) return;
-    label.textContent = partById(chosen)!.name;
-    const fixed = !isFin(chosen) && ['nose', 'engine'].includes(sectionPart(chosen).kind);
+    const { id } = chosen;
+    const { name } = partById(id)!;
+    const fixed = !isFin(id) && ['nose', 'engine'].includes(sectionPart(id).kind);
+    label.textContent = name;
+    one.textContent = name;
+    one.setAttribute('aria-pressed', String(!all));
+    every.setAttribute('aria-pressed', String(all));
+    for (const el of [label, tuneButton, removeButton]) el.hidden = !!topic;
+    for (const el of [scope, doneButton]) el.hidden = !topic;
     for (const [button, way] of [[before, -1], [after, 1]] as const) {
-      button.hidden = fixed;
+      button.hidden = fixed || !!topic;
       button.disabled = !builder.canNudge(way);
     }
   };
@@ -240,6 +342,7 @@ export function createPanel(hooks: Hooks): Panel {
     soundButton.replaceChildren(save.sound ? icons.sound() : icons.mute());
     soundButton.setAttribute('aria-label', save.sound ? 'Ton aus' : 'Ton an');
     steerButton.setAttribute('aria-label', `Steuerung: ${tilt ? 'Neigen' : 'Finger'}`);
+    if (topic && !builder.chosen && !builder.holding) topic = null;
     drawStats();
     drawBar();
     root.toggleAttribute('data-holding', builder.holding);
@@ -260,6 +363,7 @@ export function createPanel(hooks: Hooks): Panel {
       air.style.transform = `translate(${a.x.toFixed(1)}px, ${a.y.toFixed(1)}px)`;
     },
     refresh() {
+      topic = null;
       builder.clear();
       target = SHIPS.findIndex((s) => s.id === save.target);
       draw();

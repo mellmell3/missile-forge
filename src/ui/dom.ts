@@ -34,6 +34,8 @@ export const icons = {
   mute: () => svg('<path d="M4 9.500v5h3.500l4.500 4V5.500l-4.500 4z"/><path d="M16 9.800l4.500 4.500M20.500 9.800L16 14.300"/>'),
   undo: () => svg('<path d="M8.500 5L4.500 9l4 4"/><path d="M4.500 9H14a5 5 0 010 10H9"/>'),
   remove: () => svg('<path d="M5 7.500h14M10 7V4.500h4V7M7 7.500l.8 12h8.400l.8-12M10.300 11v5M13.700 11v5"/>'),
+  tune: () => svg('<path d="M4 7.5h7M17 7.5h3M4 16.5h3M13 16.5h7"/><circle cx="14" cy="7.5" r="2.7"/><circle cx="10" cy="16.5" r="2.7"/>'),
+  done: () => svg('<path d="M5 12.5l4.700 4.700L19 7.500"/>'),
   missile: () => svg('<path d="M12 2.500c2 2 2.700 4.300 2.700 6.500v6.500h-5.400V9c0-2.200.7-4.500 2.700-6.500z" fill="currentColor" stroke="none"/><path d="M9.300 13l-2.800 3.500V19l2.800-1.500M14.700 13l2.800 3.500V19l-2.800-1.500" fill="currentColor" stroke="none"/>')
 };
 

@@ -10,7 +10,7 @@ import {
 } from 'three';
 import type { CreateWorkshop, Module, Point, Workshop } from '../contracts.ts';
 import { balanceOf, layout, type Design, type Spot } from '../core/design.ts';
-import { finPart, isFin, PARTS, sectionPart, type Part, type PartId, type Shelf } from '../core/parts.ts';
+import { finPart, isFin, PARTS, sectionOf, sectionPart, trimKey, type Part, type PartId, type SectionId, type Shelf, type Trim } from '../core/parts.ts';
 import { acquireSkin, Builder, createModule, createPart, RADIUS, tone, type Tone } from './missiles.ts';
 
 const PI = Math.PI;
@@ -746,13 +746,17 @@ void main() {
 // ───────────────────────────── Werkstatt ─────────────────────────────
 
 /** Äusserste Punkte eines Teils, für die der Bildausschnitt gerechnet wird (Raum des Teils, einmal je Teil) */
-const outlines = new Map<PartId, Float32Array>();
-function outline(id: PartId, group: Object3D): Float32Array {
-  const known = outlines.get(id);
+type Item = { readonly id: PartId } & Trim;
+const long = (item: Item): number => sectionOf(item as Item & { id: SectionId }).length;
+const outlines = new Map<string, Float32Array>();
+function outline(item: Item, group: Object3D): Float32Array {
+  const { id } = item;
+  const key = `${id}/${item.size ?? 0}`;
+  const known = outlines.get(key);
   if (known) return known;
   const slices = 7;
   const sectors = 16;
-  const [z0, z1] = isFin(id) ? [-finPart(id).reach[0], finPart(id).reach[1]] : [0, sectionPart(id).length];
+  const [z0, z1] = isFin(id) ? [-finPart(id).reach[0], finPart(id).reach[1]] : [0, long(item)];
   const best = new Float32Array(slices * sectors * 4).fill(-1);
   group.updateWorldMatrix(true, true);
   const root = group.matrixWorld.clone().invert();
@@ -768,7 +772,7 @@ function outline(id: PartId, group: Object3D): Float32Array {
   const out: number[] = [];
   for (let i = 0; i < best.length; i += 4) if (best[i]! >= 0) out.push(best[i + 1]!, best[i + 2]!, best[i + 3]!);
   const points = new Float32Array(out);
-  outlines.set(id, points);
+  outlines.set(key, points);
   return points;
 }
 
@@ -795,7 +799,9 @@ function pairUp(a: readonly number[], b: readonly number[]): [number, number][] 
 
 /** Ein Teil im Bild; Ort im Raum der Rakete (z = 0 am Ständer), federt zum Ziel */
 interface View {
-  id: PartId;
+  item: Item;
+  /** Anpassungen, mit denen das Modell gebaut ist */
+  look: string;
   module: Module;
   /** Teil im Bauplan, null = hängt lose am Zeiger */
   spot: Spot | null;
@@ -805,7 +811,7 @@ interface View {
   /** Flossen fliegen von aussen ein: 0.6 → 0 */
   spread: number;
 }
-interface Place { id: PartId; spot: Spot | null; z: number }
+interface Place { item: Item; spot: Spot | null; z: number }
 
 export const createWorkshop: CreateWorkshop = (renderer): Workshop => {
   const scene = new Scene();
@@ -1009,9 +1015,9 @@ void main() {
   function arrange(places: Place[], first: boolean): void {
     const kept = new Map<Place, View>();
     const used = new Set<View>();
-    for (const id of new Set(places.map((p) => p.id))) {
-      const spots = places.filter((p) => p.id === id).map((place) => ({ place, z: place.spot ? place.z : loose.z + place.z })).sort((a, b) => a.z - b.z);
-      const have = views.filter((x) => x.id === id).map((view) => ({ view, z: view.spot ? view.goal.z : view.at.z })).sort((a, b) => a.z - b.z);
+    for (const id of new Set(places.map((p) => p.item.id))) {
+      const spots = places.filter((p) => p.item.id === id).map((place) => ({ place, z: place.spot ? place.z : loose.z + place.z })).sort((a, b) => a.z - b.z);
+      const have = views.filter((x) => x.item.id === id).map((view) => ({ view, z: view.spot ? view.goal.z : view.at.z })).sort((a, b) => a.z - b.z);
       for (const [i, k] of pairUp(have.map((x) => x.z), spots.map((x) => x.z))) {
         kept.set(spots[k]!.place, have[i]!.view);
         used.add(have[i]!.view);
@@ -1020,11 +1026,20 @@ void main() {
     for (const view of views) if (!used.has(view)) view.module.dispose();
     views = places.map((place) => {
       let view = kept.get(place);
+      const { item } = place;
+      const look = trimKey(item);
+      if (view && view.look !== look) {
+        // angepasst: neues Modell am gleichen Ort
+        view.module.dispose();
+        view.module = createModule(item.id, item);
+        view.look = look;
+        cradle.add(view.module.group);
+      }
       if (!view) {
-        const module = createModule(place.id);
-        view = { id: place.id, module, spot: place.spot, at: new Vector3(0, 0, place.z), goal: new Vector3(), speed: new Vector3(), spread: 0 };
+        const module = createModule(item.id, item);
+        view = { item, look, module, spot: place.spot, at: new Vector3(0, 0, place.z), goal: new Vector3(), speed: new Vector3(), spread: 0 };
         if (!first && place.spot) {
-          const kind = isFin(place.id) ? 'fin' : sectionPart(place.id).kind;
+          const kind = isFin(item.id) ? 'fin' : sectionPart(item.id).kind;
           if (kind === 'fin') view.spread = 0.6;
           else if (kind === 'nose') view.at.z -= 0.5;
           else if (kind === 'engine') view.at.z += 0.5;
@@ -1032,6 +1047,7 @@ void main() {
         } else if (!place.spot) view.at.set(loose.x, loose.y, loose.z + place.z);
         cradle.add(module.group);
       }
+      view.item = item;
       view.spot = place.spot;
       // bei losen Teilen nur die Lage innerhalb der Gruppe
       view.goal.set(0, 0, place.z);
@@ -1043,7 +1059,7 @@ void main() {
     const all: number[] = [];
     for (const view of views) {
       if (!view.spot) continue;
-      const points = outline(view.id, view.module.group);
+      const points = outline(view.item, view.module.group);
       for (let i = 0; i < points.length; i += 3) all.push(points[i]!, points[i + 1]!, points[i + 2]! + view.goal.z);
     }
     hull = new Float32Array(all);
@@ -1066,6 +1082,8 @@ void main() {
       view.spread *= Math.exp(-dt / 0.07);
       view.module.group.position.copy(view.at);
       view.module.group.scale.set(1 + view.spread, 1 + view.spread, 1);
+      // Klappflügel gehen beim Anstecken auf
+      view.module.unfold(1 - Math.min(1, view.spread / 0.5));
     }
     const ease = dt > 0 ? 1 - Math.exp(-dt / 0.08) : 1;
     smooth.weight += (origin + balance.weight - smooth.weight) * ease;
@@ -1075,14 +1093,15 @@ void main() {
     glows.forEach((mesh, i) => {
       mesh.visible = !!view;
       if (!view) return;
-      if (isFin(view.id)) {
-        const { reach } = finPart(view.id);
+      const { id } = view.item;
+      if (isFin(id)) {
+        const { reach } = finPart(id);
         mesh.position.set(0, view.at.y, view.at.z + (i ? reach[1] : -reach[0]));
         return;
       }
-      const { kind, length: long } = sectionPart(view.id);
+      const { kind } = sectionPart(id);
       mesh.visible = !((kind === 'nose' && i === 0) || (kind === 'engine' && i === 1));
-      mesh.position.set(0, view.at.y, view.at.z + (i ? long : 0));
+      mesh.position.set(0, view.at.y, view.at.z + (i ? long(view.item) : 0));
     });
   }
 
@@ -1105,14 +1124,13 @@ void main() {
       mark = chosen;
       length = plan.length;
       origin = still ? anchor - plan.hull[0] : -length / 2;
-      const places: Place[] = design.map((s, section) => ({ id: s.id, spot: { section }, z: origin + plan.starts[section]! }));
-      for (const f of plan.fins) places.push({ id: f.id, spot: f.spot, z: origin + f.z });
-      if (typeof free === 'string') places.push({ id: free, spot: null, z: 0 });
-      else if (free) {
-        looseMid = sectionPart(free.id).length / 2;
-        places.push({ id: free.id, spot: null, z: -looseMid });
-        for (const f of free.fins) places.push({ id: f.id, spot: null, z: f.at - looseMid });
-      }
+      const places: Place[] = design.map((s, section) => ({ item: s, spot: { section }, z: origin + plan.starts[section]! }));
+      for (const f of plan.fins) places.push({ item: f.item, spot: f.spot, z: origin + f.z });
+      if (free && 'fins' in free) {
+        looseMid = sectionOf(free).length / 2;
+        places.push({ item: free, spot: null, z: -looseMid });
+        for (const f of free.fins) places.push({ item: f, spot: null, z: f.at - looseMid });
+      } else if (free) places.push({ item: free, spot: null, z: 0 });
       arrange(places, first);
       Object.assign(balance, balanceOf(design));
       if (!still) {
@@ -1160,7 +1178,7 @@ void main() {
       let spot: Spot | null = null;
       aim(x, y);
       const hit = ray.intersectObjects(views.filter((q) => q.spot).map((q) => q.module.group), true).find((q) => q.object.name !== 'flame');
-      if (hit) spot = views.find((q) => q.spot && (q.module.group === hit.object.parent))?.spot ?? null;
+      if (hit) spot = views.find((q) => q.spot && (q.module.group === hit.object.parent || q.module.group === hit.object.parent?.parent))?.spot ?? null;
       // knapp daneben zählt auch, die Rakete ist am Handy dünn
       if (!spot && !still && off < 20 && z >= 0 && z <= long) {
         const { starts } = layout(shown);

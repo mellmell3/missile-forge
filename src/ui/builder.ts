@@ -3,9 +3,9 @@
  * Die Regeln stehen in core/design.ts, das Bild macht models/workshop.ts.
  */
 import type { Workshop } from '../contracts.ts';
-import { add, idAt, insert, joints, layout, mount, remove, shift, type Design, type Fin, type Section, type Spot } from '../core/design.ts';
-import { finPart, isFin, partById, sectionPart, type FinId, type PartId } from '../core/parts.ts';
-import { buy, type Save } from '../core/save.ts';
+import { add, heir, insert, itemAt, joints, layout, mount, remove, shift, trimAll, trimAt, type Design, type Fin, type Loose, type Section, type Spot } from '../core/design.ts';
+import { finPart, isFin, METALS, partById, sectionOf, type Metal, type PartId, type Trim } from '../core/parts.ts';
+import { buy, buyMetal, type Save } from '../core/save.ts';
 
 export interface Builder {
   /** was gerade zu sehen ist, auch mit gehaltenem oder nur angesehenem Teil */
@@ -13,7 +13,9 @@ export interface Builder {
   /** angesehenes, noch nicht gekauftes Teil */
   readonly preview: PartId | null;
   /** gewähltes Teil an der Rakete */
-  readonly chosen: PartId | null;
+  readonly chosen: Section | Fin | null;
+  /** angesehenes, noch nicht gekauftes Material */
+  readonly trial: Metal | null;
   /** Teil in der Hand */
   readonly holding: boolean;
   readonly canUndo: boolean;
@@ -23,6 +25,8 @@ export interface Builder {
   nudge(way: -1 | 1): void;
   canNudge(way: -1 | 1): boolean;
   drop(): void;
+  /** gewähltes Teil (oder alle) anpassen; ein neues Material wird erst angesehen, dann gekauft */
+  adjust(change: Trim, all: boolean): void;
   undo(): void;
   /** Auswahl und Vorschau weg */
   clear(): void;
@@ -42,7 +46,7 @@ interface Hooks {
 }
 
 /** Was in der Hand ist: Rumpfteil samt seinen Flossen, oder ein Flossenkranz */
-type Item = Section | FinId;
+type Item = Section | Loose;
 interface Hold {
   item: Item;
   /** Rakete ohne das Teil */
@@ -73,13 +77,17 @@ export function createBuilder(hooks: Hooks): Builder {
   let preview: PartId | null = null;
   let previewAt = 0;
   let spot: Spot | null = null;
+  let trial: { metal: Metal; all: boolean; since: number } | null = null;
   let hold: Hold | null = null;
   const past: Design[] = [];
   /** Finger liegt auf, noch nicht entschieden: drehen, antippen oder abziehen */
   let press: { pointer: number; x: number; y: number; lastX: number; lastY: number; spot: Spot | null; mode: 'wait' | 'turn'; touch: boolean } | null = null;
 
-  const shownDesign = (): Design => (hold ? hold.fit?.design ?? hold.base : (preview && add(save.design, preview)) || save.design);
-  const itemId = (item: Item): PartId => (typeof item === 'string' ? item : item.id);
+  const fitted = (change: Trim, all: boolean): Design | null => (all ? trimAll(save.design, change) : spot && trimAt(save.design, spot, change));
+  const shownDesign = (): Design => {
+    if (hold) return hold.fit?.design ?? hold.base;
+    return (preview ? add(save.design, preview) : trial && fitted({ metal: trial.metal }, trial.all)) ?? save.design;
+  };
 
   /** Lage eines Teils nach dem Anstecken wiederfinden */
   const find = (design: Design, id: PartId, before: Design): Spot | null => {
@@ -107,6 +115,7 @@ export function createBuilder(hooks: Hooks): Builder {
       hooks.changed();
     }
     spot = next;
+    trial = null;
   };
   const refuse = (id: PartId) => hooks.note(isFin(id) ? 'Kein Platz am Rumpf' : 'Zu lang: zuerst ein Teil abnehmen');
 
@@ -115,12 +124,13 @@ export function createBuilder(hooks: Hooks): Builder {
   const grab = (item: Item, base: Design, e: { pointerId: number; clientX: number; clientY: number; pointerType: string }, grip = 0) => {
     press = null;
     preview = null;
+    trial = null;
     spot = null;
     hold = {
       item, base, before: save.design, grip, pointer: e.pointerId, touch: e.pointerType !== 'mouse',
       x: e.clientX, y: e.clientY, way: 0, fit: null, key: '', full: false
     };
-    workshop.hold(base, typeof item === 'string' ? 0 : sectionPart(item.id).length);
+    workshop.hold(base, 'fins' in item ? sectionOf(item).length : 0);
     workshop.pull(hold.x, hold.y);
     seek();
     show();
@@ -133,7 +143,7 @@ export function createBuilder(hooks: Hooks): Builder {
     workshop.pull(h.x, y);
     const at = workshop.touch(h.x, y);
     const { scale } = workshop;
-    const id = itemId(h.item);
+    const { id } = h.item;
     const wide = isFin(id) ? 0.8 : 0.45;
     // einmal eingerastet, braucht es etwas mehr Zug
     // kurze Raketen füllen das Bild: trotzdem muss man das Teil noch wegziehen können
@@ -142,14 +152,14 @@ export function createBuilder(hooks: Hooks): Builder {
     let fit: Hold['fit'] = null;
     let key = '';
     h.full = false;
-    if (near && typeof h.item === 'string') {
+    if (near && !('fins' in h.item)) {
       const design = mount(h.base, h.item, z);
       if (design) {
         fit = { design, spot: find(design, id, h.base)! };
         key = JSON.stringify(fit.spot) + layout(design).fins.map((f) => f.z.toFixed(2)).join();
       } else h.full = true;
-    } else if (near && typeof h.item !== 'string') {
-      const { kind, length } = sectionPart(h.item.id);
+    } else if (near && 'fins' in h.item) {
+      const { kind, length } = sectionOf(h.item);
       // Spitze und Antrieb rasten am Ende ein, Rumpfteile an der nächsten Naht
       const spots = joints(h.base);
       const best = spots.reduce((a, b) => (Math.abs(b.z + length / 2 - z) < Math.abs(a.z + length / 2 - z) ? b : a));
@@ -175,7 +185,7 @@ export function createBuilder(hooks: Hooks): Builder {
       commit(h.fit.design, h.fit.spot);
       hooks.heard('mount');
     } else {
-      if (h.full) refuse(itemId(h.item));
+      if (h.full) refuse(h.item.id);
       else if (JSON.stringify(h.base) !== JSON.stringify(h.before)) hooks.heard('click');
       commit(h.base, null);
     }
@@ -191,11 +201,12 @@ export function createBuilder(hooks: Hooks): Builder {
       const fin: Fin = save.design[at.section]!.fins[at.fin]!;
       const mid = fins.find((f) => f.spot.section === at.section && f.spot.fin === at.fin)!.z;
       const [a, b] = finPart(fin.id).reach;
-      grab(fin.id, remove(save.design, at), e, Math.max(-a, Math.min(b, z - mid)));
+      const { at: _, ...item } = fin;
+      grab(item, remove(save.design, at), e, Math.max(-a, Math.min(b, z - mid)));
       return;
     }
     const section = save.design[at.section]!;
-    const { length } = sectionPart(section.id);
+    const { length } = sectionOf(section);
     grab(section, remove(save.design, at), e, Math.max(-length / 2, Math.min(length / 2, z - starts[at.section]! - length / 2)));
   };
 
@@ -244,6 +255,7 @@ export function createBuilder(hooks: Hooks): Builder {
     const had = spot ?? preview;
     spot = same ? null : was.spot;
     preview = null;
+    trial = null;
     if (spot) hooks.heard('click');
     if (spot || had) show();
   });
@@ -271,7 +283,8 @@ export function createBuilder(hooks: Hooks): Builder {
   const builder: Builder = {
     get shown() { return shownDesign(); },
     get preview() { return preview; },
-    get chosen() { return hold ? null : (spot && idAt(save.design, spot)) ?? null; },
+    get chosen() { return hold ? null : (spot && itemAt(save.design, spot)) ?? null; },
+    get trial() { return trial?.metal ?? null; },
     get holding() { return !!hold; },
     get canUndo() { return past.length > 0; },
     tap(id) {
@@ -282,6 +295,7 @@ export function createBuilder(hooks: Hooks): Builder {
           preview = id;
           previewAt = performance.now();
           spot = null;
+          trial = null;
           return show();
         }
         // Doppeltipp soll nicht aus Versehen kaufen
@@ -307,7 +321,7 @@ export function createBuilder(hooks: Hooks): Builder {
         return hooks.note('Zuerst kaufen');
       }
       // Spitze und Antrieb gibt es nur einmal: die alte bleibt, bis die neue einrastet
-      grab(isFin(id) ? id : { id, fins: [] }, save.design, e);
+      grab(isFin(id) ? { id } : { id, ...heir(save.design, id), fins: [] }, save.design, e);
     },
     canNudge: (way) => !!spot && !!shift(save.design, spot, way),
     nudge(way) {
@@ -323,12 +337,36 @@ export function createBuilder(hooks: Hooks): Builder {
       hooks.heard('click');
       show();
     },
+    adjust(change, all) {
+      if (hold) return;
+      const { metal } = change;
+      if (metal && !save.metals.includes(metal)) {
+        if (trial?.metal !== metal || trial.all !== all) {
+          trial = { metal, all, since: performance.now() };
+          return show();
+        }
+        // Doppeltipp soll nicht aus Versehen kaufen
+        if (performance.now() - trial.since < 400 || save.coins < METALS[metal].price || !buyMetal(save, metal)) return;
+        hooks.heard('coins');
+        hooks.changed();
+      }
+      const next = fitted(change, all);
+      if (!next) {
+        if (spot) hooks.note('Zu lang: zuerst ein Teil abnehmen');
+        return;
+      }
+      commit(next, spot);
+      hooks.heard('click');
+      show();
+    },
     undo() {
       const last = hold ? undefined : past.pop();
       if (!last) return;
       save.design = last;
-      spot = null;
+      // nur angepasst: das Teil bleibt gewählt
+      if (spot && !itemAt(last, spot)) spot = null;
       preview = null;
+      trial = null;
       hooks.changed();
       hooks.heard('click');
       show();
@@ -338,6 +376,7 @@ export function createBuilder(hooks: Hooks): Builder {
       press = null;
       spot = null;
       preview = null;
+      trial = null;
       show();
     },
     frame() {

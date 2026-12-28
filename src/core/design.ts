@@ -181,8 +181,8 @@ export function trimAt(design: Design, spot: Spot, change: Trim): Design | null 
   if (!grown) return out;
   return lengthOf(out) > MAX_LENGTH + 1e-6 ? null : tidy(out);
 }
-/** Lack und Muster auf die ganze Rakete */
-export const paintAll = (design: Design, change: Pick<Trim, 'color' | 'wrap'>): Design => design.map((s) => ({
+/** Lack, Muster oder Material für die ganze Rakete */
+export const trimAll = (design: Design, change: Omit<Trim, 'size'>): Design => design.map((s) => ({
   id: s.id, ...cleanTrim(s.id, { ...s, ...change }),
   fins: s.fins.map((f) => ({ id: f.id, ...cleanTrim(f.id, { ...f, ...change }), at: f.at }))
 }));

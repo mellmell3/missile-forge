@@ -5,8 +5,8 @@
  */
 import type { Camera, Color, Group, Object3D, PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderer } from 'three';
 import type { Box } from './core/flight.ts';
-import type { Design, Section, Spot } from './core/design.ts';
-import type { FinId, PartId } from './core/parts.ts';
+import type { Design, Loose, Section, Spot } from './core/design.ts';
+import type { PartId, Trim } from './core/parts.ts';
 import type { JetTier } from './core/jets.ts';
 import type { ShipId } from './core/ships.ts';
 
@@ -93,11 +93,13 @@ export interface Module {
   group: Group;
   /** nur Antriebe: Flamme 0…1 */
   setThrust(amount: number, time: number): void;
-  /** nur Ruder: je -1…1 */
+  /** nur Ruder und Schwenkdüse: je -1…1 */
   steer(x: number, y: number): void;
+  /** nur Klappflügel: 0 = angelegt … 1 = offen */
+  unfold(amount: number): void;
   dispose(): void;
 }
-export type CreateModule = (id: PartId) => Module;
+export type CreateModule = (id: PartId, trim?: Trim) => Module;
 
 /** src/models/missiles.ts → createMissile(design), createPart(id) */
 export interface Missile {
@@ -111,6 +113,8 @@ export interface Missile {
   setThrust(amount: number, time: number): void;
   /** Ruder ausschlagen lassen, je -1…1 */
   steer(x: number, y: number): void;
+  /** Klappflügel: 0 = angelegt … 1 = offen (so wird die Rakete gebaut) */
+  unfold(amount: number): void;
   dispose(): void;
 }
 export type CreateMissile = (design: Design) => Missile;
@@ -135,7 +139,7 @@ export interface Workshop {
    * Rakete zeigen; bekannte Teile rutschen an ihren neuen Platz, neue fliegen ein.
    * mark = hervorgehobenes Teil, loose = Teil, das frei am Zeiger hängt
    */
-  show(design: Design, mark?: Spot | null, loose?: Section | FinId | null): void;
+  show(design: Design, mark?: Spot | null, loose?: Section | Loose | null): void;
   /** Zeiger (CSS-Pixel), an dem das lose Teil hängt */
   pull(x: number, y: number): void;
   /** Umstecken: Seitenansicht, base (Rakete ohne das Teil) bleibt stehen. extra = Platz für das Teil in Metern; null = fertig */
