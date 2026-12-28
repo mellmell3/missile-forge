@@ -166,6 +166,16 @@
 126. Wärmebild-Spitze: Schiffe leuchten auch bei Nacht und Nebel
 127. Flak reisst Teile ab: ohne Flügel zieht die Rakete zur Seite
 128. Verschiedene Raketen in einen Einsatz mitnehmen
+129. Zentrale: Einsatzplan mit Taktik, danach die passende Rakete bauen
+130. Radar: unbekannte Schiffe mit Kurs, Tempo und Spur
+131. Funk: Ping, Anfragen, Informieren, Warnen
+132. Gegner lügen, Freunde haben ein kaputtes Gerät, Zivile verirren sich
+133. Losung des Tages: Freunde kennen sie, Gegner nur die alte
+134. Ring auf dem Radar: so weit reicht die gebaute Rakete
+135. Rakete im Flug abbrechen, wenn man sich geirrt hat
+136. Log am Schichtende mit Note; Zivile und Freunde beschossen ist die 1
+137. Flugzeuge auf dem Radar: gleiche Regeln, andere Raketen
+138. Eigene Schiffe schützen und begleiten
 
 # Fahrplan: alles, Schritt für Schritt
 
@@ -175,18 +185,19 @@
 | 1.2 | Gegenwehr und Ton (fertig) | 39, 69 |
 | 1.3 | Raketen-Baukasten (fertig) | 14, 90, 93, 95, 98 |
 | 1.4 | Mehr Teile, alles anpassbar (fertig) | 21, 91, 111, 114, 115, 119, 120 |
-| 1.5 | Von der Basis schiessen | 84, 85, 86, 87, 88 |
-| 1.6 | Bauen mit Ziel | 20, 99, 100, 101, 105, 112, 113, 128 |
-| 1.7 | Rakete verfeinern | 89, 92, 94, 96, 97, 102, 103, 104, 116, 117, 118, 121, 122, 123, 124 |
-| 1.8 | Genauer treffen | 37, 48, 78, 82, 106, 107, 127 |
-| 1.9 | Grössere Schiffe, Teile verbessern | 25, 32, 33 |
-| 2.0 | Anflug und Abwehr | 40, 41, 42, 79, 83, 108, 125 |
-| 2.1 | Neue Gegner | 34, 35, 44, 80, 109, 110 |
-| 2.2 | Welt | 52, 53, 54, 58, 126 |
-| 2.3 | Endgegner und Spezialspitzen | 15, 16, 36, 43 |
-| 2.4 | Werkstatt und Hangar | 17, 19, 22, 26, 49, 50, 81 |
-| 2.5 | Aufträge und Belohnung | 10, 11, 24, 55, 56, 57, 59, 60, 61 |
-| 2.6 | Extras | 4, 6, 27, 51, 62, 63, 70, 71 |
+| 1.5 | Zentrale: Radar, Funk, Start von der Basis (fertig) | 84, 85, 129, 130, 131, 132, 133, 134, 135, 136 |
+| 1.6 | Flugzeuge auf dem Radar, mehr Basis | 86, 87, 88, 137, 138 |
+| 1.7 | Bauen mit Ziel | 20, 99, 100, 101, 105, 112, 113, 128 |
+| 1.8 | Rakete verfeinern | 89, 92, 94, 96, 97, 102, 103, 104, 116, 117, 118, 121, 122, 123, 124 |
+| 1.9 | Genauer treffen | 37, 48, 78, 82, 106, 107, 127 |
+| 2.0 | Grössere Schiffe, Teile verbessern | 25, 32, 33 |
+| 2.1 | Anflug und Abwehr | 40, 41, 42, 79, 83, 108, 125 |
+| 2.2 | Neue Gegner | 34, 35, 44, 80, 109, 110 |
+| 2.3 | Welt | 52, 53, 54, 58, 126 |
+| 2.4 | Endgegner und Spezialspitzen | 15, 16, 36, 43 |
+| 2.5 | Werkstatt und Hangar | 17, 19, 22, 26, 49, 50, 81 |
+| 2.6 | Aufträge und Belohnung | 10, 11, 24, 55, 56, 57, 59, 60, 61 |
+| 2.7 | Extras | 4, 6, 27, 51, 62, 63, 70, 71 |
 
 Boris entscheidet später: 64 (braucht einen Server) und der Name (72 bis 75).
 Ersetzt durch eine andere Wahl: 3 (statt 2), 46 (statt 45), 66 und 67 (statt 65).

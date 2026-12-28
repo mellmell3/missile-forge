@@ -9,7 +9,7 @@ const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 
 const root = new URL(`../${process.env.ORDNER ?? '.shots/test'}/`, import.meta.url);
 const base = (process.env.MF ??= 'http://localhost:5199/');
 const wire = (context) => context.route(`${base}**`, async (route) => {
-  const path = new URL(route.request().url()).pathname.slice(1) || 'index.html';
+  const path = route.request().url().slice(base.length).split(/[?#]/)[0] || 'index.html';
   try {
     if (path.includes('..')) throw new Error();
     await route.fulfill({ body: await readFile(new URL(path, root)), contentType: TYPES[path.split('.').pop()] ?? 'application/octet-stream' });

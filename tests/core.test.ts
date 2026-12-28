@@ -4,7 +4,7 @@ import { add, fromCode, partsIn, STARTER, statsOf } from '../src/core/design.ts'
 import { PARTS } from '../src/core/parts.ts';
 import { SHIPS } from '../src/core/ships.ts';
 import { applyHit, fire, isOver, newMission, payout } from '../src/core/mission.ts';
-import { BACKUP, buy, isUnlocked, loadSave, newSave, parseSave, storeSave } from '../src/core/save.ts';
+import { BACKUP, buy, isUnlocked, loadSave, newSave, parseSave, storeSave, bookShift } from '../src/core/save.ts';
 import { direction, hitMargin, launch, snapToBoxes, STEP, stepFlight, sweepBoxes, toShip, type Box } from '../src/core/flight.ts';
 import { waveHeight, waveSlope, WAVES } from '../src/core/waves.ts';
 
@@ -150,4 +150,26 @@ test('Wellen: Steigung passt zur Höhe', () => {
   assert.ok(Math.abs((waveHeight(12 + e, -30, 4) - waveHeight(12 - e, -30, 4)) / (2 * e) - sx) < 1e-5);
   assert.ok(Math.abs((waveHeight(12, -30 + e, 4) - waveHeight(12, -30 - e, 4)) / (2 * e) - sz) < 1e-5);
   assert.ok(WAVES.reduce((n, w) => n + w.a, 0) < 2);
+});
+
+test('Schichten: beste Noten bleiben, alte Spielstände ohne Noten gehen weiter', () => {
+  const load = (grades: unknown) => parseSave(JSON.stringify({ version: 1, coins: 50, ...(grades !== undefined && { grades }) }));
+  assert.deepEqual(load(undefined).grades, []);
+  assert.equal(load(undefined).coins, 50);
+  assert.deepEqual(load([5, 4.5]).grades, [5, 4.5]);
+  // Unsinn: nur bis zur ersten ungültigen Note
+  assert.deepEqual(load([5, 'x', 6]).grades, [5]);
+  assert.deepEqual(load([5, 3, 6]).grades, [5]);
+  assert.deepEqual(load('6').grades, []);
+  assert.deepEqual(load([6, 6, 6, 6, 6, 6, 6, 6, 6]).grades.length, 6);
+  const save = load([5]);
+  assert.equal(bookShift(save, 1, 3, 100), false, 'ungenügend schaltet nichts frei');
+  assert.deepEqual([save.grades, save.coins], [[5], 150]);
+  assert.equal(bookShift(save, 1, 4, 10), true);
+  assert.equal(bookShift(save, 0, 4, 0), false, 'schlechtere Note ändert nichts');
+  assert.deepEqual(save.grades, [5, 4]);
+  assert.equal(bookShift(save, 1, 6, -500), false);
+  assert.deepEqual([save.grades, save.coins], [[5, 6], 160], 'gespartes Geld geht nie verloren');
+  assert.equal(bookShift(save, 5, 6, 0), false, 'keine Schicht überspringen');
+  assert.equal(save.grades.length, 2);
 });

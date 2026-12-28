@@ -39,7 +39,7 @@ async function touchRun() {
   const cdp = await p.context().newCDPSession(p);
   const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
   assert.equal(await p.textContent('.purse'), '0');
-  await p.tap('.go');
+  await p.tap('.workshop .go');
   for (let shot = 0; shot < 3; shot++) {
     await p.waitForFunction(() => document.querySelector('.hud')?.dataset.flying === '');
     // Finger schon auflegen, während die Rakete noch hängt: darf nichts auslösen
@@ -64,7 +64,7 @@ async function touchRun() {
   assert.ok(after.coins > 0, 'keine Coins verdient');
   assert.equal(after.sunk.dinghy, 1);
   assert.equal(after.target, 'speedboat');
-  await p.tap('.quiet');
+  await p.tap('.sheet .quiet');
   assert.equal(await p.textContent('.purse'), String(after.coins));
   await p.context().close();
 }
@@ -125,7 +125,7 @@ async function keysRun() {
 
 async function missRun() {
   const p = await open({ viewport: { width: 1280, height: 800 } });
-  await p.click('.go');
+  await p.click('.workshop .go');
   await p.keyboard.press('Space'); // sofort abwerfen
   await flying(p);
   // kurz hochziehen: Reichweite aufbrauchen, danach fällt die Rakete ins Meer
@@ -146,7 +146,7 @@ async function missRun() {
 
 async function loseRun() {
   const p = await open({ viewport: { width: 1280, height: 800 } });
-  await p.click('.go');
+  await p.click('.workshop .go');
   await p.waitForFunction(() => document.querySelector('.hud').dataset.flying === '');
   await p.keyboard.down('KeyS'); // steil ins Wasser
   for (let shot = 0; shot < 3; shot++) {
@@ -158,7 +158,7 @@ async function loseRun() {
   }
   assert.match(await p.textContent('.sheet h2'), /entkommen/);
   assert.equal((await saved(p)).coins, 0);
-  await p.click('.quiet'); await p.waitForTimeout(400); assert.ok(await p.isEnabled('.workshop .go'));
+  await p.click('.sheet .quiet'); await p.waitForTimeout(400); assert.ok(await p.isEnabled('.workshop .go'));
   console.log('Alle Raketen daneben, danach weiter spielbar: ok');
   await p.context().close();
 }

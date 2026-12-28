@@ -152,9 +152,7 @@ let cardAt = 0;
 let news = '';
 
 /** Alles bereit machen für den Flug */
-async function enterBattle(): Promise<void> {
-  // iOS vergisst die Erlaubnis beim Schliessen, darum bei jedem Start fragen
-  input.mode = save.steering === 'tilt' && (await allowTilt()) ? 'tilt' : 'finger';
+function enterBattle(): void {
   cancel();
   sound.hush();
   screen = 'battle';
@@ -169,7 +167,9 @@ async function enterBattle(): Promise<void> {
 
 async function startMission(def: ShipDef): Promise<void> {
   if (!isUnlocked(save, def.id) || missing(save.design)) return;
-  await enterBattle();
+  // iOS vergisst die Erlaubnis beim Schliessen, darum bei jedem Start fragen
+  input.mode = save.steering === 'tilt' && (await allowTilt()) ? 'tilt' : 'finger';
+  enterBattle();
   contact = null;
   battle.begin(def, save.design, jetFor(save.design));
   hud.begin(battle.mission!, hint());
@@ -182,7 +182,8 @@ async function shootAt(target: Contact): Promise<void> {
   const { shift } = central;
   if (!shift || contact) return;
   contact = target;
-  await enterBattle();
+  input.mode = save.steering === 'tilt' && (await allowTilt()) ? 'tilt' : 'finger';
+  enterBattle();
   fireAt(shift, target);
   const { x, z, heading, hp } = target;
   renderer.toneMappingExposure = shift.duty.night ? NIGHT : 1;
