@@ -7,6 +7,7 @@ const FREE = ['nose-1', 'body-1', 'fin-1', 'engine-1'];
 const open = async (options, save) => {
   const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
   const p = await (await b.newContext(options)).newPage();
+  p.setDefaultTimeout(6000);
   p.on('pageerror', (e) => errors.push(e.stack));
   p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await p.addInitScript((s) => { if (!sessionStorage.seen) { sessionStorage.seen = 1; localStorage.setItem('missile-forge', JSON.stringify({ version: 1, sound: false, ...s })); } }, save);
@@ -72,7 +73,7 @@ async function mouse() {
   await p.click('[aria-label="Fertig"]');
   assert.ok(await p.isVisible('[data-part=body-1]'));
   // verschieben und neu laden: alles bleibt
-  await p.click('[aria-label="Nach vorn"]');
+  await p.click('[aria-label="Nach hinten"]');
   const kept = (await saved(p)).design;
   assert.ok(kept.some((s) => s.size === 5 && s.metal === 'steel' && s.color === 5));
   await p.reload(); await p.waitForSelector('#loading', { state: 'detached' });
@@ -105,7 +106,11 @@ async function small(name, viewport) {
 }
 
 const stop = setTimeout(() => { console.log('Zeit um'); process.exit(1); }, 28000);
-const done = await Promise.allSettled([mouse(), small('hoch', { width: 390, height: 844 }), small('klein', { width: 375, height: 667 }), small('quer', { width: 667, height: 375 })]);
+const parts = {
+  maus: mouse, hoch: () => small('hoch', { width: 390, height: 844 }), klein: () => small('klein', { width: 375, height: 667 }), quer: () => small('quer', { width: 667, height: 375 })
+};
+const only = process.env.TEIL ? process.env.TEIL.split(',') : Object.keys(parts);
+const done = await Promise.allSettled(only.map((n) => { const t = Date.now(); return parts[n]().then((r) => `${r} (${((Date.now() - t) / 1000).toFixed(0)} s)`); }));
 clearTimeout(stop);
 for (const d of done) console.log(d.status === 'fulfilled' ? `ok: ${d.value}` : `FEHLER ${d.reason.stack}`);
 console.log(errors.length ? `Seitenfehler:\n${errors.join('\n')}` : 'keine Seitenfehler');

@@ -102,6 +102,8 @@ export class Builder {
   private m = new Matrix4();
   private p = new Vector3();
   private coat: Coat | null;
+  /** Abwicklung des letzten langen Drehteils: z → Texturlage, damit Muster unter Aufdrucken weiterlaufen */
+  private trail: [number, number][] = [];
 
   constructor(trim?: Trim) {
     this.coat = trim && (trim.color || trim.metal || trim.wrap) ? new Coat(trim) : null;
@@ -248,7 +250,10 @@ export class Builder {
       }
     };
     let v = v0;
+    const whole = out[n]!.z - out[0]!.z > 0.15;
+    if (whole) this.trail = [];
     for (let i = 0; i < n; i++) {
+      if (whole) this.trail.push([out[i]!.z, v]);
       const p = out[i]!;
       const q = out[i + 1]!;
       const [dr, dz, len] = dir(p, q);
@@ -380,12 +385,14 @@ export class Builder {
     const arc = (length * h) / w / r;
     const n = Math.max(2, Math.ceil(arc / 0.1));
     const first = this.count;
+    const base = this.trail.findLast(([q]) => q <= z);
+    const shift = base ? base[1] - base[0] : 0;
     for (let i = 0; i <= n; i++) {
       const a = angle + (i / n - 0.5) * arc;
       const u = (((a + Math.PI / 2) / (2 * Math.PI)) % 1) * GIRTH;
       for (let j = 0; j <= 1; j++) {
         const zz = z + (j - 0.5) * length;
-        this.vertex((r + 0.0012) * Math.cos(a), (r + 0.0012) * Math.sin(a), zz, Math.cos(a), Math.sin(a), 0, u, zz, t, 0,
+        this.vertex((r + 0.0012) * Math.cos(a), (r + 0.0012) * Math.sin(a), zz, Math.cos(a), Math.sin(a), 0, u, zz + shift, t, 0,
           (x + 1 + j * (w - 2)) / ATLAS_W, (y + 1 + (i / n) * (h - 2)) / ATLAS_H);
       }
     }
@@ -927,6 +934,7 @@ export function acquireSkin(): { material: MeshStandardMaterial; flame: ShaderMa
   };
 }
 
+const PLAIN = `|${trimKey({})}`;
 const geometries = new Map<string, { geometry: BufferGeometry; users: number }>();
 function takeGeometry(key: string, make: (b: Builder) => void, trim?: Trim): BufferGeometry {
   let entry = geometries.get(key);
@@ -941,7 +949,10 @@ function takeGeometry(key: string, make: (b: Builder) => void, trim?: Trim): Buf
 }
 function dropGeometry(key: string): void {
   const entry = geometries.get(key);
-  if (entry && --entry.users === 0) entry.geometry.dispose();
+  if (!entry || --entry.users > 0) return;
+  entry.geometry.dispose();
+  // Teile ab Werk bleiben zum Wiederverwenden; Angepasstes gibt es zu oft, um alles zu behalten
+  if (!key.endsWith(PLAIN)) geometries.delete(key);
 }
 
 // ───────────────────────────── Teile ─────────────────────────────
@@ -956,7 +967,7 @@ const curve = (n: number, f: (t: number) => P): P[] =>
 
 /** Aufgesetzter Ring */
 const hoop = (b: Builder, t: Tone, r: number, z: number, width: number, height: number, seg = 64): void =>
-  b.turn([t, [r - 0.004, z - width / 2], [r + height, z - width / 2], [r + height, z + width / 2], [r - 0.004, z + width / 2]], seg, Math.min(0.005, height * 0.5));
+  b.turn([t, [r - 0.004, z - width / 2], [r + height, z - width / 2], [r + height, z + width / 2], [r - 0.004, z + width / 2]], seg, Math.min(0.005, height * 0.5), z - width / 2 - height);
 
 const NOSE: Record<string, (b: Builder) => void> = {
   'nose-1': (b) => {
@@ -1324,8 +1335,8 @@ const FINS: Record<FinId, FinPlan> = {
       const w = 0.3;
       const d = 0.085;
       const bar = 0.012;
-      const lattice = tone(0x3b4043, 0.8, 0.62);
-      const frame = tone(0x44494c, 0.85, 0.6);
+      const lattice: Tone = { ...tone(0x3b4043, 0.8, 0.62), bare: true };
+      const frame: Tone = { ...tone(0x44494c, 0.85, 0.6), bare: true };
       const mid = y0 + h / 2;
       b.box(0, R + 0.05, 0, 0.055, 0.13, 0.07, IRON, 0.008);
       for (const s of [-1, 1]) {
@@ -1845,6 +1856,7 @@ export function partShapes(id: PartId, trim: Trim = {}): BufferGeometry[] {
   const y: Along = (m) => R + m * spanOf(trim.size);
   return [plan.fixed, ...(plan.blade ? [plan.blade] : [])].map((draw) => make((b) => draw(b, y)));
 }
+export const shapesKept = (): number => geometries.size;
 export const hasFlame = (id: PartId): boolean => id in FLAMES;
 
 /** Flamme hinter einem Antrieb */

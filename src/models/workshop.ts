@@ -617,7 +617,7 @@ const VIEWS: Record<Shelf, readonly [number, number, number]> = {
 };
 /** kleinere Teile füllen etwas weniger Platz */
 const FILL: Partial<Record<PartId, number>> = {
-  'nose-1': 0.84, 'nose-3': 0.95, 'body-1': 0.8, 'body-2': 0.9, 'charge-1': 0.66, 'charge-2': 0.78, 'brain-1': 0.66, 'fin-1': 0.84, 'fin-2': 0.92, 'engine-1': 0.84, 'engine-2': 0.94
+  'nose-1': 0.84, 'nose-3': 0.95, 'body-1': 0.8, 'body-2': 0.9, 'charge-1': 0.66, 'charge-2': 0.78, 'charge-3': 0.92, 'ballast-1': 0.6, 'brain-1': 0.66, 'fin-1': 0.84, 'fin-2': 0.92, 'engine-1': 0.84, 'engine-2': 0.94
 };
 
 function renderThumbnails(renderer: WebGLRenderer, env: Texture, size: number): Record<PartId, string> {

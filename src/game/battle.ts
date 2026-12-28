@@ -544,7 +544,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
         const thrust = flight.phase === 'burn' ? Math.min(1, (flight.time - DROP_TIME) / 0.25) : 0;
         rocket.setThrust(thrust, time);
         // Klappflügel gehen auf, sobald der Jet weg ist
-        rocket.unfold(carry > 0 ? 0 : 1 - (1 - Math.min(1, Math.max(0, (flight.time - 0.18) / 0.4))) ** 2);
+        rocket.unfold(carry > 0 ? 0 : 1 - (1 - Math.min(1, Math.max(0, (flight.time - 0.42) / 0.38))) ** 2);
         if (thrust > 0) {
           trail ??= fx.emitter('trail', 1);
           trail.position.copy(rocket.nozzle).applyQuaternion(rocket.group.quaternion).add(pos);

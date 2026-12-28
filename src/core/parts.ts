@@ -103,7 +103,7 @@ export const PARTS: readonly Part[] = [
   { id: 'engine-2', shelf: 'engine', kind: 'engine', name: 'Sturm', price: 300, mass: 50, drag: 0, length: 0.78, power: 178 },
   { id: 'engine-3', shelf: 'engine', kind: 'engine', name: 'Blitz', price: 1100, mass: 70, drag: 0.03, length: 0.9, power: 230 },
   { id: 'engine-4', shelf: 'engine', kind: 'engine', name: 'Turbine', price: 650, mass: 55, drag: 0.05, length: 0.95, power: 136, thrift: 1.4 },
-  { id: 'engine-5', shelf: 'engine', kind: 'engine', name: 'Schwenkdüse', price: 2600, mass: 85, drag: 0.01, length: 0.86, power: 205, turn: 24 }
+  { id: 'engine-5', shelf: 'engine', kind: 'engine', name: 'Vektor', price: 2600, mass: 85, drag: 0.01, length: 0.86, power: 205, turn: 24 }
 ];
 
 const BY_ID = new Map<string, Part>(PARTS.map((p) => [p.id, p]));

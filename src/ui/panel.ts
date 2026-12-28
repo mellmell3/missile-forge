@@ -74,8 +74,14 @@ export function createPanel(hooks: Hooks): Panel {
   const tune = (next: Topic | null) => {
     topic = next;
     all = false;
-    cards.scrollLeft = 0;
     draw();
+    reveal();
+  };
+  /** Reihe so blättern, dass das Gewählte zu sehen ist */
+  const reveal = () => {
+    cards.scrollLeft = 0;
+    const on = cards.querySelector<HTMLElement>('[data-on]');
+    if (on) cards.scrollLeft = on.getBoundingClientRect().right - cards.getBoundingClientRect().right + on.clientWidth * 0.6;
   };
   const one = h('button', { type: 'button', onclick: () => { all = false; draw(); } });
   const every = h('button', { type: 'button', onclick: () => { all = true; draw(); } }, 'Ganze Rakete');
@@ -180,7 +186,11 @@ export function createPanel(hooks: Hooks): Panel {
     if (isFin(id)) return partById(id)!.kind === 'fin' ? 'lenkt' : 'trägt';
     const p = sectionPart(id);
     if (p.range) return `${coins(p.range)} m`;
+    // was die beiden besonderen Antriebe ausmacht
+    if (p.turn) return 'lenkt mit';
+    if (p.thrift) return 'fliegt weit';
     if (p.power) return `${p.power} m/s`;
+    if (p.kind === 'ballast') return `${p.mass} kg`;
     return p.damage ? `Schaden ${p.damage}` : 'hält ruhig';
   };
 
@@ -199,9 +209,9 @@ export function createPanel(hooks: Hooks): Panel {
       type: 'button', role: 'tab', 'aria-selected': String(t === topic), disabled: !can(t),
       onclick: () => {
         topic = t;
-        cards.scrollLeft = 0;
         if (builder.trial) builder.adjust({}, all);
         draw();
+        reveal();
       }
     }, t === 'size' ? (isFin(id) ? 'Grösse' : 'Länge') : TOPIC_NAMES[t])));
     const items = all ? builder.shown.flatMap((s): ({ readonly id: PartId } & Trim)[] => [s, ...s.fins]) : [item];
@@ -239,13 +249,12 @@ export function createPanel(hooks: Hooks): Panel {
           list.push(option(`size-${size}`, on, h('i.span', { style: `--s:${spanOf(size) / spanOf(hi)}` }), `${part} %`, h('span.tag', null, `${Math.round(p.mass)} kg`), { size }));
         } else {
           const p = sectionOf(next as { id: SectionId });
-          const what = p.range ? `${coins(p.range)} m` : `Schaden ${p.damage}`;
+          const what = p.range ? `${coins(Math.round(p.range / 10) * 10)} m` : `Schaden ${p.damage}`;
           const top = sectionOf({ ...next, size: hi } as { id: SectionId }).length;
           list.push(option(`size-${size}`, on, h('i.long', { style: `--s:${p.length / top}` }), `${p.length.toFixed(1)} m`, h('span.tag', null, what), { size }));
         }
       }
     }
-    cards.toggleAttribute('data-long', list.length > 4);
     cards.replaceChildren(...list);
   };
 
@@ -266,7 +275,6 @@ export function createPanel(hooks: Hooks): Panel {
     const used = partsIn(builder.shown);
     const { preview } = builder;
     const list = partsOf(shelf);
-    cards.toggleAttribute('data-long', list.length > 4);
     cards.replaceChildren(...list.map((part) => {
       const owned = save.owned.includes(part.id);
       const on = owned && used.includes(part.id);
@@ -312,7 +320,8 @@ export function createPanel(hooks: Hooks): Panel {
     const lack = missing(save.design);
     start.disabled = !open || !!lack;
     // angesehenes Teil fliegt nicht mit, solange es nicht gekauft ist
-    start.textContent = open && lack ? lack : builder.preview ? `Start ohne ${partById(builder.preview)!.name}` : 'Start';
+    const extra = builder.preview ? partById(builder.preview)!.name : builder.trial && METALS[builder.trial].name;
+    start.textContent = open && lack ? lack : extra ? `Start ohne ${extra}` : 'Start';
   };
 
   const drawBar = () => {

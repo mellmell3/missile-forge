@@ -80,6 +80,24 @@ try {
       // selbst gebaut im Flug
       await p.evaluate("game.build('nose-2 charge-2 body-2 body-2 engine-2 | fin-3@4.6 wing-3@2.8'); game.pilot.on = game.battle.peace = true; game.go('corvette'); game.run(() => game.battle.carry === 0, 40); game.run(() => false, 0.75)");
       await p.waitForTimeout(500); await snap();
+    },
+    '1.4': async () => {
+      await p.evaluate("document.querySelector('.toast').style.visibility = 'hidden'; game.save.metals = ['steel']; game.save.coins = 1480; game.save.sunk = { dinghy: 1, speedboat: 1, trawler: 1, patrol: 1, corvette: 1 }; game.save.target = 'corvette'");
+      const tap = async (part) => { // Teil in der Rakete antippen
+        const at = await p.evaluate(([n]) => { let g; game.workshop.scene.traverse((o) => { if (o.name === n && o.children.length) g = o; }); const v = g.localToWorld(g.position.clone().set(0, 0, 0.55)).project(game.workshop.camera); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (0.5 - v.y * 0.5) * innerHeight }; }, [part]);
+        await p.mouse.click(at.x, at.y); await p.click('[aria-label="Anpassen"]');
+      };
+      // Farbe wählen
+      await p.evaluate("game.build('nose-5[c5] charge-1[c1] body-2[c1] brain-1 body-1[c5] engine-5[c5] | wing-4[c5]@2.95 fin-2[c1]@4.6')"); await p.waitForTimeout(800);
+      await tap('body-2'); await p.waitForTimeout(600); await snap(); await p.click('[aria-label="Fertig"]');
+      // Muster, Stahl, neue Teile
+      await p.evaluate("game.build('nose-6[steel] charge-3[c7,w3] body-3[c7,w2] engine-4[steel] | fin-3[c6]@4.55 wing-5[steel]@2.85')"); await p.waitForTimeout(800);
+      await tap('charge-3'); await p.click('.tabs button:has-text("Muster")'); await p.waitForTimeout(600); await snap(); await p.click('[aria-label="Fertig"]');
+      // Klappflügel angelegt unter dem Jet, dann offen im Flug
+      await p.evaluate("game.build('nose-4[c3,w1] body-3[c3,w1] body-2[c3,w1] engine-5[c3] | fin-3[c3]@4.8 wing-5[c3]@2.6'); game.pilot.on = game.battle.peace = true; game.go('corvette'); game.run(() => game.battle.carry < 1.05)");
+      const look = (x, y, z) => p.evaluate(([a, b, c]) => { document.querySelector('.hint').style.visibility = 'hidden'; const f = game.battle.state().flight.pos, cam = game.battle.camera; cam.position.set(f.x + a, f.y + b, f.z + c); cam.lookAt(f.x, f.y, f.z); cam.updateMatrixWorld(); game.renderer.render(game.battle.scene, cam); }, [x, y, z]);
+      await look(5.4, -2.1, 3.4); await snap();
+      await p.evaluate('game.run(() => game.battle.carry === 0 && game.battle.state().flight.time > 1.5)'); await look(4.6, 1.7, 5.2); await snap();
     }
   };
   await scenes[stand]();
