@@ -145,6 +145,18 @@
 109. Aufklären: zuerst mit einer Drohne suchen, dann schiessen
 110. Konvoi: aus mehreren Schiffen das richtige finden
 
+**Hilfen und Schönes für den Baukasten**
+111. Treffer-Anzeige: «2 Treffer nötig» beim Schiff
+112. Vergleich: die letzte Rakete als blasser Umriss dahinter
+113. Zufallsrakete aus den eigenen Teilen, die sicher fliegt
+114. Klappflügel: am Jet eingeklappt, nach dem Abwurf gehen sie auf
+115. Schwenkdüse: der Antrieb lenkt mit
+116. Röntgenblick: Treibstoff, Ladung und Elektronik im Innern
+117. Auseinanderziehen: alle Teile schweben einzeln und fahren zusammen
+118. Fotomodus für die eigene Rakete
+119. Mehr Teile: Nadel, Meissel, Ladung L, Ballast, Ring, Turbine
+120. Jedes Teil anpassen: Farbe, Muster, Material, Länge oder Grösse
+
 # Fahrplan: alles, Schritt für Schritt
 
 | Stand | Thema | Nummern |
@@ -152,18 +164,19 @@
 | 1.1 | Grundspiel (fertig) | 1, 2, 5, 7, 8, 9, 12, 13, 18, 23, 28, 29, 30, 31, 38, 45, 47, 65, 68, 76, 77 |
 | 1.2 | Gegenwehr und Ton (fertig) | 39, 69 |
 | 1.3 | Raketen-Baukasten (fertig) | 14, 90, 93, 95, 98 |
-| 1.4 | Von der Basis schiessen | 84, 85, 86, 87, 88 |
-| 1.5 | Bauen mit Ziel | 20, 99, 100, 101, 105 |
-| 1.6 | Rakete verfeinern | 21, 89, 91, 92, 94, 96, 97, 102, 103, 104 |
-| 1.7 | Genauer treffen | 37, 48, 78, 82, 106, 107 |
-| 1.8 | Grössere Schiffe, Teile verbessern | 25, 32, 33 |
-| 1.9 | Anflug und Abwehr | 40, 41, 42, 79, 83, 108 |
-| 2.0 | Neue Gegner | 34, 35, 44, 80, 109, 110 |
-| 2.1 | Welt | 52, 53, 54, 58 |
-| 2.2 | Endgegner und Spezialspitzen | 15, 16, 36, 43 |
-| 2.3 | Werkstatt und Hangar | 17, 19, 22, 26, 49, 50, 81 |
-| 2.4 | Aufträge und Belohnung | 10, 11, 24, 55, 56, 57, 59, 60, 61 |
-| 2.5 | Extras | 4, 6, 27, 51, 62, 63, 70, 71 |
+| 1.4 | Mehr Teile, alles anpassbar | 21, 91, 111, 114, 115, 119, 120 |
+| 1.5 | Von der Basis schiessen | 84, 85, 86, 87, 88 |
+| 1.6 | Bauen mit Ziel | 20, 99, 100, 101, 105, 112, 113 |
+| 1.7 | Rakete verfeinern | 89, 92, 94, 96, 97, 102, 103, 104, 116, 117, 118 |
+| 1.8 | Genauer treffen | 37, 48, 78, 82, 106, 107 |
+| 1.9 | Grössere Schiffe, Teile verbessern | 25, 32, 33 |
+| 2.0 | Anflug und Abwehr | 40, 41, 42, 79, 83, 108 |
+| 2.1 | Neue Gegner | 34, 35, 44, 80, 109, 110 |
+| 2.2 | Welt | 52, 53, 54, 58 |
+| 2.3 | Endgegner und Spezialspitzen | 15, 16, 36, 43 |
+| 2.4 | Werkstatt und Hangar | 17, 19, 22, 26, 49, 50, 81 |
+| 2.5 | Aufträge und Belohnung | 10, 11, 24, 55, 56, 57, 59, 60, 61 |
+| 2.6 | Extras | 4, 6, 27, 51, 62, 63, 70, 71 |
 
 Boris entscheidet später: 64 (braucht einen Server) und der Name (72 bis 75).
 Ersetzt durch eine andere Wahl: 3 (statt 2), 46 (statt 45), 66 und 67 (statt 65).

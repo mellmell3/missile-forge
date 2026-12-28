@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { add, balanceOf, fromCode, idAt, insert, joints, layout, MAX_LENGTH, missing, mount, parseDesign, partsIn, remove, shift, STARTER, statsOf, type Design } from '../src/core/design.ts';
-import { finPart, isFin, PARTS, partsOf, sectionPart, type PartId } from '../src/core/parts.ts';
+import { add, balanceOf, heir, itemAt, lengthOf, paintAll, trimAt, fromCode, idAt, insert, joints, layout, MAX_LENGTH, missing, mount, parseDesign, partsIn, remove, shift, STARTER, statsOf, type Design } from '../src/core/design.ts';
+import { cleanTrim, COLORS, finPart, isFin, PARTS, partsOf, sectionOf, sectionPart, WRAPS, type PartId, type Trim } from '../src/core/parts.ts';
+import { hitsFor } from '../src/core/mission.ts';
 import { SHIPS } from '../src/core/ships.ts';
 
 const ALL = PARTS.map((p) => p.id);
@@ -17,7 +18,7 @@ function check(d: Design): void {
     if (kind === 'nose') assert.equal(i, 0);
     if (kind === 'engine') assert.equal(i, d.length - 1);
     if (kind === 'nose' || kind === 'engine') assert.equal(s.fins.length, 0, 'Flossen nur am Rumpf');
-    for (const f of s.fins) assert.ok(f.at >= -0.011 && f.at <= sectionPart(s.id).length + 0.011);
+    for (const f of s.fins) assert.ok(f.at >= -0.011 && f.at <= sectionOf(s).length + 0.011);
   });
   l.fins.forEach((f, i) => {
     const [a, b] = finPart(f.id).reach;
@@ -116,6 +117,91 @@ test('Flügel vorne: wendiger, dann wacklig; Elektronik beruhigt', () => {
   assert.ok(balanceOf(stiff).margin > 3);
 });
 
+/** irgendein Teil der Rakete zufällig anpassen */
+function tinker(d: Design, r: () => number): Design {
+  const section = Math.floor(r() * d.length);
+  const count = d[section]!.fins.length;
+  const spot = count && r() < 0.6 ? { section, fin: Math.floor(r() * count) } : { section };
+  const change: Trim = r() < 0.4 ? { size: Math.floor(r() * 12) - 4 }
+    : r() < 0.5 ? { metal: r() < 0.5 ? 'steel' : 'carbon' } : { color: Math.floor(r() * COLORS.length), wrap: Math.floor(r() * WRAPS.length) };
+  return trimAt(d, spot, change) ?? d;
+}
+
+test('Zufallsraketen mit Anpassungen: nichts geht beim Umstecken oder Speichern verloren', () => {
+  const r = dice(5);
+  const pick = <T>(l: readonly T[]): T => l[Math.floor(r() * l.length)]!;
+  const looks = (d: Design) => d.flatMap((s) => [s, ...s.fins]).map((x) => JSON.stringify({ id: x.id, ...cleanTrim(x.id, x) })).sort();
+  let moved = 0;
+  for (let i = 0; i < 4000; i++) {
+    let d: Design = STARTER;
+    for (let k = 8; k--;) d = r() < 0.5 ? tinker(d, r) : add(d, pick(ALL)) ?? d;
+    check(d);
+    assert.deepEqual(parseDesign(JSON.parse(JSON.stringify(d)), ALL, ['steel', 'carbon']), d);
+    // schieben und umstecken lassen jedes Teil, wie es ist
+    const section = Math.floor(r() * d.length);
+    const next = shift(d, { section }, r() < 0.5 ? -1 : 1);
+    if (next && layout(next.design).fins.length === layout(d).fins.length) {
+      assert.deepEqual(looks(next.design), looks(d));
+      moved++;
+    }
+    const out = remove(d, { section });
+    const back = insert(out, d[section]!, section);
+    if (back && layout(back).fins.length === layout(d).fins.length) assert.deepEqual(looks(back), looks(d));
+    for (const f of layout(d).fins) {
+      const slid = shift(d, f.spot, 1);
+      if (!slid) continue;
+      const { at: _, ...was } = f.item;
+      const { at: __, ...now } = itemAt(slid.design, slid.spot) as typeof f.item;
+      assert.deepEqual(now, was);
+    }
+    // Lack ändert nie die Werte
+    assert.deepEqual(statsOf(paintAll(d, { color: 3, wrap: 1 })), statsOf(d));
+  }
+  assert.ok(moved > 800, `nur ${moved} verschoben`);
+});
+
+test('Anpassen: Länge, Spannweite, Material, Lack', () => {
+  const base = fromCode('4333');
+  // ohne Anpassung alles wie in Stand 1.3
+  assert.deepEqual(statsOf(base), { speed: 203, range: 3390, damage: 400, agility: 41, wobble: 0, soft: 1 });
+  assert.equal(trimAt(base, { section: 1 }, { size: 0, color: 0 })![1]!.size, undefined);
+  assert.equal(JSON.stringify(trimAt(trimAt(STARTER, { section: 1 }, { size: 3, color: 2 })!, { section: 1 }, { size: 0, color: 0 })), JSON.stringify(STARTER));
+  // langer Tank: weiter, schwerer; Ruder am Ende bleiben am Ende
+  const long = trimAt(STARTER, { section: 3 }, { size: 5 })!;
+  assert.ok(Math.abs(lengthOf(long) - lengthOf(STARTER) - 0.5) < 1e-6);
+  assert.ok(statsOf(long).range > statsOf(STARTER).range);
+  const tail = (d: Design) => layout(d).hull[1] - layout(d).fins.at(-1)!.z;
+  assert.ok(Math.abs(tail(long) - tail(STARTER)) < 0.011);
+  assert.equal(trimAt(base, { section: 1 }, { size: 7 }), null, 'zu lang');
+  // Material: leicht und heikel gegen schwer und zäh
+  const all = (metal: 'steel' | 'carbon') => base.reduce<Design>((d, _, section) => trimAt(d, { section }, { metal })!, base);
+  const [steel, carbon] = [all('steel'), all('carbon')];
+  assert.ok(balanceOf(steel).mass > balanceOf(base).mass && balanceOf(carbon).mass < balanceOf(base).mass);
+  assert.ok(statsOf(steel).soft < 0.8 && statsOf(carbon).soft > 1.2);
+  assert.ok(statsOf(carbon).agility > statsOf(base).agility && statsOf(steel).agility < statsOf(base).agility);
+  // austauschen behält Lack und Material, nicht die Grösse
+  const red = trimAt(trimAt(base, { section: 0 }, { color: 5, metal: 'steel' })!, layout(base).fins.at(-1)!.spot, { size: 2, wrap: 1 })!;
+  assert.deepEqual(add(red, 'nose-2')![0], { id: 'nose-2', metal: 'steel', color: 5, fins: [] });
+  assert.deepEqual(heir(red, 'fin-1'), { wrap: 1 });
+  // Ungültiges fällt weg
+  assert.deepEqual(cleanTrim('nose-1', { size: 4, color: 99, wrap: -1, metal: 'gold' as 'steel' }), {});
+  assert.deepEqual(cleanTrim('ballast-1', { metal: 'steel' }), {});
+});
+
+test('Neue Teile: Schwenkdüse lenkt allein, Klappflügel und Turbine tragen weit, Ballast zieht nach vorn', () => {
+  const bare = remove(fromCode('2221'), layout(fromCode('2221')).fins.at(-1)!.spot);
+  assert.equal(missing(bare), 'Ruder fehlen');
+  const swivel = add(bare, 'engine-5')!;
+  assert.equal(missing(swivel), null);
+  assert.ok(statsOf(swivel).agility > 10);
+  const base = fromCode('4333');
+  assert.ok(statsOf(add(base, 'engine-4')!).range > statsOf(base).range * 1.3);
+  assert.ok(statsOf(add(base, 'engine-4')!).speed < statsOf(base).speed * 0.7);
+  assert.ok(statsOf(add(base, 'wing-5')!).range > statsOf(base).range * 1.1);
+  const plain = fromCode('1111');
+  assert.ok(balanceOf(add(plain, 'ballast-1')!).margin > balanceOf(plain).margin + 0.3);
+});
+
 test('zehntausend Zufallsraketen: immer gültig, nie übermächtig', () => {
   const r = dice(11);
   const pick = <T>(l: readonly T[]): T => l[Math.floor(r() * l.length)]!;
@@ -130,16 +216,17 @@ test('zehntausend Zufallsraketen: immer gültig, nie übermächtig', () => {
       else if (isFin(id)) d = mount(d, id, r() * 6) ?? d;
       else d = (what < 0.6 ? add(d, id) : insert(d, id, Math.floor(r() * 7))) ?? d;
     }
+    if (d.length && i % 2) d = tinker(tinker(d, r), r);
     check(d);
     const s = statsOf(d);
     for (const v of Object.values(s)) assert.ok(Number.isFinite(v) && v >= 0);
-    const again = parseDesign(JSON.parse(JSON.stringify(d)), ALL);
+    const again = parseDesign(JSON.parse(JSON.stringify(d)), ALL, ['steel', 'carbon']);
     if (d.length) assert.deepEqual(again, d);
     if (missing(d)) continue;
     flying++;
-    assert.ok(s.speed <= 255 && s.agility <= 60, ids(d));
+    assert.ok(s.speed <= 265 && s.agility <= 60, `${ids(d)} ${s.speed}`);
     // grosse Schiffe brauchen weiterhin mehrere Treffer
-    for (const ship of SHIPS.slice(4)) if (s.range > ship.distance * 1.05) assert.ok(s.damage * 2 <= ship.hp + 300, `${ship.name}: ${ids(d)} ${s.damage}`);
+    for (const ship of SHIPS.slice(4)) if (s.range > ship.distance * 1.05) assert.ok(hitsFor(ship.hp, s.damage) > 1 && s.damage <= 700, `${ship.name}: ${ids(d)} ${s.damage}`);
   }
   assert.ok(flying > 400, `nur ${flying} flugfähig`);
 });

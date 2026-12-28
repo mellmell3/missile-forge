@@ -26,6 +26,9 @@ export function applyHit(m: Mission, damage: number): boolean {
   return m.hp <= 0;
 }
 
+/** So viele Treffer braucht es, bis das Schiff sinkt */
+export const hitsFor = (hp: number, damage: number): number => (damage > 0 ? Math.ceil(hp / damage) : Infinity);
+
 export const isOver = (m: Mission): boolean => m.hp <= 0 || m.left <= 0;
 
 /** Coins nach Schiffsgrösse, Treffern und übrigen Raketen */

@@ -96,7 +96,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   let phase: Phase = 'idle';
   let def: ShipDef | null = null;
   let design: Design | null = null;
-  let stats: Stats = { speed: 0, range: 1, damage: 0, agility: 1, wobble: 0 };
+  let stats: Stats = { speed: 0, range: 1, damage: 0, agility: 1, wobble: 0, soft: 1 };
   let mission: Mission | null = null;
   let ship: Ship | null = null;
   let track: Track | null = null;
@@ -293,13 +293,14 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       noise('hurt', v, damage);
     }
   };
-  const seen = { pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 } };
+  const seen = { pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, soft: 1 };
   const defend = () => {
     if (!flak || !track || !flak.guns.length) return;
     let target: typeof seen | null = null;
     if (phase === 'fly' && flight && carry <= 0 && flight.phase !== 'drop' && !sinking && !battle.peace) {
       const d = direction(flight);
       target = seen;
+      seen.soft = stats.soft;
       Object.assign(seen.pos, flight.pos);
       seen.vel.x = d.x * flight.speed;
       seen.vel.y = d.y * flight.speed - flight.fall;

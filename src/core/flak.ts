@@ -97,7 +97,7 @@ const turnTo = (from: number, to: number, step: number): number => {
 const off = (a: number, b: number): number => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
 /** target = null: nichts zu beschiessen (kein Antrieb, sinkendes Schiff …); Granaten in der Luft fliegen weiter. */
-export function stepFlak(f: Flak, ship: ShipPose, target: { pos: Vec3; vel: Vec3 } | null, dt: number, rnd: () => number, on: FlakEvents): void {
+export function stepFlak(f: Flak, ship: ShipPose, target: { pos: Vec3; vel: Vec3; /** Material: Schaden mal so viel */ soft?: number } | null, dt: number, rnd: () => number, on: FlakEvents): void {
   if (target) {
     const k = f.seen ? 1 - Math.exp(-dt / 0.3) : 1;
     f.seen ??= { ...target.vel };
@@ -169,7 +169,7 @@ export function stepFlak(f: Flak, ship: ShipPose, target: { pos: Vec3; vel: Vec3
     // schnelle Raketen sind kürzer im Feuer, prallen aber härter in die Splitter
     const pace = target ? Math.hypot(target.vel.x, target.vel.y, target.vel.z) / FORCE.speed : 0;
     const force = Math.min(FORCE.most, Math.max(FORCE.least, pace ** FORCE.power));
-    const damage = d < type.radius ? type.damage * force * Math.min(1, 1.5 * (1 - d / type.radius)) : 0;
+    const damage = d < type.radius ? type.damage * force * (target?.soft ?? 1) * Math.min(1, 1.5 * (1 - d / type.radius)) : 0;
     f.hull = Math.max(0, f.hull - damage);
     on.burst(shell, damage);
   }

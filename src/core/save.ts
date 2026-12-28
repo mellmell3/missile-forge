@@ -1,5 +1,5 @@
 import { fromLoadout, parseDesign, STARTER, type Design } from './design.ts';
-import { PARTS, partById, type PartId } from './parts.ts';
+import { METALS, PARTS, partById, type Metal, type PartId } from './parts.ts';
 import { SHIPS, shipById, type ShipId } from './ships.ts';
 
 export type Steering = 'finger' | 'tilt';
@@ -7,6 +7,8 @@ export interface Save {
   version: 1;
   coins: number;
   owned: PartId[];
+  /** gekaufte Materialien, für alle Teile */
+  metals: Metal[];
   /** kann auch unfertig sein */
   design: Design;
   sunk: Partial<Record<ShipId, number>>;
@@ -22,7 +24,7 @@ type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
 export const newSave = (): Save => ({
   version: 1, coins: 0, owned: PARTS.filter((p) => p.price === 0).map((p) => p.id),
-  design: STARTER, sunk: {}, target: 'dinghy', steering: 'finger', sound: true
+  metals: [], design: STARTER, sunk: {}, target: 'dinghy', steering: 'finger', sound: true
 });
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -61,8 +63,10 @@ export function parseSave(text: string | null): Save {
       }
     }
   }
+  const metals = Array.isArray(raw.metals) ? raw.metals : [];
+  save.metals = (Object.keys(METALS) as Metal[]).filter((m) => metals.includes(m));
   if (raw.design === undefined) save.design = oldDesign(raw, save.owned);
-  else save.design = parseDesign(raw.design, save.owned) ?? STARTER;
+  else save.design = parseDesign(raw.design, save.owned, save.metals) ?? STARTER;
   const sunk = (raw.sunk ?? {}) as Record<string, unknown>;
   for (const ship of SHIPS) {
     const n = count(sunk[ship.id]);
@@ -107,5 +111,12 @@ export function buy(save: Save, id: PartId): boolean {
   if (!part || save.owned.includes(id) || save.coins < part.price) return false;
   save.coins -= part.price;
   save.owned.push(id);
+  return true;
+}
+
+export function buyMetal(save: Save, metal: Metal): boolean {
+  if (save.metals.includes(metal) || save.coins < METALS[metal].price) return false;
+  save.coins -= METALS[metal].price;
+  save.metals.push(metal);
   return true;
 }
