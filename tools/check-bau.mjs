@@ -3,7 +3,7 @@ import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 const url = process.argv[2] ?? process.env.MF ?? 'http://localhost:5183/';
 const errors = [];
-const ALL = ['nose-1', 'nose-2', 'nose-3', 'nose-4', 'body-1', 'body-2', 'body-3', 'charge-1', 'charge-2', 'brain-1', 'fin-1', 'fin-2', 'fin-3', 'wing-1', 'wing-2', 'wing-3', 'engine-1', 'engine-2', 'engine-3'];
+const ALL = ['nose-1', 'nose-2', 'nose-3', 'nose-4', 'nose-5', 'nose-6', 'body-1', 'body-2', 'body-3', 'charge-1', 'charge-2', 'charge-3', 'brain-1', 'ballast-1', 'fin-1', 'fin-2', 'fin-3', 'wing-1', 'wing-2', 'wing-3', 'wing-4', 'wing-5', 'engine-1', 'engine-2', 'engine-3', 'engine-4', 'engine-5'];
 const open = async (options, save) => {
   const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
   const context = await b.newContext(options);
