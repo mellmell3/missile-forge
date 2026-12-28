@@ -17,6 +17,8 @@ export interface Sound {
   /** pan -1 links … 1 rechts, distance in m, power = Grösse oder Schaden */
   noise(kind: Noise, distance: number, pan: number, power: number): void;
   tap(kind: Tap): void;
+  /** Einsatz vorbei: noch laufende Gefechtsklänge schnell ausblenden */
+  hush(): void;
   /** für Prüfungen */
   state(): { context: AudioContextState | 'none'; ready: number; voices: number; peak: number; loops: Partial<Record<LoopName, number>> };
 }
@@ -43,6 +45,9 @@ export function createSound(on: boolean): Sound {
   let ctx: AudioContext | null = null;
   let master: GainNode | null = null;
   let meter: AnalyserNode | null = null;
+  /** Spur der Gefechtsklänge; wird beim Ausblenden durch eine neue ersetzt */
+  let field: GainNode | null = null;
+  let playing: AudioBufferSourceNode[] = [];
   const clips = new Map<ClipName, AudioBuffer>();
   const loops = new Map<LoopName, { source: AudioBufferSourceNode; gain: GainNode }>();
   const last = new Map<ClipName, number>();
@@ -68,6 +73,8 @@ export function createSound(on: boolean): Sound {
     meter = ctx.createAnalyser();
     meter.fftSize = 2048;
     master.connect(limit).connect(meter).connect(ctx.destination);
+    field = ctx.createGain();
+    field.connect(master);
     const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = (e: MessageEvent<{ name: ClipName; rate: number; data: Float32Array<ArrayBuffer>; loop: boolean }>) => {
       const { name, rate, data, loop } = e.data;
@@ -108,9 +115,9 @@ export function createSound(on: boolean): Sound {
   for (const type of ['pointerup', 'touchend', 'click', 'keydown'] as const) window.addEventListener(type, gesture, true);
   document.addEventListener('visibilitychange', wake);
 
-  const play = (clip: ClipName, level: number, pitch: number, pan = 0, cut = 0): void => {
+  const play = (to: AudioNode | null, clip: ClipName, level: number, pitch: number, pan = 0, cut = 0): AudioBufferSourceNode | undefined => {
     const buffer = clips.get(clip);
-    if (!ctx || !master || !buffer || ctx.state !== 'running' || voices >= MAX_VOICES || level < 0.004) return;
+    if (!ctx || !to || !buffer || ctx.state !== 'running' || voices >= MAX_VOICES || level < 0.004) return;
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     source.playbackRate.value = pitch;
@@ -131,13 +138,15 @@ export function createSound(on: boolean): Sound {
       node = node.connect(side);
       parts.push(side);
     }
-    node.connect(master);
+    node.connect(to);
     voices++;
     source.onended = () => {
       voices--;
+      playing = playing.filter((s) => s !== source);
       for (const part of parts) part.disconnect();
     };
     source.start();
+    return source;
   };
 
   const sound: Sound = {
@@ -171,10 +180,22 @@ export function createSound(on: boolean): Sound {
       last.set(voice.clip, now);
       const { gain, cut } = distant(voice.near, distance);
       // kein Knall gleich dem anderen
-      play(voice.clip, voice.gain * gain * (0.88 + 0.24 * Math.random()), voice.pitch * (0.94 + 0.12 * Math.random()), pan * 0.7, cut);
+      const source = play(field, voice.clip, voice.gain * gain * (0.88 + 0.24 * Math.random()), voice.pitch * (0.94 + 0.12 * Math.random()), pan * 0.7, cut);
+      if (source) playing.push(source);
     },
     tap(kind) {
-      play(kind, TAPS[kind].gain, TAPS[kind].pitch);
+      play(master, kind, TAPS[kind].gain, TAPS[kind].pitch);
+    },
+    hush() {
+      if (!ctx || !master || !field || !playing.length) return;
+      const old = field;
+      const now = ctx.currentTime;
+      old.gain.setTargetAtTime(0, now, 0.07);
+      for (const source of playing) source.stop(now + 0.4);
+      playing.at(-1)!.addEventListener('ended', () => old.disconnect());
+      playing = [];
+      field = ctx.createGain();
+      field.connect(master);
     },
     state() {
       let peak = 0;

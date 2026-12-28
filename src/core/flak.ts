@@ -34,6 +34,8 @@ export const GUN_TYPES: Record<GunKind, GunType> = {
 };
 /** Die letzten Sekunden (mindestens so viele Meter) schiessen sie nicht mehr: Zum Ausweichen bliebe keine Zeit, der Rest gehört dem Zielen. */
 export const FLAK_STOP = { time: 2.9, gap: 460 };
+/** Bei speed (m/s) gilt der Schaden aus der Tabelle, darüber und darunter mehr oder weniger, in Grenzen */
+export const FORCE = { speed: 150, power: 3, least: 0.72, most: 2.4 };
 export const HULL = 100;
 /** So weit drehen die Türme aus der Ruhelage, in rad */
 const ARC = 2.4;
@@ -164,7 +166,10 @@ export function stepFlak(f: Flak, ship: ShipPose, target: { pos: Vec3; vel: Vec3
     f.shells.splice(i, 1);
     const d = target ? Math.hypot(target.pos.x - shell.pos.x, target.pos.y - shell.pos.y, target.pos.z - shell.pos.z) : Infinity;
     // innen voll, aussen auslaufend
-    const damage = d < type.radius ? type.damage * Math.min(1, 1.5 * (1 - d / type.radius)) : 0;
+    // schnelle Raketen sind kürzer im Feuer, prallen aber härter in die Splitter
+    const pace = target ? Math.hypot(target.vel.x, target.vel.y, target.vel.z) / FORCE.speed : 0;
+    const force = Math.min(FORCE.most, Math.max(FORCE.least, pace ** FORCE.power));
+    const damage = d < type.radius ? type.damage * force * Math.min(1, 1.5 * (1 - d / type.radius)) : 0;
     f.hull = Math.max(0, f.hull - damage);
     on.burst(shell, damage);
   }

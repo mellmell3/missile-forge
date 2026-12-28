@@ -228,4 +228,4 @@ button:disabled { cursor: default; }
   .row :is(.go, .quiet) { height: 46px; }
   .sheet.card { width: 300px; padding: 12px 14px; gap: 7px; left: auto; right: calc(14px + var(--sar)); transform: none; }
 }
-@media (prefers-reduced-motion: reduce) { .flash.on, .banner.on, .sheet.on { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .flash.on, .hurt.on, .banner.on, .sheet.on { animation: none; } }

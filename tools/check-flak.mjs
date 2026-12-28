@@ -78,6 +78,8 @@ async function quitAndPause() {
 
 async function sinkUnderFire() {
   const { p, close } = await open();
+  await p.click('.tabs button:nth-child(2)');
+  await p.waitForFunction('game.sound.state().ready === 20', null, { timeout: 9000 });
   await parts(p); await guns(p, 0, 1);
   // Geschütze feuern bis zuletzt, damit beim Treffer noch Granaten unterwegs sind
   await p.evaluate("import('/src/core/flak.ts').then(({ FLAK_STOP }) => Object.assign(FLAK_STOP, { time: 0.2, gap: 40 }))");
@@ -88,6 +90,10 @@ async function sinkUnderFire() {
   await run(p, 'false', 14);
   assert.equal(await p.evaluate('shots'), 0, 'sinkendes Schiff schiesst nicht');
   await p.screenshot({ path: '.shots/flak/sinkt.png' });
+  // das lange Ächzen darf nicht in der Werkstatt weiterlaufen
+  assert.ok(await p.evaluate('game.sound.state().voices') > 0, 'Sinken ist zu hören');
+  await p.evaluate('game.toWorkshop()');
+  await p.waitForFunction('game.sound.state().voices === 0', null, { timeout: 1500 });
   const memory = [];
   for (let i = 0; i < 4; i++) {
     await p.evaluate("game.toWorkshop(); game.go('frigate')");

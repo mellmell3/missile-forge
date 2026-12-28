@@ -104,6 +104,7 @@ async function startMission(def: ShipDef): Promise<void> {
   // iOS vergisst die Erlaubnis beim Schliessen, darum bei jedem Start fragen
   input.mode = save.steering === 'tilt' && (await allowTilt()) ? 'tilt' : 'finger';
   cancel();
+  sound.hush();
   screen = 'battle';
   paused = false;
   booked = false;
@@ -117,6 +118,7 @@ async function startMission(def: ShipDef): Promise<void> {
 
 function toWorkshop(): void {
   cancel();
+  sound.hush();
   battle.leave();
   hud.clear();
   screen = 'workshop';

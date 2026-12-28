@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FLAK_STOP, GUNS, GUN_TYPES, HULL, newFlak, resetFlak, stepFlak, type Shell } from '../src/core/flak.ts';
+import { FLAK_STOP, FORCE, GUNS, GUN_TYPES, HULL, newFlak, resetFlak, stepFlak, type Shell } from '../src/core/flak.ts';
 import { SHIPS, type ShipId } from '../src/core/ships.ts';
 import { STEP } from '../src/core/flight.ts';
 
@@ -51,13 +51,16 @@ test('geradeaus wird man getroffen, in Kurven kaum', () => {
   }
 });
 
-test('schnelle Raketen kommen eher durch', () => {
-  const slow = mean(seeds.map((s) => approach('frigate', 120, 0, s).hull));
-  const fast = mean(seeds.map((s) => approach('frigate', 205, 0, s).hull));
-  assert.ok(fast > slow + 20, `${slow} → ${fast}`);
+test('Tempo allein rettet nicht: auch die schnellste Rakete muss kurven', () => {
+  for (const speed of [120, 160, 205]) {
+    const straight = mean(seeds.map((s) => approach('frigate', speed, 0, s).hull));
+    const turning = mean(seeds.map((s) => approach('frigate', speed, 0.6, s).hull));
+    assert.ok(straight < 65 && turning > straight + 25, `${speed} m/s: geradeaus ${straight}, kurvt ${turning}`);
+  }
 });
 
-test('eine einzige Salve schiesst nichts ab', () => {
+test('ein einzelner Treffer schiesst nie ab, auch nicht die schnellste Rakete', () => {
+  for (const type of Object.values(GUN_TYPES)) assert.ok(type.damage * FORCE.most < HULL);
   for (const type of Object.values(GUN_TYPES)) assert.ok(type.damage * Math.ceil(type.salvo / type.aimed) < HULL * 0.7);
 });
 
