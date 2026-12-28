@@ -170,6 +170,8 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
       }
     },
     impact(outcome, damage, mission) {
+      // Abbruch aus der Pause: «Weiter» weg
+      calm();
       delete root.dataset.flying;
       root.removeAttribute('data-nose');
       hint.hidden = true;

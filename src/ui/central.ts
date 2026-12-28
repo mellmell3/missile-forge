@@ -104,7 +104,7 @@ export function createCentral(hooks: Hooks): Central {
   const brief = (): DutyBrief => {
     const duty = DUTIES[level]!;
     const ship = shipById(duty.toughest)!;
-    return { title: duty.name, range: duty.range, hp: ship.hp, missiles: duty.missiles, toughest: ship.name };
+    return { title: duty.name, range: duty.range, hp: ship.hp, hits: duty.hits, toughest: ship.name };
   };
 
   const drawPlan = () => {
@@ -115,7 +115,7 @@ export function createCentral(hooks: Hooks): Central {
     const reach = range();
     const hits = hitsFor(b.hp, statsOf(save.design).damage);
     const far = reach >= b.range;
-    const strong = hits <= 3;
+    const strong = hits <= b.hits;
     const step = (d: number) => () => {
       level += d;
       fresh();
@@ -131,12 +131,12 @@ export function createCentral(hooks: Hooks): Central {
     side.replaceChildren(
       h('div.goal.watch', null,
         h('button.step', { type: 'button', 'aria-label': 'Vorige Schicht', disabled: level === 0, onclick: step(-1) }, icons.left()),
-        h('div.ship', null, h('strong', null, duty.name), h('small', null, `${duty.night ? 'Nacht' : 'Tag'} ${level + 1} · ${clock(shift, 0)}–${clock(shift, 9999)}${grade ? ` · Note ${grade}` : ''}`)),
+        h('div.ship', null, h('strong', null, duty.name), h('small', null, `${duty.night ? 'Nacht' : 'Tag'} ${level + 1} · ${duty.missiles} Raketen${grade ? ` · Note ${grade}` : ''}`)),
         h('button.step', { type: 'button', 'aria-label': 'Nächste Schicht', disabled: level >= Math.min(save.grades.length, DUTIES.length - 1), onclick: step(1) }, icons.right())),
       h('div.tactic', null, ...duty.brief.map((t) => h('p', null, t)), h('p.word', null, 'Losung heute: ', h('b', null, shift.word))),
       h('ul.checks', null,
         check(far, 'Reichweite', `${coins(reach)} m`, `ab ${coins(b.range)} m`),
-        check(strong, b.toughest, Number.isFinite(hits) ? `${hits} Treffer` : 'keine Ladung', `${b.missiles} Raketen`)),
+        check(strong, b.toughest, Number.isFinite(hits) ? `${hits} Treffer` : 'keine Ladung', `max. ${b.hits}`)),
       h('div.row', null,
         h('button.quiet', { type: 'button', onclick: hooks.build }, 'Rakete bauen'),
         h('button.go', { type: 'button', 'data-primary': '', disabled: !!lack, onclick: begin }, lack ?? 'Schicht starten')));

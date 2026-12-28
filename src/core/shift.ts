@@ -16,7 +16,7 @@ export const BASE_LIFE = 3;
 /** Sekunden, bis die nächste Rakete auf der Rampe liegt */
 export const RELOAD = 5;
 /** näher kann die Rakete nicht mehr eindrehen */
-export const TOO_NEAR = 450;
+export const TOO_NEAR = 650;
 
 export type Query = 'ping' | 'call' | 'inform' | 'warn';
 /** Sekunden bis zur Antwort */

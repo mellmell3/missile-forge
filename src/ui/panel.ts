@@ -26,7 +26,7 @@ export interface Panel {
 }
 
 /** Was die geplante Schicht verlangt */
-export interface DutyBrief { title: string; range: number; hp: number; missiles: number; toughest: string }
+export interface DutyBrief { title: string; range: number; hp: number; hits: number; toughest: string }
 interface Hooks {
   save: Save;
   workshop: Workshop;
@@ -313,7 +313,7 @@ export function createPanel(hooks: Hooks): Panel {
       goal.replaceChildren(h('span'), h('div.ship.need', null,
         h('strong', null, duty.title),
         h('small', null, h('span', { class: reach < duty.range ? 'far' : '' }, `${coins(reach)} m von ${coins(duty.range)} m`)),
-        h('small', null, h('span', { class: hits > 3 ? 'far' : '' }, Number.isFinite(hits) ? `${duty.toughest}: ${hits} Treffer` : 'Spitze fehlt'))), h('span'));
+        h('small', null, h('span', { class: hits > duty.hits ? 'far' : '' }, Number.isFinite(hits) ? `${duty.toughest}: ${hits} von ${duty.hits} Treffern` : 'Spitze fehlt'))), h('span'));
       start.disabled = !!lacking;
       start.textContent = lacking ?? 'Zum Einsatzplan';
       return;

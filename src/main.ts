@@ -206,7 +206,6 @@ function backToRadar(): void {
   central.resume();
 }
 function toCentral(): void {
-  if (missing(save.design)) return;
   cancel();
   screen = 'central';
   planning = false;
@@ -249,7 +248,13 @@ function book(mission: Mission): void {
 function finish(): void {
   const { mission } = battle;
   if (!mission) return;
-  if (contact) return battle.phase === 'fly' ? battle.abort() : backToRadar();
+  if (contact) {
+    if (battle.phase !== 'fly') return backToRadar();
+    // auch aus der Pause heraus: die Explosion soll man noch sehen
+    paused = false;
+    input.reset();
+    return battle.abort();
+  }
   if (cardAt) {
     if (performance.now() - cardAt > 400) toWorkshop();
     return;

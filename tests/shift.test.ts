@@ -13,7 +13,7 @@ type Verdict = 'ping' | 'call' | 'inform' | 'warn' | 'fire' | null;
 type Policy = (c: Seen, s: Shift) => Verdict;
 
 /** Eine Schicht nach festem Vorgehen; ein Blick alle 0,8 s, wie ein Mensch */
-function play(duty: Duty, seed: number, policy: Policy, rocket = { damage: 0, aim: 0.85 }): { shift: Shift; review: Review } {
+function play(duty: Duty, seed: number, policy: Policy, rocket = { damage: 0, aim: 0.85, speed: 150 }): { shift: Shift; review: Review } {
   const s = newShift(duty, seed);
   const dice = seeded(seed ^ 0x5bd1);
   const range = reachOf(duty.range / 0.88);
@@ -32,7 +32,9 @@ function play(duty: Duty, seed: number, policy: Policy, rocket = { damage: 0, ai
       if (act === 'fire') {
         if (holdFire(s, c, range)) continue;
         fireAt(s, c);
-        settle(s, c, dice() < rocket.aim ? c.hp - damage : c.hp, { x: c.x, z: c.z });
+        // während des Flugs fährt das Schiff weiter
+        const way = (c.halt > 0 ? 0 : shipById(c.ship)!.speed) * (3 + away(c) / rocket.speed);
+        settle(s, c, dice() < rocket.aim ? c.hp - damage : c.hp, { x: c.x + Math.cos(c.heading) * way, z: c.z - Math.sin(c.heading) * way });
         break;
       }
       if (canAsk(s, c.id, act)) {
@@ -83,6 +85,17 @@ test('Nachfragen lohnt sich, Schiessen auf alle und Nichtstun nicht', () => {
     assert.ok(grades[4]! < grades[0]! - 0.4, `${duty.name}: höflich fragen bringt die bessere Note`);
     assert.ok(passed[3]! < passed[0]! - 0.3, `${duty.name}: nur auf die Kennung zu achten reicht nicht (${passed[3]})`);
   }
+});
+
+test('Zwei grüne Haken im Einsatzplan genügen, die Startrakete schafft die erste Schicht', () => {
+  for (const duty of DUTIES) {
+    // gerade noch genug Schaden und Reichweite
+    const damage = shipById(duty.toughest)!.hp / duty.hits + 0.01;
+    const passed = Array.from({ length: N }, (_, i) => play(duty, i * 7919 + 13, careful, { damage, aim: 0.85, speed: 140 }).review.grade >= PASS).filter(Boolean).length / N;
+    if (process.env.ZEIGEN) console.log(duty.name.padEnd(16), 'knapp genügend:', Math.round(passed * 100) + '%');
+    assert.ok(passed > 0.78, `${duty.name}: knapp genügend reicht (${passed})`);
+  }
+  assert.ok(shipById(DUTIES[0]!.toughest)!.hp / 60 <= DUTIES[0]!.hits && reachOf(1740) >= DUTIES[0]!.range);
 });
 
 test('Jeder Kontakt verrät sich, bevor er die Basis trifft', () => {
@@ -142,6 +155,27 @@ test('Log: Unschuldige versenkt heisst Note 1 und keine Coins', () => {
   assert.equal(r.innocents, 1);
   assert.equal(r.entries.filter((e) => e.tone === 'awful').length, 1);
   assert.equal(typeName('civil', 'trawler'), 'Kutter');
+});
+
+test('Log: auch nur getroffen zählt bei Zivilen und Freunden', () => {
+  for (const side of ['civil', 'friend'] as const) {
+    const s = newShift(DUTIES[2]!, 5);
+    while (!live(s).some((c) => c.side === side)) stepShift(s, 0.1);
+    const c = live(s).find((e) => e.side === side)!;
+    fireAt(s, c);
+    settle(s, c, c.hp - 10, c);
+    while (!s.over) stepShift(s, 0.1);
+    const r = review(s);
+    assert.deepEqual([r.grade, r.coins, r.innocents], [1, 0, 1], side);
+    // daneben geschossen ist noch einmal gut gegangen
+    const t = newShift(DUTIES[2]!, 5);
+    while (!live(t).some((e) => e.side === side)) stepShift(t, 0.1);
+    const d = live(t).find((e) => e.side === side)!;
+    fireAt(t, d);
+    settle(t, d, d.hp, d);
+    while (!t.over) stepShift(t, 0.1);
+    assert.equal(review(t).innocents, 0);
+  }
 });
 
 test('Gleicher Zufall, gleiche Schicht; Uhr läuft acht Stunden', () => {

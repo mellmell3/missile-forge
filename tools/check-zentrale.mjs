@@ -42,10 +42,10 @@ const look = (p) => p.evaluate(() => {
 const tick = (p, seconds) => p.evaluate(`{ const s = game.central.shift, t = s.time; game.tick(() => s.over || s.time > t + ${seconds}, 40); }`);
 
 /** Eine ganze Schicht mit echten Klicks: nur beschiessen, wer auf Funk und Warnung nicht hört */
-async function whole(level, touch) {
+async function whole(level, touch, rocket = level > 2 ? '4333' : '2222') {
   const { p, close } = await open(touch ? phone : undefined);
   const go = press(p, touch);
-  await p.evaluate(`game.save.sunk = { dinghy: 2 }; game.save.target = 'speedboat'; game.save.coins = 500; game.build('${level > 2 ? '4333' : '2222'}'); game.save.grades = Array(${level}).fill(5)`);
+  await p.evaluate(`game.save.sunk = { dinghy: 2 }; game.save.target = 'speedboat'; game.save.coins = 500; game.build(${JSON.stringify(rocket)}); game.save.grades = Array(${level}).fill(5)`);
   await go('.post');
   assert.equal(await p.textContent('.title'), 'Einsatzplan');
   for (let i = 0; i < level; i++) await go('[aria-label="Nächste Schicht"]');
@@ -109,7 +109,7 @@ async function whole(level, touch) {
   assert.equal(save.grades.length, level + (grade >= 4 ? 1 : 0));
   if (grade >= 4) {
     await go('.log .go');
-    assert.match(await p.textContent('.watch small'), new RegExp(` ${level + 2} · `));
+    assert.match(await p.textContent('.watch small'), new RegExp(` ${Math.min(level + 2, 6)} · `));
   }
   await close();
   return `Schicht ${level + 1} ${touch ? 'getippt' : 'geklickt'}: ${clicks} Knöpfe, ${shots} Schüsse, Note ${grade}, +${gain}`;
@@ -212,6 +212,85 @@ async function abort() {
   return 'Abbruch, Nachladen, Verlassen; Einsatz mit dem Jet geht wie vorher';
 }
 
+/** Zielmarke und Kreis aus der Anzeige lesen, wie ein Mensch */
+const aim = (p) => p.evaluate(() => {
+  const at = (s) => { const n = document.querySelector(s); const m = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(n?.style.transform ?? ''); return n && !n.hidden && m ? [+m[1], +m[2]] : null; };
+  return { mark: at('.mark') ?? at('.arrow'), aim: at('.aim'), flying: game.battle.phase === 'fly', carried: game.battle.carry > 0 };
+});
+/** Von der Rampe ohne Autopilot treffen: mit dem Finger oder mit WASD, echte Uhr */
+async function hand(touch, distance, side) {
+  const { p, close } = await open(touch ? phone : undefined);
+  const go = press(p, touch);
+  await p.evaluate("game.build('2222')");
+  await go('.post');
+  await go('.central [data-primary]');
+  await p.evaluate(`{ const s = game.central.shift; game.tick(() => s.contacts.length > 0, 60); const c = s.contacts[0]; Object.assign(c, { ship: 'trawler', hp: 170, x: ${side} * ${distance} * 0.42, z: -${distance} * 0.907, heading: 0.4 }); const t = s.time; game.tick(() => s.time > t + 6.3, 9); Object.assign(c, { x: ${side} * ${distance} * 0.42, z: -${distance} * 0.907 }); game.central.select(c.id); }`);
+  await go('.fire');
+  await p.evaluate('{ let last = performance.now(); game.renderer.setAnimationLoop((n) => { const d = performance.now(); game.draw(n, Math.min(0.1, (d - last) / 1000)); last = d; }); }');
+  const cdp = touch && await p.context().newCDPSession(p);
+  const finger = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  if (touch) await finger('touchStart', 195, 600);
+  const held = new Set();
+  const want = async (key, on) => { if (on !== held.has(key)) { on ? held.add(key) : held.delete(key); await p.keyboard[on ? 'down' : 'up'](key); } };
+  let last = null;
+  for (;;) {
+    const s = await aim(p);
+    if (!s.flying) break;
+    if (!s.carried && s.mark && s.aim) {
+      const e = [s.mark[0] - s.aim[0], s.mark[1] - s.aim[1]];
+      if (touch) {
+        const c = (v) => Math.max(-70, Math.min(70, v * 0.9));
+        await finger('touchMove', 195 + c(e[0]), 600 + c(e[1]));
+      } else {
+        const d = last ? [e[0] + (e[0] - last[0]) * 5, e[1] + (e[1] - last[1]) * 5] : e;
+        last = e;
+        await want('KeyD', d[0] > 9); await want('KeyA', d[0] < -9); await want('KeyS', d[1] > 9); await want('KeyW', d[1] < -9);
+      }
+    }
+    await p.waitForTimeout(25);
+  }
+  if (touch) await finger('touchEnd');
+  for (const k of [...held]) await want(k, false);
+  const banner = await p.textContent('.banner');
+  await close();
+  assert.match(banner, /Treffer|Versenkt/, `${distance} m`);
+  return `von Hand (${touch ? 'Finger' : 'WASD'}) von der Rampe auf ${distance} m: ${banner}`;
+}
+
+/** Ohne fertige Rakete zeigt die Zentrale den Plan und sagt, was fehlt; Abbruch geht auch aus der Pause */
+async function edges() {
+  const { p, close } = await open();
+  await p.evaluate("game.build('nose-1 body-1')");
+  await p.click('.post');
+  assert.equal(await p.textContent('.central [data-primary]'), 'Antrieb fehlt');
+  assert.ok(await p.isDisabled('.central [data-primary]'));
+  await p.evaluate('game.save.design = []; game.toWorkshop()');
+  await p.waitForTimeout(420);
+  await p.click('.post');
+  assert.match(await p.textContent('.central [data-primary]'), /fehlt/);
+  await p.screenshot({ path: '.shots/zentrale/leer.png' });
+  await p.evaluate("game.build('2222')");
+  await p.click('.central .top button');
+  await p.waitForTimeout(420);
+  await p.click('.post');
+  await p.click('.central [data-primary]');
+  await p.evaluate("{ const s = game.central.shift; game.tick(() => s.contacts.length > 0, 60); const c = s.contacts[0]; Object.assign(c, { x: 0, z: -2000 }); game.shootAt(c); }");
+  await p.waitForFunction("game.battle.state()?.flight.phase === 'burn'", null, { timeout: 9000 }).catch(() => {});
+  await p.evaluate("game.run(() => game.battle.state()?.flight.phase === 'burn', 9)");
+  await p.evaluate("Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); game.draw(performance.now(), 0);");
+  assert.equal(await p.textContent('.sheet .go'), 'Weiter');
+  await p.click('.hud .tools button:last-child');
+  assert.equal(await p.textContent('.banner'), 'Abgebrochen');
+  assert.equal(await p.evaluate('game.sound.held'), true);
+  await p.evaluate('game.draw(performance.now(), 0.016)');
+  assert.equal(await p.evaluate('game.sound.held'), false, 'Bild und Ton laufen nach dem Abbruch weiter');
+  await p.waitForSelector('.sheet .go', { timeout: 3000 });
+  await p.click('.sheet .go');
+  assert.ok(await p.isVisible('.central .fire'));
+  await close();
+  return 'unfertige Rakete, leere Werkbank, Abbruch aus der Pause';
+}
+
 /** Alle Schichten in allen Grössen: nichts abgeschnitten, nichts übereinander, alles gross genug zum Tippen */
 async function sizes(list) {
   const { p, close } = await open({ viewport: { width: 390, height: 844 }, hasTouch: true });
@@ -296,7 +375,9 @@ async function live() {
 }
 
 const all = {
-  klicken: () => whole(0, false), tippen: () => whole(1, true), spaet: () => whole(3, false), schrecklich: awful, abbruch: abort, echt: live,
+  klicken: () => whole(0, false), tippen: () => whole(1, true), spaet: () => whole(3, false), schrecklich: awful, abbruch: abort, echt: live, rand: edges,
+  anfang: () => whole(0, false, '1111'), knapp: () => whole(5, false, 'nose-4 body-3[s2] engine-4 | fin-3@4.6 wing-5@2.5'),
+  finger: () => hand(true, 1500, 1), fingerweit: () => hand(true, 2250, -1), wasd: () => hand(false, 1500, -1), wasdweit: () => hand(false, 2250, 1),
   ...Object.fromEntries([[390, 844], [375, 667], [667, 375], [844, 390], [768, 1024], [1280, 800]].map((s) => [s.join('x'), () => sizes([s])]))
 };
 const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(all);
