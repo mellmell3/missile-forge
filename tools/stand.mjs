@@ -58,6 +58,28 @@ try {
       await p.evaluate("game.battle.peace = true; game.go('corvette'); game.battle.mission.hp = 100");
       await run("game.battle.phase === 'impact'"); await p.evaluate('game.run(() => false, 2.3)');
       await settle();
+    },
+    '1.3': async () => {
+      const at = async (sel) => { const r = await p.locator(sel).boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; };
+      const drag = async (part, x, y) => {
+        await p.mouse.move(...(await at(`[data-part=${part}]`))); await p.mouse.down();
+        await p.mouse.move(700, 300, { steps: 6 }); await p.mouse.move(x, y, { steps: 10 }); await p.waitForTimeout(600);
+      };
+      await p.evaluate("document.querySelector('.toast').style.visibility = 'hidden'");
+      // Tank in der Hand
+      await p.evaluate("game.build('nose-2 body-2 body-2 engine-2 | fin-2@3.9')");
+      await p.click('.tabs button:has-text("Rumpf")');
+      await drag('charge-2', 330, 175); await snap();
+      // eingerastet
+      await p.mouse.move(250, 325, { steps: 8 }); await p.waitForTimeout(500); await p.mouse.up(); await p.mouse.move(400, 620); await p.waitForTimeout(900); await snap();
+      // Flügel zu weit vorn: zappelt
+      await p.evaluate("game.build('nose-4 body-3 body-1 engine-3 | fin-3@4.2')");
+      await p.click('.tabs button:has-text("Flügel")');
+      await p.evaluate("document.querySelector('.cards').scrollLeft = 400"); await p.waitForTimeout(700);
+      await drag('wing-2', 270, 330); await p.mouse.up(); await p.mouse.move(400, 620); await p.waitForTimeout(700); await snap();
+      // selbst gebaut im Flug
+      await p.evaluate("game.build('nose-2 charge-2 body-2 body-2 engine-2 | fin-3@4.6 wing-3@2.8'); game.pilot.on = game.battle.peace = true; game.go('corvette'); game.run(() => game.battle.carry === 0, 40); game.run(() => false, 0.75)");
+      await p.waitForTimeout(500); await snap();
     }
   };
   await scenes[stand]();

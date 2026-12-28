@@ -1076,7 +1076,7 @@ void main() {
       if (!view) return;
       if (isFin(view.id)) {
         const { reach } = finPart(view.id);
-        mesh.position.z = view.at.z + (i ? reach[1] : -reach[0]);
+        mesh.position.set(0, view.at.y, view.at.z + (i ? reach[1] : -reach[0]));
         return;
       }
       const { kind, length: long } = sectionPart(view.id);

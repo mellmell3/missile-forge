@@ -29,5 +29,5 @@ try {
     await p.screenshot({ path: `${prefix}-${String(Math.round(s * 100)).padStart(3, '0')}.png` });
     shots.push(info.join('/'));
   }
-  console.log(tier, code, size, shots.join('  '));
+  console.log(code, size, shots.join('  '));
 } finally { clearTimeout(stop); await b.close(); }

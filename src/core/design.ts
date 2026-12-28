@@ -156,6 +156,8 @@ export function add(design: Design, id: PartId): Design | null {
     // Ladung und Elektronik nach vorn, Tanks nach hinten: so bleibt das Gewicht vorn
     let index = Infinity;
     if (kind !== 'tank') index = design.findIndex((s) => kindOf(s) === 'tank');
+    // Ruder hinten bleiben hinten: der Tank kommt vor das Stück, an dem sie sitzen
+    else index = layout(design).fins.at(-1)?.spot.section ?? Infinity;
     return insert(design, id, index < 0 ? Infinity : index);
   }
   const { hull, fins } = layout(design);

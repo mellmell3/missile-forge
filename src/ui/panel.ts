@@ -111,35 +111,45 @@ export function createPanel(hooks: Hooks): Panel {
   });
 
   /** Karte: antippen steckt an, ziehen nimmt das Teil in die Hand */
-  let pull: { id: PartId; pointer: number; x: number; y: number; mouse: boolean } | null = null;
-  let pulledAt = 0;
+  let pull: { id: PartId; pointer: number; x: number; y: number; mouse: boolean; scroll: number; turning: boolean } | null = null;
+  /** gezogen: der Klick beim Loslassen zählt nicht */
+  let pulled = false;
   window.addEventListener('pointermove', (e) => {
     if (!pull || e.pointerId !== pull.pointer) return;
-    const dx = Math.abs(e.clientX - pull.x);
-    const dy = Math.abs(e.clientY - pull.y);
-    if (Math.hypot(dx, dy) < 8) return;
-    // am Handy blättert die Reihe seitwärts, quer dazu löst sich das Teil
-    const go = pull.mouse || dy > dx;
+    const dx = e.clientX - pull.x;
+    const dy = e.clientY - pull.y;
+    if (Math.hypot(dx, dy) < 8 && !pull.turning) return;
+    pulled = true;
+    // am Handy blättert die Reihe seitwärts; quer dazu oder aus der Reihe heraus löst sich das Teil
+    const row = cards.getBoundingClientRect();
+    const long = cards.scrollWidth > cards.clientWidth + 2;
+    const out = e.clientY < row.top - 6 || e.clientX < row.left - 2;
+    if (!pull.mouse && long && !out && (pull.turning || Math.abs(dx) > Math.abs(dy))) {
+      pull.turning = true;
+      cards.scrollLeft = pull.scroll - dx;
+      return;
+    }
     const { id } = pull;
     pull = null;
-    if (!go) return;
-    pulledAt = performance.now();
     builder.take(id, e);
   });
   for (const type of ['pointerup', 'pointercancel'] as const) window.addEventListener(type, () => {
-    if (pull) pull = null;
-    else if (pulledAt) pulledAt = performance.now();
+    pull = null;
+    // der Klick folgt gleich nach dem Loslassen
+    if (pulled) setTimeout(() => { pulled = false; }, 0);
   });
   const press = (id: PartId) => (e: PointerEvent) => {
     if (e.button > 0) return;
-    pull = { id, pointer: e.pointerId, x: e.clientX, y: e.clientY, mouse: e.pointerType === 'mouse' };
+    pull = { id, pointer: e.pointerId, x: e.clientX, y: e.clientY, mouse: e.pointerType === 'mouse', scroll: cards.scrollLeft, turning: false };
     // sonst bleibt der Finger an der Karte hängen, auch wenn sie neu gezeichnet wird
     if (e.target instanceof Element && e.target.hasPointerCapture(e.pointerId)) e.target.releasePointerCapture(e.pointerId);
   };
+  // Mausrad blättert die Reihe
+  cards.addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) cards.scrollLeft += e.deltaY;
+  }, { passive: true });
   const tapped = (id: PartId) => () => {
-    // der Klick nach dem Ziehen zählt nicht
-    if (performance.now() - pulledAt < 250) return;
-    builder.tap(id);
+    if (!pulled) builder.tap(id);
   };
 
   /** Unterzeile: was das Teil kann */

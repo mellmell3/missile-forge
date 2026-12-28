@@ -4,3 +4,4 @@
 | --- | --- | --- | --- |
 | 28.12.2026 | 15:37 | 1.1 | ![Stand 1.1](docs/screenshots/stand-1.1.jpg) |
 | 28.12.2026 | 16:33 | 1.2 | ![Stand 1.2](docs/screenshots/stand-1.2.jpg) |
+| 28.12.2026 | 18:23 | 1.3 | ![Stand 1.3](docs/screenshots/stand-1.3.jpg) |

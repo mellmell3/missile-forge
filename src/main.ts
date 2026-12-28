@@ -57,6 +57,8 @@ const persist = () => {
 
 /** Jet zur gebauten Rakete; ein besserer wird gemeldet */
 let carrier = jetFor(save.design);
+/** beim Umstecken nicht jedes Mal melden */
+let known = carrier.tier;
 let preparing = 0;
 const panel = createPanel({
   save, workshop, canvas, touch,
@@ -64,7 +66,10 @@ const panel = createPanel({
   changed: () => {
     persist();
     const jet = jetFor(save.design);
-    if (jet.tier > carrier.tier) panel.note(`Neuer Jet: ${jet.name}`);
+    if (jet.tier > known && !missing(save.design)) {
+      known = jet.tier;
+      panel.note(`Neuer Jet: ${jet.name}`);
+    }
     carrier = jet;
     // gleich bauen, nicht erst beim Start
     clearTimeout(preparing);
@@ -307,7 +312,7 @@ resize();
 last = performance.now();
 renderer.setAnimationLoop(frame);
 loading.classList.add('gone');
-if (fresh) panel.note(touch ? 'Teile nach oben ziehen oder antippen' : 'Teile auf die Rakete ziehen');
+if (fresh) panel.note('Teile auf die Rakete ziehen');
 setTimeout(() => loading.remove(), 700);
 
 if (import.meta.env.DEV) {

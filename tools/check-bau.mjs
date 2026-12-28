@@ -61,7 +61,12 @@ async function mouse() {
   assert.ok(await p.isVisible('.pick'));
   await p.keyboard.press('Delete');
   assert.equal(await stack(p), 'nose-1 body-1 body-1 engine-1');
-  // Flügel: antippen, verschieben
+  // zu kurz für Delta und Ruder: bleibt, wie es ist
+  await tab(p, 'Flügel');
+  await p.click('[data-part=wing-2]');
+  assert.equal(await p.textContent('.toast'), 'Kein Platz am Rumpf');
+  await tab(p, 'Rumpf');
+  await p.click('[data-part=body-2]');
   await tab(p, 'Flügel');
   await p.click('[data-part=wing-2]'); await p.waitForTimeout(400);
   assert.equal(await fins(p), 'wing-2 fin-1');
@@ -113,8 +118,8 @@ async function finger() {
   await swipe(card, { x: card.x - 160, y: card.y });
   assert.ok(await p.evaluate(() => document.querySelector('.cards').scrollLeft > 60), 'Reihe blättert');
   assert.equal((await stack(p)).split(' ').length, 3);
-  const goal = await point(p, '.weight');
-  await swipe(await middle(p, '[data-part=charge-2]'), { x: goal.x, y: goal.y + 50 }, 'f2-einrasten');
+  // Zeichen sind weg, wenn etwas fehlt: Mitte des Bildes nehmen; das Teil schwebt über dem Finger
+  await swipe(await middle(p, '[data-part=charge-2]'), { x: 195, y: 245 }, 'f2-einrasten');
   assert.match(await stack(p), /charge-2/);
   await p.screenshot({ path: '.shots/bau/f3.png' });
   await close();
@@ -127,9 +132,25 @@ async function wide() {
   await p.tap('[data-part=charge-1]'); await p.waitForTimeout(500);
   await p.screenshot({ path: '.shots/bau/w1.png' });
   assert.match(await stack(p), /charge-1/);
+  // quer liegt die Rakete links: seitlich aus der Reihe ziehen
+  const cdp = await p.context().newCDPSession(p);
+  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const swipe = async (a, b) => {
+    await touch('touchStart', a.x, a.y);
+    for (let i = 1; i <= 20; i++) { await touch('touchMove', a.x + ((b.x - a.x) * i) / 20, a.y + ((b.y - a.y) * i) / 20); await p.waitForTimeout(16); }
+    await p.waitForTimeout(350); await p.screenshot({ path: '.shots/bau/w2-seitlich.png' });
+    await touch('touchEnd'); await p.waitForTimeout(450);
+  };
+  assert.match(await stack(p), /^nose-2 charge-1 body-2 body-2 engine-2$/);
+  await p.click('[aria-label="Abnehmen"]');
+  await swipe(await middle(p, '[data-part=body-1]'), { x: 225, y: 265 });
+  assert.equal((await stack(p)).split(' ').filter((s) => s === 'body-1').length, 1, await stack(p));
+  await tab(p, 'Spitze');
+  await swipe(await middle(p, '[data-part=nose-3]'), { x: 60, y: 260 });
+  assert.match(await stack(p), /^nose-3 /);
   for (const shelf of ['Flügel', 'Antrieb']) { await tab(p, shelf); await p.waitForTimeout(100); await p.screenshot({ path: `.shots/bau/w-${shelf}.png` }); }
   await close();
-  return 'Querformat: antippen';
+  return 'Querformat: antippen und seitlich ziehen';
 }
 
 const stop = setTimeout(() => { console.log('Zeit um'); process.exit(1); }, 45000);

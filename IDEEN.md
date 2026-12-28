@@ -151,7 +151,7 @@
 | --- | --- | --- |
 | 1.1 | Grundspiel (fertig) | 1, 2, 5, 7, 8, 9, 12, 13, 18, 23, 28, 29, 30, 31, 38, 45, 47, 65, 68, 76, 77 |
 | 1.2 | Gegenwehr und Ton (fertig) | 39, 69 |
-| 1.3 | Raketen-Baukasten | 14, 90, 93, 95, 98 |
+| 1.3 | Raketen-Baukasten (fertig) | 14, 90, 93, 95, 98 |
 | 1.4 | Von der Basis schiessen | 84, 85, 86, 87, 88 |
 | 1.5 | Bauen mit Ziel | 20, 99, 100, 101, 105 |
 | 1.6 | Rakete verfeinern | 21, 89, 91, 92, 94, 96, 97, 102, 103, 104 |

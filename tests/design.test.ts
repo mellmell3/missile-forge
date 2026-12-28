@@ -152,3 +152,12 @@ test('Bauplan lesen: Fremdes und Kaputtes fällt weg', () => {
   const odd = parseDesign([{ id: 'nose-1' }, { id: 'body-1', fins: [{ id: 'fin-3', at: 0.4 }, { id: 'fin-1', at: 'x' }, { id: 'fin-1', at: 0.5 }, { id: 'fin-1', at: 99 }, { id: 'fin-1', at: 0.6 }, 7] }], owned)!;
   assert.equal(fins(odd), 'fin-1'); check(odd);
 });
+
+test('Tank antippen lässt die Ruder hinten', () => {
+  let d = STARTER;
+  assert.equal(balanceOf(d).mood, 'calm');
+  d = add(d, 'body-2')!;
+  assert.deepEqual(d.map((s) => s.id), ['nose-1', 'body-1', 'body-1', 'body-2', 'body-1', 'engine-1']);
+  assert.deepEqual(d.map((s) => s.fins.length), [0, 0, 0, 0, 1, 0]);
+  assert.equal(balanceOf(d).mood, 'calm');
+});
