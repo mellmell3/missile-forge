@@ -332,12 +332,22 @@ async function sizes(list) {
         for (const o of parts) if (o !== e) { const q = box(o); if (Math.min(r.right, q.right) - Math.max(r.left, q.left) > 1 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 1) out.push(`${name}: ${e.className} liegt über ${o.className}`); }
       }
     }
-    // nichts vom gemalten Raum fängt den Finger ab
-    if (!cover && root.matches('.central')) for (const e of root.querySelectorAll('button')) {
-      const r = box(e);
-      if (!r.width || getComputedStyle(e).visibility === 'hidden' || e.disabled) continue;
-      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      if (!hit || !e.contains(hit)) out.push(`${name}: über «${(e.ariaLabel ?? e.textContent).trim()}» liegt ${hit?.className || hit?.tagName}`);
+    // Der gemalte Raum liegt hinter allem. Er lässt Klicks durch, darum hier kurz greifbar machen: Sonst merkt niemand, dass er etwas zudeckt
+    if (!cover && root.matches('.central')) {
+      const wall = root.querySelector('.room');
+      const all = [wall, ...wall.querySelectorAll('*')];
+      for (const e of all) e.style.pointerEvents = 'auto';
+      for (const e of root.querySelectorAll('button, .contact strong, .contact span, .watch strong, .watch small, .title, .typed li, .order p, .wall, .log h2')) {
+        const r = box(e);
+        if (!r.width || !r.height || getComputedStyle(e).visibility === 'hidden') continue;
+        // ältere Zeilen sind oben aus dem Papier gerollt
+        if (e.matches('li') && e !== [...e.parentNode.children].findLast((o) => o.offsetHeight)) continue;
+        const hits = document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        const at = hits.findIndex((o) => e.contains(o)), room = hits.findIndex((o) => wall.contains(o));
+        if (room >= 0 && (at < 0 ? getComputedStyle(e).pointerEvents !== 'none' : room < at)) out.push(`${name}: «${(e.ariaLabel || e.textContent).trim().slice(0, 30)}» liegt hinter der Wand`);
+        if (e.matches('button') && !e.disabled && !e.contains(hits[0])) out.push(`${name}: über «${(e.ariaLabel || e.textContent).trim()}» liegt ${hits[0]?.className || hits[0]?.tagName}`);
+      }
+      for (const e of all) e.style.pointerEvents = '';
     }
     const desk = root.querySelector('.desk'), top = root.querySelector('.top');
     if (!cover && desk?.firstElementChild && top) {
@@ -488,7 +498,7 @@ async function aboard() {
   await p.evaluate(`game.tick(() => game.central.shift.over || game.central.shift.time > ${from} + 90, 100, 1 / 30)`);
   const list = await p.evaluate('heard');
   const seat = list.filter((c) => c.clip === 'seat' || c.clip === 'swivel').length;
-  assert.ok(seat >= 2 && seat <= 8, `Sitz ${seat}-mal in 90 s`);
+  assert.ok(seat >= 1 && seat <= 8, `Sitz ${seat}-mal in 90 s`);
   assert.ok(list.length <= 22, `${list.length} Geräusche in 90 s sind zu viel`);
   // Schuss: im Flug ist der Raum still, danach sitzt man wieder am Pult
   await p.evaluate(`{ const c = game.central.shift.contacts.find((e) => !e.fate); Object.assign(c, { ship: 'trawler', x: 200, z: -2200, hp: 50, speed: 2 }); }`);

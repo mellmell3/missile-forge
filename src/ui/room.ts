@@ -593,7 +593,7 @@ export function createRoom(): Room {
         const mid = v.desk.x + v.desk.w / 2;
         lamp(mid, 72, 1.1, ratio, v.night);
         // neben der Lampe, wenn der Befehl genug Wand frei lässt
-        const r = Math.min(46, ((v.note?.y ?? 0) - 44 - under - 12) / 2);
+        const r = Math.min(46, ((v.note?.y ?? 0) - 56 - under - 12) / 2);
         if (r > 28) {
           dialplate(mid - 108, under + 12 + r, r, ratio);
           incline(mid + 108, under + 12 + r, r, ratio);

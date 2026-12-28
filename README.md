@@ -8,3 +8,4 @@
 | 28.12.2026 | 21:38 | 1.4 | ![Stand 1.4](docs/screenshots/stand-1.4.jpg) |
 | 28.12.2026 | 22:38 | 1.5 | ![Stand 1.5](docs/screenshots/stand-1.5.jpg) |
 | 28.12.2026 | 23:24 | 1.6 | ![Stand 1.6](docs/screenshots/stand-1.6.jpg) |
+| 28.12.2026 | 23:52 | 1.7 | ![Stand 1.7](docs/screenshots/stand-1.7.jpg) |

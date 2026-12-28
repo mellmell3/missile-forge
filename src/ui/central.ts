@@ -76,6 +76,7 @@ export function createCentral(hooks: Hooks): Central {
   const scope = createScope();
   const room = createRoom();
   const aboard = createAboard();
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const board = createBoard();
   const paper = createTypist();
   /** gewählte Schicht; frei ist die erste noch nicht bestandene */
@@ -456,7 +457,7 @@ export function createCentral(hooks: Hooks): Central {
           nextBoard = time + 0.25;
           board.sync(rows(shift), chosen);
         }
-        if (board.update(dt, aboard.roll)) hooks.heard('pencil');
+        if (board.update(dt, calm.matches ? 0 : aboard.roll)) hooks.heard('pencil');
         const typed = paper.update(dt);
         if (typed) hooks.heard(typed === 'line' ? 'type' : 'bell');
         if (shift.over) {
