@@ -1,0 +1,41 @@
+import type { ShipDef } from './ships.ts';
+
+/** Raketen pro Einsatz (nötig für den Bonus «übrige Raketen») */
+export const MISSILES = 3;
+
+export interface Mission {
+  ship: ShipDef;
+  hp: number;
+  left: number;
+  hits: number;
+  dealt: number;
+}
+export interface Payout { ship: number; hits: number; spare: number; total: number }
+
+export const newMission = (ship: ShipDef): Mission => ({ ship, hp: ship.hp, left: MISSILES, hits: 0, dealt: 0 });
+
+export function fire(m: Mission): boolean {
+  if (m.left <= 0 || m.hp <= 0) return false;
+  m.left--;
+  return true;
+}
+
+/** Gibt true zurück, wenn das Schiff sinkt. */
+export function applyHit(m: Mission, damage: number): boolean {
+  const dealt = Math.min(m.hp, Math.max(0, damage));
+  m.hp -= dealt;
+  m.dealt += dealt;
+  m.hits++;
+  return m.hp <= 0;
+}
+
+export const isOver = (m: Mission): boolean => m.hp <= 0 || m.left <= 0;
+
+/** Coins nach Schiffsgrösse, Treffern und übrigen Raketen */
+export function payout(m: Mission): Payout {
+  const sunk = m.hp <= 0;
+  const ship = sunk ? Math.round(m.ship.reward * 0.7) : 0;
+  const hits = Math.round((m.ship.reward * 0.3 * m.dealt) / m.ship.hp);
+  const spare = sunk ? Math.round(m.ship.reward * 0.15 * m.left) : 0;
+  return { ship, hits, spare, total: ship + hits + spare };
+}

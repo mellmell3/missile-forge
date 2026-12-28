@@ -1,0 +1,109 @@
+/**
+ * Schnittstellen zwischen den Bausteinen. Einheiten: Meter, Sekunden, y = oben.
+ * Schiff lokal:  +X Bug, +Y oben (0 = Wasserlinie), +Z Steuerbord, Ursprung mittschiffs.
+ * Rakete lokal:  -Z Spitze (wie eine Kamera), Ursprung in der Mitte.
+ */
+import type { Camera, Color, Group, Object3D, PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderer } from 'three';
+import type { Box } from './core/flight.ts';
+import type { Loadout, PartId } from './core/parts.ts';
+import type { ShipId } from './core/ships.ts';
+
+/** src/world/environment.ts → createEnvironment(renderer, scene) */
+export interface Environment {
+  /** Für PBR-Materialien; wird auch als scene.environment gesetzt */
+  envMap: Texture;
+  sunDirection: Vector3;
+  fogColor: Color;
+  /** Schattenbereich der Sonne um das Ziel legen */
+  focusShadow(center: Vector3, radius: number): void;
+  /** Kielwasser: jeden Frame setzen. strength 0…1, 0 = aus. */
+  setWake(x: number, z: number, heading: number, length: number, beam: number, strength: number): void;
+  /** Schaumfleck nach einem Einschlag im Wasser, verblasst selbst */
+  addFoam(x: number, z: number, radius: number): void;
+  update(time: number, dt: number, camera: Camera): void;
+  dispose(): void;
+}
+export type CreateEnvironment = (renderer: WebGLRenderer, scene: Scene) => Environment;
+
+export type EmitterKind = 'fire' | 'smoke' | 'trail' | 'steam';
+export interface Emitter {
+  /** Weltposition, jeden Frame vom Besitzer gesetzt */
+  position: Vector3;
+  /** 0 = aus, 1 = normal */
+  strength: number;
+  /** hört auf zu erzeugen; vorhandene Teilchen laufen aus */
+  stop(): void;
+}
+/** src/world/fx.ts → createFx(scene) */
+export interface Fx {
+  /** size in Metern (Radius des Feuerballs): 4 = Schlauchboot, 25 = Fregatte */
+  explosion(at: Vector3, size: number, opts?: { water?: boolean }): void;
+  /** Wassersäule, height in Metern */
+  splash(at: Vector3, height: number): void;
+  /** Trümmer fliegen im Bogen und klatschen ins Wasser */
+  debris(at: Vector3, count: number, size: number, spread: number): void;
+  sparks(at: Vector3, count: number, speed: number): void;
+  emitter(kind: EmitterKind, size: number): Emitter;
+  update(time: number, dt: number, camera: Camera): void;
+  /** alles sofort weg (neuer Einsatz) */
+  clear(): void;
+  dispose(): void;
+}
+export type CreateFx = (scene: Scene) => Fx;
+
+/** src/models/ships.ts → createShip(id) */
+export interface Ship {
+  group: Group;
+  /** Trefferkästen im Schiffsraum, passend zur Form (Rumpf und Aufbauten) */
+  boxes: readonly Box[];
+  /** höchster Punkt über Wasser (Mastspitze) */
+  height: number;
+  /** Setzt Ort und Kurs, legt das Schiff auf die Wellen (waveHeight) und lässt es schaukeln */
+  place(x: number, z: number, heading: number, time: number): void;
+  /** Treffer im Schiffsraum: Brandspur, Feuer und Rauch an der Stelle. power 0…1 = Anteil der Schiffsstärke */
+  hit(local: Vector3, power: number, fx: Fx): void;
+  /** Bricht an dieser Stelle auseinander und sinkt; beide Teile kippen, brennen, gehen unter */
+  sink(local: Vector3, fx: Fx): void;
+  /** 0 = schwimmt … 1 = ganz weg */
+  readonly sunk: number;
+  update(time: number, dt: number, fx: Fx): void;
+  dispose(): void;
+}
+export type CreateShip = (id: ShipId) => Ship;
+
+/** src/models/missiles.ts → createMissile(loadout), createPart(id) */
+export interface Missile {
+  group: Group;
+  length: number;
+  /** Düse, lokal (für Feuer und Rauchspur) */
+  nozzle: Vector3;
+  /** Kamera in der Spitze, lokal, leicht vor der Nase */
+  noseCamera: Vector3;
+  /** Flamme 0…1; time für das Flackern */
+  setThrust(amount: number, time: number): void;
+  /** Ruder ausschlagen lassen, je -1…1 */
+  steer(x: number, y: number): void;
+  dispose(): void;
+}
+export type CreateMissile = (loadout: Loadout) => Missile;
+/** Ein einzelnes Teil, um den Ursprung zentriert, für das Vorschaubild */
+export type CreatePart = (id: PartId) => Object3D;
+
+/** src/models/workshop.ts → createWorkshop(renderer) */
+export interface Workshop {
+  scene: Scene;
+  camera: PerspectiveCamera;
+  /** Rakete neu zusammensetzen; kurze Einsetz-Bewegung am geänderten Teil */
+  setLoadout(loadout: Loadout): void;
+  /** Rakete drehen, in Pixeln (von der Oberfläche gemeldet) */
+  drag(dx: number, dy: number): void;
+  /** Losgelassen: Schwung läuft aus, danach dreht sie langsam weiter */
+  release(): void;
+  /** Bildbereich, der nicht von Bedienfeldern verdeckt ist, in CSS-Pixeln der Leinwand width × height */
+  resize(width: number, height: number, free: { x: number; y: number; width: number; height: number }): void;
+  update(time: number, dt: number): void;
+  /** Vorschaubilder aller Teile als data-URL (durchsichtiger Grund) */
+  thumbnails(size: number): Record<PartId, string>;
+  dispose(): void;
+}
+export type CreateWorkshop = (renderer: WebGLRenderer) => Workshop;

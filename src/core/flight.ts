@@ -1,0 +1,124 @@
+import type { Stats } from './parts.ts';
+
+export interface Vec3 { x: number; y: number; z: number }
+/** Kasten im Schiffsraum: +X Bug, +Y oben (0 = Wasserlinie), +Z Steuerbord */
+export interface Box { min: [number, number, number]; max: [number, number, number] }
+
+/** Fester Zeitschritt der Simulation */
+export const STEP = 1 / 120;
+/** Sekunden freier Fall, bevor der Antrieb zündet */
+export const DROP_TIME = 0.75;
+export const LAUNCH_ALTITUDE = 330;
+const LAUNCH_SPEED = 85;
+const MAX_PITCH = 1.35;
+const CEILING = 700;
+
+export interface Flight {
+  pos: Vec3;
+  /** rad; Blickrichtung = (-sin yaw·cos pitch, sin pitch, -cos yaw·cos pitch) */
+  yaw: number;
+  pitch: number;
+  /** nur fürs Auge */
+  roll: number;
+  yawRate: number;
+  pitchRate: number;
+  speed: number;
+  fall: number;
+  time: number;
+  /** mit Antrieb geflogene Meter */
+  flown: number;
+  phase: 'drop' | 'burn' | 'empty';
+}
+
+export function launch(distance: number, yaw = 0): Flight {
+  return {
+    pos: { x: 0, y: LAUNCH_ALTITUDE, z: distance },
+    yaw, pitch: 0, roll: 0, yawRate: 0, pitchRate: 0,
+    speed: LAUNCH_SPEED, fall: 0, time: 0, flown: 0, phase: 'drop'
+  };
+}
+
+export function direction(f: Flight): Vec3 {
+  const c = Math.cos(f.pitch);
+  return { x: -Math.sin(f.yaw) * c, y: Math.sin(f.pitch), z: -Math.cos(f.yaw) * c };
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** steer: x rechts, y hoch, je -1…1 */
+export function stepFlight(f: Flight, stats: Stats, steer: { x: number; y: number }, dt: number): void {
+  f.time += dt;
+  if (f.phase === 'drop' && f.time >= DROP_TIME) f.phase = 'burn';
+
+  const burning = f.phase === 'burn';
+  const control = f.phase === 'drop' ? 0.25 : burning ? 1 : 0.45;
+  const max = (stats.agility * Math.PI) / 180;
+  const ease = 1 - Math.exp(-dt / 0.14);
+  const sx = clamp(steer.x, -1, 1);
+  const sy = clamp(steer.y, -1, 1);
+  f.yawRate += (-sx * max * control - f.yawRate) * ease;
+  f.pitchRate += (sy * max * control - f.pitchRate) * ease;
+  f.yaw += f.yawRate * dt;
+  f.pitch = clamp(f.pitch + f.pitchRate * dt, -MAX_PITCH, MAX_PITCH);
+  if (f.pos.y > CEILING && f.pitch > 0) f.pitch = Math.max(0, f.pitch - max * 1.5 * dt);
+  const bank = clamp((f.yawRate / max) * 0.95, -1, 1);
+  f.roll += (bank - f.roll) * (1 - Math.exp(-dt / 0.2));
+
+  if (f.phase === 'drop') f.fall += 9.81 * dt;
+  else if (burning) {
+    f.speed += (stats.speed - f.speed) * (1 - Math.exp(-dt / 0.7));
+    f.fall += (0 - f.fall) * (1 - Math.exp(-dt / 0.45));
+  } else {
+    // Antrieb leer: langsamer werden, Nase senkt sich, die Rakete fällt
+    f.speed = Math.max(55, f.speed - 14 * dt);
+    f.fall += 7 * dt;
+    f.pitch = Math.max(-MAX_PITCH, f.pitch - 0.16 * dt);
+  }
+
+  const d = direction(f);
+  f.pos.x += d.x * f.speed * dt;
+  f.pos.y += (d.y * f.speed - f.fall) * dt;
+  f.pos.z += d.z * f.speed * dt;
+  if (f.phase === 'burn') {
+    f.flown += f.speed * dt;
+    if (f.flown >= stats.range) f.phase = 'empty';
+  }
+}
+
+/** Kleine Boote verzeihen mehr. */
+export const hitMargin = (length: number): number => clamp(3.2 - length / 22, 0.7, 3.2);
+
+/** Erste Berührung der Strecke a→b (Schiffsraum) mit einem Kasten; null = vorbei. */
+export function sweepBoxes(a: Vec3, b: Vec3, boxes: readonly Box[], margin: number): Vec3 | null {
+  const p = [a.x, a.y, a.z];
+  const d = [b.x - a.x, b.y - a.y, b.z - a.z];
+  let best = Infinity;
+  for (const box of boxes) {
+    let t0 = 0;
+    let t1 = 1;
+    for (let i = 0; i < 3 && t0 <= t1; i++) {
+      const lo = box.min[i]! - margin;
+      const hi = box.max[i]! + margin;
+      if (Math.abs(d[i]!) < 1e-9) {
+        if (p[i]! < lo || p[i]! > hi) t0 = 2;
+        continue;
+      }
+      const u = (lo - p[i]!) / d[i]!;
+      const v = (hi - p[i]!) / d[i]!;
+      t0 = Math.max(t0, Math.min(u, v));
+      t1 = Math.min(t1, Math.max(u, v));
+    }
+    if (t0 <= t1 && t0 < best) best = t0;
+  }
+  if (best > 1) return null;
+  return { x: a.x + d[0]! * best, y: a.y + d[1]! * best, z: a.z + d[2]! * best };
+}
+
+/** Weltpunkt → Schiffsraum (nur Ort und Kurs; Wellenschaukeln fängt der Rand auf) */
+export function toShip(p: Vec3, ship: { x: number; y: number; z: number; heading: number }): Vec3 {
+  const x = p.x - ship.x;
+  const z = p.z - ship.z;
+  const c = Math.cos(ship.heading);
+  const s = Math.sin(ship.heading);
+  return { x: c * x - s * z, y: p.y - ship.y, z: s * x + c * z };
+}
