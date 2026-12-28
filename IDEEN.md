@@ -157,6 +157,16 @@
 119. Mehr Teile: Nadel, Meissel, Ladung L, Ballast, Ring, Turbine
 120. Jedes Teil anpassen: Farbe, Muster, Material, Länge oder Grösse
 
+**Noch mehr Eigenes**
+121. Flamme und Rauchspur in eigener Farbe
+122. Zweite Farbe für Streifen und Karo selbst wählen
+123. Bemalung: Haifischmaul, Zahlen, ein Strich je versenktes Schiff
+124. Bremsklappen: kurz abbremsen für eine enge Kurve
+125. Störkörper: Rumpfteil, das die Flak ein paar Sekunden ablenkt
+126. Wärmebild-Spitze: Schiffe leuchten auch bei Nacht und Nebel
+127. Flak reisst Teile ab: ohne Flügel zieht die Rakete zur Seite
+128. Verschiedene Raketen in einen Einsatz mitnehmen
+
 # Fahrplan: alles, Schritt für Schritt
 
 | Stand | Thema | Nummern |
@@ -166,13 +176,13 @@
 | 1.3 | Raketen-Baukasten (fertig) | 14, 90, 93, 95, 98 |
 | 1.4 | Mehr Teile, alles anpassbar | 21, 91, 111, 114, 115, 119, 120 |
 | 1.5 | Von der Basis schiessen | 84, 85, 86, 87, 88 |
-| 1.6 | Bauen mit Ziel | 20, 99, 100, 101, 105, 112, 113 |
-| 1.7 | Rakete verfeinern | 89, 92, 94, 96, 97, 102, 103, 104, 116, 117, 118 |
-| 1.8 | Genauer treffen | 37, 48, 78, 82, 106, 107 |
+| 1.6 | Bauen mit Ziel | 20, 99, 100, 101, 105, 112, 113, 128 |
+| 1.7 | Rakete verfeinern | 89, 92, 94, 96, 97, 102, 103, 104, 116, 117, 118, 121, 122, 123, 124 |
+| 1.8 | Genauer treffen | 37, 48, 78, 82, 106, 107, 127 |
 | 1.9 | Grössere Schiffe, Teile verbessern | 25, 32, 33 |
-| 2.0 | Anflug und Abwehr | 40, 41, 42, 79, 83, 108 |
+| 2.0 | Anflug und Abwehr | 40, 41, 42, 79, 83, 108, 125 |
 | 2.1 | Neue Gegner | 34, 35, 44, 80, 109, 110 |
-| 2.2 | Welt | 52, 53, 54, 58 |
+| 2.2 | Welt | 52, 53, 54, 58, 126 |
 | 2.3 | Endgegner und Spezialspitzen | 15, 16, 36, 43 |
 | 2.4 | Werkstatt und Hangar | 17, 19, 22, 26, 49, 50, 81 |
 | 2.5 | Aufträge und Belohnung | 10, 11, 24, 55, 56, 57, 59, 60, 61 |
