@@ -109,6 +109,26 @@ try {
       await p.evaluate("game.build('nose-2 charge-2 body-2 body-2 engine-2 | fin-3@4.6 wing-3@2.8'); game.pilot.on = game.battle.peace = true; game.go('corvette'); game.run(() => game.battle.carry === 0, 40); game.run(() => false, 0.75)");
       await p.waitForTimeout(500); await snap();
     },
+    '1.8': async () => {
+      await p.setViewportSize({ width: 1280, height: 720 });
+      const flown = (t) => run(`game.battle.carry === 0 && game.battle.state().flight.time > ${t}`);
+      // Schicht am Tag und in der Nacht, je ein Kontakt an fester Stelle
+      const start = async (level, x, z) => {
+        await p.evaluate(`game.build('nose-6 body-2 body-3 engine-4 | fin-2@5.7 wing-5@2.72'); game.battle.peace = true; game.watch(${level})`);
+        await p.click('.central [data-primary]');
+        await p.evaluate(`game.tick(() => game.central.shift.contacts.length > 0, 60); Object.assign(game.central.shift.contacts[0], { x: ${x}, z: ${z} }); game.shootAt(game.central.shift.contacts[0])`);
+        await p.waitForTimeout(150);
+      };
+      await start(2, 500, -2300);
+      await p.evaluate('game.run(() => false, 0.1)'); await snap();
+      await flown(0.2); await snap();
+      await flown(0.45); await snap();
+      await p.reload();
+      await p.waitForFunction('window.game');
+      await p.waitForSelector('#loading', { state: 'detached' });
+      await start(1, 1500, -1800);
+      await flown(0.24); await snap();
+    },
     '1.7': async () => {
       await p.setViewportSize({ width: 1280, height: 720 });
       const late = 's.contacts.filter((c) => c.fate).length > 1 && s.contacts.filter((c) => !c.fate).length > 3 && s.lines.length > 12';

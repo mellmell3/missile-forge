@@ -224,20 +224,21 @@
 | 1.5 | Zentrale: Radar, Funk, Start von der Basis (fertig) | 84, 85, 129, 130, 131, 132, 133, 134, 135, 136 |
 | 1.6 | Radarraum: Röhre, Tafel, Schreibmaschine (fertig) | 152, 153, 154, 155 |
 | 1.7 | Zentrale im Schiff, Geräusche an Bord (fertig) | 156, 157, 158, 159 |
-| 1.8 | Selbst hinschauen: Fernglas, Rampe, echte Nacht | 139, 142, 146, 147, 150 |
-| 1.9 | Flugzeuge auf dem Radar, mehr Basis | 86, 87, 88, 137, 138 |
-| 2.0 | Bauen mit Ziel | 20, 99, 100, 101, 105, 112, 113, 128 |
-| 2.1 | Rakete verfeinern | 89, 92, 94, 96, 97, 102, 103, 104, 116, 117, 118, 121, 122, 123, 124 |
-| 2.2 | Genauer treffen | 37, 48, 78, 82, 106, 107, 127 |
-| 2.3 | Grössere Schiffe, Teile verbessern | 25, 32, 33 |
-| 2.4 | Anflug und Abwehr | 40, 41, 42, 79, 83, 108, 125 |
-| 2.5 | Neue Gegner | 34, 35, 44, 80, 109, 110 |
-| 2.6 | Welt | 52, 53, 54, 58, 126 |
-| 2.7 | Endgegner und Spezialspitzen | 15, 16, 36, 43 |
-| 2.8 | Werkstatt und Hangar | 17, 19, 22, 26, 49, 50, 81 |
-| 2.9 | Aufträge und Belohnung | 10, 11, 24, 55, 56, 57, 59, 60, 61 |
-| 3.0 | Extras | 4, 6, 27, 51, 62, 63, 70, 71 |
+| 1.8 | Start vom Deck des eigenen Schiffs (fertig) | 160 |
+| 1.9 | Selbst hinschauen: Fernglas, Rampe, echte Nacht | 139, 142, 146, 147, 150 |
+| 2.0 | Flugzeuge auf dem Radar, mehr Basis | 86, 87, 88, 137, 138 |
+| 2.1 | Bauen mit Ziel | 20, 99, 100, 101, 105, 112, 113, 128 |
+| 2.2 | Rakete verfeinern | 89, 92, 94, 96, 97, 102, 103, 104, 116, 117, 118, 121, 122, 123, 124 |
+| 2.3 | Genauer treffen | 37, 48, 78, 82, 106, 107, 127 |
+| 2.4 | Grössere Schiffe, Teile verbessern | 25, 32, 33 |
+| 2.5 | Anflug und Abwehr | 40, 41, 42, 79, 83, 108, 125 |
+| 2.6 | Neue Gegner | 34, 35, 44, 80, 109, 110 |
+| 2.7 | Welt | 52, 53, 54, 58, 126 |
+| 2.8 | Endgegner und Spezialspitzen | 15, 16, 36, 43 |
+| 2.9 | Werkstatt und Hangar | 17, 19, 22, 26, 49, 50, 81 |
+| 3.0 | Aufträge und Belohnung | 10, 11, 24, 55, 56, 57, 59, 60, 61 |
+| 3.1 | Extras | 4, 6, 27, 51, 62, 63, 70, 71 |
 
-Noch nicht eingeplant: 140, 141, 143, 144, 145, 148, 149, 151, 160 bis 170.
+Noch nicht eingeplant: 140, 141, 143, 144, 145, 148, 149, 151, 161 bis 170.
 Boris entscheidet später: 64 (braucht einen Server) und der Name (72 bis 75).
 Ersetzt durch eine andere Wahl: 3 (statt 2), 46 (statt 45), 66 und 67 (statt 65).

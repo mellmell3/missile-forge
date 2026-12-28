@@ -9,7 +9,7 @@ export const STEP = 1 / 120;
 /** Sekunden freier Fall, bevor der Antrieb zündet */
 export const DROP_TIME = 0.75;
 export const LAUNCH_ALTITUDE = 330;
-/** Start von der Küste: Mitte der Rakete auf der Rampe, Steigung der Schiene, Brennzeit und Schub der Startstufe */
+/** Start vom Deck des eigenen Schiffs: Mitte der Rakete auf der Schiene, Steigung, Brennzeit und Schub der Startstufe */
 export const RAMP = { height: 7.4, pitch: 0.6 };
 export const BOOST_TIME = 1.9;
 const BOOST = 66;
@@ -34,14 +34,14 @@ export interface Flight {
   time: number;
   /** mit Antrieb geflogene Meter */
   flown: number;
-  /** kam von der Rampe */
+  /** kam vom Startgerät an Deck */
   ramp?: boolean;
   phase: 'drop' | 'boost' | 'burn' | 'empty';
 }
 /** Eigener Antrieb zündet erst nach dem Abwurf oder der Startstufe; vorher lenkt sie kaum */
 export const isFree = (f: Flight): boolean => f.phase === 'burn' || f.phase === 'empty';
 
-/** Von der Rampe bei 0/0 in Richtung yaw */
+/** Vom Startgerät bei 0/0 in Richtung yaw */
 export function launchFromRamp(yaw: number): Flight {
   return {
     pos: { x: 0, y: RAMP.height, z: 0 },

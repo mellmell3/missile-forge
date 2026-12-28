@@ -178,7 +178,7 @@ async function startMission(def: ShipDef): Promise<void> {
 
 /** Nachts nur Restlicht am Horizont */
 const NIGHT = 0.34;
-/** Schuss aus der Zentrale: gleicher Flug, aber von der Küste. Verbucht wird erst am Schichtende. */
+/** Schuss aus der Zentrale: gleicher Flug, aber vom Deck des eigenen Schiffs. Verbucht wird erst am Schichtende. */
 async function shootAt(target: Contact): Promise<void> {
   const { shift } = central;
   if (!shift || contact) return;

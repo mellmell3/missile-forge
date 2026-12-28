@@ -1,7 +1,7 @@
 /**
  * Eine Schicht in der Zentrale: unbekannte Schiffe auf dem Radar, Anfragen, Entscheide, Bewertung.
  * Reine Rechnung mit eigenem Zufall. Alles erfunden, nur Spielwerte.
- * Die Basis liegt bei 0/0, x nach Osten, z nach Süden wie im Flug; das Land liegt im Süden.
+ * Das eigene Schiff liegt vor der Basis, beide bei 0/0, x nach Osten, z nach Süden wie im Flug; das Land liegt im Süden.
  */
 import { shipById, type ShipId } from './ships.ts';
 import type { Act, Duty, Side } from './duties.ts';
@@ -13,7 +13,7 @@ export const PACE = 10;
 /** Sperrzone: Hier haben Zivile nichts verloren */
 export const ZONE = 1500;
 export const BASE_LIFE = 3;
-/** Sekunden, bis die nächste Rakete auf der Rampe liegt */
+/** Sekunden, bis die nächste Rakete auf der Schiene liegt */
 export const RELOAD = 5;
 /** näher kann die Rakete nicht mehr eindrehen */
 export const TOO_NEAR = 650;

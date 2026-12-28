@@ -1,4 +1,4 @@
-/** Startstufe für den Start von der Rampe: aus echten Raketenteilen, hängt hinter der Düse, brennt kurz und fällt ab. */
+/** Startstufe für den Start vom Deck: aus echten Raketenteilen, hängt hinter der Düse, brennt kurz und fällt ab. */
 import { Group, Vector3, type Scene } from 'three';
 import { sectionOf } from '../core/parts.ts';
 import { createModule } from './missiles.ts';

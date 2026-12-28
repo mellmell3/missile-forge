@@ -9,9 +9,9 @@ import type { Stats } from '../core/parts.ts';
 import type { ShipDef } from '../core/ships.ts';
 import { startTrack, stepTrack, type Track } from '../core/track.ts';
 import { waveHeight } from '../core/waves.ts';
-import { createBase, type Base } from '../models/base.ts';
 import { createBooster, type Booster } from '../models/booster.ts';
 import { createMissile } from '../models/missiles.ts';
+import { createOwnShip, type OwnShip } from '../models/own-ship.ts';
 import { createShip } from '../models/ships.ts';
 import { createEnvironment } from '../world/environment.ts';
 import { createFx } from '../world/fx.ts';
@@ -21,7 +21,7 @@ import type { Input } from './input.ts';
 
 export type Phase = 'idle' | 'fly' | 'impact';
 export type Outcome = 'hit' | 'sunk' | 'miss' | 'shot' | 'abort';
-/** Schuss von der Küste auf einen Kontakt der Zentrale; die Basis liegt bei 0/0 */
+/** Schuss vom eigenen Schiff auf einen Kontakt der Zentrale; es liegt vor der Basis bei 0/0 */
 export interface Post {
   x: number; z: number; heading: number; speed: number;
   hp: number;
@@ -124,9 +124,9 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   let flak: Flak | null = null;
   let sinking = false;
   let bearing = 0;
-  /** Start von der Küste statt vom Flugzeug */
+  /** Start vom eigenen Schiff statt vom Flugzeug */
   let post: Post | null = null;
-  let base: Base | null = null;
+  let own: OwnShip | null = null;
   let booster: Booster | null = null;
 
   // Kamera
@@ -338,7 +338,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     input.reset();
     if (post) {
       readPose(flight, 0);
-      base?.ignite();
+      own?.ignite();
       fx.muzzle(v.copy(pos).addScaledVector(dir, -4), w.copy(dir).negate(), true);
       noise('ignite', pos);
       shake = 0.55;
@@ -406,8 +406,8 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     if (f.pos.y <= waveHeight(f.pos.x, f.pos.z, time)) splashDown(f);
   };
 
-  /** Rakete auf die Rampe, mit Vorhalt auf den Kurs des Schiffs gedreht */
-  const shootFromRamp = (parts: Design, site: Base, course: Track): boolean => {
+  /** Rakete auf die Schiene, mit Vorhalt auf den Kurs des Ziels gedreht */
+  const shootFromDeck = (parts: Design, site: OwnShip, course: Track): boolean => {
     const eta = Math.hypot(course.x, course.z) / Math.max(60, stats.speed);
     bearing = Math.atan2(-(course.x + Math.cos(course.heading) * course.speed * eta), -(course.z - Math.sin(course.heading) * course.speed * eta));
     flight = launchFromRamp(bearing);
@@ -469,10 +469,10 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     camera.quaternion.copy(look).slerp(quat, b);
     if (side) camera.quaternion.premultiply(turned.setFromAxisAngle(UP, side));
     camera.quaternion.multiply(roll.slerp(IDENTITY, 1 - (0.25 + 0.75 * b)));
-    if (post && base && wide > 0) {
-      // von der Mole aus zusehen, dann der Rakete nachfliegen
+    if (post && own && wide > 0) {
+      // vom Achterdeck aus zusehen, dann der Rakete nachfliegen
       const k = smooth(wide);
-      base.lookout(camera.aspect, carry > 0 ? 1 - carry / swing.time : 1, w);
+      own.lookout(camera.aspect, carry > 0 ? 1 - carry / swing.time : 1, w);
       camera.position.lerp(w, k);
       m4.lookAt(camera.position, v.copy(pos).addScaledVector(dir, 1.5), UP);
       camera.quaternion.slerp(turned.setFromRotationMatrix(m4), k);
@@ -540,8 +540,8 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       if (post) {
         Object.assign(mission, { hp: post.hp, left: 1 });
         Object.assign(track, { x: post.x, z: post.z, heading: post.heading, course: post.heading, speed: post.speed });
-        if (!base) scene.add((base = createBase()).group);
-        base.group.visible = true;
+        if (!own) scene.add((own = createOwnShip()).group);
+        own.group.visible = true;
       }
       const boat = createShip(shipDef.id);
       ship = boat;
@@ -559,7 +559,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       if (!mission || !def || !track || !design || !fire(mission)) return false;
       dropMissile();
       if (flak) resetFlak(flak);
-      if (post && base) return shootFromRamp(design, base, track);
+      if (post && own) return shootFromDeck(design, own, track);
       flight = launch(def.distance, bearing, jetDef.speed);
       // flacher Sinkflug auf das Ziel zu, damit es vor der Rakete zu sehen ist
       flight.pitch = -Math.atan2(LAUNCH_ALTITUDE, def.distance) * 0.75;
@@ -610,10 +610,10 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       env.setWake(course.x, course.z, course.heading, type.length, type.beam, (course.speed / type.speed) * (1 - boat.sunk));
       if (carry > 0 && !post) hangJet(rest);
       if (!post) carrier.show(rest, time);
-      base?.update(time, dt);
+      own?.update(time, dt);
       if (booster?.update(dt, (at) => waveHeight(at.x, at.z, time))) fx.splash(booster.group.position, 7);
       const { jet } = carrier;
-      if (post && phase === 'fly' && wide > 0) env.focusShadow(v.set(0, 4, 0), 16);
+      if (post && phase === 'fly' && wide > 0) env.focusShadow(v.set(0, 5, 0), 26);
       else if (carrier.near && jet) env.focusShadow(jet.group.position, jet.length * 0.75);
       else env.focusShadow(boat.group.position, type.length * 0.7 + 10);
       shake = Math.max(0, shake - dt * 0.7);
@@ -739,7 +739,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       }
       fx.clear();
       env.setWake(0, 0, 0, 1, 1, 0);
-      if (base) base.group.visible = false;
+      if (own) own.group.visible = false;
       post = null;
       ship = null;
       track = null;
