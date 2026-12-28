@@ -172,6 +172,33 @@ export const RECIPES = {
     for (const at of [0, 0.55]) for (const f of [311, 392]) t.add(t.tone(() => f, horn), (x) => (x < at || x > at + 0.42 ? 0 : 0.34 * Math.min(1, (x - at) / 0.03) * Math.min(1, (at + 0.42 - x) / 0.06)));
     return once(t, 0.75, 0.2);
   },
+  /** Schreibmaschine: eine Zeile Anschläge, ungleich wie von Hand */
+  type: () => {
+    const t = new Track(RATE, 0.62, 97);
+    const body = t.filter(t.noise(), 'band', 2300, 0.9);
+    const thud = t.filter(t.noise(), 'low', 420, 0.8);
+    for (let at = 0.01, i = 0; at < 0.46; at += 0.034 + 0.026 * t.rnd(), i++) {
+      const a = 0.55 + 0.45 * t.rnd();
+      t.add(body, (x) => a * hit(0.006, 0.0006, at)(x)).add(thud, (x) => 0.9 * a * hit(0.012, 0.001, at)(x));
+      t.ring(at, [[1750 + 500 * t.rnd(), 0.22, 0.008], [3900, 0.1, 0.004]], a);
+    }
+    return once(t, 0.7, 0.05);
+  },
+  /** Zeilenende: kleine Glocke, der Wagen fährt zurück */
+  bell: () => {
+    const t = new Track(RATE, 0.9, 101);
+    t.ring(0, [[2637, 0.6, 0.2], [5290, 0.2, 0.08], [7900, 0.08, 0.04]], 0.6);
+    t.add(t.filter(t.noise(), 'band', 1300, 1.6), (x) => (x < 0.12 || x > 0.36 ? 0 : 0.5 * Math.sin(((x - 0.12) / 0.24) * Math.PI) * (0.6 + 0.4 * Math.sin(x * 420))));
+    t.ring(0.36, [[640, 0.5, 0.02], [1480, 0.3, 0.012]], 0.7);
+    return once(t, 0.6, 0.2);
+  },
+  /** Fettstift auf Kunststoff: zwei, drei kurze Striche */
+  pencil: () => {
+    const t = new Track(RATE, 0.42, 103);
+    const n = t.filter(t.noise(), 'band', 3100, 1.8);
+    for (const [at, len] of [[0.01, 0.09], [0.14, 0.07], [0.25, 0.12]] as const) t.add(n, (x) => (x < at || x > at + len ? 0 : 0.6 * Math.sin(((x - at) / len) * Math.PI)));
+    return once(t, 0.5, 0.05);
+  },
   /** Schiff versenkt: tiefer, warmer Akkord */
   win: () => {
     const t = new Track(RATE, 3.4, 73);

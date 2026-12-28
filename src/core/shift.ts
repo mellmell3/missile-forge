@@ -65,7 +65,15 @@ export interface Contact extends Spot {
   attacked: boolean;
   fate: Fate | null;
 }
-export interface Line { t: number; id: number; from: 'base' | 'ship' | 'note'; text: string; tone?: 'bad' | 'good' }
+export interface Line {
+  t: number;
+  id: number;
+  from: 'base' | 'ship' | 'note';
+  text: string;
+  tone?: 'bad' | 'good';
+  /** Frage, zu der die Zeile gehört */
+  query?: Query;
+}
 export interface Shift {
   duty: Duty;
   time: number;
@@ -267,7 +275,10 @@ export const canAsk = (s: Shift, id: number, query: Query): boolean => {
 export function ask(s: Shift, id: number, query: Query): boolean {
   if (!canAsk(s, id, query)) return false;
   s.pending.push({ id, query, at: s.time + WAIT[query] });
-  if (query !== 'ping') say(s, id, 'base', ASK[query]);
+  if (query !== 'ping') {
+    say(s, id, 'base', ASK[query]);
+    s.lines.at(-1)!.query = query;
+  }
   return true;
 }
 
@@ -324,7 +335,9 @@ export function stepShift(s: Shift, dt: number): void {
   for (const p of s.pending.filter((q) => q.at <= s.time)) {
     s.pending.splice(s.pending.indexOf(p), 1);
     const c = contactById(s, p.id);
-    if (c) answer(s, c, p.query);
+    if (!c) continue;
+    answer(s, c, p.query);
+    s.lines.at(-1)!.query = p.query;
   }
   for (const c of live(s)) move(s, c, dt);
   const busy = live(s).some((c) => c.side === 'enemy' && !c.turned) || s.waiting.length > 0;

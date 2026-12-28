@@ -367,7 +367,7 @@ async function live() {
     await p.mouse.up();
     assert.equal(await p.evaluate('game.save.sound'), !before, 'Tondruck zählt');
   }
-  await p.waitForFunction('game.sound.state().ready === 23', null, { timeout: 9000 });
+  await p.waitForFunction('game.sound.state().ready === 26', null, { timeout: 9000 });
   assert.ok(await p.evaluate('game.central.shift.time') > 3);
   await p.keyboard.press('KeyM');
   await close();
