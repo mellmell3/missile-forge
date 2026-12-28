@@ -150,7 +150,12 @@ export function createScope(): Scope {
     c.fillStyle = edge;
     c.fillRect(0, 0, w, h);
     c.restore();
-    // Peilring aus Stahl
+    // Peilring aus Stahl, wirft einen Schatten auf das Blech
+    c.beginPath();
+    c.arc(ox, oy, R + rim + 7, 0, TAU);
+    c.lineWidth = 14;
+    c.strokeStyle = 'rgb(0 0 0 / 0.22)';
+    c.stroke();
     const mid = R + 4 + rim / 2;
     const steel = c.createRadialGradient(ox, oy, R + 4, ox, oy, R + 4 + rim);
     for (const [at, color] of [[0, '#050706'], [0.12, '#1c211f'], [0.8, '#2c3330'], [0.93, '#4c5650'], [1, '#171b19']] as const) steel.addColorStop(at, color);
@@ -178,6 +183,22 @@ export function createScope(): Scope {
       c.restore();
     }
     c.textBaseline = 'alphabetic';
+    // Schrauben im Blech um den Ring
+    for (const a of [-52, -33, -11, 11, 33, 52]) {
+      const [x, y] = [ox + Math.sin((a * Math.PI) / 180) * (R + rim + 20), oy - Math.cos((a * Math.PI) / 180) * (R + rim + 20)];
+      const head = c.createRadialGradient(x - 1.5, y - 2, 0.5, x, y, 6);
+      for (const [at, color] of [[0, '#8b958e'], [0.6, '#4a534d'], [0.85, '#202623'], [1, 'rgb(0 0 0 / 0)']] as const) head.addColorStop(at, color);
+      c.fillStyle = head;
+      c.beginPath();
+      c.arc(x, y, 6, 0, TAU);
+      c.fill();
+      c.strokeStyle = '#161b18';
+      c.lineWidth = 1.2;
+      c.beginPath();
+      c.moveTo(x - 3 * Math.cos(a), y - 3 * Math.sin(a));
+      c.lineTo(x + 3 * Math.cos(a), y + 3 * Math.sin(a));
+      c.stroke();
+    }
   };
 
   const chart = (c: CanvasRenderingContext2D, shift: Shift, range: number, need: number) => {
@@ -223,9 +244,14 @@ export function createScope(): Scope {
     c.font = 'italic 10px Georgia, serif';
     c.fillStyle = 'rgb(54 66 72 / 0.6)';
     c.textAlign = 'center';
-    for (let i = 0; i < 46; i++) {
-      const [x, z] = [(rnd() * 2 - 1) * 5200, -500 - rnd() * 6200];
-      if (Math.abs(Math.hypot(x, z) - range) > 260 && Math.abs(Math.hypot(x, z) - ZONE) > 220) c.fillText(String(Math.round(4 - z / 105 + rnd() * 9)), X(x), Y(z));
+    // Tiefenzahlen, nie übereinander oder auf der Beschriftung
+    const taken: [number, number][] = [[ox, Y(-range) - 11], [ox, Y(-ZONE) + 13], [w - m - 46, m + 50], [X(shift.lane[1]!.x), Y(shift.lane[1]!.z)]];
+    for (let i = 0; i < 90; i++) {
+      const [x, z, more] = [(rnd() * 2 - 1) * 5200, -500 - rnd() * 6200, rnd()];
+      const d = Math.hypot(x, z);
+      if ([range, need, ZONE].some((r) => Math.abs(d - r) * k < 13) || taken.some(([a, b]) => Math.abs(a - X(x)) < 50 && Math.abs(b - Y(z)) < 30)) continue;
+      taken.push([X(x), Y(z)]);
+      c.fillText(String(Math.round(4 - z / 105 + more * 9)), X(x), Y(z));
     }
     // Windrose
     const [rx, ry, rr] = [w - m - Math.min(46, w * 0.11), m + Math.min(50, w * 0.12), Math.min(31, w * 0.075)];
@@ -384,6 +410,11 @@ export function createScope(): Scope {
       ctx.lineWidth = 1.3;
       ctx.stroke();
       const before = (last / SWEEP) * TAU;
+      // nichts malt über den Ring hinaus
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(ox, oy, R + 4, 0, TAU);
+      ctx.clip();
       const turn = angle - before;
       for (const c of live(shift)) {
         const bearing = (Math.atan2(c.x, -c.z) + TAU) % TAU;
@@ -404,7 +435,7 @@ export function createScope(): Scope {
         ctx.lineCap = 'round';
         /** Echo als Bogen quer zum Strahl, wie auf der echten Röhre */
         const blip = (at: { x: number; z: number }, half: number, wide: number, color: string, further = 0) => {
-          const d = Math.hypot(at.x, at.z) * k;
+          const d = Math.min(Math.hypot(at.x, at.z) * k, R - 4);
           const a = Math.atan2(at.z, at.x);
           ctx.beginPath();
           ctx.arc(ox, oy, d + further, a - half / Math.max(half, d), a + half / Math.max(half, d));
@@ -434,10 +465,12 @@ export function createScope(): Scope {
         for (let i = 1; i <= bars; i++) blip(m, size * 0.9, 1.7, `rgb(${GLOW} / ${0.6 + 0.3 * fresh})`, thick / 2 + 1 + i * 4);
         const left = px > w - 48;
         const s = note(c.id, c.shown, !!c.struck);
-        ctx.drawImage(s, left ? px - 56 : px + (picked ? 15 : 8), py - (picked ? 25 : 23), 52, 24);
+        // am Rand der Röhre steht die Nummer darunter
+        const low = Math.hypot(px + 30 - ox, py - 20 - oy) > R - 4;
+        ctx.drawImage(s, left ? px - 56 : px + (picked ? 15 : 8), low ? py + 2 : py - (picked ? 25 : 23), 52, 24);
         if (picked) draw(ctx, ring(16, c.id, 1.9), px, py, PENS.white, 0.95);
       }
-      ctx.lineCap = 'butt';
+      ctx.restore();
       for (const id of marks.keys()) if (!shift.contacts.some((c) => c.id === id && !c.fate)) marks.delete(id);
       last = time;
     },

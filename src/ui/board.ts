@@ -45,7 +45,7 @@ interface Job { slot: number; column: Column | 'line'; ink: Ink; x: number; y: n
 export function createBoard(): Board {
   const glass = h('canvas');
   const sheet = h('canvas');
-  const mark = h('div.mark', { hidden: true });
+  const mark = h('div.lit', { hidden: true });
   const root = h('div.wall', { 'aria-label': 'Tafel' }, mark, glass, sheet);
   const under = glass.getContext('2d')!;
   const ctx = sheet.getContext('2d')!;
@@ -205,13 +205,17 @@ export function createBoard(): Board {
           slots[slot] = row.id;
         }
         if (struck.has(row.id)) continue;
+        if (row.out) {
+          // was dasteht, bleibt lesbar; nur das Ergebnis kommt dazu
+          const [result, pen] = row.cells.reply ?? [];
+          if (result) put(slot, 'reply', result, pen ?? 'white');
+          struck.set(row.id, row.out);
+          jobs.push(strike(slot, row.out));
+          continue;
+        }
         for (const [key] of WIDE) {
           const [text, pen] = row.cells[key] ?? ['', undefined];
           if (text || cells.has(`${slot}|${key}`)) put(slot, key, text, pen ?? 'white');
-        }
-        if (row.out) {
-          struck.set(row.id, row.out);
-          jobs.push(strike(slot, row.out));
         }
       }
       if (chosen !== marked) {

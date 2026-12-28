@@ -61,6 +61,8 @@ const brief = (text: string): string => {
   if (/drehen ab/.test(text)) return 'dreht ab';
   if (/schneller/.test(text)) return 'schneller!';
   if (/flieht/.test(text)) return 'flieht';
+  if (/^Getroffen/.test(text)) return 'getroffen';
+  if (/^Nicht getroffen/.test(text)) return 'verfehlt';
   if (/^Keine Antwort/.test(text)) return 'schweigt';
   return text.replace(', Ziel Hafen.', ', Hafen').replace(', wir fischen hier.', ', fischt').replace('. Wo sind wir?', ', verirrt').replace(/\.$/, '');
 };
@@ -96,6 +98,7 @@ export function createCentral(hooks: Hooks): Central {
   const turn = (on: boolean) => {
     root.dataset.view = on ? 'board' : 'radar';
     flip.textContent = on ? 'Radar' : 'Tafel';
+    board.resize();
   };
   const range = () => reachOf(statsOf(save.design).range);
 
@@ -266,7 +269,7 @@ export function createCentral(hooks: Hooks): Central {
   /** nur, was die Wache wissen kann: Echo, Kennung und Funk */
   const rows = (s: Shift): Row[] => s.contacts.map((c) => {
     const m = scope.seen(c);
-    if (c.fate || !m) return { id: c.id, cells: {}, out: c.fate ? (c.fate === 'sunk' ? 'sunk' : 'gone') : null };
+    if (c.fate || !m) return { id: c.id, cells: c.fate === 'sunk' ? { reply: ['versenkt', 'red'] } : {}, out: c.fate ? (c.fate === 'sunk' ? 'sunk' : 'gone') : null };
     const heard = s.lines.filter((l) => l.id === c.id && l.from !== 'base');
     const of = (...q: Query[]) => heard.findLast((l) => l.query && q.includes(l.query));
     const call = of('call');
@@ -284,10 +287,25 @@ export function createCentral(hooks: Hooks): Central {
         course: [to, to === 'Basis' ? 'red' : 'white'],
         ...(code && { code }),
         ...(call ? { answer: [brief(call.text), 'yellow'] as const } : back && { answer: [board.slim ? brief(back.text) : '', pen(back.tone)] as const }),
-        ...(back && { reply: [back.text === 'Basis getroffen!' ? 'schiesst!' : brief(back.text), pen(back.tone)] as const })
+        ...(back && { reply: [back.text === 'Basis getroffen!' ? 'schiesst!' : brief(back.text).replace('Losung ', ''), pen(back.tone)] as const })
       }
     };
   });
+
+  /** neue Funksprüche aufs Papier, mit Ton */
+  const listen = (s: Shift) => {
+    for (const l of s.lines.slice(heardLines)) {
+      paper.add({ time: clock(s, l.t), id: l.id, way: l.from === 'base' ? 'an' : l.from === 'ship' ? 'von' : 'zu', text: l.text, red: l.tone === 'bad' });
+      nextBoard = 0;
+      if (l.text === 'Basis getroffen!') {
+        hooks.heard('alarm');
+        root.classList.remove('struck');
+        void root.offsetWidth;
+        root.classList.add('struck');
+      } else if (l.from !== 'base') hooks.heard('radio');
+    }
+    heardLines = s.lines.length;
+  };
 
   const drawLog = (r: Review) => {
     if (!shift) return;
@@ -355,6 +373,10 @@ export function createCentral(hooks: Hooks): Central {
       scope.resize();
       board.resize();
       // der Flug hat gedauert: Papier und Tafel sind inzwischen nachgeführt
+      if (shift) {
+        listen(shift);
+        board.sync(rows(shift), chosen);
+      }
       board.settle();
       paper.settle();
     },
@@ -380,17 +402,7 @@ export function createCentral(hooks: Hooks): Central {
         time += dt;
         stepShift(shift, dt);
         if (Math.floor(shift.time) !== second) drawHead();
-        for (const l of shift.lines.slice(heardLines)) {
-          paper.add({ time: clock(shift, l.t), id: l.id, way: l.from === 'base' ? 'an' : l.from === 'ship' ? 'von' : 'zu', text: l.text, red: l.tone === 'bad' });
-          nextBoard = 0;
-          if (l.text === 'Basis getroffen!') {
-            hooks.heard('alarm');
-            root.classList.remove('struck');
-            void root.offsetWidth;
-            root.classList.add('struck');
-          } else if (l.from !== 'base') hooks.heard('radio');
-        }
-        heardLines = shift.lines.length;
+        listen(shift);
         if (shift.contacts.length > known) {
           for (const c of shift.contacts.slice(known)) paper.add({ time: clock(shift, c.born), id: c.id, way: 'zu', text: 'Neuer Kontakt' });
           known = shift.contacts.length;

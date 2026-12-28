@@ -17,6 +17,34 @@ try {
   const shots = [];
   const snap = async () => shots.push((await p.screenshot({ type: 'png' })).toString('base64'));
   const run = (until) => p.evaluate(`game.run(() => ${until}, 40)`);
+  /** sorgfältig spielen, bis until() stimmt */
+  const play = (until, seconds) => p.evaluate(async ([stop, max]) => {
+    const done = new Function('s', `return ${stop}`);
+    const go = (sel) => { const b = document.querySelector(sel); return !b.disabled && (b.click(), true); };
+    const s = game.central.shift;
+    const end = performance.now() + max * 1000;
+    while (!s.over && !done(s) && performance.now() < end) {
+      for (const c of s.contacts.filter((e) => !e.fate).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))) {
+        const text = s.lines.filter((l) => l.id === c.id && l.from === 'ship').map((l) => l.text).join(' ');
+        const near = !c.halt && Math.cos(c.heading) * -c.x + Math.sin(c.heading) * c.z > 0.93 * Math.hypot(c.x, c.z);
+        const has = (q) => c.asked[q] !== undefined;
+        if (c.shown === 'friend' || text.includes(`Losung ${s.word}`) || (!near && !has('warn')) || !game.central.spot(c.id)) continue;
+        const act = !c.shown ? 'ping' : !has('call') ? 'call' : !has('warn') ? 'warn' : near && s.time - Math.max(...Object.values(c.asked)) > 1.7 ? 'fire' : null;
+        if (!act) continue;
+        game.central.select(c.id);
+        if (!go(act === 'fire' ? '.fire' : `[data-ask=${act}]`)) continue;
+        if (act === 'fire') {
+          game.run(() => game.battle.phase !== 'fly', 70);
+          await new Promise((r) => setTimeout(r, 950));
+          document.querySelector('.sheet .go').click();
+          game.renderer.setAnimationLoop(null);
+        }
+        break;
+      }
+      const t = s.time;
+      game.tick(() => s.over || s.time > t + 0.6, 5);
+    }
+  }, [until, seconds]);
   const scenes = {
     '1.1': async () => {
       await snap();
@@ -81,40 +109,35 @@ try {
       await p.evaluate("game.build('nose-2 charge-2 body-2 body-2 engine-2 | fin-3@4.6 wing-3@2.8'); game.pilot.on = game.battle.peace = true; game.go('corvette'); game.run(() => game.battle.carry === 0, 40); game.run(() => false, 0.75)");
       await p.waitForTimeout(500); await snap();
     },
+    '1.6': async () => {
+      await p.setViewportSize({ width: 1280, height: 720 });
+      const late = 's.contacts.filter((c) => c.fate).length > 1 && s.contacts.filter((c) => !c.fate).length > 3 && s.lines.length > 12';
+      const latest = "(() => { const s = game.central.shift; const id = s.lines.at(-1).id; if (s.contacts.some((c) => c.id === id && !c.fate)) game.central.select(id); game.central.update(0.016); })()";
+      await p.evaluate("game.save.sunk = { dinghy: 1 }; game.build('nose-6 body-2 body-3 engine-4 | fin-2@5.7 wing-5@2.72'); game.watch(4)");
+      await p.waitForTimeout(250);
+      await p.evaluate('game.pilot.on = true; game.central.update(0)');
+      await snap();
+      await p.click('.central [data-primary]');
+      await play(late, 9);
+      await p.evaluate(latest);
+      await snap();
+      await play('false', 12);
+      await p.waitForSelector('.log', { timeout: 3000 });
+      await p.waitForTimeout(1200);
+      const log = (await p.screenshot({ type: 'png' })).toString('base64');
+      await p.evaluate('game.toWorkshop(); game.watch(5)');
+      await p.click('.central [data-primary]');
+      await play(late, 9);
+      await p.evaluate(latest);
+      await snap();
+      shots.push(log);
+    },
     '1.5': async () => {
       await p.evaluate("game.save.sunk = { dinghy: 1 }; game.build('nose-6 body-2 body-3 engine-4 | fin-2@5.7 wing-5@2.72'); game.watch(4)");
       await p.waitForTimeout(250);
       await p.evaluate('game.pilot.on = true; game.central.update(0)');
       await snap();
       await p.click('.central [data-primary]');
-      /** sorgfältig spielen, bis until() stimmt */
-      const play = (until, seconds) => p.evaluate(async ([stop, max]) => {
-        const done = new Function('s', `return ${stop}`);
-        const go = (sel) => { const b = document.querySelector(sel); return !b.disabled && (b.click(), true); };
-        const s = game.central.shift;
-        const end = performance.now() + max * 1000;
-        while (!s.over && !done(s) && performance.now() < end) {
-          for (const c of s.contacts.filter((e) => !e.fate).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))) {
-            const text = s.lines.filter((l) => l.id === c.id && l.from === 'ship').map((l) => l.text).join(' ');
-            const near = !c.halt && Math.cos(c.heading) * -c.x + Math.sin(c.heading) * c.z > 0.93 * Math.hypot(c.x, c.z);
-            const has = (q) => c.asked[q] !== undefined;
-            if (c.shown === 'friend' || text.includes(`Losung ${s.word}`) || (!near && !has('warn')) || !game.central.spot(c.id)) continue;
-            const act = !c.shown ? 'ping' : !has('call') ? 'call' : !has('warn') ? 'warn' : near && s.time - Math.max(...Object.values(c.asked)) > 1.7 ? 'fire' : null;
-            if (!act) continue;
-            game.central.select(c.id);
-            if (!go(act === 'fire' ? '.fire' : `[data-ask=${act}]`)) continue;
-            if (act === 'fire') {
-              game.run(() => game.battle.phase !== 'fly', 70);
-              await new Promise((r) => setTimeout(r, 950));
-              document.querySelector('.sheet .go').click();
-              game.renderer.setAnimationLoop(null);
-            }
-            break;
-          }
-          const t = s.time;
-          game.tick(() => s.over || s.time > t + 0.6, 5);
-        }
-      }, [until, seconds]);
       await play('s.contacts.filter((c) => !c.fate).length > 3 && s.contacts.some((c) => c.shown && !c.fate && c.asked.call && s.time - c.asked.call > 2.3)', 6);
       await p.evaluate("(() => { const s = game.central.shift; game.central.select(s.contacts.filter((c) => !c.fate && c.asked.call).sort((a, b) => b.asked.call - a.asked.call)[0].id); game.central.update(0); })()");
       await snap();

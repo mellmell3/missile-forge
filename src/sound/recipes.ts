@@ -197,7 +197,7 @@ export const RECIPES = {
     const t = new Track(RATE, 0.42, 103);
     const n = t.filter(t.noise(), 'band', 3100, 1.8);
     for (const [at, len] of [[0.01, 0.09], [0.14, 0.07], [0.25, 0.12]] as const) t.add(n, (x) => (x < at || x > at + len ? 0 : 0.6 * Math.sin(((x - at) / len) * Math.PI)));
-    return once(t, 0.5, 0.05);
+    return once(t, 0.7, 0.05);
   },
   /** Schiff versenkt: tiefer, warmer Akkord */
   win: () => {

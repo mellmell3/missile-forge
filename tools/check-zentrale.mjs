@@ -135,7 +135,7 @@ async function awful() {
   await go('.post');
   await go('.central [data-primary]');
   await p.evaluate("game.pilot.on = true; game.battle.peace = true; game.tick(() => game.central.shift.contacts.some((c) => c.side !== 'enemy'), 60)");
-  const id = await p.evaluate("(() => { const c = game.central.shift.contacts.find((e) => e.side !== 'enemy'); Object.assign(c, { x: 300, z: -2300, hp: 50 }); return c.id; })()");
+  const id = await p.evaluate("(() => { const c = game.central.shift.contacts.find((e) => e.side !== 'enemy'); Object.assign(c, { ship: 'trawler', x: 300, z: -2300, hp: 50, speed: 2 }); return c.id; })()");
   await tick(p, 7);
   assert.ok(await pick(p, id, true), 'Kontakt antippen');
   await go('.fire');
@@ -164,7 +164,7 @@ async function abort() {
   await p.evaluate("game.build('3333')");
   await p.click('.post');
   await p.click('.central [data-primary]');
-  await p.evaluate("game.tick(() => game.central.shift.contacts.length > 0, 60); Object.assign(game.central.shift.contacts[0], { x: 0, z: -2500 })");
+  await p.evaluate("game.tick(() => game.central.shift.contacts.length > 0, 60); Object.assign(game.central.shift.contacts[0], { x: 0, z: -2300, speed: 3 })");
   await tick(p, 6.5);
   const [id, hp, stock] = await p.evaluate('(() => { const s = game.central.shift, c = s.contacts[0]; return [c.id, c.hp, s.missiles]; })()');
   assert.ok(await pick(p, id));
@@ -310,12 +310,27 @@ async function sizes(list) {
       if (b.scrollWidth > b.clientWidth + 1) out.push(`${label} Text zu breit`);
       for (const o of buttons) if (o !== b) { const q = box(o); if (Math.min(r.right, q.right) - Math.max(r.left, q.left) > 1 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 1) out.push(`${label} liegt über «${o.textContent || o.ariaLabel}»`); }
     }
-    for (const e of (cover ?? root).querySelectorAll('.tactic p, .checks li > *, .contact dd, .contact strong, .heard li, .watchman *, .title, .watch strong, .watch small, .need *, .log li div, .log h2, .log header small')) {
+    for (const e of (cover ?? root).querySelectorAll('.tactic p, .checks li > *, .contact dd, .contact strong, .typed li span, .order > *, .checks li > *, .console .ask span, .watchman *, .title, .watch strong, .watch small, .need *, .log li div, .log h2, .log header small')) {
       if (!visible(e)) continue;
       const r = box(e);
       if (r.right > innerWidth + 0.5 || r.left < -0.5) out.push(`${name}: «${e.textContent}» ragt hinaus`);
       if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') out.push(`${name}: «${e.textContent}» abgeschnitten`);
       if (!e.closest('.log ol') && (r.bottom > innerHeight + 0.5 || r.top < -0.5)) out.push(`${name}: «${e.textContent}» unten draussen`);
+    }
+    // Papier und Tafel: nichts läuft über den Rand, nichts liegt übereinander
+    for (const li of (cover ?? root).querySelectorAll('.typed li')) if (visible(li)) {
+      const sheet = box(li.closest('.paper'));
+      if (box(li.lastElementChild).right > sheet.right - 3) out.push(`${name}: «${li.textContent}» läuft über das Papier hinaus`);
+    }
+    if (!cover && root.dataset.mode === 'radar') {
+      const parts = ['.wall', '.typewriter', '.console', '.top'].map((s) => root.querySelector(s)).filter((e) => e && visible(e));
+      if (getComputedStyle(root.querySelector('.screen')).visibility !== 'hidden') parts.push(root.querySelector('.screen'));
+      for (const e of parts) {
+        const r = box(e);
+        if (r.left < -0.5 || r.right > innerWidth + 0.5 || r.top < -0.5 || r.bottom > innerHeight + 0.5) out.push(`${name}: ${e.className} ragt hinaus`);
+        if (e.matches('.wall, .screen') && (r.height < 180 || r.width < 250)) out.push(`${name}: ${e.className} ist zu klein (${r.width.toFixed(0)}×${r.height.toFixed(0)})`);
+        for (const o of parts) if (o !== e) { const q = box(o); if (Math.min(r.right, q.right) - Math.max(r.left, q.left) > 1 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 1) out.push(`${name}: ${e.className} liegt über ${o.className}`); }
+      }
     }
     const desk = root.querySelector('.desk'), top = root.querySelector('.top');
     if (!cover && desk?.firstElementChild && top) {
@@ -335,6 +350,11 @@ async function sizes(list) {
       await p.evaluate(`{ const s = game.central.shift; game.tick(() => s.contacts.length > 3 || s.over, 100, 0.1); const c = s.contacts.find((e) => !e.fate) ; game.central.select(c.id); for (const q of ['ping', 'call', 'warn']) { document.querySelector('[data-ask=' + q + ']').click(); const t = s.time; game.tick(() => s.over || s.time > t + 2.8, 10, 0.1); } }`);
       await measure(`${w}×${h} Radar ${level + 1}`);
       if (level === 5) await p.screenshot({ path: `.shots/zentrale/${w}-radar.png` });
+      if (await p.isVisible('.flip')) {
+        await p.click('.flip');
+        await measure(`${w}×${h} Tafel ${level + 1}`);
+        await p.click('.flip');
+      }
       await p.evaluate('game.tick(() => game.central.shift.over, 400, 0.1)');
       await measure(`${w}×${h} Log ${level + 1}`);
       if (level === 5) { await p.waitForTimeout(1200); await p.screenshot({ path: `.shots/zentrale/${w}-log.png` }); }
@@ -351,9 +371,77 @@ async function sizes(list) {
   return `Grössen ${list.map((s) => s.join('×')).join(', ')} sauber`;
 }
 
+/** Tafel und Protokoll: vollständig, verraten nichts, Zeile antippen wählt aus, Erledigtes bleibt durchgestrichen lesbar */
+async function board() {
+  const { p, close } = await open(phone);
+  await p.evaluate("game.build('2222')");
+  await p.tap('.post');
+  await p.tap('.central [data-primary]');
+  // zwei gleiche Kutter, einer davon ist ein Gegner mit gefälschter Kennung
+  await p.evaluate(`{ const s = game.central.shift; game.tick(() => s.contacts.length > 1, 90);
+    const [a, b] = s.contacts;
+    for (const c of [a, b]) { Object.assign(c, { ship: 'trawler', code: 'civil', answer: 'Kutter Möwe, Ziel Hafen.', x: 900, z: -3600, heading: 0.3, speed: 0, asked: {}, shown: null, turned: false, goals: [{ x: 5000, z: -5000 }] }); }
+    Object.assign(a, { side: 'enemy', act: 'mask', name: 'Fischkutter', tell: 'Kennung gefälscht' }); Object.assign(b, { side: 'civil', act: 'lane', name: 'Möwe', tell: '' }); }`);
+  await tick(p, 8);
+  const ids = await p.evaluate('game.central.shift.contacts.slice(0, 2).map((c) => c.id)');
+  for (const id of ids) for (const q of ['ping', 'call']) {
+    await p.evaluate(`game.central.select(${id})`);
+    await p.tap(`[data-ask=${q}]`);
+    assert.equal(await p.getAttribute(`[data-ask=${q}]`, 'data-wait'), '', 'Lampe brennt beim Warten');
+    await tick(p, 2.6);
+    assert.equal(await p.getAttribute(`[data-ask=${q}]`, 'data-wait'), null);
+  }
+  await tick(p, 7);
+  const rows = await p.evaluate(`[${ids}].map((id) => game.central.noted(id).slice(1))`);
+  assert.deepEqual(rows[0], rows[1], 'Tafel verrät den Gegner nicht');
+  assert.ok(rows[0].includes('Zivil') && rows[0].includes('Kutter Möwe, Hafen'), rows[0].join(' | '));
+  // Papier: jede Zeile des Funks steht genau einmal da; am Handy nur die zum gewählten Kontakt
+  const typed = await p.evaluate("[...document.querySelectorAll('.typed .said')].map((e) => e.textContent)");
+  const lines = await p.evaluate('game.central.shift.lines.map((l) => l.text)');
+  for (const text of new Set(lines)) assert.equal(typed.filter((t) => t === text).length, lines.filter((t) => t === text).length, `«${text}» auf dem Papier`);
+  assert.deepEqual(await p.evaluate("[...new Set([...document.querySelectorAll('.typed li')].filter((e) => e.offsetHeight).map((e) => e.dataset.id))]"), [String(ids[1])]);
+  // Tafel zeigen und den andern Kontakt in seiner Zeile antippen
+  await p.tap('.flip');
+  assert.equal(await p.isVisible('.central .wall'), true);
+  assert.equal(await p.isVisible('.central .screen'), false);
+  const at = await p.evaluate("(() => { const r = document.querySelector('.wall').getBoundingClientRect(), l = document.querySelector('.lit').getBoundingClientRect(); return { x: r.left + r.width / 2, y: l.top + l.height / 2, line: l.height }; })()");
+  await p.touchscreen.tap(at.x, at.y - at.line);
+  assert.equal(await p.textContent('.contact strong'), `Kontakt ${ids[0]}`, 'Zeile antippen wählt den Kontakt');
+  await p.screenshot({ path: '.shots/zentrale/tafel.png' });
+  // erledigt: Zeile bleibt lesbar, das Ergebnis kommt dazu, sie lässt sich aber nicht mehr wählen
+  const before = await p.evaluate(`game.central.noted(${ids[0]})`);
+  await p.evaluate(`game.central.shift.contacts[0].fate = 'sunk'`);
+  await tick(p, 4);
+  assert.deepEqual(await p.evaluate(`game.central.noted(${ids[0]})`), [...before.slice(0, -1), 'versenkt']);
+  assert.equal(await p.textContent('.contact strong'), 'Kontakt antippen');
+  await p.touchscreen.tap(at.x, at.y - at.line);
+  assert.equal(await p.textContent('.contact strong'), 'Kontakt antippen');
+  await p.tap('.flip');
+  assert.equal(await p.isVisible('.central .screen'), true);
+  // nach einem Schuss ist alles fertig getippt und geschrieben
+  await p.evaluate(`{ const c = game.central.shift.contacts[1]; Object.assign(c, { x: 200, z: -2200 }); }`);
+  await tick(p, 5);
+  await p.evaluate(`game.central.select(${ids[1]})`);
+  await p.tap('[data-ask=warn]');
+  await p.evaluate('game.pilot.on = true');
+  await p.tap('.fire');
+  await p.evaluate("game.run(() => game.battle.phase !== 'fly', 60); game.run(() => false, 0.3)");
+  await p.waitForSelector('.sheet .go');
+  await p.tap('.sheet .go');
+  assert.deepEqual(await p.evaluate("[...document.querySelectorAll('.typed .said')].map((e) => e.textContent).filter((t) => /schiessen|etroffen/.test(t)).map((t) => t.replace('Nicht getroffen', 'Getroffen, schwimmt noch'))"), ['Abdrehen oder wir schiessen!', 'Getroffen, schwimmt noch']);
+  assert.match((await p.evaluate(`game.central.noted(${ids[1]})`)).at(-1), /^(getroffen|verfehlt)$/);
+  // neue Schicht: leeres Blatt, leere Tafel
+  await p.evaluate("game.toWorkshop(); game.toCentral()");
+  await p.tap('.central [data-primary]');
+  assert.equal(await p.locator('.typed li').count(), 0);
+  assert.deepEqual(await p.evaluate('game.central.noted(1)'), []);
+  await close();
+  return 'Tafel verrät nichts, Zeile antippen wählt, Protokoll vollständig, Erledigtes durchgestrichen';
+}
+
 /** Mit echter Uhr: flüssig, und ein langer Druck auf einen Knopf im Kopf geht nicht verloren */
-async function live() {
-  const { p, close } = await open();
+async function live(options) {
+  const { p, close } = await open(options);
   await p.evaluate("game.build('2222')");
   await p.click('.post');
   await p.click('.central [data-primary]');
@@ -361,7 +449,8 @@ async function live() {
   assert.ok(mean < 18.5, `Bildzeit ${mean}`);
   for (let i = 0; i < 3; i++) {
     const before = await p.evaluate('game.save.sound');
-    await p.hover('.central .tools button:first-child');
+    const at = await p.locator('.central .tools button:first-child').boundingBox();
+    await p.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
     await p.mouse.down();
     await p.waitForTimeout(1150);
     await p.mouse.up();
@@ -375,7 +464,7 @@ async function live() {
 }
 
 const all = {
-  klicken: () => whole(0, false), tippen: () => whole(1, true), spaet: () => whole(3, false), schrecklich: awful, abbruch: abort, echt: live, rand: edges,
+  klicken: () => whole(0, false), tippen: () => whole(1, true), spaet: () => whole(3, false), schrecklich: awful, abbruch: abort, echt: () => live(), echthandy: () => live({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 }), rand: edges, tafel: board,
   anfang: () => whole(0, false, '1111'), knapp: () => whole(5, false, 'nose-4 body-3[s2] engine-4 | fin-3@4.6 wing-5@2.5'),
   finger: () => hand(true, 1500, 1), fingerweit: () => hand(true, 2250, -1), wasd: () => hand(false, 1500, -1), wasdweit: () => hand(false, 2250, 1),
   ...Object.fromEntries([[390, 844], [375, 667], [667, 375], [844, 390], [768, 1024], [1280, 800]].map((s) => [s.join('x'), () => sizes([s])]))
@@ -387,7 +476,7 @@ const queue = [...names];
 await Promise.all(Array.from({ length: 3 }, async () => {
   for (let n = queue.shift(); n; n = queue.shift()) {
     const t = Date.now();
-    await all[n]().then((r) => console.log(`ok   ${n}: ${r} (${((Date.now() - t) / 1000).toFixed(0)} s)`), (e) => { failed++; console.log(`FEHLER ${n}: ${e.message.slice(0, 1500)}\n${(e.stack ?? '').split('\n').filter((l) => l.includes('check-zentrale')).slice(0, 3).join('\n')}`); });
+    await (all[n] ?? (() => sizes([n.split('x').map(Number)])))().then((r) => console.log(`ok   ${n}: ${r} (${((Date.now() - t) / 1000).toFixed(0)} s)`), (e) => { failed++; console.log(`FEHLER ${n}: ${e.message.slice(0, 1500)}\n${(e.stack ?? '').split('\n').filter((l) => l.includes('check-zentrale')).slice(0, 3).join('\n')}`); });
   }
 }));
 if (errors.length) console.log('Seitenfehler:', [...new Set(errors)].join('\n').slice(0, 3000));

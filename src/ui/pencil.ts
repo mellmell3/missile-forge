@@ -103,7 +103,7 @@ export function ring(r: number, seed = 1, thick = 2, turns = 1.06): Ink {
   const rnd = noise(seed);
   const [a, b, c] = [rnd() * 6, rnd() * 6, rnd() * 6];
   const line: number[] = [];
-  const n = Math.max(20, Math.round(r / 3));
+  const n = Math.max(26, Math.round(r / 1.6));
   for (let i = 0; i <= n * turns; i++) {
     const t = (i / n) * Math.PI * 2 - 1.9;
     const q = r * (1 + 0.035 * Math.sin(t + a) * Math.min(1, 26 / r) + 0.02 * Math.sin(2 * t + b) * Math.min(1, 40 / r)) + (i / n) * Math.min(1.6, r * 0.09) + 0.35 * Math.sin(t * 9 + c);

@@ -191,6 +191,10 @@
 149. Spitzenkamera wie ein echtes Videobild: Rauschen, Bild reisst beim Einschlag ab
 150. Schiffe leben: drehende Radare, Flaggen, Leute an Deck, Bugwelle nach Tempo
 151. Schichten hängen zusammen: wer entkommt, kommt später zurück
+152. Radarröhre wie im Kalten Krieg: blauer Blitz, gelbes Nachleuchten, Peilring
+153. Tafel aus beleuchtetem Kunststoff, mit Fettstift nachgeführt
+154. Schreibmaschine tippt jeden Funkspruch aufs Papier
+155. Einsatzbefehl, Seekarte und Log auf Papier, Note mit dem Buntstift
 
 # Fahrplan: alles, Schritt für Schritt
 
@@ -201,19 +205,21 @@
 | 1.3 | Raketen-Baukasten (fertig) | 14, 90, 93, 95, 98 |
 | 1.4 | Mehr Teile, alles anpassbar (fertig) | 21, 91, 111, 114, 115, 119, 120 |
 | 1.5 | Zentrale: Radar, Funk, Start von der Basis (fertig) | 84, 85, 129, 130, 131, 132, 133, 134, 135, 136 |
-| 1.6 | Flugzeuge auf dem Radar, mehr Basis | 86, 87, 88, 137, 138 |
-| 1.7 | Bauen mit Ziel | 20, 99, 100, 101, 105, 112, 113, 128 |
-| 1.8 | Rakete verfeinern | 89, 92, 94, 96, 97, 102, 103, 104, 116, 117, 118, 121, 122, 123, 124 |
-| 1.9 | Genauer treffen | 37, 48, 78, 82, 106, 107, 127 |
-| 2.0 | Grössere Schiffe, Teile verbessern | 25, 32, 33 |
-| 2.1 | Anflug und Abwehr | 40, 41, 42, 79, 83, 108, 125 |
-| 2.2 | Neue Gegner | 34, 35, 44, 80, 109, 110 |
-| 2.3 | Welt | 52, 53, 54, 58, 126 |
-| 2.4 | Endgegner und Spezialspitzen | 15, 16, 36, 43 |
-| 2.5 | Werkstatt und Hangar | 17, 19, 22, 26, 49, 50, 81 |
-| 2.6 | Aufträge und Belohnung | 10, 11, 24, 55, 56, 57, 59, 60, 61 |
-| 2.7 | Extras | 4, 6, 27, 51, 62, 63, 70, 71 |
+| 1.6 | Radarraum: Röhre, Tafel, Schreibmaschine (fertig) | 152, 153, 154, 155 |
+| 1.7 | Selbst hinschauen: Fernglas, Rampe, echte Nacht | 139, 142, 146, 147, 150 |
+| 1.8 | Flugzeuge auf dem Radar, mehr Basis | 86, 87, 88, 137, 138 |
+| 1.9 | Bauen mit Ziel | 20, 99, 100, 101, 105, 112, 113, 128 |
+| 2.0 | Rakete verfeinern | 89, 92, 94, 96, 97, 102, 103, 104, 116, 117, 118, 121, 122, 123, 124 |
+| 2.1 | Genauer treffen | 37, 48, 78, 82, 106, 107, 127 |
+| 2.2 | Grössere Schiffe, Teile verbessern | 25, 32, 33 |
+| 2.3 | Anflug und Abwehr | 40, 41, 42, 79, 83, 108, 125 |
+| 2.4 | Neue Gegner | 34, 35, 44, 80, 109, 110 |
+| 2.5 | Welt | 52, 53, 54, 58, 126 |
+| 2.6 | Endgegner und Spezialspitzen | 15, 16, 36, 43 |
+| 2.7 | Werkstatt und Hangar | 17, 19, 22, 26, 49, 50, 81 |
+| 2.8 | Aufträge und Belohnung | 10, 11, 24, 55, 56, 57, 59, 60, 61 |
+| 2.9 | Extras | 4, 6, 27, 51, 62, 63, 70, 71 |
 
-Noch nicht eingeplant: 139 bis 151.
+Noch nicht eingeplant: 140, 141, 143, 144, 145, 148, 149, 151.
 Boris entscheidet später: 64 (braucht einen Server) und der Name (72 bis 75).
 Ersetzt durch eine andere Wahl: 3 (statt 2), 46 (statt 45), 66 und 67 (statt 65).
