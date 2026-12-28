@@ -43,6 +43,13 @@ test('Dauergeräusche folgen dem Geschehen und verstummen von selbst', () => {
   assert.ok(after.engine.gain === 0 && after.wind.gain === 0 && after.sea.gain > 0);
 });
 
+test('In der Zentrale trägt der Raumton, die Musik tritt zurück; im Flug ist er weg', () => {
+  const inside = levels({ ...calm, place: 'central' });
+  assert.ok(inside.room.gain > inside.music.gain * 2 && inside.sea.gain === 0 && inside.jet.gain === 0);
+  assert.ok(inside.music.gain < levels({ ...calm, place: 'workshop' }).music.gain / 3);
+  assert.equal(levels(calm).room.gain, 0);
+});
+
 test('weiter weg ist leiser und dumpfer', () => {
   const list = [0, 100, 400, 1500].map((d) => distant(120, d));
   assert.deepEqual(list[0], { gain: 1, cut: 15000 });

@@ -31,6 +31,24 @@ function blast(seconds: number, deep: number, seed: number): Clip {
 const METAL = [[1, 1, 1], [1.59, 0.62, 0.8], [2.44, 0.5, 0.62], [3.71, 0.36, 0.45], [5.13, 0.24, 0.32]] as const;
 const metal = (f: number, decay: number) => METAL.map(([k, a, d]) => [f * k, a, decay * d] as const);
 
+/** Haften und Rutschen: unregelmässige kleine Rucke bringen Leder, Holz oder Stahl zum Klingen */
+function creak(t: Track, at: number, seconds: number, rate: (x: number) => number, bodies: readonly (readonly [tone: number, q: number, level: number])[], level: number): void {
+  const jerks = new Float32Array(t.data.length);
+  const from = Math.round(at * t.rate);
+  const n = Math.min(jerks.length - from, Math.round(seconds * t.rate));
+  let phase = 1;
+  let grip = 1;
+  for (let i = 0; i < n; i++) {
+    const x = i / n;
+    phase += (rate(x) * grip) / t.rate;
+    if (phase < 1) continue;
+    phase -= 1;
+    grip = 0.72 + 0.56 * t.rnd();
+    jerks[from + i] = (0.45 + 0.55 * t.rnd()) * Math.sin(Math.PI * Math.min(1, x * 0.98 + 0.02)) ** 0.55;
+  }
+  for (const [tone, q, amp] of bodies) t.add(t.filter(jerks, 'band', tone, q), level * amp * q);
+}
+
 export const RECIPES = {
   /** Einschlag auf dem Schiff oder im Wasser */
   blast: () => blast(3.6, 1, 11),
@@ -245,6 +263,99 @@ export const RECIPES = {
     const swell = (x: number) => 0.55 + 0.3 * Math.sin((6.2832 * x) / 5) + 0.15 * Math.sin((6.2832 * x) / 2.5 + 2);
     t.add(t.filter(n, 'low', 480), (x) => 1.1 * swell(x)).add(t.filter(n, 'band', 1500, 0.5), (x) => 0.3 * swell(x + 0.7) ** 2).add(t.filter(n, 'low', 95), 0.9);
     return endless(t, 0.8, 0.9);
+  },
+  /** Bordstuhl: Leder gibt nach, der Fuss am Boden arbeitet */
+  seat: () => {
+    const t = new Track(RATE, 1.7, 211);
+    const n = t.noise();
+    const leather = [[430, 6, 0.8], [905, 9, 1], [1620, 10, 0.55], [2750, 8, 0.22]] as const;
+    creak(t, 0.05, 0.62, (x) => 46 + 62 * x ** 1.4, leather, 1);
+    creak(t, 0.86, 0.4, (x) => 104 - 46 * x, leather, 0.62);
+    t.add(t.filter(n, 'low', 190), (x) => 0.9 * hit(0.09, 0.03, 0.02)(x) + 0.5 * hit(0.07, 0.03, 0.84)(x));
+    t.add(t.filter(n, 'band', 1300, 0.6), (x) => 0.07 * hit(0.3, 0.12, 0.02)(x) + 0.05 * hit(0.22, 0.1, 0.8)(x));
+    t.ring(0.7, metal(265, 0.05), 0.16);
+    return once(t, 0.85, 0.2);
+  },
+  /** Drehgelenk: kurzes, trockenes Quietschen und ein Klack */
+  swivel: () => {
+    const t = new Track(RATE, 1.05, 223);
+    const joint = [[690, 13, 1], [1380, 15, 0.6], [2110, 14, 0.4]] as const;
+    creak(t, 0.03, 0.34, (x) => 150 + 90 * Math.sin(Math.PI * x), joint, 0.8);
+    creak(t, 0.47, 0.22, (x) => 190 - 70 * x, joint, 0.55);
+    t.ring(0.74, metal(236, 0.06), 0.5).ring(0.76, metal(410, 0.035), 0.25);
+    t.add(t.filter(t.noise(), 'low', 420), hit(0.03, 0.002, 0.74));
+    return once(t, 0.82, 0.12);
+  },
+  /** Der Rumpf arbeitet in der Dünung: tiefes, langes Ächzen aus den Spanten */
+  hull: () => {
+    const t = new Track(RATE, 5.2, 227);
+    const plate = [[74, 5, 0.9], [128, 8, 1], [211, 10, 0.8], [343, 12, 0.5], [566, 12, 0.24]] as const;
+    creak(t, 0.1, 2.3, (x) => 13 + 13 * Math.sin(Math.PI * x) ** 2, plate, 1);
+    creak(t, 2.7, 1.3, (x) => 24 - 11 * x, plate, 0.6);
+    // Nachhall durch leere Gänge
+    for (const [delay, back] of [[0.137, 0.4], [0.211, 0.33], [0.317, 0.24]] as const) {
+      const d = Math.round(delay * RATE);
+      for (let i = d; i < t.data.length; i++) t.data[i] = t.data[i]! + t.data[i - d]! * back;
+    }
+    t.ring(3.9, metal(96, 0.3), 0.14);
+    return once(t, 0.85, 0.7);
+  },
+  /** jemand steigt nebenan die Stahltreppe hoch, dann fällt das Schott zu */
+  steps: () => {
+    const t = new Track(RATE, 4.4, 229);
+    const n = t.noise();
+    const far = (at: number, level: number, tone: number) => {
+      t.ring(at, metal(tone, 0.07), level * 0.4);
+      t.add(t.filter(n, 'low', 340), (x) => level * 0.8 * hit(0.045, 0.004, at)(x));
+    };
+    [0.1, 0.49, 0.9, 1.28, 1.71, 2.08].forEach((at, i) => far(at, 0.5 + 0.08 * i, i % 2 ? 171 : 156));
+    t.ring(2.95, metal(83, 0.34), 0.9).ring(2.99, metal(124, 0.2), 0.5);
+    t.add(t.filter(n, 'low', 230), (x) => 1.7 * hit(0.12, 0.005, 2.95)(x));
+    // die Hebel des Schotts
+    t.ring(3.42, metal(296, 0.05), 0.3).ring(3.6, metal(271, 0.05), 0.25);
+    const dull = t.filter(t.data, 'low', 1100);
+    t.data.set(dull);
+    return once(t, 0.85, 0.5);
+  },
+  /** ein Stift rollt über das Pult bis an die Schlingerleiste */
+  rattle: () => {
+    const t = new Track(RATE, 1.5, 233);
+    const clicks = new Float32Array(t.data.length);
+    for (let x = 0.03, gap = 0.085; x < 0.98; x += gap) {
+      clicks[Math.round(x * RATE)] = (0.5 + 0.3 * t.rnd()) * (0.5 + x * 0.5);
+      gap = Math.max(0.03, gap * 0.93) * (0.94 + 0.12 * t.rnd());
+    }
+    t.add(t.filter(clicks, 'band', 2300, 3), 5).add(t.filter(clicks, 'band', 940, 4), 4);
+    t.ring(1.02, metal(890, 0.03), 0.6).ring(1.1, metal(870, 0.025), 0.25);
+    return once(t, 0.8, 0.15);
+  },
+  /** Gemurmel aus dem Bordlautsprecher, absichtlich unverständlich */
+  voices: () => {
+    const t = new Track(RATE, 3.1, 239);
+    const syllables = Array.from({ length: 11 }, (_, i) => ({ at: 0.26 + i * 0.215 + (i > 5 ? 0.24 : 0) + 0.03 * t.rnd(), long: 0.1 + 0.08 * t.rnd(), a: 330 + 420 * t.rnd(), b: 950 + 1100 * t.rnd(), up: 0.6 + 0.4 * t.rnd() }));
+    const now = (x: number) => syllables.findLast((s) => x >= s.at) ?? syllables[0]!;
+    const voice = t.tone((x) => 118 - 7 * x + 9 * Math.sin(x * 7.3) + 5 * Math.sin(x * 19), (p) => Math.exp(-2.6 * (p / 6.2832)) * Math.sin(p * 0.5) - 0.19);
+    const breath = t.noise();
+    const loud = (x: number) => {
+      const s = now(x);
+      const y = (x - s.at) / s.long;
+      return y > 0 && y < 1.7 ? s.up * Math.sin((Math.PI * y) / 1.7) ** 0.8 : 0;
+    };
+    t.add(t.filter(voice, 'band', (x) => now(x).a, 4), (x) => 1.5 * loud(x)).add(t.filter(voice, 'band', (x) => now(x).b, 6), (x) => 1.1 * loud(x));
+    t.add(t.filter(breath, 'band', 1900, 0.8), (x) => 0.05 + 0.12 * loud(x + 0.05));
+    // kleiner Blechlautsprecher, mit Knacken am Anfang und am Ende
+    t.data.set(t.filter(t.filter(t.data, 'high', 420), 'low', 2300));
+    t.add(t.filter(breath, 'band', 1500, 0.7), (x) => 0.7 * hit(0.018, 0.002, 0.08)(x) + 0.8 * hit(0.03, 0.002, 2.94)(x));
+    return once(t.drive(1.6), 0.8, 0.08);
+  },
+  /** Raumton: Lüftung, Umformer der Geräte, ganz unten die Hilfsmaschine */
+  room: () => {
+    const t = new Track(RATE, 9, 241);
+    const n = t.noise();
+    t.add(t.filter(n, 'band', 310, 0.7), (x) => 0.9 + 0.08 * Math.sin((6.2832 * x) / 4)).add(t.filter(n, 'band', 880, 0.6), 0.34).add(t.filter(n, 'high', 3200), 0.035).add(t.filter(n, 'low', 90), 0.8);
+    // ganze Schwingungen je Sekunde, damit die Schleife ohne Schwebung schliesst
+    for (const [f, level] of [[50, 0.1], [100, 0.12], [150, 0.05], [237, 0.05], [400, 0.045], [800, 0.012]] as const) t.add(t.tone(() => f), level);
+    return endless(t, 1, 0.8);
   },
   music: () => ({ rate: MUSIC_RATE, data: score('calm'), loop: true }),
   tension: () => ({ rate: MUSIC_RATE, data: score('tense'), loop: true })

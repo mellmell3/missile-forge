@@ -24,7 +24,7 @@ const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile:
 const press = (p, touch) => (sel) => (touch ? p.tap(sel) : p.click(sel));
 /** Kontakt auf dem Schirm antippen, dort wo ihn der Strahl zuletzt gesehen hat */
 const pick = async (p, id, touch) => {
-  const at = await p.evaluate((n) => { const r = document.querySelector('.central canvas').getBoundingClientRect(); const s = game.central.spot(n); return s && { x: r.left + s.x, y: r.top + s.y }; }, id);
+  const at = await p.evaluate((n) => { const r = document.querySelector('.central .screen canvas').getBoundingClientRect(); const s = game.central.spot(n); return s && { x: r.left + s.x, y: r.top + s.y }; }, id);
   if (!at) return false;
   for (let i = 0; i < 4; i++) {
     await (touch ? p.touchscreen.tap(at.x, at.y) : p.mouse.click(at.x, at.y));
@@ -332,6 +332,13 @@ async function sizes(list) {
         for (const o of parts) if (o !== e) { const q = box(o); if (Math.min(r.right, q.right) - Math.max(r.left, q.left) > 1 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 1) out.push(`${name}: ${e.className} liegt über ${o.className}`); }
       }
     }
+    // nichts vom gemalten Raum fängt den Finger ab
+    if (!cover && root.matches('.central')) for (const e of root.querySelectorAll('button')) {
+      const r = box(e);
+      if (!r.width || getComputedStyle(e).visibility === 'hidden' || e.disabled) continue;
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (!hit || !e.contains(hit)) out.push(`${name}: über «${(e.ariaLabel ?? e.textContent).trim()}» liegt ${hit?.className || hit?.tagName}`);
+    }
     const desk = root.querySelector('.desk'), top = root.querySelector('.top');
     if (!cover && desk?.firstElementChild && top) {
       const r = box(desk.firstElementChild), q = box(top);
@@ -456,14 +463,56 @@ async function live(options) {
     await p.mouse.up();
     assert.equal(await p.evaluate('game.save.sound'), !before, 'Tondruck zählt');
   }
-  await p.waitForFunction('game.sound.state().ready === 26', null, { timeout: 9000 });
+  await p.waitForFunction('game.sound.state().ready === 33', null, { timeout: 9000 });
   assert.ok(await p.evaluate('game.central.shift.time') > 3);
   await p.keyboard.press('KeyM');
   await close();
   return `läuft mit echter Uhr, ${mean.toFixed(1)} ms je Bild`;
 }
 
+/** An Bord: Sitz und Rumpf melden sich ab und zu, im Flug nie; Lampe und Zeiger bewegen sich, Ton läuft wirklich */
+async function aboard() {
+  const { p, close } = await open();
+  await p.evaluate("game.build('4333'); game.save.grades = [5, 5, 5]; window.heard = []; { const real = game.sound.aboard; game.sound.aboard = (c) => { heard.push({ ...c, t: game.central.shift.time }); real(c); }; }");
+  await p.click('.post');
+  await p.waitForFunction('game.sound.state().ready === 33', null, { timeout: 9000 });
+  await p.waitForFunction('game.sound.state().loops.room > 0.03 && game.sound.state().loops.music < 0.09', null, { timeout: 6000 });
+  const swing = () => p.evaluate("['.bulb', '.clino i'].map((s) => document.querySelector(s).style.transform)");
+  const before = await swing();
+  await p.click('.central [data-primary]');
+  await p.waitForFunction("heard.some((c) => c.clip === 'seat')", null, { timeout: 4000 });
+  const after = await swing();
+  assert.ok(before.every((t, i) => t && t !== after[i]), 'Lampe und Neigungsmesser schwanken');
+  await p.evaluate('game.renderer.setAnimationLoop(null); game.battle.peace = true; heard.length = 0');
+  const from = await p.evaluate('game.central.shift.time');
+  await p.evaluate(`game.tick(() => game.central.shift.over || game.central.shift.time > ${from} + 90, 100, 1 / 30)`);
+  const list = await p.evaluate('heard');
+  const seat = list.filter((c) => c.clip === 'seat' || c.clip === 'swivel').length;
+  assert.ok(seat >= 2 && seat <= 8, `Sitz ${seat}-mal in 90 s`);
+  assert.ok(list.length <= 22, `${list.length} Geräusche in 90 s sind zu viel`);
+  // Schuss: im Flug ist der Raum still, danach sitzt man wieder am Pult
+  await p.evaluate(`{ const c = game.central.shift.contacts.find((e) => !e.fate); Object.assign(c, { ship: 'trawler', x: 200, z: -2200, hp: 50, speed: 2 }); }`);
+  await tick(p, 5);
+  await p.evaluate("game.central.select(game.central.shift.contacts.find((e) => e.x === 200 || (Math.hypot(e.x, e.z) < 2400 && !e.fate)).id); heard.length = 0; game.pilot.on = true");
+  await p.click('.fire');
+  await p.evaluate("game.run(() => game.battle.phase !== 'fly', 60); game.run(() => false, 0.3)");
+  assert.equal(await p.evaluate('heard.length'), 0, 'im Flug kein Sitz');
+  await p.waitForSelector('.sheet .go');
+  await p.click('.sheet .go');
+  await p.evaluate('game.renderer.setAnimationLoop(null)');
+  await tick(p, 1.2);
+  assert.equal(await p.evaluate("heard[0]?.clip"), 'seat', 'zurück am Pult knarrt der Sitz');
+  await close();
+  // wer Bewegung abgestellt hat, bekommt keine
+  const still = await open({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+  await still.p.evaluate("game.build('4333'); game.watch(0); game.tick(() => false, 3)");
+  assert.deepEqual(await still.p.evaluate("['.bulb', '.clino i'].map((s) => document.querySelector(s).style.transform)"), ['', '']);
+  await still.close();
+  return `Sitz ${seat}-mal, ${list.length} Geräusche in 90 s (${[...new Set(list.map((c) => c.clip))].join(', ')}), im Flug still`;
+}
+
 const all = {
+  bord: aboard,
   klicken: () => whole(0, false), tippen: () => whole(1, true), spaet: () => whole(3, false), schrecklich: awful, abbruch: abort, echt: () => live(), echthandy: () => live({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 }), rand: edges, tafel: board,
   anfang: () => whole(0, false, '1111'), knapp: () => whole(5, false, 'nose-4 body-3[s2] engine-4 | fin-3@4.6 wing-5@2.5'),
   finger: () => hand(true, 1500, 1), fingerweit: () => hand(true, 2250, -1), wasd: () => hand(false, 1500, -1), wasdweit: () => hand(false, 2250, 1),

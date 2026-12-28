@@ -118,6 +118,7 @@ const central = createCentral({
     toWorkshop();
   },
   heard: (kind) => sound.tap(kind),
+  aboard: (cue) => sound.aboard(cue),
   sound: () => toggleSound(),
   booked: (level, result) => {
     bookShift(save, level, result.grade, result.coins);
@@ -378,9 +379,10 @@ function frame(now: number): void {
   draw(now, dt);
 }
 const bench = { place: 'workshop', jet: Infinity, tier: 0, thrust: 0, speed: 0, nose: 0, tense: false } as const;
+const inside = { ...bench, place: 'central' } as const;
 function draw(now: number, dt: number): void {
   if (sound.held !== paused) sound.held = paused;
-  sound.update(screen === 'battle' ? battle.ear() : bench);
+  sound.update(screen === 'battle' ? battle.ear() : screen === 'central' ? inside : bench);
   if (screen === 'central') return central.update(dt);
   if (screen === 'workshop') {
     workshop.update(now / 1000, dt);

@@ -14,7 +14,7 @@ try {
   await p.waitForFunction('window.game', null, { timeout: 20000 });
   console.log('vor dem ersten Tippen:', await p.evaluate('game.sound.state().context'));
   await p.click('.tabs button:nth-child(2)');
-  await p.waitForFunction('game.sound.state().ready === 26', null, { timeout: 9000 });
+  await p.waitForFunction('game.sound.state().ready === 33', null, { timeout: 9000 });
   await p.waitForTimeout(900);
   console.log('Werkstatt:', await p.evaluate('JSON.stringify(game.sound.state())'));
   await p.evaluate(`(() => {

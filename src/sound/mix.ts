@@ -3,7 +3,7 @@ import type { ClipName } from './recipes.ts';
 
 /** Was gerade zu hören sein soll; wird jeden Frame neu gesetzt, darum bleibt nie etwas hängen. */
 export interface Scene {
-  place: 'workshop' | 'battle';
+  place: 'workshop' | 'battle' | 'central';
   /** Meter vom Ohr zum Flugzeug, Infinity = weg */
   jet: number;
   /** 0 = altes, 3 = neuestes Flugzeug */
@@ -16,8 +16,8 @@ export interface Scene {
   /** unter Beschuss oder im Anflug */
   tense: boolean;
 }
-export type LoopName = 'jet' | 'engine' | 'wind' | 'sea' | 'music' | 'tension';
-export const LOOPS: readonly LoopName[] = ['jet', 'engine', 'wind', 'sea', 'music', 'tension'];
+export type LoopName = 'jet' | 'engine' | 'wind' | 'sea' | 'room' | 'music' | 'tension';
+export const LOOPS: readonly LoopName[] = ['jet', 'engine', 'wind', 'sea', 'room', 'music', 'tension'];
 export interface Level { gain: number; pitch: number }
 
 export function levels(s: Scene): Record<LoopName, Level> {
@@ -28,7 +28,9 @@ export function levels(s: Scene): Record<LoopName, Level> {
     engine: { gain: air ? 0.21 * s.thrust * (1 - 0.45 * s.nose) : 0, pitch: 0.86 + 0.16 * fast },
     wind: { gain: air && s.speed > 0 ? 0.11 * fast * (0.35 + 0.9 * s.nose) : 0, pitch: 0.8 + 0.3 * fast },
     sea: { gain: air ? (s.speed > 0 ? 0.04 : 0.17) : 0, pitch: 1 },
-    music: { gain: air ? (s.tense ? 0 : 0.1) : 0.17, pitch: 1 },
+    // in der Zentrale trägt der Raum, die Musik ist kaum mehr da
+    room: { gain: s.place === 'central' ? 0.05 : 0, pitch: 1 },
+    music: { gain: air ? (s.tense ? 0 : 0.1) : s.place === 'central' ? 0.02 : 0.17, pitch: 1 },
     tension: { gain: air && s.tense ? 0.16 : 0, pitch: 1 }
   };
 }

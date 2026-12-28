@@ -17,6 +17,8 @@ export interface Scope {
   draw(shift: Shift, view: { range: number; need?: number; chosen: number | null; plan: boolean; time: number }): void;
   /** Kontakt unter dem Finger, x/y in CSS-Pixeln der Fläche; mehrfaches Tippen wechselt zwischen nahen */
   pick(shift: Shift, x: number, y: number, chosen: number | null): number | null;
+  /** Röhre mit Peilring: Mitte und Aussenrand in CSS-Pixeln der Fläche */
+  dial(): { x: number; y: number; r: number };
   /** zuletzt gesehener Ort */
   seen(c: Contact): Mark | undefined;
   /** Ort auf dem Schirm in Pixeln; null = noch nie überstrichen */
@@ -488,6 +490,7 @@ export function createScope(): Scope {
       const m = marks.get(c.id);
       return m ? { x: X(m.x), y: Y(m.z) } : null;
     },
+    dial: () => ({ x: ox, y: oy, r: REACH * k + 4 + rim }),
     seen: (c) => marks.get(c.id)
   };
 }

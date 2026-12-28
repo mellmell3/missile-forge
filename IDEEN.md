@@ -196,6 +196,23 @@
 154. Schreibmaschine tippt jeden Funkspruch aufs Papier
 155. Einsatzbefehl, Seekarte und Log auf Papier, Note mit dem Buntstift
 
+**An Bord**
+156. Zentrale im Schiff: Stahlwand, Rohre, Kabel, Schott, Lampe im Schutzkorb
+157. Schiffsuhr und Neigungsmesser, Zeiger und Lampe schwanken mit den Wellen
+158. Geräusche an Bord: Sitz knarrt, Rumpf ächzt, Lüftung, Schritte, Stimmen
+159. Hinter der Tafel steht jemand und schreibt in Spiegelschrift
+160. Start vom Deck: Die Rakete fliegt vom eigenen Schiff los statt von der Mole
+161. Sturmnacht: Der Raum schwankt stark, Wellen stören das Radar
+162. Treffer an Bord: Licht fällt aus, Notlampe, Radar kurz weg
+163. Gefechtsalarm: Glocke, Schott zu, alle auf Posten
+164. Ausguck meldet über den Lautsprecher, was er mit dem Fernglas sieht
+165. Funkpeiler: zeigt, ob eine Antwort wirklich von diesem Schiff kommt
+166. Eigenes Schiff drehen: ausweichen oder besser zielen
+167. Horchraum: U-Boote am Geräusch erkennen
+168. Eigenes Schiff ausbauen: besseres Radar, mehr Raketen, zweite Rampe
+169. Schaden selbst beheben: Sicherung wechseln, Radar neu starten
+170. Schiffsglocke schlägt die Wachen, am Ende kommt die Ablösung
+
 # Fahrplan: alles, Schritt für Schritt
 
 | Stand | Thema | Nummern |
@@ -206,20 +223,21 @@
 | 1.4 | Mehr Teile, alles anpassbar (fertig) | 21, 91, 111, 114, 115, 119, 120 |
 | 1.5 | Zentrale: Radar, Funk, Start von der Basis (fertig) | 84, 85, 129, 130, 131, 132, 133, 134, 135, 136 |
 | 1.6 | Radarraum: Röhre, Tafel, Schreibmaschine (fertig) | 152, 153, 154, 155 |
-| 1.7 | Selbst hinschauen: Fernglas, Rampe, echte Nacht | 139, 142, 146, 147, 150 |
-| 1.8 | Flugzeuge auf dem Radar, mehr Basis | 86, 87, 88, 137, 138 |
-| 1.9 | Bauen mit Ziel | 20, 99, 100, 101, 105, 112, 113, 128 |
-| 2.0 | Rakete verfeinern | 89, 92, 94, 96, 97, 102, 103, 104, 116, 117, 118, 121, 122, 123, 124 |
-| 2.1 | Genauer treffen | 37, 48, 78, 82, 106, 107, 127 |
-| 2.2 | Grössere Schiffe, Teile verbessern | 25, 32, 33 |
-| 2.3 | Anflug und Abwehr | 40, 41, 42, 79, 83, 108, 125 |
-| 2.4 | Neue Gegner | 34, 35, 44, 80, 109, 110 |
-| 2.5 | Welt | 52, 53, 54, 58, 126 |
-| 2.6 | Endgegner und Spezialspitzen | 15, 16, 36, 43 |
-| 2.7 | Werkstatt und Hangar | 17, 19, 22, 26, 49, 50, 81 |
-| 2.8 | Aufträge und Belohnung | 10, 11, 24, 55, 56, 57, 59, 60, 61 |
-| 2.9 | Extras | 4, 6, 27, 51, 62, 63, 70, 71 |
+| 1.7 | Zentrale im Schiff, Geräusche an Bord (fertig) | 156, 157, 158, 159 |
+| 1.8 | Selbst hinschauen: Fernglas, Rampe, echte Nacht | 139, 142, 146, 147, 150 |
+| 1.9 | Flugzeuge auf dem Radar, mehr Basis | 86, 87, 88, 137, 138 |
+| 2.0 | Bauen mit Ziel | 20, 99, 100, 101, 105, 112, 113, 128 |
+| 2.1 | Rakete verfeinern | 89, 92, 94, 96, 97, 102, 103, 104, 116, 117, 118, 121, 122, 123, 124 |
+| 2.2 | Genauer treffen | 37, 48, 78, 82, 106, 107, 127 |
+| 2.3 | Grössere Schiffe, Teile verbessern | 25, 32, 33 |
+| 2.4 | Anflug und Abwehr | 40, 41, 42, 79, 83, 108, 125 |
+| 2.5 | Neue Gegner | 34, 35, 44, 80, 109, 110 |
+| 2.6 | Welt | 52, 53, 54, 58, 126 |
+| 2.7 | Endgegner und Spezialspitzen | 15, 16, 36, 43 |
+| 2.8 | Werkstatt und Hangar | 17, 19, 22, 26, 49, 50, 81 |
+| 2.9 | Aufträge und Belohnung | 10, 11, 24, 55, 56, 57, 59, 60, 61 |
+| 3.0 | Extras | 4, 6, 27, 51, 62, 63, 70, 71 |
 
-Noch nicht eingeplant: 140, 141, 143, 144, 145, 148, 149, 151.
+Noch nicht eingeplant: 140, 141, 143, 144, 145, 148, 149, 151, 160 bis 170.
 Boris entscheidet später: 64 (braucht einen Server) und der Name (72 bis 75).
 Ersetzt durch eine andere Wahl: 3 (statt 2), 46 (statt 45), 66 und 67 (statt 65).

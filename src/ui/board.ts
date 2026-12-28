@@ -3,6 +3,7 @@
  * Ein Zeichner führt sie nach, darum erscheint alles Strich für Strich und eine Zelle nach der andern.
  */
 import { h } from './dom.ts';
+import { createPlotter } from './plotter.ts';
 import { PENS, script, stroke, trace, wax, type Ink } from './pencil.ts';
 
 export type Column = 'nr' | 'bearing' | 'km' | 'speed' | 'course' | 'code' | 'answer' | 'reply';
@@ -21,7 +22,7 @@ export interface Board {
   /** was auf der Tafel stehen soll */
   sync(rows: Row[], chosen: number | null): void;
   /** schreibt weiter; true, wenn gerade ein Wort anfängt */
-  update(dt: number): boolean;
+  update(dt: number, roll?: number): boolean;
   /** alles fertig schreiben */
   settle(): void;
   /** Kontakt in der Zeile unter dem Finger */
@@ -45,8 +46,9 @@ interface Job { slot: number; column: Column | 'line'; ink: Ink; x: number; y: n
 export function createBoard(): Board {
   const glass = h('canvas');
   const sheet = h('canvas');
+  const plotter = createPlotter();
   const mark = h('div.lit', { hidden: true });
-  const root = h('div.wall', { 'aria-label': 'Tafel' }, mark, glass, sheet);
+  const root = h('div.wall', { 'aria-label': 'Tafel' }, plotter.canvas, mark, glass, sheet);
   const under = glass.getContext('2d')!;
   const ctx = sheet.getContext('2d')!;
   let w = 0;
@@ -181,6 +183,7 @@ export function createBoard(): Board {
       columns = w < 470 ? SLIM : WIDE;
       head = hh > 260 ? 24 : 19;
       line = Math.min(40, (hh - head - 6) / slots.length);
+      plotter.resize(w, hh);
       print();
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       jobs = [];
@@ -224,9 +227,12 @@ export function createBoard(): Board {
         showMark();
       } else if (marked !== null && mark.hidden) showMark();
     },
-    update(dt) {
+    update(dt, roll = 0) {
       time += dt;
       let began = false;
+      const now = jobs[0];
+      // die Hand hinter dem Glas ist dort, wo gerade geschrieben wird
+      plotter.draw(dt, now ? { x: now.x + (now.done / Math.max(1, now.ink.length)) * now.ink.width, y: now.y + size() / 2 } : null, roll);
       // etwa zehn Zeichen in der Sekunde, bei viel Arbeit schneller
       let left = dt * (330 + 130 * jobs.length);
       while (jobs.length && left > 0) {

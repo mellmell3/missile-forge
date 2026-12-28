@@ -109,6 +109,26 @@ try {
       await p.evaluate("game.build('nose-2 charge-2 body-2 body-2 engine-2 | fin-3@4.6 wing-3@2.8'); game.pilot.on = game.battle.peace = true; game.go('corvette'); game.run(() => game.battle.carry === 0, 40); game.run(() => false, 0.75)");
       await p.waitForTimeout(500); await snap();
     },
+    '1.7': async () => {
+      await p.setViewportSize({ width: 1280, height: 720 });
+      const late = 's.contacts.filter((c) => c.fate).length > 1 && s.contacts.filter((c) => !c.fate).length > 3 && s.lines.length > 12';
+      const latest = "(() => { const s = game.central.shift; const id = s.lines.at(-1).id; if (s.contacts.some((c) => c.id === id && !c.fate)) game.central.select(id); game.central.update(0.016); })()";
+      await p.evaluate("game.save.sunk = { dinghy: 1 }; game.build('nose-6 body-2 body-3 engine-4 | fin-2@5.7 wing-5@2.72'); game.watch(4)");
+      await p.waitForTimeout(250);
+      await p.evaluate('game.pilot.on = true; game.tick(() => false, 2)');
+      await snap();
+      for (const level of [4, 5]) {
+        if (level === 5) await p.evaluate('game.toWorkshop(); game.watch(5)');
+        await p.click('.central [data-primary]');
+        await play(late, 8);
+        await p.evaluate(latest);
+        await snap();
+      }
+      await play('false', 9);
+      await p.waitForSelector('.log', { timeout: 3000 });
+      await p.waitForTimeout(1200);
+      await snap();
+    },
     '1.6': async () => {
       await p.setViewportSize({ width: 1280, height: 720 });
       const late = 's.contacts.filter((c) => c.fate).length > 1 && s.contacts.filter((c) => !c.fate).length > 3 && s.lines.length > 12';

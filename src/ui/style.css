@@ -311,10 +311,25 @@ button:disabled { cursor: default; }
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.1 -.42'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='.4'/%3E%3C/svg%3E");
   --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.35 .5' numOctaves='4'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .22 0 0 0 0 .1 0 0 0 .5 -.17'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
   position: absolute; inset: 0; pointer-events: auto; display: grid; grid-template: minmax(0, 1fr) auto / 100%;
-  background: var(--grain), radial-gradient(130% 90% at 50% 0, #3a433d, #1d2320 62%, #101412);
+  background: #1a1f1d;
 }
-/* nachts brennt im Raum nur rotes Licht */
-.central[data-night] { background: var(--grain), radial-gradient(130% 90% at 50% 0, #43302a, #211a18 60%, #100d0c); }
+/* Raum im Schiff: gemalte Wand, davor Lampe, Neigungsmesser, Uhr und Lautsprecher */
+/* z-index 0: eigener Stapel, damit nichts davon über Tafel oder Knöpfe ragt */
+.room { position: absolute; z-index: 0; inset: 0; overflow: hidden; pointer-events: none; }
+.room canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.room::after { content: ''; position: absolute; inset: 0; background: var(--grain); opacity: 0.75; }
+.room > div { position: absolute; z-index: 1; }
+.bulb { transform-origin: 50% 0; will-change: transform; }
+.bulb .glow { position: absolute; left: 50%; top: 58%; width: 520px; height: 420px; margin: -210px 0 0 -260px; background: radial-gradient(closest-side, rgb(255 232 188 / 0.34), rgb(255 226 176 / 0.1) 42%, transparent); }
+.room[data-night] .glow { background: radial-gradient(closest-side, rgb(255 84 46 / 0.4), rgb(255 70 36 / 0.13) 42%, transparent); }
+.clino, .watchface { border-radius: 50%; box-shadow: 0 5px 12px rgb(0 0 0 / 0.6); }
+.clino i { position: absolute; left: calc(50% - 1px); top: 31%; width: 2px; height: 43%; border-radius: 1px; background: #1a1712; transform-origin: 50% 0; box-shadow: 0 0 0 0.4px #1a1712; }
+.clino i::before { content: ''; position: absolute; left: -3px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #d8bc7a, #5f4a20); }
+.watchface i { position: absolute; left: calc(50% - 1.5px); bottom: 50%; width: 3px; height: 23%; border-radius: 2px; background: #eee8d2; transform-origin: 50% 100%; }
+.watchface i:last-child { left: calc(50% - 1px); width: 2px; height: 34%; }
+.squawk i { position: absolute; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: #3a1d10; box-shadow: 0 0 0 1.5px #0d100f, inset 0 1px 1px rgb(0 0 0 / 0.6); }
+.squawk[data-on] i { background: #ffb04a; box-shadow: 0 0 0 1.5px #0d100f, 0 0 11px 2px #ff9a2e; }
+.room[data-night] :is(.clino, .watchface, .squawk) { filter: brightness(0.72) sepia(0.5) hue-rotate(-28deg) saturate(1.5); }
 .central .screen { grid-area: 1 / 1; position: relative; margin-top: var(--head); min-height: 0; }
 .central .screen canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: pointer; }
 .central .title { font: 400 25px/1 var(--label); padding-top: 3px; }
@@ -359,6 +374,7 @@ button:disabled { cursor: default; }
   box-shadow: inset 0 0 0 1.5px rgb(178 240 220 / 0.75), inset 0 0 22px rgb(120 220 190 / 0.32), 0 0 14px rgb(120 220 190 / 0.13);
 }
 .wall canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.wall .plotter { opacity: 0.26; filter: blur(1.4px); }
 .wall .lit { position: absolute; left: 4px; right: 4px; top: 0; background: rgb(245 208 88 / 0.16); box-shadow: inset 3px 0 0 #f5d058; }
 .central:not([data-mode='radar']) :is(.wall, .flip) { display: none; }
 .central:not([data-view='board']) .wall { visibility: hidden; }

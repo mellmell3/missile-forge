@@ -7,11 +7,13 @@ import {
   type Contact, type Query, type Review, type Shift
 } from '../core/shift.ts';
 import { shipById } from '../core/ships.ts';
+import { createAboard, type Cue } from '../core/aboard.ts';
 import type { Save } from '../core/save.ts';
 import { createBoard, type Pen, type Row } from './board.ts';
 import { coins, h, icons } from './dom.ts';
 import type { DutyBrief } from './panel.ts';
 import { ring, script, sketch, tick } from './pencil.ts';
+import { createRoom } from './room.ts';
 import { createScope } from './scope.ts';
 import { createTypist } from './typist.ts';
 
@@ -44,6 +46,8 @@ interface Hooks {
   build(): void;
   home(): void;
   heard(kind: 'click' | 'ping' | 'radio' | 'alarm' | 'type' | 'bell' | 'pencil'): void;
+  /** Geräusch an Bord */
+  aboard(cue: Cue): void;
   sound(): void;
   /** Schicht verbuchen */
   booked(level: number, result: Review): void;
@@ -70,6 +74,8 @@ const brief = (text: string): string => {
 export function createCentral(hooks: Hooks): Central {
   const { save } = hooks;
   const scope = createScope();
+  const room = createRoom();
+  const aboard = createAboard();
   const board = createBoard();
   const paper = createTypist();
   /** gewählte Schicht; frei ist die erste noch nicht bestandene */
@@ -94,7 +100,7 @@ export function createCentral(hooks: Hooks): Central {
   const desk = h('div.console', null, card, asks, fire);
   /** am Handy: Tafel statt Radar */
   const flip = h('button.flip', { type: 'button', onclick: () => turn(root.dataset.view !== 'board') }, 'Tafel');
-  const root = h('div.central', { hidden: true }, h('div.screen', null, scope.canvas), board.root, flip, head, side, sheet);
+  const root = h('div.central', { hidden: true }, room.root, h('div.screen', null, scope.canvas), board.root, flip, head, side, sheet);
   const turn = (on: boolean) => {
     root.dataset.view = on ? 'board' : 'radar';
     flip.textContent = on ? 'Radar' : 'Tafel';
@@ -102,12 +108,37 @@ export function createCentral(hooks: Hooks): Central {
   };
   const range = () => reachOf(statsOf(save.design).range);
 
+  /** Raum neu malen; er richtet sich nach dem, was gerade wo steht */
+  const furnish = () => {
+    if (root.hidden) return;
+    const all = root.getBoundingClientRect();
+    const rect = (e: Element) => {
+      const r = e.getBoundingClientRect();
+      return { x: r.left - all.left, y: r.top - all.top, w: r.width, h: r.height };
+    };
+    const screen = rect(scope.canvas);
+    const tube = scope.dial();
+    room.paint({
+      mode, night: !!shift?.duty.night, screen, desk: rect(side), head: rect(head),
+      dial: mode === 'radar' ? { x: screen.x + tube.x, y: screen.y + tube.y, r: tube.r } : null,
+      flip: flip.offsetParent ? rect(flip) : null,
+      note: mode === 'plan' && side.firstElementChild ? rect(side.querySelector('.order') ?? side) : null
+    });
+  };
+  /** Funk und Alarm gehen vor: Der Raum schweigt so lange */
+  const say = (kind: 'radio' | 'alarm') => {
+    hooks.heard(kind);
+    aboard.hush(kind === 'alarm' ? 2.5 : 1.1);
+    if (kind === 'radio') room.speak(0.9);
+  };
+
   const askButtons = new Map<Query, HTMLButtonElement>(QUERIES.map((q) => [q, h('button.ask', { type: 'button', 'data-ask': q, onclick: () => send(q) }, icons[q](), h('span', null, QUERY_NAMES[q]))]));
   asks.append(...askButtons.values());
 
   const send = (q: Query) => {
     if (!shift || chosen === null || !ask(shift, chosen, q)) return;
-    hooks.heard(q === 'ping' ? 'ping' : 'radio');
+    if (q === 'ping') hooks.heard('ping');
+    else say('radio');
     drawDesk();
   };
   const shoot = () => {
@@ -165,6 +196,8 @@ export function createCentral(hooks: Hooks): Central {
       fresh();
       drawPlan();
       scope.resize();
+      root.toggleAttribute('data-night', !!shift?.duty.night);
+      furnish();
     };
     head.replaceChildren(
       h('button.round', { type: 'button', 'aria-label': 'Zurück', onclick: hooks.home }, icons.left()),
@@ -200,6 +233,8 @@ export function createCentral(hooks: Hooks): Central {
     drawDesk();
     scope.resize();
     board.resize();
+    furnish();
+    aboard.sit();
   };
 
   // Kopf am Radar: bleibt stehen, nur die Werte ändern sich (sonst ginge ein Tipp während des Zeichnens verloren)
@@ -298,11 +333,11 @@ export function createCentral(hooks: Hooks): Central {
       paper.add({ time: clock(s, l.t), id: l.id, way: l.from === 'base' ? 'an' : l.from === 'ship' ? 'von' : 'zu', text: l.text, red: l.tone === 'bad' });
       nextBoard = 0;
       if (l.text === 'Basis getroffen!') {
-        hooks.heard('alarm');
+        say('alarm');
         root.classList.remove('struck');
         void root.offsetWidth;
         root.classList.add('struck');
-      } else if (l.from !== 'base') hooks.heard('radio');
+      } else if (l.from !== 'base') say('radio');
     }
     heardLines = s.lines.length;
   };
@@ -363,6 +398,7 @@ export function createCentral(hooks: Hooks): Central {
       setMode('plan');
       drawPlan();
       scope.resize();
+      furnish();
     },
     resume() {
       root.hidden = false;
@@ -379,6 +415,8 @@ export function createCentral(hooks: Hooks): Central {
       }
       board.settle();
       paper.settle();
+      furnish();
+      aboard.sit();
     },
     hide() {
       root.hidden = true;
@@ -386,6 +424,7 @@ export function createCentral(hooks: Hooks): Central {
     resize() {
       scope.resize();
       board.resize();
+      furnish();
     },
     select(id) {
       chosen = id;
@@ -397,6 +436,10 @@ export function createCentral(hooks: Hooks): Central {
     },
     update(dt) {
       if (!shift) return;
+      const cue = aboard.step(dt);
+      if (cue) hooks.aboard(cue);
+      const [hours, minutes] = clock(shift, shift.time).split(':').map(Number);
+      room.lean(aboard.roll, hours! * 60 + minutes!);
       if (mode === 'radar' && !leaving) {
         const second = Math.floor(shift.time);
         time += dt;
@@ -413,7 +456,7 @@ export function createCentral(hooks: Hooks): Central {
           nextBoard = time + 0.25;
           board.sync(rows(shift), chosen);
         }
-        if (board.update(dt)) hooks.heard('pencil');
+        if (board.update(dt, aboard.roll)) hooks.heard('pencil');
         const typed = paper.update(dt);
         if (typed) hooks.heard(typed === 'line' ? 'type' : 'bell');
         if (shift.over) {
@@ -421,6 +464,7 @@ export function createCentral(hooks: Hooks): Central {
           setMode('log');
           hooks.booked(level, r);
           drawLog(r);
+          furnish();
         }
       }
       if (mode !== 'log') scope.draw(shift, { range: range(), ...(mode === 'plan' && { need: shift.duty.range }), chosen, plan: mode === 'plan', time });

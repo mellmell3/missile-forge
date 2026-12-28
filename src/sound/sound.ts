@@ -3,6 +3,7 @@
  * darum entsteht alles erst dann; vorher und bei «aus» kostet es nichts.
  */
 import type { Noise } from '../game/battle.ts';
+import type { Creak, Cue } from '../core/aboard.ts';
 import { LOOPS, distant, levels, type LoopName, type Scene, type Voice } from './mix.ts';
 import type { ClipName } from './recipes.ts';
 
@@ -17,6 +18,8 @@ export interface Sound {
   /** pan -1 links … 1 rechts, distance in m, power = Grösse oder Schaden */
   noise(kind: Noise, distance: number, pan: number, power: number): void;
   tap(kind: Tap): void;
+  /** Geräusch an Bord: Sitz, Rumpf, Schritte */
+  aboard(cue: Cue): void;
   /** Einsatz vorbei: noch laufende Gefechtsklänge schnell ausblenden */
   hush(): void;
   /** für Prüfungen */
@@ -41,6 +44,8 @@ const TAPS: Record<Tap, { gain: number; pitch: number }> = {
   ping: { gain: 0.2, pitch: 1 }, radio: { gain: 0.2, pitch: 1 }, alarm: { gain: 0.34, pitch: 1 },
   type: { gain: 0.13, pitch: 1 }, bell: { gain: 0.07, pitch: 1 }, pencil: { gain: 0.035, pitch: 1 }
 };
+/** deutlich über dem Raumton, aber leiser als der Funk */
+const ABOARD: Record<Creak, number> = { seat: 0.2, swivel: 0.12, hull: 0.2, steps: 0.2, rattle: 0.09, voices: 0.08 };
 const MAX_VOICES = 20;
 
 export function createSound(on: boolean): Sound {
@@ -169,7 +174,7 @@ export function createSound(on: boolean): Sound {
       for (const name of LOOPS) {
         const loop = loops.get(name);
         if (!loop) continue;
-        const slow = name === 'music' || name === 'tension' ? 0.7 : name === 'sea' ? 0.5 : 0.09;
+        const slow = name === 'music' || name === 'tension' ? 0.7 : name === 'sea' || name === 'room' ? 0.5 : 0.09;
         loop.gain.gain.setTargetAtTime(want[name].gain, ctx.currentTime, slow);
         loop.source.playbackRate.setTargetAtTime(want[name].pitch, ctx.currentTime, 0.15);
       }
@@ -187,6 +192,10 @@ export function createSound(on: boolean): Sound {
     },
     tap(kind) {
       play(master, kind, TAPS[kind].gain, TAPS[kind].pitch);
+    },
+    aboard({ clip, gain, pitch, pan }) {
+      const source = play(field, clip, ABOARD[clip] * gain, pitch, pan);
+      if (source) playing.push(source);
     },
     hush() {
       if (!ctx || !master || !field || !playing.length) return;
