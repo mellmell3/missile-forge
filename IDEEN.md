@@ -127,6 +127,24 @@
 97. Windkanal in der Werkstatt
 98. Baukasten wie bei Kerbal: echte Teile frei zusammenstecken
 
+**Bauen mit Ziel**
+99. Sandkasten: alle Teile frei, keine Coins, einfach ausprobieren
+100. Bau-Aufträge: zum Beispiel «unter 400 kg, 3 km weit»
+101. Jede Rakete kostet: billige bringen mehr Gewinn, teure treffen besser
+102. Starthilfen seitlich: zwei Zusatzraketen, die danach abfallen
+103. Zweite Stufe: zündet kurz vor dem Schiff für einen Endspurt
+104. Prüfstand: Antrieb in der Werkstatt zünden
+105. Flugschreiber: Bahn, Tempo und Fehler nach dem Flug
+
+**Schiffe reagieren echter**
+106. Wassereinbruch: tiefe Treffer versenken langsam, hohe zerstören Radar und Geschütze
+107. Löschtrupps: wer zu lange wartet, trifft auf ein gelöschtes Schiff
+108. Nebelwand: das Schiff dreht hart ab und versteckt sich im Rauch
+
+**Neue Einsätze**
+109. Aufklären: zuerst mit einer Drohne suchen, dann schiessen
+110. Konvoi: aus mehreren Schiffen das richtige finden
+
 # Fahrplan: alles, Schritt für Schritt
 
 | Stand | Thema | Nummern |
@@ -135,16 +153,17 @@
 | 1.2 | Gegenwehr und Ton (fertig) | 39, 69 |
 | 1.3 | Raketen-Baukasten | 14, 90, 93, 95, 98 |
 | 1.4 | Von der Basis schiessen | 84, 85, 86, 87, 88 |
-| 1.5 | Rakete verfeinern | 20, 21, 89, 91, 92, 94, 96, 97 |
-| 1.6 | Genauer treffen | 37, 48, 78, 82 |
-| 1.7 | Grössere Schiffe, Teile verbessern | 25, 32, 33 |
-| 1.8 | Anflug und Abwehr | 40, 41, 42, 79, 83 |
-| 1.9 | Neue Gegner | 34, 35, 44, 80 |
-| 2.0 | Welt | 52, 53, 54, 58 |
-| 2.1 | Endgegner und Spezialspitzen | 15, 16, 36, 43 |
-| 2.2 | Werkstatt und Hangar | 17, 19, 22, 26, 49, 50, 81 |
-| 2.3 | Aufträge und Belohnung | 10, 11, 24, 55, 56, 57, 59, 60, 61 |
-| 2.4 | Extras | 4, 6, 27, 51, 62, 63, 70, 71 |
+| 1.5 | Bauen mit Ziel | 20, 99, 100, 101, 105 |
+| 1.6 | Rakete verfeinern | 21, 89, 91, 92, 94, 96, 97, 102, 103, 104 |
+| 1.7 | Genauer treffen | 37, 48, 78, 82, 106, 107 |
+| 1.8 | Grössere Schiffe, Teile verbessern | 25, 32, 33 |
+| 1.9 | Anflug und Abwehr | 40, 41, 42, 79, 83, 108 |
+| 2.0 | Neue Gegner | 34, 35, 44, 80, 109, 110 |
+| 2.1 | Welt | 52, 53, 54, 58 |
+| 2.2 | Endgegner und Spezialspitzen | 15, 16, 36, 43 |
+| 2.3 | Werkstatt und Hangar | 17, 19, 22, 26, 49, 50, 81 |
+| 2.4 | Aufträge und Belohnung | 10, 11, 24, 55, 56, 57, 59, 60, 61 |
+| 2.5 | Extras | 4, 6, 27, 51, 62, 63, 70, 71 |
 
 Boris entscheidet später: 64 (braucht einen Server) und der Name (72 bis 75).
 Ersetzt durch eine andere Wahl: 3 (statt 2), 46 (statt 45), 66 und 67 (statt 65).
