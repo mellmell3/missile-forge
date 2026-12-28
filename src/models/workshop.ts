@@ -3,14 +3,15 @@
  * Die Kamera bleibt fast fest; gedreht und gekippt wird die Rakete, damit das Licht über das Metall wandert.
  */
 import {
-  AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, DirectionalLight, FogExp2, Group,
+  AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DirectionalLight, FogExp2, Group,
   HalfFloatType, HemisphereLight, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial,
-  NoBlending, OrthographicCamera, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Points, Scene, ShaderMaterial, SpotLight,
+  NoBlending, OrthographicCamera, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Points, Raycaster, Scene, ShaderMaterial, SpotLight,
   SRGBColorSpace, Vector2, Vector3, WebGLRenderTarget, type Camera, type DataTexture, type Object3D, type Texture, type WebGLRenderer
 } from 'three';
-import type { CreateWorkshop, Missile, Workshop } from '../contracts.ts';
-import { PARTS, SLOTS, type Loadout, type Part, type PartId, type Slot } from '../core/parts.ts';
-import { acquireSkin, Builder, createMissile, createPart, RADIUS, tone, type Tone } from './missiles.ts';
+import type { CreateWorkshop, Module, Point, Workshop } from '../contracts.ts';
+import { balanceOf, layout, type Design, type Spot } from '../core/design.ts';
+import { finPart, isFin, PARTS, sectionPart, type Part, type PartId, type Shelf } from '../core/parts.ts';
+import { acquireSkin, Builder, createModule, createPart, RADIUS, tone, type Tone } from './missiles.ts';
 
 const PI = Math.PI;
 /** halber Blickwinkel über die Breite des freien Bereichs */
@@ -24,7 +25,6 @@ const MAX_PITCH = (50 * PI) / 180;
 /** Raketenachse über dem Kippgelenk */
 const SADDLE = 0.47;
 const REST_HEIGHT = 1.62;
-const SLIDE_TIME = 0.36;
 
 // Hangar: Rückwand mit Tor bei z = BACK, Spalt im Tor
 const BACK = -22;
@@ -611,13 +611,13 @@ function eachVertex(root: Object3D, visit: (p: Vector3) => void): void {
   });
 }
 
-/** Blick je Steckplatz: [Drehung, Neigung, Kippen im Bild] */
-const VIEWS: Record<Slot, readonly [number, number, number]> = {
+/** Blick je Fach: [Drehung, Neigung, Kippen im Bild] */
+const VIEWS: Record<Shelf, readonly [number, number, number]> = {
   nose: [2.35, 0.32, 0.12], body: [2.42, 0.3, 0.62], wings: [2.42, 0.42, 0.1], engine: [-0.72, 0.3, 0.1]
 };
 /** kleinere Teile füllen etwas weniger Platz */
 const FILL: Partial<Record<PartId, number>> = {
-  'nose-1': 0.84, 'nose-3': 0.95, 'body-1': 0.8, 'body-2': 0.9, 'wings-1': 0.84, 'engine-1': 0.84, 'engine-2': 0.94
+  'nose-1': 0.84, 'nose-3': 0.95, 'body-1': 0.8, 'body-2': 0.9, 'charge-1': 0.66, 'charge-2': 0.78, 'brain-1': 0.66, 'fin-1': 0.84, 'fin-2': 0.92, 'engine-1': 0.84, 'engine-2': 0.94
 };
 
 function renderThumbnails(renderer: WebGLRenderer, env: Texture, size: number): Record<PartId, string> {
@@ -673,7 +673,7 @@ void main() {
   camera.updateMatrixWorld();
   PARTS.forEach((part, i) => {
     const object = createPart(part.id);
-    const [yaw, pitch, roll] = VIEWS[part.slot];
+    const [yaw, pitch, roll] = VIEWS[part.shelf];
     const pose = new Group();
     pose.rotation.set(0, 0, roll);
     const tilt = new Group();
@@ -745,38 +745,67 @@ void main() {
 
 // ───────────────────────────── Werkstatt ─────────────────────────────
 
-/** Punkte der Hülle, für die der Bildausschnitt gerechnet wird (Raketenraum) */
-function outline(missile: Missile): Float32Array {
-  const slices = 26;
+/** Äusserste Punkte eines Teils, für die der Bildausschnitt gerechnet wird (Raum des Teils, einmal je Teil) */
+const outlines = new Map<PartId, Float32Array>();
+function outline(id: PartId, group: Object3D): Float32Array {
+  const known = outlines.get(id);
+  if (known) return known;
+  const slices = 7;
   const sectors = 16;
+  const [z0, z1] = isFin(id) ? [-finPart(id).reach[0], finPart(id).reach[1]] : [0, sectionPart(id).length];
   const best = new Float32Array(slices * sectors * 4).fill(-1);
-  const half = missile.length / 2;
-  missile.group.updateWorldMatrix(true, true);
-  const root = missile.group.matrixWorld.clone().invert();
-  eachVertex(missile.group, (p) => {
+  group.updateWorldMatrix(true, true);
+  const root = group.matrixWorld.clone().invert();
+  eachVertex(group, (p) => {
     p.applyMatrix4(root);
-    const s = clamp(Math.floor(((p.z + half) / missile.length) * slices), 0, slices - 1);
+    const s = clamp(Math.floor(((p.z - z0) / (z1 - z0)) * slices), 0, slices - 1);
     const a = Math.floor(((Math.atan2(p.y, p.x) + PI) / (2 * PI)) * sectors) % sectors;
     const r = Math.hypot(p.x, p.y);
     const at = (s * sectors + a) * 4;
     if (r <= best[at]!) return;
-    best[at] = r;
-    best[at + 1] = p.x;
-    best[at + 2] = p.y;
-    // Scheibenrand statt genauer Lage: sicher aussen
-    best[at + 3] = Math.sign(p.z || 1) * Math.min(half, Math.abs(p.z) + missile.length / slices);
+    best.set([r, p.x, p.y, p.z], at);
   });
   const out: number[] = [];
   for (let i = 0; i < best.length; i += 4) if (best[i]! >= 0) out.push(best[i + 1]!, best[i + 2]!, best[i + 3]!);
-  return new Float32Array(out);
+  const points = new Float32Array(out);
+  outlines.set(id, points);
+  return points;
 }
 
-/** leichtes Überschwingen */
-const settle = (x: number): number => {
-  const c = 1.15;
-  const t = Math.min(1, x) - 1;
-  return 1 + (c + 1) * t * t * t + c * t * t;
-};
+/** Zwei sortierte Reihen paaren, ohne die Reihenfolge zu kreuzen; kürzester Weg gewinnt */
+function pairUp(a: readonly number[], b: readonly number[]): [number, number][] {
+  if (a.length > b.length) return pairUp(b, a).map(([i, k]) => [k, i]);
+  const memo = new Map<string, { cost: number; pairs: [number, number][] }>();
+  const best = (i: number, k: number): { cost: number; pairs: [number, number][] } => {
+    if (i === a.length) return { cost: 0, pairs: [] };
+    const key = `${i},${k}`;
+    const known = memo.get(key);
+    if (known) return known;
+    const next = best(i + 1, k + 1);
+    let out = { cost: Math.abs(a[i]! - b[k]!) + next.cost, pairs: [[i, k] as [number, number], ...next.pairs] };
+    if (b.length - k > a.length - i) {
+      const skip = best(i, k + 1);
+      if (skip.cost < out.cost) out = skip;
+    }
+    memo.set(key, out);
+    return out;
+  };
+  return best(0, 0).pairs;
+}
+
+/** Ein Teil im Bild; Ort im Raum der Rakete (z = 0 am Ständer), federt zum Ziel */
+interface View {
+  id: PartId;
+  module: Module;
+  /** Teil im Bauplan, null = hängt lose am Zeiger */
+  spot: Spot | null;
+  at: Vector3;
+  goal: Vector3;
+  speed: Vector3;
+  /** Flossen fliegen von aussen ein: 0.6 → 0 */
+  spread: number;
+}
+interface Place { id: PartId; spot: Spot | null; z: number }
 
 export const createWorkshop: CreateWorkshop = (renderer): Workshop => {
   const scene = new Scene();
@@ -879,29 +908,50 @@ void main() {
   table.add(base, lift, head, ring);
   scene.add(table);
 
+  // Leuchtringe an den Nähten des gewählten Teils
+  const glowRing = own(new CylinderGeometry(RADIUS + 0.013, RADIUS + 0.013, 0.02, 64, 1, true).rotateX(PI / 2));
+  const glowSkin = own(new MeshBasicMaterial({ color: new Color(0.75, 1.25, 1.9), transparent: true, opacity: 0.95, depthWrite: false, fog: false }));
+  const glows = [0, 1].map(() => {
+    const mesh = new Mesh(glowRing, glowSkin);
+    mesh.visible = false;
+    cradle.add(mesh);
+    return mesh;
+  });
+
   // Zustand
-  let missile: Missile | null = null;
-  let current: Loadout | null = null;
-  let slots: Record<Slot, Object3D> | null = null;
-  const rest: Record<Slot, number> = { nose: 0, body: 0, wings: 0, engine: 0 };
-  /** Sekunden seit dem Einsetzen; ab SLIDE_TIME ruht das Teil */
-  const since: Record<Slot, number> = { nose: 9, body: 9, wings: 9, engine: 9 };
+  let views: View[] = [];
+  let shown: Design = [];
+  let mark: Spot | null = null;
+  /** Rakete ohne das gehaltene Teil; steht still, solange umgesteckt wird */
+  let still: Design | null = null;
+  /** Lage der vordersten Rumpfnaht, solange still gilt */
+  let anchor = 0;
+  /** Lage der Spitze im Raum der Rakete */
+  let origin = 0;
+  let length = 4;
+  const loose = new Vector3();
+  let looseMid = 0;
+  const balance = { weight: 0, air: 0 };
+  const smooth = { weight: 0, air: 0 };
   let hull: Float32Array = new Float32Array(0);
   let yaw = 2.15;
   let pitch = 0.1;
+  let side = yaw;
   let yawSpeed = 0;
   let pitchSpeed = 0;
   let movedX = 0;
   let movedY = 0;
   let held = false;
-  let idle = 1.5;
-  let auto = 0;
   let tanH = TAN_WIDE;
   let tanV = TAN_WIDE;
   let distance = 9;
   let goal = 9;
+  let screen = { width: 1, height: 1 };
   const target = new Vector3();
   const buffer = new Vector2();
+  const ray = new Raycaster();
+  const v = new Vector3();
+  const w = new Vector3();
 
   /** kleinster Abstand, bei dem die Rakete in jeder Lage im freien Bereich bleibt */
   function fit(): number {
@@ -929,9 +979,9 @@ void main() {
   }
 
   function pose(): void {
-    const half = (missile?.length ?? 4) / 2;
+    const reach = Math.max(-origin, origin + length);
     const tilt = Math.abs(pitch);
-    const height = Math.max(REST_HEIGHT, half * Math.sin(tilt) + 0.78 * Math.cos(tilt) + 0.34);
+    const height = Math.max(REST_HEIGHT, reach * Math.sin(tilt) + 0.78 * Math.cos(tilt) + 0.34);
     const joint = height - SADDLE * Math.cos(pitch);
     table.rotation.y = yaw;
     lift.position.y = joint;
@@ -940,56 +990,192 @@ void main() {
     // Mitte der Rakete in der Welt
     const back = SADDLE * Math.sin(pitch);
     target.set(Math.sin(yaw) * back, height, Math.cos(yaw) * back);
-    const c = Math.cos(pitch) * half;
-    const s = Math.sin(pitch) * half;
-    floor.tip.set(target.x - Math.sin(yaw) * c, height + s, target.z - Math.cos(yaw) * c);
-    floor.tail.set(target.x + Math.sin(yaw) * c, height - s, target.z + Math.cos(yaw) * c);
+    const end = (out: Vector3, z: number) => {
+      const flat = Math.cos(pitch) * z;
+      out.set(target.x + Math.sin(yaw) * flat, height - Math.sin(pitch) * z, target.z + Math.cos(yaw) * flat);
+    };
+    end(floor.tip, origin);
+    end(floor.tail, origin + length);
     camera.position.set(target.x, target.y + Math.sin(LOOK_DOWN) * distance, target.z + Math.cos(LOOK_DOWN) * distance);
     camera.rotation.set(-LOOK_DOWN, 0, 0);
     camera.updateMatrixWorld();
+    table.updateMatrixWorld();
     // der warme Schein bleibt am Horizont, also auf Augenhöhe
     warm.position.y = camera.position.y + 0.1;
   }
 
-  /** Teile an ihren Platz schieben: Spitze von vorn, Antrieb von hinten, Flügel von aussen, Körper von oben */
-  function slide(): void {
-    if (!slots) return;
-    const body = 1 - settle(since.body / SLIDE_TIME);
-    const wings = 1 - settle(since.wings / SLIDE_TIME);
-    slots.nose.position.z = rest.nose - 0.5 * (1 - settle(since.nose / SLIDE_TIME)) - 0.42 * body;
-    slots.engine.position.z = rest.engine + 0.5 * (1 - settle(since.engine / SLIDE_TIME)) + 0.42 * body;
-    slots.body.position.y = slots.wings.position.y = 0.5 * body;
-    slots.wings.scale.set(1 + 0.6 * wings, 1 + 0.6 * wings, 1);
+  /** Teile auf die gewünschten Plätze verteilen; gleiche Teile behalten Modell und Reihenfolge */
+  function arrange(places: Place[], first: boolean): void {
+    const kept = new Map<Place, View>();
+    const used = new Set<View>();
+    for (const id of new Set(places.map((p) => p.id))) {
+      const spots = places.filter((p) => p.id === id).map((place) => ({ place, z: place.spot ? place.z : loose.z + place.z })).sort((a, b) => a.z - b.z);
+      const have = views.filter((x) => x.id === id).map((view) => ({ view, z: view.spot ? view.goal.z : view.at.z })).sort((a, b) => a.z - b.z);
+      for (const [i, k] of pairUp(have.map((x) => x.z), spots.map((x) => x.z))) {
+        kept.set(spots[k]!.place, have[i]!.view);
+        used.add(have[i]!.view);
+      }
+    }
+    for (const view of views) if (!used.has(view)) view.module.dispose();
+    views = places.map((place) => {
+      let view = kept.get(place);
+      if (!view) {
+        const module = createModule(place.id);
+        view = { id: place.id, module, spot: place.spot, at: new Vector3(0, 0, place.z), goal: new Vector3(), speed: new Vector3(), spread: 0 };
+        if (!first && place.spot) {
+          const kind = isFin(place.id) ? 'fin' : sectionPart(place.id).kind;
+          if (kind === 'fin') view.spread = 0.6;
+          else if (kind === 'nose') view.at.z -= 0.5;
+          else if (kind === 'engine') view.at.z += 0.5;
+          else view.at.y += 0.55;
+        } else if (!place.spot) view.at.set(loose.x, loose.y, loose.z + place.z);
+        cradle.add(module.group);
+      }
+      view.spot = place.spot;
+      // bei losen Teilen nur die Lage innerhalb der Gruppe
+      view.goal.set(0, 0, place.z);
+      return view;
+    });
   }
+
+  function frameHull(): void {
+    const all: number[] = [];
+    for (const view of views) {
+      if (!view.spot) continue;
+      const points = outline(view.id, view.module.group);
+      for (let i = 0; i < points.length; i += 3) all.push(points[i]!, points[i + 1]!, points[i + 2]! + view.goal.z);
+    }
+    hull = new Float32Array(all);
+  }
+
+  /** Teile federn an ihren Platz */
+  function slide(dt: number): void {
+    const steps = Math.max(1, Math.ceil(dt / 0.012));
+    const h = dt / steps;
+    for (const view of views) {
+      const free = view.spot === null;
+      w.copy(view.goal);
+      if (free) w.add(loose);
+      const k = free ? 900 : 460;
+      const c = 2 * Math.sqrt(k) * (free ? 1 : 0.72);
+      for (let i = 0; i < steps && dt > 0; i++) {
+        view.speed.addScaledVector(v.copy(w).sub(view.at), k * h).multiplyScalar(1 / (1 + c * h));
+        view.at.addScaledVector(view.speed, h);
+      }
+      view.spread *= Math.exp(-dt / 0.07);
+      view.module.group.position.copy(view.at);
+      view.module.group.scale.set(1 + view.spread, 1 + view.spread, 1);
+    }
+    const ease = dt > 0 ? 1 - Math.exp(-dt / 0.08) : 1;
+    smooth.weight += (origin + balance.weight - smooth.weight) * ease;
+    smooth.air += (origin + balance.air - smooth.air) * ease;
+    // Ringe an beiden Enden des gewählten Teils, bei Spitze und Antrieb nur an der Naht
+    const view = mark && views.find((x) => x.spot?.section === mark!.section && x.spot.fin === mark!.fin);
+    glows.forEach((mesh, i) => {
+      mesh.visible = !!view;
+      if (!view) return;
+      if (isFin(view.id)) {
+        const { reach } = finPart(view.id);
+        mesh.position.z = view.at.z + (i ? reach[1] : -reach[0]);
+        return;
+      }
+      const { kind, length: long } = sectionPart(view.id);
+      mesh.visible = !((kind === 'nose' && i === 0) || (kind === 'engine' && i === 1));
+      mesh.position.set(0, view.at.y, view.at.z + (i ? long : 0));
+    });
+  }
+
+  /** Punkt auf der Achse → CSS-Pixel, w = Tiefe */
+  function project(z: number): Point & { w: number } {
+    v.set(0, 0, z).applyMatrix4(cradle.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+    const depth = -v.z;
+    v.applyMatrix4(camera.projectionMatrix);
+    return { x: (v.x * 0.5 + 0.5) * screen.width, y: (0.5 - v.y * 0.5) * screen.height, w: depth };
+  }
+  const aim = (x: number, y: number) => ray.setFromCamera(new Vector2((x / screen.width) * 2 - 1, 1 - (y / screen.height) * 2), camera);
 
   const workshop: Workshop = {
     scene,
     camera,
-    setLoadout(loadout) {
-      const changed = current ? SLOTS.filter((s) => current![s] !== loadout[s]) : [];
-      if (current && changed.length === 0) return;
-      const first = current === null;
-      const next = createMissile(loadout);
-      missile?.dispose();
-      missile = next;
-      current = { ...loadout };
-      cradle.add(next.group);
-      slots = {} as Record<Slot, Object3D>;
-      for (const slot of SLOTS) {
-        slots[slot] = next.group.getObjectByName(slot)!;
-        rest[slot] = slots[slot].position.z;
+    show(design, chosen = null, free = null) {
+      const first = views.length === 0 && shown.length === 0;
+      const plan = layout(design);
+      shown = design;
+      mark = chosen;
+      length = plan.length;
+      origin = still ? anchor - plan.hull[0] : -length / 2;
+      const places: Place[] = design.map((s, section) => ({ id: s.id, spot: { section }, z: origin + plan.starts[section]! }));
+      for (const f of plan.fins) places.push({ id: f.id, spot: f.spot, z: origin + f.z });
+      if (typeof free === 'string') places.push({ id: free, spot: null, z: 0 });
+      else if (free) {
+        looseMid = sectionPart(free.id).length / 2;
+        places.push({ id: free.id, spot: null, z: -looseMid });
+        for (const f of free.fins) places.push({ id: f.id, spot: null, z: f.at - looseMid });
       }
-      hull = outline(next);
-      for (const slot of changed) since[slot] = 0;
-      goal = fit();
-      if (first) distance = goal;
-      slide();
+      arrange(places, first);
+      Object.assign(balance, balanceOf(design));
+      if (!still) {
+        frameHull();
+        goal = hull.length ? fit() : goal;
+      }
+      if (first) {
+        distance = goal;
+        slide(0);
+      }
       pose();
     },
+    pull(x, y) {
+      // Ebene durch die Rakete, quer zum Blick
+      aim(x, y);
+      const { origin: from, direction: to } = ray.ray;
+      camera.getWorldDirection(v);
+      const t = w.copy(target).sub(from).dot(v) / to.dot(v);
+      cradle.worldToLocal(loose.copy(from).addScaledVector(to, t));
+    },
+    hold(next, extra = 0) {
+      if (next) {
+        const { hull: seam, length: long } = layout(next);
+        // die vorderste Naht bleibt, wo sie ist
+        if (!still) anchor = origin + layout(shown).hull[0];
+        still = next;
+        side = PI / 2 + Math.round((yaw - PI / 2) / PI) * PI;
+        // Platz für die Rakete samt Teil, auch wenn sie dann nicht mehr in der Mitte steht
+        const reach = Math.max(seam[0] - anchor, long + extra - seam[0] + anchor, extra) + 0.15;
+        goal = Math.max(goal, (reach / tanH) * MARGIN);
+      } else still = null;
+      yawSpeed = pitchSpeed = 0;
+    },
+    touch(x, y) {
+      const from = still ? anchor - layout(still).hull[0] : origin;
+      const long = Math.max(1, still ? layout(still).length : length);
+      const a = project(from);
+      const b = project(from + long);
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const size = Math.max(1, Math.hypot(dx, dy));
+      const s = ((x - a.x) * dx + (y - a.y) * dy) / (size * size);
+      const z = (long * s * a.w) / (s * a.w + (1 - s) * b.w);
+      const off = Math.abs((x - a.x) * dy - (y - a.y) * dx) / size;
+      let spot: Spot | null = null;
+      aim(x, y);
+      const hit = ray.intersectObjects(views.filter((q) => q.spot).map((q) => q.module.group), true).find((q) => q.object.name !== 'flame');
+      if (hit) spot = views.find((q) => q.spot && (q.module.group === hit.object.parent))?.spot ?? null;
+      // knapp daneben zählt auch, die Rakete ist am Handy dünn
+      if (!spot && !still && off < 20 && z >= 0 && z <= long) {
+        const { starts } = layout(shown);
+        spot = { section: starts.findLastIndex((q) => q <= z) };
+      }
+      return { z, off, spot };
+    },
+    get scale() {
+      const a = project(-0.5);
+      const b = project(0.5);
+      // von vorn gesehen ist sie kurz, darum über die Tiefe
+      return Math.max(Math.hypot(b.x - a.x, b.y - a.y), screen.height / (2 * a.w * Math.tan((camera.fov * PI) / 360)));
+    },
+    marks: () => ({ weight: project(smooth.weight), air: project(smooth.air) }),
     drag(dx, dy) {
       held = true;
-      idle = 0;
-      auto = 0;
       movedX += dx;
       movedY += dy;
       yaw += dx * 0.0085;
@@ -997,9 +1183,9 @@ void main() {
     },
     release() {
       held = false;
-      idle = 0;
     },
     resize(width, height, free) {
+      screen = { width, height };
       const w = Math.max(1, free.width);
       const f = Math.max(1, free.height);
       tanH = Math.max(TAN_WIDE, (TAN_HIGH * w) / f);
@@ -1011,35 +1197,31 @@ void main() {
       camera.setViewOffset(width, height, width / 2 - cx, height / 2 - cy, width, height);
       const ratio = renderer.getPixelRatio();
       floor.resize(width * ratio, height * ratio);
-      goal = distance = fit() || distance;
+      if (hull.length) goal = distance = fit();
       pose();
     },
     update(time, dt) {
       const step = clamp(dt, 0, 0.1);
       if (step > 0) {
-        if (held) {
+        if (still) {
+          yaw += (side - yaw) * (1 - Math.exp(-step / 0.09));
+          pitch += (0 - pitch) * (1 - Math.exp(-step / 0.09));
+        } else if (held) {
           // Tempo des Fingers glätten, für den Schwung beim Loslassen
           const k = 1 - Math.exp(-step / 0.05);
           yawSpeed += ((movedX * 0.0085) / step - yawSpeed) * k;
           pitchSpeed += ((-movedY * 0.0062) / step - pitchSpeed) * k;
         } else {
-          idle += step;
-          const slow = Math.exp(-step / 0.55);
+          const slow = Math.exp(-step / 0.4);
           yawSpeed = clamp(yawSpeed, -9, 9) * slow;
           pitchSpeed = clamp(pitchSpeed, -5, 5) * slow;
           yaw += yawSpeed * step;
           pitch = clamp(pitch + pitchSpeed * step, -MAX_PITCH, MAX_PITCH);
-          if (idle > 2.6) {
-            auto += (1 - auto) * (1 - Math.exp(-step / 1.2));
-            yaw += auto * 0.24 * step;
-            pitch += (0.1 - pitch) * auto * (1 - Math.exp(-step / 2.2));
-          }
         }
         movedX = movedY = 0;
-        for (const slot of SLOTS) since[slot] = Math.min(9, since[slot] + step);
         distance += (goal - distance) * (1 - Math.exp(-step / 0.11));
       }
-      slide();
+      slide(step);
       pose();
       dust.material.uniforms.uTime!.value = time % 3600;
       renderer.getDrawingBufferSize(buffer);
@@ -1047,10 +1229,9 @@ void main() {
     },
     thumbnails: (size) => renderThumbnails(renderer, env.texture, size),
     dispose() {
-      missile?.dispose();
-      missile = null;
-      slots = null;
-      current = null;
+      for (const view of views) view.module.dispose();
+      views = [];
+      shown = [];
       for (const x of owned) x.dispose();
       owned.length = 0;
       scene.clear();

@@ -4,9 +4,10 @@ import {
   PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, Vector3, type Object3D
 } from 'three';
 import type { Missile } from '../src/contracts.ts';
-import { PARTS, SLOTS, partsOf, type Loadout, type PartId } from '../src/core/parts.ts';
+import { PARTS, SHELVES, partsOf, type PartId, type Shelf } from '../src/core/parts.ts';
 import { createRenderer } from '../src/game/renderer.ts';
 import { createMissile, createPart } from '../src/models/missiles.ts';
+import { design as load } from './design.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#c')!;
 const renderer = createRenderer(canvas);
@@ -70,10 +71,6 @@ function draw(): void {
   camera.updateProjectionMatrix();
   renderer.render(scene, camera);
 }
-const load = (n: string): Loadout => ({
-  nose: `nose-${n[0]}` as PartId, body: `body-${n[1]}` as PartId, wings: `wings-${n[2]}` as PartId, engine: `engine-${n[3]}` as PartId
-});
-
 const api = {
   renderer, scene, camera,
   /** ein Teil gross */
@@ -99,7 +96,7 @@ const api = {
     list.forEach(([name, yaw, pitch, dist, x = 0, y = 0], i) => {
       let o: Object3D;
       let m: Missile | null = null;
-      if (/^\d/.test(name)) { m = createMissile(load(name)); o = m.group; } else o = createPart(name as PartId);
+      if (/^\d|^nose.* /.test(name)) { m = createMissile(load(name)); o = m.group; } else o = createPart(name as PartId);
       const g = holder(o, 0, 0, yaw, pitch);
       camera.position.set(x, y, dist);
       camera.lookAt(x, y, 0);
@@ -114,7 +111,7 @@ const api = {
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, innerWidth, innerHeight);
   },
-  row(slot: 'nose' | 'body' | 'wings' | 'engine', yaw = -0.7, pitch = 0.35, gap = 1.6, dist = 11) {
+  row(slot: Shelf, yaw = -0.7, pitch = 0.35, gap = 1.6, dist = 11) {
     clear();
     scene.background = new Color(0x11161b);
     const list = partsOf(slot);
@@ -186,9 +183,10 @@ const api = {
     let min = 99;
     let max = 0;
     let ms = 0;
-    for (const n of partsOf('nose')) for (const b of partsOf('body')) for (const w of partsOf('wings')) for (const e of partsOf('engine')) {
+    for (const n of '1234') for (const b of '123') for (const w of '123') for (const e of '123') {
+      const code = n + b + w + e;
       const t = performance.now();
-      const m = createMissile({ nose: n.id, body: b.id, wings: w.id, engine: e.id });
+      const m = createMissile(load(code));
       ms = Math.max(ms, performance.now() - t);
       min = Math.min(min, m.length);
       max = Math.max(max, m.length);
@@ -202,13 +200,12 @@ const api = {
         const pos = o.geometry.attributes.position!;
         for (let i = 0; i < pos.count; i++) {
           p.fromBufferAttribute(pos, i);
-          if (o.name !== 'fins') p.applyMatrix4(o.matrixWorld);
+          if (o.name !== 'blades') p.applyMatrix4(o.matrixWorld);
           else p.z += o.getWorldPosition(new Vector3()).z;
           front = Math.min(front, p.z);
           back = Math.max(back, p.z);
         }
       });
-      const code = [n.id, b.id, w.id, e.id].join(' ');
       if (front <= m.noseCamera.z + 0.05) bad.push(`${code}: vor der Kamera ${front}`);
       if (Math.abs(front + m.length / 2) > 0.002 || Math.abs(back - m.length / 2) > 0.01) bad.push(`${code}: Länge ${front} ${back} ${m.length}`);
       renderer.render(scene, camera);
@@ -247,6 +244,6 @@ const api = {
     return a;
   }
 };
-Object.assign(window, { api, PARTS, SLOTS });
+Object.assign(window, { api, PARTS, SHELVES });
 api.missile('1111');
 document.title = 'bereit';

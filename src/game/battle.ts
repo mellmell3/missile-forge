@@ -4,7 +4,8 @@ import { DROP_TIME, LAUNCH_ALTITUDE, STEP, direction, hitMargin, launch, snapToB
 import { JETS, type JetDef } from '../core/jets.ts';
 import { HULL, newFlak, resetFlak, stepFlak, type Flak } from '../core/flak.ts';
 import { applyHit, fire, newMission, type Mission } from '../core/mission.ts';
-import { statsOf, type Loadout, type Stats } from '../core/parts.ts';
+import { STARTER, statsOf, type Design } from '../core/design.ts';
+import type { Stats } from '../core/parts.ts';
 import type { ShipDef } from '../core/ships.ts';
 import { startTrack, stepTrack, type Track } from '../core/track.ts';
 import { waveHeight } from '../core/waves.ts';
@@ -46,7 +47,7 @@ export interface Battle {
   readonly readout: Readout;
   /** Trägerflugzeug bereitstellen, am besten schon in der Werkstatt */
   prepare(jet: JetDef): void;
-  begin(def: ShipDef, loadout: Loadout, jet: JetDef): void;
+  begin(def: ShipDef, design: Design, jet: JetDef): void;
   /** nächste Rakete; false, wenn keine übrig ist */
   shoot(): boolean;
   /** Noch am Flugzeug: sofort abwerfen. Danach ohne Wirkung. */
@@ -94,8 +95,8 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   let rest = 0;
   let phase: Phase = 'idle';
   let def: ShipDef | null = null;
-  let loadout: Loadout | null = null;
-  let stats: Stats = { speed: 0, range: 1, damage: 0, agility: 1 };
+  let design: Design | null = null;
+  let stats: Stats = { speed: 0, range: 1, damage: 0, agility: 1, wobble: 0 };
   let mission: Mission | null = null;
   let ship: Ship | null = null;
   let track: Track | null = null;
@@ -458,8 +459,8 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       jetDef = next;
       carrier.prepare(next);
       def = shipDef;
-      loadout = { ...parts };
-      stats = statsOf(loadout);
+      design = parts;
+      stats = statsOf(design);
       mission = newMission(shipDef);
       const side = Math.random() < 0.5 ? 1 : -1;
       track = startTrack(shipDef, side, (Math.random() - 0.5) * 0.7);
@@ -476,7 +477,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       battle.shoot();
     },
     shoot() {
-      if (!mission || !def || !track || !loadout || !fire(mission)) return false;
+      if (!mission || !def || !track || !design || !fire(mission)) return false;
       dropMissile();
       if (flak) resetFlak(flak);
       flight = launch(def.distance, bearing, jetDef.speed);
@@ -487,7 +488,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       swing = { from: first ? 1 : 0.5, time: carry };
       releaseAt.set(track.x + Math.sin(bearing) * def.distance, LAUNCH_ALTITUDE, track.z + Math.cos(bearing) * def.distance);
       carryOn(flight);
-      const rocket = createMissile(loadout);
+      const rocket = createMissile(design);
       missile = rocket;
       scene.add(rocket.group);
       input.reset();
@@ -582,7 +583,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       camera.position.set(0, 60, 200);
       camera.lookAt(0, 0, 0);
       camera.updateMatrixWorld();
-      const m = createMissile({ nose: 'nose-1', body: 'body-1', wings: 'wings-1', engine: 'engine-1' });
+      const m = createMissile(STARTER);
       const s = createShip('dinghy');
       s.place(0, 0, 0, 0);
       m.group.position.set(0, 40, 100);

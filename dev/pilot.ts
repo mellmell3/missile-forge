@@ -2,11 +2,12 @@
 import type { Battle } from '../src/game/battle.ts';
 import type { Input } from '../src/game/input.ts';
 import type { Save } from '../src/core/save.ts';
-import { PARTS, SLOTS, type PartId } from '../src/core/parts.ts';
+import { PARTS } from '../src/core/parts.ts';
 import { SHIPS, shipById, type ShipDef } from '../src/core/ships.ts';
 import { waveHeight } from '../src/core/waves.ts';
+import { design } from './design.ts';
 
-interface Game { battle: Battle; input: Input; save: Save; renderer: { setAnimationLoop(f: null): void }; draw(now: number, dt: number): void; startMission(def: ShipDef): Promise<void> }
+interface Game { panel: { refresh(): void }; battle: Battle; input: Input; save: Save; renderer: { setAnimationLoop(f: null): void }; draw(now: number, dt: number): void; startMission(def: ShipDef): Promise<void> }
 
 export function attach(game: Game) {
   const human = game.input.read;
@@ -43,15 +44,17 @@ export function attach(game: Game) {
       game.draw((clock += 16), 0);
       return t;
     },
+    /** Rakete setzen: «4333» oder «nose-4 charge-1 body-3 engine-3 | fin-3@4.8»; alle Teile gehören dann dazu */
+    build(text: string) {
+      game.save.owned = PARTS.map((p) => p.id);
+      game.save.design = design(text);
+      game.panel.refresh();
+    },
     /** Schiff starten, auch wenn es noch gesperrt ist; best = beste Rakete montieren */
     go(id: string, best = false) {
       const i = SHIPS.findIndex((s) => s.id === id);
       for (const s of SHIPS.slice(0, i)) game.save.sunk[s.id] ??= 1;
-      if (best) for (const slot of SLOTS) {
-        const part = PARTS.filter((p) => p.slot === slot).at(-1)!.id as PartId;
-        if (!game.save.owned.includes(part)) game.save.owned.push(part);
-        game.save.loadout[slot] = part;
-      }
+      if (best) game.save.design = design('4333');
       void game.startMission(shipById(id)!);
     }
   };

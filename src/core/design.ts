@@ -24,7 +24,8 @@ const ROUND = 0.011;
 
 const kindOf = (s: Section | undefined) => (s ? sectionPart(s.id).kind : undefined);
 const plain = (id: SectionId): Section => ({ id, fins: [] });
-const cents = (v: number) => Math.round(v * 100) / 100;
+/** + 0 macht aus -0 eine gewöhnliche Null */
+const cents = (v: number) => Math.round(v * 100) / 100 + 0;
 
 export interface Layout {
   length: number;
@@ -46,7 +47,9 @@ export function layout(design: Design): Layout {
     s.fins.forEach((f, fin) => fins.push({ spot: { section, fin }, id: f.id, z: z + f.at }));
     z += length;
   });
-  return { length: z, starts, hull: hull ?? [0, 0], fins: fins.sort((a, b) => a.z - b.z) };
+  // ohne Rumpf: die Naht hinter der Spitze
+  const seam = kindOf(design[0]) === 'nose' ? sectionPart(design[0]!.id).length : 0;
+  return { length: z, starts, hull: hull ?? [seam, seam], fins: fins.sort((a, b) => a.z - b.z) };
 }
 export const lengthOf = (design: Design): number => design.reduce((n, s) => n + sectionPart(s.id).length, 0);
 

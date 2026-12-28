@@ -2,7 +2,7 @@
 import { Group, Mesh, PerspectiveCamera, Scene, Vector3, type BufferGeometry } from 'three';
 import type { Jet, Missile } from '../src/contracts.ts';
 import type { JetTier } from '../src/core/jets.ts';
-import type { Loadout, PartId } from '../src/core/parts.ts';
+import { design as load } from './design.ts';
 import { createRenderer } from '../src/game/renderer.ts';
 import { createJet } from '../src/models/jets.ts';
 import { createMissile, RADIUS } from '../src/models/missiles.ts';
@@ -20,10 +20,6 @@ scene.add(plane);
 let jet: Jet | null = null;
 let missile: Missile | null = null;
 let tier: JetTier = 1;
-
-const load = (n: string): Loadout => ({
-  nose: `nose-${n[0]}` as PartId, body: `body-${n[1]}` as PartId, wings: `wings-${n[2]}` as PartId, engine: `engine-${n[3]}` as PartId
-});
 
 /** Kameraorte im Raum des Flugzeugs: Ort, Blickpunkt, Bildwinkel */
 const VIEWS: Record<string, [number[], number[], number?]> = {

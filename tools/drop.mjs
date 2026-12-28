@@ -1,6 +1,6 @@
-/** Abwurf in Bildern: node tools/drop.mjs stufe teile breitexhöhe präfix [schiff]   z. B. 1 1111 844x390 .shots/drop/a */
+/** Abwurf in Bildern: node tools/drop.mjs teile breitexhöhe präfix [schiff]   z. B. 1111 844x390 .shots/drop/a */
 import { chromium } from 'playwright-core';
-const [tier, code, size, prefix, ship = 'patrol'] = process.argv.slice(2);
+const [code, size, prefix, ship = 'patrol'] = process.argv.slice(2);
 const [width, height] = size.split('x').map(Number);
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const stop = setTimeout(() => { console.log('Zeit um'); void b.close(); }, 27000);
@@ -12,11 +12,7 @@ try {
   await p.waitForFunction('window.game', null, { timeout: 25000 });
   await p.evaluate(`(() => {
     document.querySelector('#loading')?.remove();
-    const need = { 1: [], 2: ['nose-2'], 3: ['nose-3'], 4: ['nose-4'] }[${tier}];
-    const c = '${code}';
-    const parts = { nose: 'nose-' + c[0], body: 'body-' + c[1], wings: 'wings-' + c[2], engine: 'engine-' + c[3] };
-    for (const id of [...need, ...Object.values(parts)]) if (!game.save.owned.includes(id)) game.save.owned.push(id);
-    Object.assign(game.save.loadout, parts);
+    game.build('${code}');
     game.pilot.on = game.battle.peace = true;
     game.go('${ship}');
   })()`);

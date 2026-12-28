@@ -5,7 +5,8 @@
  */
 import type { Camera, Color, Group, Object3D, PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderer } from 'three';
 import type { Box } from './core/flight.ts';
-import type { Loadout, PartId } from './core/parts.ts';
+import type { Design, Section, Spot } from './core/design.ts';
+import type { FinId, PartId } from './core/parts.ts';
 import type { JetTier } from './core/jets.ts';
 import type { ShipId } from './core/ships.ts';
 
@@ -87,7 +88,18 @@ export interface Ship {
 }
 export type CreateShip = (id: ShipId) => Ship;
 
-/** src/models/missiles.ts → createMissile(loadout), createPart(id) */
+/** src/models/missiles.ts → createModule(id): ein steckbares Teil, Rumpfteile mit Vorderkante bei z = 0, Flossen um ihre Mitte */
+export interface Module {
+  group: Group;
+  /** nur Antriebe: Flamme 0…1 */
+  setThrust(amount: number, time: number): void;
+  /** nur Ruder: je -1…1 */
+  steer(x: number, y: number): void;
+  dispose(): void;
+}
+export type CreateModule = (id: PartId) => Module;
+
+/** src/models/missiles.ts → createMissile(design), createPart(id) */
 export interface Missile {
   group: Group;
   length: number;
@@ -101,19 +113,42 @@ export interface Missile {
   steer(x: number, y: number): void;
   dispose(): void;
 }
-export type CreateMissile = (loadout: Loadout) => Missile;
+export type CreateMissile = (design: Design) => Missile;
 /** Ein einzelnes Teil, um den Ursprung zentriert, für das Vorschaubild */
 export type CreatePart = (id: PartId) => Object3D;
 
+export interface Point { x: number; y: number }
+/** Wo der Zeiger auf der Rakete liegt */
+export interface Touch {
+  /** Meter ab der Spitze, auch vor und hinter der Rakete */
+  z: number;
+  /** Abstand zur Raketenachse in CSS-Pixeln */
+  off: number;
+  /** Teil unter dem Zeiger */
+  spot: Spot | null;
+}
 /** src/models/workshop.ts → createWorkshop(renderer) */
 export interface Workshop {
   scene: Scene;
   camera: PerspectiveCamera;
-  /** Rakete neu zusammensetzen; kurze Einsetz-Bewegung am geänderten Teil */
-  setLoadout(loadout: Loadout): void;
+  /**
+   * Rakete zeigen; bekannte Teile rutschen an ihren neuen Platz, neue fliegen ein.
+   * mark = hervorgehobenes Teil, loose = Teil, das frei am Zeiger hängt
+   */
+  show(design: Design, mark?: Spot | null, loose?: Section | FinId | null): void;
+  /** Zeiger (CSS-Pixel), an dem das lose Teil hängt */
+  pull(x: number, y: number): void;
+  /** Umstecken: Seitenansicht, base (Rakete ohne das Teil) bleibt stehen. extra = Platz für das Teil in Metern; null = fertig */
+  hold(base: Design | null, extra?: number): void;
+  /** Zeiger (CSS-Pixel) auf die Rakete umrechnen, beim Umstecken auf base */
+  touch(x: number, y: number): Touch;
+  /** CSS-Pixel je Meter Rakete */
+  readonly scale: number;
+  /** Schwerpunkt und Druckpunkt in CSS-Pixeln */
+  marks(): { weight: Point; air: Point };
   /** Rakete drehen, in Pixeln (von der Oberfläche gemeldet) */
   drag(dx: number, dy: number): void;
-  /** Losgelassen: Schwung läuft aus, danach dreht sie langsam weiter */
+  /** Losgelassen: Schwung läuft aus */
   release(): void;
   /** Bildbereich, der nicht von Bedienfeldern verdeckt ist, in CSS-Pixeln der Leinwand width × height */
   resize(width: number, height: number, free: { x: number; y: number; width: number; height: number }): void;

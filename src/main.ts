@@ -1,4 +1,5 @@
 import './ui/style.css';
+import { missing } from './core/design.ts';
 import { jetFor } from './core/jets.ts';
 import { isUnlocked, loadSave, newSave, storeSave } from './core/save.ts';
 import { isOver, payout, type Mission } from './core/mission.ts';
@@ -24,6 +25,14 @@ const store = (() => {
     return null;
   }
 })();
+/** Noch nie im Baukasten gewesen: ein kurzer Hinweis */
+const fresh = !(() => {
+  try {
+    return store?.getItem('missile-forge')?.includes('"design"');
+  } catch {
+    return false;
+  }
+})();
 const save = store ? loadSave(store) : newSave();
 const renderer = createRenderer(canvas);
 
@@ -40,21 +49,27 @@ const cancel = () => {
 const input = createInput(canvas);
 input.mode = save.steering;
 const workshop = createWorkshop(renderer);
-workshop.setLoadout(save.loadout);
 
 const sound = createSound(save.sound);
 const persist = () => {
   if (store) storeSave(store, save);
 };
 
+/** Jet zur gebauten Rakete; ein besserer wird gemeldet */
+let carrier = jetFor(save.design);
+let preparing = 0;
 const panel = createPanel({
-  save, touch,
+  save, workshop, canvas, touch,
+  open: () => screen === 'workshop',
   changed: () => {
     persist();
-    // beim Montieren gleich bauen, nicht erst beim Start
-    setTimeout(() => battle.prepare(jetFor(Object.values(save.loadout))), 60);
+    const jet = jetFor(save.design);
+    if (jet.tier > carrier.tier) panel.note(`Neuer Jet: ${jet.name}`);
+    carrier = jet;
+    // gleich bauen, nicht erst beim Start
+    clearTimeout(preparing);
+    preparing = window.setTimeout(() => battle.prepare(carrier), 60);
   },
-  show: (loadout) => workshop.setLoadout(loadout),
   start: () => void startMission(shipById(save.target)!),
   heard: (kind) => sound.tap(kind),
   sound: () => toggleSound(),
@@ -63,8 +78,7 @@ const panel = createPanel({
     save.steering = save.steering === 'finger' ? 'tilt' : 'finger';
     input.mode = save.steering;
     persist();
-    panel.refresh();
-    workshop.setLoadout(save.loadout);
+    panel.draw();
   }
 });
 function toggleSound(): void {
@@ -75,6 +89,7 @@ function toggleSound(): void {
 }
 const hud = createHud({ camera: () => battle.toggleCamera(), quit: () => finish() });
 ui.append(panel.root, hud.root);
+panel.refresh();
 const battle = createBattle(renderer, input);
 battle.onNoise = (kind, distance, pan, power) => sound.noise(kind, distance, pan, power);
 document.addEventListener('click', (e) => {
@@ -100,7 +115,7 @@ let cardAt = 0;
 let news = '';
 
 async function startMission(def: ShipDef): Promise<void> {
-  if (!isUnlocked(save, def.id)) return;
+  if (!isUnlocked(save, def.id) || missing(save.design)) return;
   // iOS vergisst die Erlaubnis beim Schliessen, darum bei jedem Start fragen
   input.mode = save.steering === 'tilt' && (await allowTilt()) ? 'tilt' : 'finger';
   cancel();
@@ -112,7 +127,7 @@ async function startMission(def: ShipDef): Promise<void> {
   news = '';
   Object.assign(pace, { frames: -10, sum: 0, settled: false });
   panel.root.hidden = true;
-  battle.begin(def, save.loadout, jetFor(Object.values(save.loadout)));
+  battle.begin(def, save.design, jetFor(save.design));
   hud.begin(battle.mission!, hint());
 }
 
@@ -127,7 +142,6 @@ function toWorkshop(): void {
   panel.root.inert = true;
   setTimeout(() => (panel.root.inert = false), 350);
   panel.refresh();
-  workshop.setLoadout(save.loadout);
   ratio = START_RATIO;
   resize();
 }
@@ -179,23 +193,6 @@ battle.onImpact = (outcome, damage) => {
   }));
 };
 
-// Rakete in der Werkstatt drehen
-let grip: { id: number; x: number; y: number } | null = null;
-canvas.addEventListener('pointerdown', (e) => {
-  if (screen === 'workshop') grip = { id: e.pointerId, x: e.clientX, y: e.clientY };
-});
-window.addEventListener('pointermove', (e) => {
-  if (!grip || e.pointerId !== grip.id) return;
-  workshop.drag(e.clientX - grip.x, e.clientY - grip.y);
-  grip.x = e.clientX;
-  grip.y = e.clientY;
-});
-for (const type of ['pointerup', 'pointercancel'] as const)
-  window.addEventListener(type, (e) => {
-    if (e.pointerId !== grip?.id) return;
-    grip = null;
-    workshop.release();
-  });
 window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyM' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) toggleSound();
   if (screen !== 'battle' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -242,7 +239,11 @@ function resize(): void {
   renderer.setSize(w, h, false);
   battle.resize(w, h);
   hud.resize();
-  if (screen === 'workshop') workshop.resize(w, h, panel.free());
+  if (screen === 'workshop') {
+    const free = panel.free();
+    workshop.resize(w, h, free);
+    panel.root.style.setProperty('--deck', `${free.y + free.height}px`);
+  }
 }
 window.addEventListener('resize', resize);
 
@@ -286,6 +287,7 @@ function draw(now: number, dt: number): void {
   sound.update(screen === 'workshop' ? bench : battle.ear());
   if (screen === 'workshop') {
     workshop.update(now / 1000, dt);
+    panel.frame();
     renderer.render(workshop.scene, workshop.camera);
     return;
   }
@@ -299,12 +301,13 @@ function draw(now: number, dt: number): void {
 
 resize();
 panel.setThumbs(workshop.thumbnails(192), shipThumbs(renderer, battle.envMap));
-battle.prepare(jetFor(Object.values(save.loadout)));
+battle.prepare(carrier);
 await battle.warmUp();
 resize();
 last = performance.now();
 renderer.setAnimationLoop(frame);
 loading.classList.add('gone');
+if (fresh) panel.note(touch ? 'Teile nach oben ziehen oder antippen' : 'Teile auf die Rakete ziehen');
 setTimeout(() => loading.remove(), 700);
 
 if (import.meta.env.DEV) {

@@ -7,7 +7,7 @@ const [id, size, prefix, ...flags] = process.argv.slice(2);
 const value = (f, d) => (flags.includes(f) ? Number(flags[flags.indexOf(f) + 1]) : d);
 const [width, height] = size.split('x').map(Number);
 const code = String(value('--parts', ''));
-const parts = code ? `game.save.loadout = { nose: 'nose-${code[0]}', body: 'body-${code[1]}', wings: 'wings-${code[2]}', engine: 'engine-${code[3]}' };` : '';
+const parts = code ? `game.build('${code}');` : '';
 const touch = flags.includes('--touch');
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const stop = setTimeout(() => { console.log('Zeit um'); void b.close(); }, 27000);

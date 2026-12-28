@@ -18,7 +18,7 @@ try {
   await p.waitForTimeout(900);
   console.log('Werkstatt:', await p.evaluate('JSON.stringify(game.sound.state())'));
   await p.evaluate(`(() => {
-    const [a, c, d, e] = '${parts}'; game.save.loadout = { nose: 'nose-' + a, body: 'body-' + c, wings: 'wings-' + d, engine: 'engine-' + e };
+    game.build('${parts}');
     game.pilot.on = true; game.pilot.dodge = ${dodge}; game.go('${id}');
     window.rows = []; let peak = 0, seen = []; const noise = game.battle.onNoise;
     game.battle.onNoise = (k, ...r) => { seen.push(k); noise(k, ...r); };

@@ -16,7 +16,7 @@ const run = (p, until, max = 40) => p.evaluate(`game.run(() => ${until}, ${max})
 const banner = (p) => p.textContent('.banner');
 /** Geschütze, die immer treffen (oder nie) */
 const guns = (p, damage, radius) => p.evaluate(`import('/src/core/flak.ts').then(({ GUN_TYPES }) => { for (const g of Object.values(GUN_TYPES)) Object.assign(g, { damage: ${damage}, radius: ${radius} }); })`);
-const parts = (p) => p.evaluate("game.save.loadout = { nose: 'nose-4', body: 'body-3', wings: 'wings-2', engine: 'engine-2' }; game.pilot.on = true;");
+const parts = (p) => p.evaluate("game.build('4322'); game.pilot.on = true;");
 const under = 'game.battle.carry === 0 && game.battle.readout.distance < 1200';
 
 async function shotDown() {

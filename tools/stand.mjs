@@ -30,7 +30,7 @@ try {
     },
     '1.2': async () => {
       const seed = (n) => p.evaluate(`{ let s = ${n}; Math.random = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; }`);
-      const parts = (n) => p.evaluate(`{ const [a, b, c, d] = '${n}'; game.save.loadout = { nose: 'nose-' + a, body: 'body-' + b, wings: 'wings-' + c, engine: 'engine-' + d }; game.workshop.setLoadout(game.save.loadout); }`);
+      const parts = (n) => p.evaluate(`game.build('${n}')`);
       const settle = async () => { await p.waitForTimeout(650); await snap(); };
       // Geschütz feuert, aus der Nähe
       await p.evaluate('game.pilot.on = true; document.querySelector(".hud").style.visibility = "hidden"');

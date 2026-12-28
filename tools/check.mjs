@@ -81,7 +81,7 @@ async function keysRun() {
   await p.waitForTimeout(450); await p.click('[data-part=nose-2]');
   assert.equal(await p.textContent('.toast'), 'Neuer Jet: Bussard');
   const end = await saved(p);
-  assert.equal(end.coins, 10); assert.equal(end.loadout.nose, 'nose-2');
+  assert.equal(end.coins, 10); assert.equal(end.design[0].id, 'nose-2');
   assert.equal(await p.textContent('.ship strong'), 'Schnellboot');
   await p.click('[aria-label="Grösseres Schiff"]');
   assert.ok(await p.isDisabled('.workshop .go'), 'gesperrtes Schiff');

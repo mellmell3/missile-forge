@@ -1,14 +1,18 @@
-import { SLOTS, SLOT_NAMES, STAT_KEYS, STAT_MAX, STAT_NAMES, STAT_UNITS, partById, partsOf, statsOf, type Loadout, type PartId, type Slot } from '../core/parts.ts';
-import { jetFor } from '../core/jets.ts';
-import { buy, equip, isUnlocked, type Save } from '../core/save.ts';
+import type { Workshop } from '../contracts.ts';
+import { balanceOf, lengthOf, missing, partsIn, statsOf } from '../core/design.ts';
+import { SHELF_NAMES, SHELVES, STAT_KEYS, STAT_MAX, STAT_NAMES, STAT_UNITS, isFin, partById, partsOf, sectionPart, type PartId, type Shelf } from '../core/parts.ts';
+import { isUnlocked, type Save } from '../core/save.ts';
 import { SHIPS, type ShipId } from '../core/ships.ts';
+import { createBuilder, type Builder } from './builder.ts';
 import { coins, h, icons } from './dom.ts';
 
 export interface Panel {
   root: HTMLElement;
+  builder: Builder;
+  /** jeden Frame: Teil in der Hand, Zeichen für Schwerpunkt und Druckpunkt */
+  frame(): void;
   /** alles neu zeichnen (nach Kauf, Rückkehr aus dem Einsatz …) */
   refresh(): void;
-  /** nur neu zeichnen, die Auswahl bleibt */
   draw(): void;
   setThumbs(parts: Record<PartId, string>, ships: Partial<Record<ShipId, string>>): void;
   /** Bereich, in dem die Rakete frei zu sehen ist */
@@ -18,21 +22,27 @@ export interface Panel {
 
 interface Hooks {
   save: Save;
+  workshop: Workshop;
+  canvas: HTMLElement;
   touch: boolean;
+  open(): boolean;
+  /** Bauplan, Teile oder Ziel geändert */
   changed(): void;
-  show(loadout: Loadout): void;
   start(): void;
   steering(): void;
   sound(): void;
-  heard(kind: 'mount' | 'coins'): void;
+  heard(kind: 'mount' | 'coins' | 'click'): void;
 }
+/** Kurz, was zu tun ist */
+const MOODS = {
+  wild: ['zappelt', 'Flügel nach hinten oder Gewicht nach vorn'],
+  calm: ['fliegt ruhig', 'Schwerpunkt vor dem Druckpunkt: so ist es gut'],
+  stiff: ['träge', 'Flügel etwas nach vorn']
+} as const;
 
 export function createPanel(hooks: Hooks): Panel {
   const { save } = hooks;
-  let slot: Slot = 'nose';
-  /** angesehenes, noch nicht gekauftes Teil */
-  let preview: PartId | null = null;
-  let previewAt = 0;
+  let shelf: Shelf = 'nose';
   let thumbs: Partial<Record<PartId, string>> = {};
   let ships: Partial<Record<ShipId, string>> = {};
   let target = SHIPS.findIndex((s) => s.id === save.target);
@@ -40,25 +50,32 @@ export function createPanel(hooks: Hooks): Panel {
   const purse = h('div.purse', { 'aria-label': 'Coins' });
   const steerButton = h('button.round', { type: 'button', onclick: () => hooks.steering() });
   const soundButton = h('button.round', { type: 'button', onclick: () => hooks.sound() });
-  const top = h('header.top', null, purse, h('div.tools', null, hooks.touch && steerButton, soundButton));
+  const undoButton = h('button.round', { type: 'button', 'aria-label': 'Rückgängig', onclick: () => builder.undo() }, icons.undo());
+  const top = h('header.top', null, purse, h('div.tools', null, undoButton, hooks.touch && steerButton, soundButton));
+  // Zeichen an der Rakete: Schwerpunkt und Druckpunkt der Luft
+  const weight = h('i.point.weight', { 'aria-hidden': 'true' });
+  const air = h('i.point.air', { 'aria-hidden': 'true' });
+  // Leiste für das gewählte Teil
+  const label = h('strong');
+  const before = h('button.step', { type: 'button', 'aria-label': 'Nach vorn', onclick: () => builder.nudge(-1) }, icons.left());
+  const after = h('button.step', { type: 'button', 'aria-label': 'Nach hinten', onclick: () => builder.nudge(1) }, icons.right());
+  const bar = h('div.pick', { hidden: true }, before, label, after,
+    h('button.step', { type: 'button', 'aria-label': 'Abnehmen', onclick: () => builder.drop() }, icons.remove()));
+  const balance = h('button.balance', { type: 'button', onclick: () => note(tip) });
+  let tip = '';
   const stats = h('div.stats');
   const tabs = h('div.tabs', { role: 'tablist' });
   const cards = h('div.cards');
   const goal = h('div.goal');
   const start = h('button.go', { type: 'button', onclick: () => hooks.start() }, 'Start');
   const toast = h('p.toast', { role: 'status', hidden: true });
-  const side = h('section.side', null, stats, tabs, cards, goal, start);
-  const root = h('div.workshop', null, top, toast, side);
+  const side = h('section.side', null, stats, balance, tabs, cards, goal, start);
+  const root = h('div.workshop', null, weight, air, top, bar, toast, side);
   let toastTimer = 0;
 
-  const shown = (): Loadout => {
-    const part = preview && partById(preview);
-    return part ? { ...save.loadout, [part.slot]: part.id } : { ...save.loadout };
-  };
-
   const drawStats = () => {
-    const now = statsOf(save.loadout);
-    const next = statsOf(shown());
+    const now = statsOf(save.design);
+    const next = statsOf(builder.shown);
     stats.replaceChildren(...STAT_KEYS.map((key) => {
       const diff = next[key] - now[key];
       const low = Math.min(now[key], next[key]) / STAT_MAX[key];
@@ -71,6 +88,14 @@ export function createPanel(hooks: Hooks): Panel {
           h('i', { style: `width:${Math.min(100, high * 100)}%`, class: diff > 0 ? 'up' : diff < 0 ? 'down' : '' }),
           h('b', { style: `width:${Math.min(100, low * 100)}%` })));
     }));
+    const { mass, mood } = balanceOf(builder.shown);
+    const lack = missing(builder.shown);
+    const [word, help] = MOODS[mood];
+    tip = lack ?? help;
+    balance.dataset.mood = lack ? 'lack' : mood;
+    balance.replaceChildren(h('i'), h('span', null, `${coins(mass)} kg · ${lengthOf(builder.shown).toFixed(1)} m`), h('b', null, lack ?? word));
+    for (const el of [weight, air]) el.hidden = !!lack;
+    air.dataset.mood = mood;
   };
 
   const note = (text: string) => {
@@ -80,63 +105,86 @@ export function createPanel(hooks: Hooks): Panel {
     toastTimer = window.setTimeout(() => (toast.hidden = true), 2600);
   };
 
-  const pick = (id: PartId) => {
-    if (save.owned.includes(id)) {
-      preview = null;
-      if (save.loadout[slot] !== id) hooks.heard('mount');
-      equip(save, id);
-      hooks.changed();
-    } else if (preview === id) {
-      // Doppeltipp soll nicht aus Versehen kaufen
-      if (performance.now() - previewAt < 400) return;
-      const before = jetFor(save.owned);
-      if (!buy(save, id)) return;
-      preview = null;
-      hooks.heard('coins');
-      hooks.heard('mount');
-      hooks.changed();
-      const jet = jetFor(save.owned);
-      if (jet !== before) note(`Neuer Jet: ${jet.name}`);
-    } else {
-      preview = id;
-      previewAt = performance.now();
-    }
-    hooks.show(shown());
-    draw();
+  const builder = createBuilder({
+    save, workshop: hooks.workshop, canvas: hooks.canvas, open: hooks.open, changed: hooks.changed, heard: hooks.heard, note,
+    draw: () => draw()
+  });
+
+  /** Karte: antippen steckt an, ziehen nimmt das Teil in die Hand */
+  let pull: { id: PartId; pointer: number; x: number; y: number; mouse: boolean } | null = null;
+  let pulledAt = 0;
+  window.addEventListener('pointermove', (e) => {
+    if (!pull || e.pointerId !== pull.pointer) return;
+    const dx = Math.abs(e.clientX - pull.x);
+    const dy = Math.abs(e.clientY - pull.y);
+    if (Math.hypot(dx, dy) < 8) return;
+    // am Handy blättert die Reihe seitwärts, quer dazu löst sich das Teil
+    const go = pull.mouse || dy > dx;
+    const { id } = pull;
+    pull = null;
+    if (!go) return;
+    pulledAt = performance.now();
+    builder.take(id, e);
+  });
+  for (const type of ['pointerup', 'pointercancel'] as const) window.addEventListener(type, () => {
+    if (pull) pull = null;
+    else if (pulledAt) pulledAt = performance.now();
+  });
+  const press = (id: PartId) => (e: PointerEvent) => {
+    if (e.button > 0) return;
+    pull = { id, pointer: e.pointerId, x: e.clientX, y: e.clientY, mouse: e.pointerType === 'mouse' };
+    // sonst bleibt der Finger an der Karte hängen, auch wenn sie neu gezeichnet wird
+    if (e.target instanceof Element && e.target.hasPointerCapture(e.pointerId)) e.target.releasePointerCapture(e.pointerId);
+  };
+  const tapped = (id: PartId) => () => {
+    // der Klick nach dem Ziehen zählt nicht
+    if (performance.now() - pulledAt < 250) return;
+    builder.tap(id);
+  };
+
+  /** Unterzeile: was das Teil kann */
+  const gist = (id: PartId): string => {
+    if (isFin(id)) return partById(id)!.kind === 'fin' ? 'lenkt' : 'trägt';
+    const p = sectionPart(id);
+    if (p.range) return `${coins(p.range)} m`;
+    if (p.power) return `${p.power} m/s`;
+    return p.damage ? `Schaden ${p.damage}` : 'hält ruhig';
   };
 
   const drawCards = () => {
-    tabs.replaceChildren(...SLOTS.map((s) => h('button', {
-      type: 'button', role: 'tab', 'aria-selected': String(s === slot),
+    tabs.replaceChildren(...SHELVES.map((s) => h('button', {
+      type: 'button', role: 'tab', 'aria-selected': String(s === shelf),
       onclick: () => {
-        slot = s;
-        if (preview) {
-          preview = null;
-          hooks.show(shown());
-        }
-        draw();
+        shelf = s;
+        cards.scrollLeft = 0;
+        if (builder.preview) builder.clear();
+        else draw();
       }
-    }, SLOT_NAMES[s])));
-    cards.replaceChildren(...partsOf(slot).map((part) => {
+    }, SHELF_NAMES[s])));
+    const used = partsIn(builder.shown);
+    const { preview } = builder;
+    const list = partsOf(shelf);
+    cards.toggleAttribute('data-long', list.length > 4);
+    cards.replaceChildren(...list.map((part) => {
       const owned = save.owned.includes(part.id);
-      const on = owned && !preview && save.loadout[slot] === part.id;
+      const on = owned && used.includes(part.id);
       const viewed = preview === part.id;
       const poor = save.coins < part.price;
       let tag: HTMLElement;
-      if (owned) tag = h('span.tag', null, save.loadout[slot] === part.id ? 'Montiert' : 'Montieren');
+      if (owned) tag = h('span.tag', null, gist(part.id));
       else if (viewed) tag = h(poor ? 'span.tag.poor' : 'span.tag.buy', null, poor ? `Noch ${coins(part.price - save.coins)}` : 'Kaufen');
       else tag = h(poor ? 'span.tag.price.dear' : 'span.tag.price', null, icons.coin(), coins(part.price));
       return h('button.card', {
         type: 'button', 'data-part': part.id, 'data-on': on ? '' : undefined, 'data-view': viewed ? '' : undefined,
-        'data-off': owned ? undefined : '', onclick: () => pick(part.id)
-      }, thumbs[part.id] ? h('img', { src: thumbs[part.id], alt: '' }) : h('span.blank'), h('strong', null, part.name), tag);
+        'data-off': owned ? undefined : '', onpointerdown: press(part.id), onclick: tapped(part.id)
+      }, thumbs[part.id] ? h('img', { src: thumbs[part.id], alt: '', draggable: 'false' }) : h('span.blank'), h('strong', null, part.name), tag);
     }));
   };
 
   const drawGoal = () => {
     const ship = SHIPS[target]!;
     const open = isUnlocked(save, ship.id);
-    const range = statsOf(shown()).range;
+    const { range } = statsOf(builder.shown);
     const step = (d: number) => () => {
       target = Math.min(SHIPS.length - 1, Math.max(0, target + d));
       const id = SHIPS[target]!.id;
@@ -156,9 +204,23 @@ export function createPanel(hooks: Hooks): Panel {
           : h('small', null, icons.lock(), `Zuerst ${SHIPS[target - 1]!.name}`),
         h('span.pips', null, ...SHIPS.map((s, i) => h('i', { 'data-now': i === target ? '' : undefined, 'data-done': save.sunk[s.id] ? '' : undefined })))),
       h('button.step', { type: 'button', 'aria-label': 'Grösseres Schiff', disabled: target === SHIPS.length - 1, onclick: step(1) }, icons.right()));
-    start.disabled = !open;
+    const lack = missing(save.design);
+    start.disabled = !open || !!lack;
     // angesehenes Teil fliegt nicht mit, solange es nicht gekauft ist
-    start.textContent = preview ? `Start ohne ${partById(preview)!.name}` : 'Start';
+    start.textContent = open && lack ? lack : builder.preview ? `Start ohne ${partById(builder.preview)!.name}` : 'Start';
+  };
+
+  const drawBar = () => {
+    const { chosen } = builder;
+    bar.hidden = !chosen;
+    undoButton.disabled = !builder.canUndo;
+    if (!chosen) return;
+    label.textContent = partById(chosen)!.name;
+    const fixed = !isFin(chosen) && ['nose', 'engine'].includes(sectionPart(chosen).kind);
+    for (const [button, way] of [[before, -1], [after, 1]] as const) {
+      button.hidden = fixed;
+      button.disabled = !builder.canNudge(way);
+    }
   };
 
   const draw = () => {
@@ -169,16 +231,26 @@ export function createPanel(hooks: Hooks): Panel {
     soundButton.setAttribute('aria-label', save.sound ? 'Ton aus' : 'Ton an');
     steerButton.setAttribute('aria-label', `Steuerung: ${tilt ? 'Neigen' : 'Finger'}`);
     drawStats();
-    drawCards();
+    drawBar();
+    root.toggleAttribute('data-holding', builder.holding);
+    // beim Umstecken bleibt das Regal stehen, sonst verliert der Finger seine Karte
+    if (!builder.holding) drawCards();
     drawGoal();
   };
   draw();
 
   return {
     root,
+    builder,
     draw,
+    frame() {
+      builder.frame();
+      const { weight: w, air: a } = hooks.workshop.marks();
+      weight.style.transform = `translate(${w.x.toFixed(1)}px, ${w.y.toFixed(1)}px)`;
+      air.style.transform = `translate(${a.x.toFixed(1)}px, ${a.y.toFixed(1)}px)`;
+    },
     refresh() {
-      preview = null;
+      builder.clear();
       target = SHIPS.findIndex((s) => s.id === save.target);
       draw();
     },

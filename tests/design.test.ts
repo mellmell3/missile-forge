@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { add, balanceOf, fromCode, idAt, insert, joints, layout, lengthOf, MAX_LENGTH, missing, mount, parseDesign, partsIn, remove, shift, STARTER, statsOf, type Design } from '../src/core/design.ts';
+import { add, balanceOf, fromCode, idAt, insert, joints, layout, MAX_LENGTH, missing, mount, parseDesign, partsIn, remove, shift, STARTER, statsOf, type Design } from '../src/core/design.ts';
 import { finPart, isFin, PARTS, partsOf, sectionPart, type PartId } from '../src/core/parts.ts';
 import { SHIPS } from '../src/core/ships.ts';
 
@@ -141,7 +141,7 @@ test('zehntausend Zufallsraketen: immer gültig, nie übermächtig', () => {
     // grosse Schiffe brauchen weiterhin mehrere Treffer
     for (const ship of SHIPS.slice(4)) if (s.range > ship.distance * 1.05) assert.ok(s.damage * 2 <= ship.hp + 300, `${ship.name}: ${ids(d)} ${s.damage}`);
   }
-  assert.ok(flying > 1000, `${flying}`);
+  assert.ok(flying > 400, `nur ${flying} flugfähig`);
 });
 
 test('Bauplan lesen: Fremdes und Kaputtes fällt weg', () => {

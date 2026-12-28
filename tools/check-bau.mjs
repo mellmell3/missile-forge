@@ -1,0 +1,140 @@
+/** Baukasten mit echter Maus und echten Touch-Ereignissen: node tools/check-bau.mjs [adresse] */
+import { chromium } from 'playwright-core';
+import assert from 'node:assert/strict';
+const url = process.argv[2] ?? process.env.MF ?? 'http://localhost:5183/';
+const errors = [];
+const ALL = ['nose-1', 'nose-2', 'nose-3', 'nose-4', 'body-1', 'body-2', 'body-3', 'charge-1', 'charge-2', 'brain-1', 'fin-1', 'fin-2', 'fin-3', 'wing-1', 'wing-2', 'wing-3', 'engine-1', 'engine-2', 'engine-3'];
+const open = async (options, save) => {
+  const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const context = await b.newContext(options);
+  const p = await context.newPage();
+  p.on('pageerror', (e) => errors.push(e.stack));
+  p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  // nur beim ersten Laden setzen
+  await p.addInitScript((s) => { if (!sessionStorage.seen) { sessionStorage.seen = 1; localStorage.setItem('missile-forge', JSON.stringify({ version: 1, sound: false, ...s })); } }, save);
+  await p.goto(url);
+  await p.waitForSelector('#loading', { state: 'detached', timeout: 25000 });
+  return { p, close: () => b.close() };
+};
+const design = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('missile-forge')).design);
+const stack = async (p) => (await design(p)).map((s) => s.id).join(' ');
+const fins = async (p) => (await design(p)).flatMap((s) => s.fins.map((f) => f.id)).join(' ');
+/** Zeichen für Schwerpunkt und Druckpunkt: liegen auf der Raketenachse */
+const point = (p, name) => p.evaluate((n) => { const r = document.querySelector(n).getBoundingClientRect(); return { x: r.x, y: r.y }; }, name);
+const middle = async (p, sel) => { const r = await p.locator(sel).boundingBox(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
+const tab = (p, name) => p.click(`.tabs button:has-text("${name}")`);
+const old = { coins: 4504, owned: ALL, loadout: { nose: 'nose-1', body: 'body-1', wings: 'wings-1', engine: 'engine-1' } };
+
+async function mouse() {
+  const { p, close } = await open({ viewport: { width: 1280, height: 800 } }, old);
+  const drag = async (a, b, snap) => {
+    await p.mouse.move(a.x, a.y); await p.mouse.down();
+    for (let i = 1; i <= 12; i++) { await p.mouse.move(a.x + ((b.x - a.x) * i) / 12, a.y + ((b.y - a.y) * i) / 12); await p.waitForTimeout(16); }
+    // die Ansicht dreht zur Seite, danach liegt alles still
+    await p.waitForTimeout(350);
+    if (snap) await p.screenshot({ path: `.shots/bau/${snap}.png` });
+    await p.mouse.up(); await p.waitForTimeout(450);
+  };
+  await p.screenshot({ path: '.shots/bau/m0.png' });
+  await tab(p, 'Rumpf');
+  const axis = await point(p, '.weight');
+  await drag(await middle(p, '[data-part=charge-2]'), { x: axis.x - 40, y: axis.y + 6 }, 'm1-einrasten');
+  assert.match(await stack(p), /charge-2/);
+  assert.equal((await stack(p)).split(' ').length, 6);
+  // weg von der Rakete loslassen: nichts passiert
+  await drag(await middle(p, '[data-part=body-1]'), { x: axis.x, y: 130 }, 'm2-lose');
+  assert.equal((await stack(p)).split(' ').length, 6);
+  // rückgängig
+  await p.click('[aria-label="Rückgängig"]');
+  assert.equal(await stack(p), 'nose-1 body-1 body-1 body-1 engine-1');
+  // Teil aus der Rakete ziehen und wegwerfen
+  await p.waitForTimeout(500);
+  const mid = await point(p, '.weight');
+  await drag(mid, { x: mid.x, y: mid.y + 260 }, 'm3-abnehmen');
+  assert.equal(await stack(p), 'nose-1 body-1 body-1 engine-1');
+  // antippen steckt an, dann mit der Leiste und den Tasten verschieben
+  await p.click('[data-part=charge-1]'); await p.waitForTimeout(400);
+  assert.equal(await stack(p), 'nose-1 charge-1 body-1 body-1 engine-1');
+  await p.screenshot({ path: '.shots/bau/m4-gewaehlt.png' });
+  await p.click('.pick [aria-label="Nach hinten"]');
+  assert.equal(await stack(p), 'nose-1 body-1 charge-1 body-1 engine-1');
+  assert.ok(await p.isVisible('.pick'));
+  await p.keyboard.press('Delete');
+  assert.equal(await stack(p), 'nose-1 body-1 body-1 engine-1');
+  // Flügel: antippen, verschieben
+  await tab(p, 'Flügel');
+  await p.click('[data-part=wing-2]'); await p.waitForTimeout(400);
+  assert.equal(await fins(p), 'wing-2 fin-1');
+  const word = () => p.textContent('.balance b');
+  for (let i = 0; i < 14 && (await p.isEnabled('.pick [aria-label="Nach vorn"]')); i++) await p.click('.pick [aria-label="Nach vorn"]');
+  assert.equal(await word(), 'zappelt');
+  await p.screenshot({ path: '.shots/bau/m5-zappelt.png' });
+  // ohne Spitze kein Start
+  await p.click('[aria-label="Abnehmen"]');
+  await tab(p, 'Spitze');
+  await p.click('[data-part=nose-1]'); await p.waitForTimeout(300);
+  await p.click('[aria-label="Abnehmen"]'); await p.waitForTimeout(300);
+  assert.equal(await p.textContent('.workshop .go'), 'Spitze fehlt');
+  assert.ok(await p.isDisabled('.workshop .go'));
+  await p.reload(); await p.waitForSelector('#loading', { state: 'detached' });
+  assert.equal(await p.textContent('.workshop .go'), 'Spitze fehlt', 'Unfertiges bleibt nach dem Neuladen');
+  await p.click('[data-part=nose-4]'); await p.waitForTimeout(500);
+  assert.ok(await p.isEnabled('.workshop .go'));
+  await p.screenshot({ path: '.shots/bau/m6.png' });
+  await close();
+  return 'Maus: ziehen, abnehmen, antippen, verschieben, rückgängig, unfertig';
+}
+
+async function finger() {
+  const { p, close } = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, { ...old, loadout: { nose: 'nose-4', body: 'body-3', wings: 'wings-3', engine: 'engine-3' } });
+  const cdp = await p.context().newCDPSession(p);
+  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const swipe = async (a, b, snap) => {
+    await touch('touchStart', a.x, a.y);
+    for (let i = 1; i <= 14; i++) { await touch('touchMove', a.x + ((b.x - a.x) * i) / 14, a.y + ((b.y - a.y) * i) / 14); await p.waitForTimeout(16); }
+    await p.waitForTimeout(350);
+    if (snap) await p.screenshot({ path: `.shots/bau/${snap}.png` });
+    await touch('touchEnd'); await p.waitForTimeout(450);
+  };
+  assert.equal(await stack(p).catch(() => ''), '', 'erst beim Bauen gespeichert');
+  assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('missile-forge-1.2')).coins), 4504);
+  await p.screenshot({ path: '.shots/bau/f0.png' });
+  // längs wischen dreht nur
+  const at = await point(p, '.weight');
+  await swipe(at, { x: at.x + 90, y: at.y + 4 });
+  assert.ok(await p.evaluate(() => !JSON.parse(localStorage.getItem('missile-forge')).design), 'Drehen baut nichts um');
+  // quer ziehen nimmt den Tank ab
+  const now = await point(p, '.weight');
+  await swipe(now, { x: now.x, y: now.y + 170 }, 'f1-abnehmen');
+  assert.equal((await stack(p)).split(' ').length, 3, await stack(p));
+  // Reihe blättern, dann ein Teil nach oben ziehen
+  await tab(p, 'Rumpf');
+  const card = await middle(p, '[data-part=body-3]');
+  await swipe(card, { x: card.x - 160, y: card.y });
+  assert.ok(await p.evaluate(() => document.querySelector('.cards').scrollLeft > 60), 'Reihe blättert');
+  assert.equal((await stack(p)).split(' ').length, 3);
+  const goal = await point(p, '.weight');
+  await swipe(await middle(p, '[data-part=charge-2]'), { x: goal.x, y: goal.y + 50 }, 'f2-einrasten');
+  assert.match(await stack(p), /charge-2/);
+  await p.screenshot({ path: '.shots/bau/f3.png' });
+  await close();
+  return 'Finger: drehen, abnehmen, blättern, einrasten';
+}
+
+async function wide() {
+  const { p, close } = await open({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, { ...old, loadout: { nose: 'nose-2', body: 'body-2', wings: 'wings-2', engine: 'engine-2' } });
+  await tab(p, 'Rumpf');
+  await p.tap('[data-part=charge-1]'); await p.waitForTimeout(500);
+  await p.screenshot({ path: '.shots/bau/w1.png' });
+  assert.match(await stack(p), /charge-1/);
+  for (const shelf of ['Flügel', 'Antrieb']) { await tab(p, shelf); await p.waitForTimeout(100); await p.screenshot({ path: `.shots/bau/w-${shelf}.png` }); }
+  await close();
+  return 'Querformat: antippen';
+}
+
+const stop = setTimeout(() => { console.log('Zeit um'); process.exit(1); }, 45000);
+const done = await Promise.allSettled([mouse(), finger(), wide()]);
+clearTimeout(stop);
+for (const d of done) console.log(d.status === 'fulfilled' ? `ok: ${d.value}` : `FEHLER ${d.reason.stack}`);
+console.log(errors.length ? `Seitenfehler:\n${errors.join('\n')}` : 'keine Seitenfehler');
+process.exit(errors.length || done.some((d) => d.status === 'rejected') ? 1 : 0);
