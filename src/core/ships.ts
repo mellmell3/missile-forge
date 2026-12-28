@@ -33,21 +33,3 @@ export interface ShipPose {
   /** rotation.y; der Bug (lokal +X) zeigt nach (cos h, 0, -sin h) */
   heading: number;
 }
-
-/** Weg des Schiffs: fährt quer zum Schützen, mit leichten Schlenkern. side = 1 oder -1. */
-export function shipPose(def: ShipDef, t: number, side: number, base: number): ShipPose {
-  const w = 0.35;
-  const course = side > 0 ? base : Math.PI - base;
-  const heading = course + def.weave * Math.sin(w * t);
-  // Weg = Summe kleiner Schritte, damit Ort und Richtung zusammenpassen
-  const steps = Math.max(1, Math.ceil(t * 4));
-  const dt = t / steps;
-  let x = 0;
-  let z = 0;
-  for (let i = 0; i < steps; i++) {
-    const h = course + def.weave * Math.sin(w * (i + 0.5) * dt);
-    x += Math.cos(h) * def.speed * dt;
-    z -= Math.sin(h) * def.speed * dt;
-  }
-  return { x, z, heading };
-}

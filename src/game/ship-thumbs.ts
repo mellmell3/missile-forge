@@ -1,0 +1,61 @@
+import { Box3, DirectionalLight, HemisphereLight, OrthographicCamera, Scene, SRGBColorSpace, WebGLRenderTarget, type Texture, type WebGLRenderer } from 'three';
+import { SHIPS, type ShipId } from '../core/ships.ts';
+import { createShip } from '../models/ships.ts';
+
+/** Seitenansichten der Schiffe für die Zielwahl, durchsichtiger Grund */
+export function shipThumbs(renderer: WebGLRenderer, envMap: Texture): Partial<Record<ShipId, string>> {
+  const W = 600;
+  const H = 180;
+  const scene = new Scene();
+  scene.environment = envMap;
+  scene.environmentIntensity = 1.5;
+  const sun = new DirectionalLight(0xffe2c0, 3.2);
+  sun.position.set(3, 4, 6);
+  scene.add(sun, new HemisphereLight(0xbfd0da, 0x30383d, 1.6));
+  const target = new WebGLRenderTarget(W, H, { samples: 4, colorSpace: SRGBColorSpace });
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d')!;
+  const pixels = new Uint8Array(W * H * 4);
+  const image = ctx.createImageData(W, H);
+  const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 1000);
+  const box = new Box3();
+  const clear = renderer.getClearAlpha();
+  const result: Partial<Record<ShipId, string>> = {};
+  for (const def of SHIPS) {
+    const ship = createShip(def.id);
+    box.setFromObject(ship.group);
+    const width = (box.max.x - box.min.x) * 1.03;
+    const height = (width * H) / W;
+    const mid = (box.max.x + box.min.x) / 2;
+    // Unterwasserteil abschneiden, falls das Schiff hoch ist, sonst Wasserlinie unten
+    const low = -def.length * 0.02 - 0.3;
+    camera.left = -width / 2;
+    camera.right = width / 2;
+    const span = Math.max(height, (ship.height - low) * 1.03);
+    camera.bottom = 0;
+    camera.top = span;
+    if (span > height) {
+      camera.left *= span / height;
+      camera.right *= span / height;
+    }
+    camera.position.set(mid, low, 400);
+    camera.updateProjectionMatrix();
+    scene.add(ship.group);
+    renderer.setRenderTarget(target);
+    renderer.setClearAlpha(0);
+    renderer.clear();
+    renderer.render(scene, camera);
+    renderer.readRenderTargetPixels(target, 0, 0, W, H, pixels);
+    for (let y = 0; y < H; y++) image.data.set(pixels.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);
+    ctx.putImageData(image, 0, 0);
+    result[def.id] = canvas.toDataURL();
+    scene.remove(ship.group);
+    ship.dispose();
+  }
+  renderer.setRenderTarget(null);
+  renderer.setClearAlpha(clear);
+  target.dispose();
+  return result;
+}

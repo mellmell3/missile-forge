@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PARTS, SLOTS, STARTER, partsOf, statsOf, type Loadout } from '../src/core/parts.ts';
-import { SHIPS, shipById, shipPose } from '../src/core/ships.ts';
+import { SHIPS } from '../src/core/ships.ts';
 import { applyHit, fire, isOver, MISSILES, newMission, payout } from '../src/core/mission.ts';
 import { buy, equip, isUnlocked, loadSave, newSave, parseSave, storeSave } from '../src/core/save.ts';
 import { direction, hitMargin, launch, STEP, stepFlight, sweepBoxes, toShip, type Box } from '../src/core/flight.ts';
@@ -110,17 +110,6 @@ test('Treffer: auch schnell und auf kleine Boote', () => {
   const w = { x: 10 + Math.cos(h) * l.x + Math.sin(h) * l.z, y: 1, z: -4 - Math.sin(h) * l.x + Math.cos(h) * l.z };
   const back = toShip(w, { x: 10, y: 0, z: -4, heading: h });
   assert.ok(Math.abs(back.x - 5) < 1e-9 && Math.abs(back.z - 2) < 1e-9);
-});
-
-test('Schiff fährt dorthin, wohin der Bug zeigt', () => {
-  for (const side of [1, -1]) {
-    const ship = shipById('speedboat')!;
-    const a = shipPose(ship, 5, side, 0.2); const b = shipPose(ship, 5.01, side, 0.2);
-    const d = Math.hypot(b.x - a.x, b.z - a.z);
-    assert.ok(Math.abs(d / 0.01 - ship.speed) < 1.5);
-    assert.ok(((b.x - a.x) * Math.cos(a.heading) - (b.z - a.z) * Math.sin(a.heading)) / d > 0.99);
-    assert.ok(Math.sign(b.x - a.x) === side);
-  }
 });
 
 test('Wellen: Steigung passt zur Höhe', () => {

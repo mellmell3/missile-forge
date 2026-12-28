@@ -1,0 +1,36 @@
+type Child = Node | string | null | undefined | false;
+type Props = Record<string, unknown>;
+
+/** Kleiner Helfer: h('button.start', { onclick }, 'Start') */
+export function h<K extends keyof HTMLElementTagNameMap>(spec: K | `${K}.${string}`, props?: Props | null, ...children: Child[]): HTMLElementTagNameMap[K] {
+  const [tag, ...classes] = spec.split('.');
+  const node = document.createElement(tag as K);
+  if (classes.length) node.className = classes.join(' ');
+  for (const [key, value] of Object.entries(props ?? {})) {
+    if (key.startsWith('on')) (node as unknown as Props)[key] = value;
+    else if (typeof value === 'boolean') node.toggleAttribute(key, value);
+    else if (value !== undefined && value !== null) node.setAttribute(key, String(value));
+  }
+  node.append(...children.filter((c): c is Node | string => !!c || c === ''));
+  return node;
+}
+
+const svg = (body: string): HTMLElement => {
+  const span = document.createElement('span');
+  span.className = 'icon';
+  span.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+  return span;
+};
+export const icons = {
+  coin: () => svg('<circle cx="12" cy="12" r="8.5" fill="currentColor" stroke="none"/><path d="M12 7.5l4 2.3v4.4l-4 2.3-4-2.3V9.8z" stroke="#0c1013" stroke-width="1.6"/>'),
+  left: () => svg('<path d="M14.5 5.5L8 12l6.5 6.5"/>'),
+  right: () => svg('<path d="M9.5 5.5L16 12l-6.5 6.5"/>'),
+  lock: () => svg('<rect x="5.5" y="10.5" width="13" height="9" rx="1.5"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"/>'),
+  camera: () => svg('<path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3v10H4z"/><circle cx="12" cy="13" r="3.2"/>'),
+  close: () => svg('<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>'),
+  finger: () => svg('<circle cx="12" cy="12" r="3.2"/><path d="M12 3.2v2.6M12 18.2v2.6M3.2 12h2.6M18.2 12h2.6"/>'),
+  tilt: () => svg('<rect x="8" y="4" width="8" height="16" rx="1.8" transform="rotate(18 12 12)"/><path d="M3.5 9.5C3.2 12 3.7 14.4 5 16.4M20.5 14.5c.3-2.500-.2-4.900-1.500-6.900"/>'),
+  missile: () => svg('<path d="M12 2.500c2 2 2.700 4.300 2.700 6.500v6.500h-5.400V9c0-2.200.7-4.500 2.700-6.500z" fill="currentColor" stroke="none"/><path d="M9.300 13l-2.800 3.500V19l2.800-1.500M14.700 13l2.800 3.500V19l-2.800-1.500" fill="currentColor" stroke="none"/>')
+};
+
+export const coins = (n: number): string => Math.round(n).toLocaleString('de-CH').replace(/[’\u202f]/g, "'");

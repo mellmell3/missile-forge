@@ -1,0 +1,391 @@
+import { Matrix4, PerspectiveCamera, Quaternion, Scene, Vector3, type WebGLRenderer } from 'three';
+import type { Emitter, Environment, Fx, Missile, Ship } from '../contracts.ts';
+import { DROP_TIME, STEP, direction, hitMargin, launch, stepFlight, sweepBoxes, toShip, type Flight } from '../core/flight.ts';
+import { applyHit, fire, newMission, type Mission } from '../core/mission.ts';
+import { statsOf, type Loadout, type Stats } from '../core/parts.ts';
+import type { ShipDef } from '../core/ships.ts';
+import { startTrack, stepTrack, type Track } from '../core/track.ts';
+import { waveHeight } from '../core/waves.ts';
+import { createMissile } from '../models/missiles.ts';
+import { createShip } from '../models/ships.ts';
+import { createEnvironment } from '../world/environment.ts';
+import { createFx } from '../world/fx.ts';
+import type { Input } from './input.ts';
+
+export type Phase = 'idle' | 'fly' | 'impact';
+export type Outcome = 'hit' | 'sunk' | 'miss';
+
+/** Was die Anzeige jeden Frame braucht */
+export interface Readout {
+  /** Ziel im Bild, in CSS-Pixeln; behind = hinter der Kamera */
+  target: { x: number; y: number; behind: boolean; size: number };
+  aim: { x: number; y: number };
+  distance: number;
+  /** Rest der Reichweite 0…1 */
+  fuel: number;
+  empty: boolean;
+  nose: boolean;
+}
+
+export interface Battle {
+  scene: Scene;
+  camera: PerspectiveCamera;
+  readonly phase: Phase;
+  readonly mission: Mission | null;
+  readonly readout: Readout;
+  begin(def: ShipDef, loadout: Loadout): void;
+  /** nächste Rakete; false, wenn keine übrig ist */
+  shoot(): boolean;
+  toggleCamera(): void;
+  onImpact: (outcome: Outcome, damage: number) => void;
+  update(dt: number): void;
+  resize(width: number, height: number): void;
+  /** Schattierer vorab übersetzen, damit der erste Flug nicht ruckelt */
+  warmUp(): Promise<void>;
+  /** Flug abbrechen, Bild auf das Schiff */
+  endFlight(): void;
+  leave(): void;
+  envMap: Environment['envMap'];
+}
+
+const smooth = (t: number) => t * t * (3 - 2 * t);
+const UP = new Vector3(0, 1, 0);
+
+export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
+  const scene = new Scene();
+  const camera = new PerspectiveCamera(58, 1, 0.3, 14000);
+  const env: Environment = createEnvironment(renderer, scene);
+  const fx: Fx = createFx(scene);
+
+  let width = 1;
+  let height = 1;
+  let time = 20;
+  let rest = 0;
+  let phase: Phase = 'idle';
+  let def: ShipDef | null = null;
+  let loadout: Loadout | null = null;
+  let stats: Stats = { speed: 0, range: 1, damage: 0, agility: 1 };
+  let mission: Mission | null = null;
+  let ship: Ship | null = null;
+  let track: Track | null = null;
+  let missile: Missile | null = null;
+  let flight: Flight | null = null;
+  let trail: Emitter | null = null;
+  let sinking = false;
+  let bearing = 0;
+
+  // Kamera
+  let view: 'auto' | 'nose' | 'chase' = 'auto';
+  let blend = 0;
+  let shake = 0;
+  const look = new Quaternion();
+  const watch = { at: new Vector3(), angle: 0, radius: 60, lift: 18, ship: false };
+
+  const pos = new Vector3();
+  const dir = new Vector3();
+  const quat = new Quaternion();
+  const roll = new Quaternion();
+  const m4 = new Matrix4();
+  const v = new Vector3();
+  const w = new Vector3();
+  const from = new Vector3();
+  const readout: Readout = {
+    target: { x: 0, y: 0, behind: false, size: 0 }, aim: { x: 0, y: 0 },
+    distance: 0, fuel: 1, empty: false, nose: false
+  };
+
+  const dropMissile = () => {
+    trail?.stop();
+    trail = null;
+    if (missile) {
+      scene.remove(missile.group);
+      missile.dispose();
+    }
+    missile = null;
+    flight = null;
+  };
+
+  /** Lage der Rakete in pos, quat (ohne Rollen) und dir */
+  const readPose = (f: Flight, ahead: number) => {
+    const d = direction(f);
+    dir.set(d.x, d.y, d.z);
+    pos.set(f.pos.x, f.pos.y - f.fall * ahead, f.pos.z).addScaledVector(dir, f.speed * ahead);
+    m4.lookAt(v.set(0, 0, 0), dir, UP);
+    quat.setFromRotationMatrix(m4);
+  };
+
+  const impact = (outcome: Outcome, damage: number) => {
+    phase = 'impact';
+    dropMissile();
+    battle.onImpact(outcome, damage);
+  };
+
+  const strike = (local: { x: number; y: number; z: number }) => {
+    if (!ship || !def || !mission || !track) return;
+    const at = new Vector3(local.x, local.y, local.z);
+    const world = ship.group.localToWorld(at.clone());
+    const damage = Math.min(stats.damage, mission.hp);
+    const down = applyHit(mission, stats.damage);
+    ship.hit(at, damage / def.hp, fx);
+    let size = Math.min(20, 4 + stats.damage / 24);
+    if (down) size = Math.max(size, Math.min(26, 3 + def.length * 0.16));
+    fx.explosion(world, size, { water: world.y < size * 0.45 });
+    fx.debris(world, Math.round(10 + size * 1.6), 0.25 + size * 0.05, size * 1.5);
+    fx.sparks(world, Math.round(24 + size * 3), 14 + size * 1.6);
+    if (down) {
+      sinking = true;
+      ship.sink(at, fx);
+    }
+    shake = 1;
+    watch.ship = true;
+    watch.at.copy(world);
+    watch.radius = Math.max(size * 3.4, def.length * 1.05 + 12);
+    watch.lift = watch.radius * 0.24 + 3;
+    watch.angle = Math.atan2(camera.position.x - world.x, camera.position.z - world.z) + 0.35;
+    impact(down ? 'sunk' : 'hit', damage);
+  };
+
+  const splashDown = (f: Flight) => {
+    v.set(f.pos.x, waveHeight(f.pos.x, f.pos.z, time), f.pos.z);
+    const size = Math.min(16, 4 + stats.damage / 32);
+    fx.splash(v, 10 + size * 1.4);
+    fx.explosion(v, size * 0.45, { water: true });
+    env.addFoam(v.x, v.z, 5 + size);
+    shake = 0.5;
+    watch.ship = false;
+    watch.at.copy(v);
+    watch.radius = 52 + size;
+    watch.lift = 15;
+    // vom Einschlag zum Schiff schauen, damit man sieht, wie weit daneben es war
+    watch.angle = track ? Math.atan2(v.x - track.x, v.z - track.z) : f.yaw;
+    impact('miss', 0);
+  };
+
+  const step = () => {
+    time += STEP;
+    if (track && def) stepTrack(track, def, STEP, sinking);
+    if (phase !== 'fly' || !flight || !ship || !def || !track) return;
+    const f = flight;
+    const steer = input.read(STEP);
+    const ax = f.pos.x;
+    const ay = f.pos.y;
+    const az = f.pos.z;
+    stepFlight(f, stats, steer, STEP);
+    missile?.steer(steer.x, steer.y);
+    const near = Math.hypot(f.pos.x - track.x, f.pos.z - track.z) < def.length + 20;
+    if (near && f.pos.y < ship.height + 12) {
+      const pose = { x: track.x, y: ship.group.position.y, z: track.z, heading: track.heading };
+      const hit = sweepBoxes(toShip({ x: ax, y: ay, z: az }, pose), toShip(f.pos, pose), ship.boxes, hitMargin(def.length));
+      if (hit) return strike(hit);
+    }
+    if (f.pos.y <= waveHeight(f.pos.x, f.pos.z, time)) splashDown(f);
+  };
+
+  const flyCamera = (dt: number) => {
+    if (!flight || !missile) return;
+    const close = readout.distance < flight.speed * 2.6;
+    const nose = view === 'nose' || (view === 'auto' && close && flight.phase !== 'drop');
+    readout.nose = nose;
+    blend += Math.sign((nose ? 1 : 0) - blend) * Math.min(Math.abs((nose ? 1 : 0) - blend), dt / 0.5);
+    const b = smooth(blend);
+
+    // Verfolger: dreht etwas verzögert nach
+    look.slerp(quat, 1 - Math.exp(-dt / 0.13));
+    const back = missile.length * 0.5 + 7.5;
+    from.set(0, 2.5, back).applyQuaternion(look).add(pos);
+    // Nase: fest an der Rakete
+    roll.setFromAxisAngle(v.set(0, 0, 1), flight.roll * 0.55);
+    w.copy(missile.noseCamera).applyQuaternion(quat).add(pos);
+    camera.position.lerpVectors(from, w, b);
+    camera.position.y += Math.sin(Math.PI * b) * 1.1;
+    camera.quaternion.copy(look).slerp(quat, b);
+    camera.quaternion.multiply(roll.slerp(IDENTITY, 1 - (0.25 + 0.75 * b)));
+    missile.group.visible = b < 0.97;
+    const rumble = 0.0016 * flight.speed / 130 * (0.4 + b);
+    camera.rotateX(Math.sin(time * 71) * rumble);
+    camera.rotateY(Math.sin(time * 57 + 1) * rumble);
+  };
+
+  const watchCamera = (dt: number) => {
+    watch.angle += dt * 0.055;
+    if (watch.ship && track && def) {
+      // dem Schiff langsam nachführen
+      v.set(track.x, Math.min(8, def.length * 0.06), track.z);
+      watch.at.lerp(v, 1 - Math.exp(-dt / 1.4));
+    }
+    camera.position.set(
+      watch.at.x + Math.sin(watch.angle) * watch.radius,
+      0,
+      watch.at.z + Math.cos(watch.angle) * watch.radius
+    );
+    camera.position.y = Math.max(watch.lift, waveHeight(camera.position.x, camera.position.z, time) + 2.5);
+    v.copy(watch.at);
+    v.y += watch.radius * (camera.aspect < 1 ? -0.12 : 0.1);
+    camera.lookAt(v);
+    const s = shake * shake * 0.03;
+    camera.rotateX(Math.sin(time * 47) * s);
+    camera.rotateZ(Math.sin(time * 39 + 2) * s * 0.6);
+  };
+
+  const project = (p: Vector3, out: { x: number; y: number }): boolean => {
+    w.copy(p).applyMatrix4(camera.matrixWorldInverse);
+    const behind = w.z > -0.01;
+    w.applyMatrix4(camera.projectionMatrix);
+    out.x = (w.x * 0.5 + 0.5) * width;
+    out.y = (-w.y * 0.5 + 0.5) * height;
+    return behind;
+  };
+
+  const battle: Battle = {
+    scene,
+    camera,
+    get phase() { return phase; },
+    get mission() { return mission; },
+    readout,
+    onImpact: () => {},
+    begin(shipDef, parts) {
+      battle.leave();
+      def = shipDef;
+      loadout = { ...parts };
+      stats = statsOf(loadout);
+      mission = newMission(shipDef);
+      const side = Math.random() < 0.5 ? 1 : -1;
+      track = startTrack(shipDef, side, (Math.random() - 0.5) * 0.7);
+      const boat = createShip(shipDef.id);
+      ship = boat;
+      scene.add(boat.group);
+      sinking = false;
+      view = 'auto';
+      time = 20 + Math.random() * 60;
+      bearing = (Math.random() - 0.5) * 0.5;
+      boat.place(track.x, track.z, track.heading, time);
+      battle.shoot();
+    },
+    shoot() {
+      if (!mission || !def || !track || !loadout || !fire(mission)) return false;
+      dropMissile();
+      flight = launch(def.distance, bearing);
+      flight.pos.x = track.x + Math.sin(bearing) * def.distance;
+      flight.pos.z = track.z + Math.cos(bearing) * def.distance;
+      const rocket = createMissile(loadout);
+      missile = rocket;
+      scene.add(rocket.group);
+      input.reset();
+      readPose(flight, 0);
+      look.copy(quat);
+      blend = view === 'nose' ? 1 : 0;
+      shake = 0;
+        phase = 'fly';
+      return true;
+    },
+    toggleCamera() {
+      view = readout.nose ? 'chase' : 'nose';
+    },
+    update(dt) {
+      if (!ship || !track || !def) return;
+      const boat = ship;
+      const course = track;
+      const type = def;
+      dt = Math.min(dt, 0.1);
+      rest += dt;
+      while (rest >= STEP) {
+        step();
+        rest -= STEP;
+      }
+      boat.place(course.x, course.z, course.heading, time);
+      boat.update(time, dt, fx);
+      env.setWake(course.x, course.z, course.heading, type.length, type.beam, (course.speed / type.speed) * (1 - boat.sunk));
+      env.focusShadow(boat.group.position, type.length * 0.7 + 10);
+      shake = Math.max(0, shake - dt * 0.7);
+
+      const rocket = missile;
+      if (phase === 'fly' && flight && rocket) {
+        readPose(flight, rest);
+        rocket.group.position.copy(pos);
+        rocket.group.quaternion.copy(quat).multiply(roll.setFromAxisAngle(v.set(0, 0, 1), flight.roll));
+        const thrust = flight.phase === 'burn' ? Math.min(1, (flight.time - DROP_TIME) / 0.25) : 0;
+        rocket.setThrust(thrust, time);
+        if (thrust > 0) {
+          trail ??= fx.emitter('trail', 1);
+          trail.position.copy(rocket.nozzle).applyQuaternion(rocket.group.quaternion).add(pos);
+          trail.strength = thrust;
+        } else if (trail) {
+          trail.stop();
+          trail = null;
+        }
+        readout.distance = Math.hypot(pos.x - course.x, pos.y, pos.z - course.z);
+        readout.fuel = Math.max(0, 1 - flight.flown / stats.range);
+        readout.empty = flight.phase === 'empty';
+        flyCamera(dt);
+      } else watchCamera(dt);
+
+      camera.updateMatrixWorld();
+      env.update(time, dt, camera);
+      fx.update(time, dt, camera);
+
+      v.set(course.x, type.length * 0.05, course.z);
+      readout.target.behind = project(v, readout.target);
+      const dist = Math.max(1, camera.position.distanceTo(v));
+      readout.target.size = ((type.length * 0.5) / dist / Math.tan((camera.fov * Math.PI) / 360)) * height * 0.5;
+      if (flight) project(v.copy(pos).addScaledVector(dir, Math.max(200, readout.distance)), readout.aim);
+    },
+    resize(w2, h2) {
+      width = w2;
+      height = h2;
+      camera.aspect = w2 / h2;
+      // im Hochformat mehr Höhe, damit die Breite nicht zu eng wird
+      camera.fov = camera.aspect < 1 ? 74 : 56;
+      camera.updateProjectionMatrix();
+    },
+    async warmUp() {
+      camera.position.set(0, 60, 200);
+      camera.lookAt(0, 0, 0);
+      camera.updateMatrixWorld();
+      const m = createMissile({ nose: 'nose-1', body: 'body-1', wings: 'wings-1', engine: 'engine-1' });
+      const s = createShip('dinghy');
+      s.place(0, 0, 0, 0);
+      m.group.position.set(0, 40, 100);
+      m.setThrust(1, 0);
+      scene.add(m.group, s.group);
+      fx.explosion(v.set(0, 5, 0), 6, { water: true });
+      fx.debris(v, 4, 0.5, 5);
+      fx.update(0, 0.05, camera);
+      env.update(0, 0.05, camera);
+      await renderer.compileAsync(scene, camera);
+      renderer.render(scene, camera);
+      fx.clear();
+      scene.remove(m.group, s.group);
+      m.dispose();
+      s.dispose();
+    },
+    envMap: env.envMap,
+    endFlight() {
+      if (phase !== 'fly' || !track || !def) return;
+      dropMissile();
+      watch.ship = true;
+      watch.at.set(track.x, 2, track.z);
+      watch.radius = def.length * 1.2 + 16;
+      watch.lift = watch.radius * 0.24 + 3;
+      watch.angle = bearing;
+      phase = 'impact';
+    },
+    leave() {
+      dropMissile();
+      if (ship) {
+        scene.remove(ship.group);
+        ship.dispose();
+      }
+      fx.clear();
+      env.setWake(0, 0, 0, 1, 1, 0);
+      ship = null;
+      track = null;
+      def = null;
+      mission = null;
+      phase = 'idle';
+      rest = 0;
+    }
+  };
+  return battle;
+}
+
+const IDENTITY = new Quaternion();
