@@ -1,6 +1,6 @@
 /**
  * Ein Einsatz mit dem Autopiloten: node tools/play.mjs schiff 1280x800 präfix [--best] [--hp 100] [--touch]
- * --hp setzt die Reststärke, damit schon die erste Rakete versenkt.
+ * Ab 4,5 s liegt die Ergebniskarte darüber. --hp setzt die Reststärke, damit schon die erste Rakete versenkt.
  */
 import { chromium } from 'playwright-core';
 const [id, size, prefix, ...flags] = process.argv.slice(2);
@@ -26,6 +26,7 @@ try {
   await run('game.battle.phase === "impact"');
   let at = 0;
   for (const s of [0.05, 0.25, 0.7, 1.4, 2.6, 4.5, 7, 10, 13]) {
+    if (s === 4.5) await p.evaluate('game.finish()');
     await run('false', s - at);
     at = s;
     await snap('t' + String(s * 100).padStart(4, '0'));

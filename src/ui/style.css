@@ -132,6 +132,7 @@ button:disabled { cursor: default; }
     background: linear-gradient(90deg, rgb(12 16 19 / 0), rgb(12 16 19 / 0.86) 34px, rgb(12 16 19 / 0.94));
   }
   .workshop .top { right: calc(384px + var(--sar)); padding-right: 16px; }
+  .toast { left: calc((100% - 384px - var(--sar) + var(--sal)) / 2); }
 }
 @media (min-width: 700px) and (max-height: 560px) {
   .side { gap: 7px; padding-block: 8px; }

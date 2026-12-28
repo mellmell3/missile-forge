@@ -304,6 +304,8 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     camera.position.lerpVectors(from, w, b);
     // im Bogen über die Rakete, nie hindurch
     camera.position.add(v.set(0, Math.sin(Math.PI * b) * 2.3, 0).applyQuaternion(quat));
+    // knapp über den Wellen nicht untertauchen
+    camera.position.y = Math.max(camera.position.y, waveHeight(camera.position.x, camera.position.z, time) + 0.9);
     camera.quaternion.copy(look).slerp(quat, b);
     if (side) camera.quaternion.premultiply(turned.setFromAxisAngle(UP, side));
     camera.quaternion.multiply(roll.slerp(IDENTITY, 1 - (0.25 + 0.75 * b)));
