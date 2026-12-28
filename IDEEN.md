@@ -97,4 +97,8 @@
 74. Deep Impact Works
 75. Iron Tide
 
-**Vorschlag für Stand 1.1:** 1, 2, 5, 7, 12, 13, 18, 23, 29, 30, 31, 38, 45, 47, 65, 68
+**Dazugekommen**
+76. Rakete hängt am Flugzeug, je grösser die Bombe, desto moderner der Jet
+77. Steuern mit dem Finger am Handy, mit WASD am PC
+
+**Stand 1.1:** 1, 2, 5, 7, 12, 13, 18, 23, 29, 30, 31, 38, 45, 47, 65, 68, 76, 77
