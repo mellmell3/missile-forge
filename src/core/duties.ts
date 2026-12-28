@@ -32,7 +32,7 @@ const CIVIL = ['trawler', 'trawler', 'speedboat'] as const;
 
 export const DUTIES: readonly Duty[] = [
   {
-    name: 'Erste Wache', night: false, length: 110, missiles: 5, range: 1700, toughest: 'speedboat',
+    name: 'Erste Wache', night: false, length: 110, missiles: 5, range: 1500, toughest: 'speedboat',
     brief: ['Schnelle Boote fahren direkt auf die Basis.', 'Zuerst anfragen, dann warnen, dann schiessen.'],
     enemies: [cast('raid', BOATS, 2)],
     others: [cast('lane', CIVIL), cast('fish', ['trawler']), cast('lost', ['speedboat', 'dinghy']), cast('home', ['patrol'])]
@@ -51,7 +51,7 @@ export const DUTIES: readonly Duty[] = [
   },
   {
     name: 'Bewaffnet', night: true, length: 145, missiles: 7, range: 2400, toughest: 'patrol',
-    brief: ['Patrouillenboote schiessen auf deine Rakete.', 'Früh warnen, sie treffen schon aus 1\'000 m.'],
+    brief: ['Patrouillenboote schiessen auf deine Rakete.', 'Früh warnen: Sie treffen aus 1\'000\u00a0m.'],
     enemies: [cast('raid', ['patrol']), cast('mask', ['speedboat', 'trawler']), cast('creep', ['patrol', 'dinghy'])],
     others: [cast('mute', ['patrol']), cast('deaf', ['speedboat', 'trawler']), cast('lane', CIVIL, 1, 2), cast('fish', ['trawler']), cast('home', ['patrol', 'corvette'])]
   },

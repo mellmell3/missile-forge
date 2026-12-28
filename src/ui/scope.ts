@@ -14,6 +14,8 @@ export interface Scope {
   pick(shift: Shift, x: number, y: number, chosen: number | null): number | null;
   /** zuletzt gesehener Ort */
   seen(c: Contact): Mark | undefined;
+  /** Ort auf dem Schirm in Pixeln; null = noch nie überstrichen */
+  at(c: Contact): { x: number; y: number } | null;
 }
 interface Mark { x: number; z: number; heading: number; at: number; trail: { x: number; z: number }[] }
 
@@ -43,6 +45,11 @@ export function createScope(): Scope {
     ctx.font = `500 ${size}px -apple-system, 'Segoe UI', sans-serif`;
     ctx.textAlign = align;
     ctx.fillStyle = color;
+    // dunkler Rand, damit man es auch über Linien lesen kann
+    ctx.lineWidth = 3;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgb(10 15 17 / 0.75)';
+    ctx.strokeText(text, x, y);
     ctx.fillText(text, x, y);
   };
   const arc = (r: number, color: string, width = 1, dash: number[] = []) => {
@@ -69,7 +76,7 @@ export function createScope(): Scope {
     ctx.fill();
     // Fahrstrasse
     ctx.beginPath();
-    ctx.moveTo(X(shift.lane[0]!.x * 1.25), Y(shift.lane[0]!.z));
+    ctx.moveTo(X(shift.lane[0]!.x * 1.5), Y(shift.lane[0]!.z - 660));
     for (const p of shift.lane.slice(1)) ctx.lineTo(X(p.x), Y(p.z));
     ctx.lineJoin = 'round';
     ctx.strokeStyle = `rgb(${GLOW} / ${plan ? 0.17 : 0.09})`;
@@ -78,16 +85,18 @@ export function createScope(): Scope {
     // Land
     ctx.beginPath();
     ctx.moveTo(0, h + 2);
-    for (let px = 0; px <= w + 4; px += 4) ctx.lineTo(px, Math.min(h + 2, Y(coast((px - ox) / k))));
+    for (let px = 0; px <= w + 4; px += 3) ctx.lineTo(px, Math.min(h + 2, Y(coast((px - ox) / k))));
     ctx.lineTo(w + 4, h + 2);
     ctx.fillStyle = '#1b2627';
     ctx.fill();
     ctx.strokeStyle = 'rgb(214 226 232 / 0.3)';
     ctx.lineWidth = 1;
     ctx.stroke();
-    for (const r of [2000, 4000, 6000]) {
+    // Zahlen am Ring dort, wo die Fahrstrasse nicht durchgeht
+    const to = Math.sign(shift.harbour.x);
+    for (const [r, a] of [[2000, -0.92], [4000, -0.92], [6000, 0.36]] as const) {
       arc(r, GRID);
-      if (Y(-r) > 12) label(`${r / 1000} km`, ox + 5, Y(-r) + 13, 'rgb(143 199 164 / 0.55)', 'left', 10);
+      label(`${r / 1000} km`, X(Math.sin(a) * to * (r - 190)), Y(-Math.cos(a) * (r - 190)) + 3, 'rgb(143 199 164 / 0.6)', 'center', 10);
     }
     arc(ZONE, 'rgb(238 106 77 / 0.75)', 1.2);
     // Hafen
@@ -122,7 +131,9 @@ export function createScope(): Scope {
       // Basis unten in der Mitte: Gegner kommen vom Meer
       ox = w / 2;
       oy = h - Math.max(34, h * 0.13);
-      k = Math.min((oy - 6) / REACH, (w / 2 - 4) / (REACH * 0.8));
+      k = Math.min((oy - 6) / REACH, (w / 2 - 4) / (REACH * 0.7));
+      // bleibt oben viel frei, rückt alles etwas hinauf
+      oy -= Math.max(0, oy - 6 - REACH * k) * 0.42;
     },
     draw(shift, { range, need, chosen, plan, time }) {
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -130,7 +141,8 @@ export function createScope(): Scope {
       if (need) arc(need, 'rgb(214 226 232 / 0.55)', 1.2, [3, 5]);
       arc(range, BRASS, 1.6, [7, 5]);
       if (plan) {
-        label('Sperrzone', ox, Y(-ZONE) - 5, WARN, 'center', 11);
+        label('Sperrzone', ox, Y(-ZONE) + 14, WARN, 'center', 11);
+        label('Reichweite', ox, Y(-range) - 6, BRASS, 'center', 11);
         const mid = shift.lane[1]!;
         label('Fahrstrasse', X(mid.x), Y(mid.z) + 4, 'rgb(165 220 180 / 0.85)', 'center', 11);
         return;
@@ -210,7 +222,7 @@ export function createScope(): Scope {
             ctx.stroke();
           }
         }
-        label(String(c.id), px + (px > w - 26 ? -13 : 13), py - 8, picked ? '#e8eef0' : 'rgb(214 226 232 / 0.75)', px > w - 26 ? 'right' : 'left', 13);
+        label(String(c.id), px + (px > w - 30 ? -1 : 1) * (picked ? 18 : 12), py - (picked ? 9 : 7), picked ? '#e8eef0' : 'rgb(214 226 232 / 0.75)', px > w - 30 ? 'right' : 'left', 13);
       }
       for (const id of marks.keys()) if (!shift.contacts.some((c) => c.id === id && !c.fate)) marks.delete(id);
       last = time;
@@ -224,6 +236,10 @@ export function createScope(): Scope {
       // liegen mehrere übereinander, wechselt jedes Tippen zum nächsten
       const i = near.findIndex((e) => e.id === chosen);
       return near[i >= 0 ? (i + 1) % near.length : 0]!.id;
+    },
+    at(c) {
+      const m = marks.get(c.id);
+      return m ? { x: X(m.x), y: Y(m.z) } : null;
     },
     seen: (c) => marks.get(c.id)
   };

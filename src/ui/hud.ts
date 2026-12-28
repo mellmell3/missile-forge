@@ -11,6 +11,8 @@ export interface Hud {
   impact(outcome: Outcome, damage: number, mission: Mission): void;
   /** «Nächste Rakete» anbieten */
   offerNext(left: number, go: () => void): void;
+  /** zurück ans Radar, statt zu warten */
+  offerBack(go: () => void): void;
   /** news = was neu frei ist, leer = nichts */
   result(mission: Mission, news: string, again: { label: string; go: () => void }, workshop: () => void): void;
   pause(resume: () => void): void;
@@ -85,7 +87,8 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
       calm();
       root.hidden = false;
       root.dataset.flying = '';
-      drawAmmo(post ? post.left : mission.left, post ? Math.min(6, post.left) : mission.ship.missiles);
+      if (post) ammo.replaceChildren(icons.missile(), String(post.left));
+      else drawAmmo(mission.left, mission.ship.missiles);
       name.textContent = post?.name ?? mission.ship.name;
       root.toggleAttribute('data-post', !!post);
       quit.replaceChildren(...(post ? ['Abbruch'] : [icons.close()]));
@@ -181,6 +184,10 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
     offerNext(left, go) {
       sheet.className = 'sheet on';
       sheet.replaceChildren(primary(left === 1 ? 'Letzte Rakete' : 'Nächste Rakete', go));
+    },
+    offerBack(go) {
+      sheet.className = 'sheet on';
+      sheet.replaceChildren(primary('Zum Radar', go));
     },
     result(mission, news, again, workshop) {
       const pay = payout(mission);

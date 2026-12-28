@@ -407,7 +407,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   };
 
   /** Rakete auf die Rampe, mit Vorhalt auf den Kurs des Schiffs gedreht */
-  const shootFromRamp = (type: ShipDef, parts: Design, site: Base, course: Track): boolean => {
+  const shootFromRamp = (parts: Design, site: Base, course: Track): boolean => {
     const eta = Math.hypot(course.x, course.z) / Math.max(60, stats.speed);
     bearing = Math.atan2(-(course.x + Math.cos(course.heading) * course.speed * eta), -(course.z - Math.sin(course.heading) * course.speed * eta));
     flight = launchFromRamp(bearing);
@@ -420,7 +420,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     booster = createBooster();
     booster.group.position.copy(rocket.nozzle);
     rocket.group.add(booster.group);
-    site.aim(bearing, rocket.length);
+    site.aim(bearing);
     input.reset();
     readPose(flight, 0);
     look.copy(quat);
@@ -429,7 +429,6 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     shake = 0;
     card = false;
     phase = 'fly';
-    void type;
     frameWatch();
     return true;
   };
@@ -560,7 +559,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       if (!mission || !def || !track || !design || !fire(mission)) return false;
       dropMissile();
       if (flak) resetFlak(flak);
-      if (post && base) return shootFromRamp(def, design, base, track);
+      if (post && base) return shootFromRamp(design, base, track);
       flight = launch(def.distance, bearing, jetDef.speed);
       // flacher Sinkflug auf das Ziel zu, damit es vor der Rakete zu sehen ist
       flight.pitch = -Math.atan2(LAUNCH_ALTITUDE, def.distance) * 0.75;
@@ -612,7 +611,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       if (carry > 0 && !post) hangJet(rest);
       if (!post) carrier.show(rest, time);
       base?.update(time, dt);
-      booster?.update(dt, (at) => waveHeight(at.x, at.z, time));
+      if (booster?.update(dt, (at) => waveHeight(at.x, at.z, time))) fx.splash(booster.group.position, 7);
       const { jet } = carrier;
       if (post && phase === 'fly' && wide > 0) env.focusShadow(v.set(0, 4, 0), 16);
       else if (carrier.near && jet) env.focusShadow(jet.group.position, jet.length * 0.75);

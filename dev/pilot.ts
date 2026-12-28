@@ -3,7 +3,9 @@ import type { Battle } from '../src/game/battle.ts';
 import type { Input } from '../src/game/input.ts';
 import type { Central } from '../src/ui/central.ts';
 import type { Save } from '../src/core/save.ts';
-import { PARTS } from '../src/core/parts.ts';
+import { statsOf } from '../src/core/design.ts';
+import { FLAK_STOP, GUN_TYPES } from '../src/core/flak.ts';
+import { PARTS, partById } from '../src/core/parts.ts';
 import { SHIPS, shipById, type ShipDef } from '../src/core/ships.ts';
 import { waveHeight } from '../src/core/waves.ts';
 import { design } from './design.ts';
@@ -51,6 +53,9 @@ export function attach(game: Game) {
       game.save.design = design(text);
       game.panel.refresh();
     },
+    guns: GUN_TYPES, flakStop: FLAK_STOP, part: partById,
+    stats: () => statsOf(game.save.design),
+    ship: (id: string) => shipById(id)!,
     /** Schicht i öffnen und beginnen; alle davor gelten als bestanden */
     watch(level = 0) {
       game.save.grades = Array.from({ length: level }, () => 5);
@@ -58,12 +63,12 @@ export function attach(game: Game) {
       while (!game.central.root.querySelector<HTMLButtonElement>('[aria-label="Nächste Schicht"]')!.disabled) game.central.root.querySelector<HTMLButtonElement>('[aria-label="Nächste Schicht"]')!.click();
     },
     /** Radaruhr von Hand weiterdrehen, bis until() stimmt */
-    tick(until: () => boolean, max = 60): number {
+    tick(until: () => boolean, max = 60, step = 1 / 30): number {
       game.renderer.setAnimationLoop(null);
       let t = 0;
       while (t < max && !until()) {
-        game.central.update(1 / 30);
-        t += 1 / 30;
+        game.central.update(step);
+        t += step;
       }
       return t;
     },

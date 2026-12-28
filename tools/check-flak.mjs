@@ -15,7 +15,7 @@ const open = async () => {
 const run = (p, until, max = 40) => p.evaluate(`game.run(() => ${until}, ${max})`);
 const banner = (p) => p.textContent('.banner');
 /** Geschütze, die immer treffen (oder nie) */
-const guns = (p, damage, radius) => p.evaluate(`import('/src/core/flak.ts').then(({ GUN_TYPES }) => { for (const g of Object.values(GUN_TYPES)) Object.assign(g, { damage: ${damage}, radius: ${radius} }); })`);
+const guns = (p, damage, radius) => p.evaluate(`for (const g of Object.values(game.guns)) Object.assign(g, { damage: ${damage}, radius: ${radius} })`);
 const parts = (p) => p.evaluate("game.build('4322'); game.pilot.on = true;");
 const under = 'game.battle.carry === 0 && game.battle.readout.distance < 1200';
 
@@ -47,7 +47,7 @@ async function quitAndPause() {
   const { p, close } = await open();
   await parts(p); await guns(p, 12, 30);
   await p.click('.tabs button:nth-child(2)');
-  await p.waitForFunction('game.sound.state().ready === 20', null, { timeout: 9000 });
+  await p.waitForFunction('game.sound.state().ready === 23', null, { timeout: 9000 });
   await p.evaluate("game.go('corvette')");
   await run(p, `${under} && game.battle.readout.hull < 0.9`);
   // Seite weg: Spiel und Ton halten an
@@ -79,10 +79,10 @@ async function quitAndPause() {
 async function sinkUnderFire() {
   const { p, close } = await open();
   await p.click('.tabs button:nth-child(2)');
-  await p.waitForFunction('game.sound.state().ready === 20', null, { timeout: 9000 });
+  await p.waitForFunction('game.sound.state().ready === 23', null, { timeout: 9000 });
   await parts(p); await guns(p, 0, 1);
   // Geschütze feuern bis zuletzt, damit beim Treffer noch Granaten unterwegs sind
-  await p.evaluate("import('/src/core/flak.ts').then(({ FLAK_STOP }) => Object.assign(FLAK_STOP, { time: 0.2, gap: 40 }))");
+  await p.evaluate("Object.assign(game.flakStop, { time: 0.2, gap: 40 })");
   await p.evaluate("game.go('frigate'); game.battle.mission.hp = 100;");
   await run(p, "game.battle.phase === 'impact'");
   assert.equal(await banner(p), 'Versenkt');

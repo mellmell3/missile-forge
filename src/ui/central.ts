@@ -25,6 +25,10 @@ export interface Central {
   /** Taste gedrückt; true = verbraucht */
   key(code: string): boolean;
   hide(): void;
+  /** Kontakt wählen, wie angetippt */
+  select(id: number): void;
+  /** Ort eines Kontakts auf dem Schirm */
+  spot(id: number): { x: number; y: number } | null;
   /** kurz für das Zielfeld der Werkstatt */
   brief(): DutyBrief;
 }
@@ -91,6 +95,7 @@ export function createCentral(hooks: Hooks): Central {
     mode = next;
     root.hidden = false;
     root.dataset.mode = next;
+    if (next !== 'log') root.classList.remove('struck');
     drawn = '';
     leaving = false;
     sheet.replaceChildren();
@@ -131,7 +136,7 @@ export function createCentral(hooks: Hooks): Central {
       h('div.tactic', null, ...duty.brief.map((t) => h('p', null, t)), h('p.word', null, 'Losung heute: ', h('b', null, shift.word))),
       h('ul.checks', null,
         check(far, 'Reichweite', `${coins(reach)} m`, `ab ${coins(b.range)} m`),
-        check(strong, `Gegen ${b.toughest}`, Number.isFinite(hits) ? `${hits} Treffer` : 'keine Ladung', `${b.missiles} Raketen`)),
+        check(strong, b.toughest, Number.isFinite(hits) ? `${hits} Treffer` : 'keine Ladung', `${b.missiles} Raketen`)),
       h('div.row', null,
         h('button.quiet', { type: 'button', onclick: hooks.build }, 'Rakete bauen'),
         h('button.go', { type: 'button', 'data-primary': '', disabled: !!lack, onclick: begin }, lack ?? 'Schicht starten')));
@@ -139,25 +144,35 @@ export function createCentral(hooks: Hooks): Central {
   const begin = () => {
     if (!shift || missing(save.design)) return;
     setMode('radar');
+    head.replaceChildren(...radarHead);
     drawHead();
     side.replaceChildren(card, asks, fire);
     drawDesk();
     scope.resize();
   };
 
+  // Kopf am Radar: bleibt stehen, nur die Werte ändern sich (sonst ginge ein Tipp während des Zeichnens verloren)
+  const watch = h('strong');
+  const word = h('b');
+  const lives = h('div.lives', null, ...Array.from({ length: BASE_LIFE }, () => icons.shield()));
+  const stock = h('span');
+  const stocked = h('div.stock', null, icons.missile(), stock);
+  const mute = h('button.round', { type: 'button', onclick: () => { hooks.sound(); drawHead(); } });
+  const radarHead = [h('div.watchman', null, watch, h('small', null, 'Losung ', word)), lives, stocked,
+    h('div.tools', null, mute, h('button.round', { type: 'button', 'aria-label': 'Schicht abbrechen', onclick: () => leave() }, icons.close()))];
   const drawHead = () => {
     if (!shift) return;
-    head.replaceChildren(
-      h('div.watchman', null, h('strong', null, clock(shift, shift.time)), h('small', null, 'Losung ', h('b', null, shift.word))),
-      h('div.lives', { 'aria-label': `Basis ${shift.life} von ${BASE_LIFE}` }, ...Array.from({ length: BASE_LIFE }, (_, i) => {
-        const icon = icons.shield();
-        if (i >= shift!.life) icon.dataset.used = '';
-        return icon;
-      })),
-      h('div.stock', { 'aria-label': `${shift.missiles} Raketen` }, icons.missile(), String(shift.missiles)),
-      h('div.tools', null,
-        h('button.round', { type: 'button', 'aria-label': save.sound ? 'Ton aus' : 'Ton an', onclick: () => { hooks.sound(); drawHead(); } }, save.sound ? icons.sound() : icons.mute()),
-        h('button.round', { type: 'button', 'aria-label': 'Schicht abbrechen', onclick: leave }, icons.close())));
+    watch.textContent = clock(shift, shift.time);
+    word.textContent = shift.word;
+    stock.textContent = String(shift.missiles);
+    stocked.setAttribute('aria-label', `${shift.missiles} Raketen`);
+    lives.setAttribute('aria-label', `Basis ${shift.life} von ${BASE_LIFE}`);
+    [...lives.children].forEach((icon, i) => icon.toggleAttribute('data-used', i >= shift!.life));
+    if (mute.dataset.on !== String(save.sound)) {
+      mute.dataset.on = String(save.sound);
+      mute.setAttribute('aria-label', save.sound ? 'Ton aus' : 'Ton an');
+      mute.replaceChildren(save.sound ? icons.sound() : icons.mute());
+    }
   };
   const leave = () => {
     leaving = true;
@@ -204,7 +219,7 @@ export function createCentral(hooks: Hooks): Central {
     if (!shift) return;
     const s = shift;
     const verdict = r.innocents ? 'Schrecklich' : r.grade >= 5.5 ? 'Hervorragend' : r.grade >= PASS ? 'Gut gemacht' : 'Ungenügend';
-    const last = level === DUTIES.length - 1;
+    const on = r.grade >= PASS && level < DUTIES.length - 1;
     head.replaceChildren();
     side.replaceChildren();
     sheet.replaceChildren(h('div.box.log', null,
@@ -217,10 +232,8 @@ export function createCentral(hooks: Hooks): Central {
       h('p.sum', null, icons.coin(), coins(r.coins)),
       h('div.row', null,
         h('button.quiet', { type: 'button', onclick: hooks.home }, 'Werkstatt'),
-        h('button.go', { type: 'button', 'data-primary': '', onclick: () => {
-          if (r.grade >= PASS && !last) level++;
-          central.plan();
-        } }, r.grade >= PASS && !last ? 'Nächste Schicht' : 'Nochmal'))));
+        h('button.go', { type: 'button', 'data-primary': '', onclick: () => central.plan() }, on ? 'Nächste Schicht' : 'Nochmal'))));
+    if (on) level++;
   };
 
   scope.canvas.addEventListener('pointerdown', (e) => {
@@ -230,6 +243,8 @@ export function createCentral(hooks: Hooks): Central {
     if (chosen !== null) hooks.heard('click');
     drawDesk();
   });
+
+  root.addEventListener('animationend', () => root.classList.remove('struck'));
 
   const central: Central = {
     root,
@@ -247,6 +262,7 @@ export function createCentral(hooks: Hooks): Central {
     },
     resume() {
       root.hidden = false;
+      root.classList.remove('struck');
       drawn = '';
       drawHead();
       drawDesk();
@@ -256,6 +272,14 @@ export function createCentral(hooks: Hooks): Central {
       root.hidden = true;
     },
     resize: () => scope.resize(),
+    select(id) {
+      chosen = id;
+      drawDesk();
+    },
+    spot(id) {
+      const c = shift && contactById(shift, id);
+      return c ? scope.at(c) : null;
+    },
     update(dt) {
       if (!shift) return;
       if (mode === 'radar' && !leaving) {

@@ -116,8 +116,8 @@ export function newShift(duty: Duty, seed: number): Shift {
 
   // Hafen links oder rechts der Basis, die Fahrstrasse kommt von der anderen Seite
   const side = random() < 0.5 ? 1 : -1;
-  const harbour = { x: side * 3100, z: 120 };
-  const lane = [{ x: -side * 5000, z: -3300 }, { x: -side * 1300, z: -3500 }, { x: side * 2300, z: -2000 }, harbour];
+  const harbour = { x: side * 2700, z: 120 };
+  const lane = [{ x: -side * 3500, z: -4700 }, { x: -side * 900, z: -3700 }, { x: side * 2000, z: -2200 }, harbour];
   const [word, stale] = shuffled(WORDS) as [string, string];
   const names = shuffled(NAMES);
   const shift: Shift = {
@@ -145,7 +145,7 @@ export function newShift(duty: Duty, seed: number): Shift {
       born: i < slow ? i * between(5, 9) : 7 + ((i - slow) + between(0, 0.6)) * ((duty.length - 45) / Math.max(1, order.length - slow)),
       code: 'none', answer: '', tell: '', asked: {}, shown: null, turned: false, halt: 0, inZone: false, struck: 0, warnedFirst: false, attacked: false, fate: null
     };
-    const bearing = between(-1.15, 1.15);
+    const bearing = between(-0.72, 0.72);
     const start = polar(bearing, REACH - 60);
     const inwards = (from: Spot, distance: number) => polar(Math.atan2(from.x, -from.z) + between(-0.12, 0.12), distance);
     const place = (from: Spot, goals: Spot[]) => {
@@ -189,8 +189,8 @@ export function newShift(duty: Duty, seed: number): Shift {
         c.answer = `${CIVIL[e.ship]} ${name}, Ziel Hafen.`;
         break;
       case 'fish': {
-        const middle = polar(between(-0.9, 0.9), between(3600, 4600));
-        const loop = Array.from({ length: 4 }, () => ({ x: middle.x + between(-900, 900), z: middle.z + between(-700, 700) }));
+        const middle = polar(between(-0.6, 0.6), between(3700, 4600));
+        const loop = Array.from({ length: 4 }, () => ({ x: middle.x + between(-800, 800), z: middle.z + between(-700, 700) }));
         c.speed *= between(0.5, 0.8);
         c.code = random() < 0.5 ? 'civil' : 'none';
         place(polar(Math.atan2(middle.x, -middle.z), REACH - 60), [...loop, polar(Math.atan2(middle.x, -middle.z), REACH + 200)]);
@@ -208,7 +208,7 @@ export function newShift(duty: Duty, seed: number): Shift {
         place(start, [inwards(start, 3000), near]);
         break;
       case 'patrol': {
-        const from = bearing < 0 ? -1.1 : 1.1;
+        const from = bearing < 0 ? -0.74 : 0.74;
         const ring = [1, 0.35, -0.35, -1].map((k) => polar(from * k, between(2900, 3500)));
         c.code = 'friend';
         place(polar(from, REACH - 60), [...ring, polar(-from, REACH + 200)]);
@@ -275,7 +275,8 @@ export function ask(s: Shift, id: number, query: Query): boolean {
 function turnAway(c: Contact): void {
   c.turned = true;
   const b = Math.atan2(c.x, -c.z);
-  c.goals = [polar(b + (Math.sin(c.id * 7) > 0 ? 0.35 : -0.35), REACH + 400)];
+  // eher zur Mitte hin, damit man es auf dem Schirm noch sieht
+  c.goals = [polar(b * 0.6 + (Math.sin(c.id * 7) > 0 ? 0.2 : -0.2), REACH + 400)];
 }
 
 function answer(s: Shift, c: Contact, query: Query): void {

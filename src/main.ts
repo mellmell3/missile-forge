@@ -175,6 +175,8 @@ async function startMission(def: ShipDef): Promise<void> {
   hud.begin(battle.mission!, hint());
 }
 
+/** Nachts nur Restlicht am Horizont */
+const NIGHT = 0.34;
 /** Schuss aus der Zentrale: gleicher Flug, aber von der Küste. Verbucht wird erst am Schichtende. */
 async function shootAt(target: Contact): Promise<void> {
   const { shift } = central;
@@ -183,10 +185,12 @@ async function shootAt(target: Contact): Promise<void> {
   await enterBattle();
   fireAt(shift, target);
   const { x, z, heading, hp } = target;
+  renderer.toneMappingExposure = shift.duty.night ? NIGHT : 1;
   battle.begin(shipById(target.ship)!, save.design, jetFor(save.design), { x, z, heading, hp, speed: target.halt > 0 ? 0 : target.speed, armed: target.side === 'enemy' });
   hud.begin(battle.mission!, Object.keys(save.sunk).length || save.grades.length ? '' : hint(), { name: `Kontakt ${target.id}`, left: shift.missiles });
 }
 function backToRadar(): void {
+  if (!contact) return;
   const { shift } = central;
   const at = battle.where();
   if (shift && contact && battle.mission && at) settle(shift, contact, battle.mission.hp, at);
@@ -194,6 +198,7 @@ function backToRadar(): void {
   cancel();
   sound.hush();
   battle.leave();
+  renderer.toneMappingExposure = 1;
   hud.clear();
   paused = false;
   screen = 'central';
@@ -263,7 +268,10 @@ function finish(): void {
 battle.onImpact = (outcome, damage) => {
   const mission = battle.mission!;
   hud.impact(outcome, damage, mission);
-  if (contact) return void later(outcome === 'sunk' ? 4200 : outcome === 'hit' ? 2800 : 1900, backToRadar);
+  if (contact) {
+    later(900, () => hud.offerBack(backToRadar));
+    return void later(outcome === 'sunk' ? 6500 : 4500, backToRadar);
+  }
   if (isOver(mission)) {
     book(mission);
     later(outcome === 'sunk' ? 3800 : 2200, finish);
@@ -279,16 +287,16 @@ window.addEventListener('keydown', (e) => {
   if (screen !== 'battle' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.code === 'KeyC') battle.toggleCamera();
   if ((e.code === 'Space' || e.code === 'Enter') && !(document.activeElement instanceof HTMLButtonElement)) {
-    const button = document.querySelector<HTMLButtonElement>('[data-primary]');
+    const button = hud.root.querySelector<HTMLButtonElement>('[data-primary]');
     if (button) button.click();
-    else if (!paused) battle.dropNow();
+    else if (!paused && !contact) battle.dropNow();
   }
 });
 // Kurz tippen wirft die Rakete sofort ab; Ziehen nicht, damit man schon vorher den Finger auflegen kann.
 let tap: { id: number; x: number; y: number; t: number } | null = null;
 canvas.addEventListener('pointerdown', (e) => (tap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp }));
 canvas.addEventListener('pointerup', (e) => {
-  if (screen !== 'battle' || paused || e.pointerId !== tap?.id) return;
+  if (screen !== 'battle' || paused || contact || e.pointerId !== tap?.id) return;
   if (e.timeStamp - tap.t < 260 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 10) battle.dropNow();
 });
 

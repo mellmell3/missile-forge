@@ -1,0 +1,313 @@
+/** Zentrale durchspielen, ohne Server: node --import ./tools/ohne-server.mjs tools/check-zentrale.mjs [Teil …] */
+import { chromium } from 'playwright-core';
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+await mkdir('.shots/zentrale', { recursive: true });
+const errors = [];
+const open = async (options = { viewport: { width: 1280, height: 800 } }, save) => {
+  const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const c = await b.newContext(options);
+  if (save) await c.addInitScript(`if (!localStorage.getItem('missile-forge')) localStorage.setItem('missile-forge', ${JSON.stringify(JSON.stringify(save))})`);
+  const p = await c.newPage();
+  p.on('pageerror', (e) => errors.push(e.stack));
+  p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await p.goto(process.env.MF ?? 'http://localhost:5183/');
+  await ready(p);
+  return { p, close: () => b.close() };
+};
+const ready = async (p) => {
+  await p.waitForFunction('window.game', null, { timeout: 25000 });
+  await p.waitForSelector('#loading', { state: 'detached', timeout: 25000 });
+};
+const stored = (p) => p.evaluate(() => JSON.parse(Object.entries(localStorage).find(([k]) => /forge/.test(k))?.[1] ?? 'null'));
+const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
+const press = (p, touch) => (sel) => (touch ? p.tap(sel) : p.click(sel));
+/** Kontakt auf dem Schirm antippen, dort wo ihn der Strahl zuletzt gesehen hat */
+const pick = async (p, id, touch) => {
+  const at = await p.evaluate((n) => { const r = document.querySelector('.central canvas').getBoundingClientRect(); const s = game.central.spot(n); return s && { x: r.left + s.x, y: r.top + s.y }; }, id);
+  if (!at) return false;
+  for (let i = 0; i < 4; i++) {
+    await (touch ? p.touchscreen.tap(at.x, at.y) : p.mouse.click(at.x, at.y));
+    if (await p.textContent('.contact strong') === `Kontakt ${id}`) return true;
+  }
+  return false;
+};
+/** Was man sieht, nach Dringlichkeit */
+const look = (p) => p.evaluate(() => {
+  const s = game.central.shift;
+  return { over: s.over, word: s.word, t: s.time, missiles: s.missiles, reload: s.reload, list: s.contacts.filter((c) => !c.fate).map((c) => ({
+    id: c.id, side: c.side, far: Math.hypot(c.x, c.z), shown: c.shown, asked: c.asked, hp: c.hp, heading: Math.cos(c.heading) * -c.x + -Math.sin(c.heading) * -c.z > 0.93 * Math.hypot(c.x, c.z) && !c.halt,
+    text: s.lines.filter((l) => l.id === c.id && l.from === 'ship').map((l) => l.text).join(' ') })).sort((a, b) => a.far - b.far) };
+});
+const tick = (p, seconds) => p.evaluate(`{ const s = game.central.shift, t = s.time; game.tick(() => s.over || s.time > t + ${seconds}, 40); }`);
+
+/** Eine ganze Schicht mit echten Klicks: nur beschiessen, wer auf Funk und Warnung nicht hört */
+async function whole(level, touch) {
+  const { p, close } = await open(touch ? phone : undefined);
+  const go = press(p, touch);
+  await p.evaluate(`game.save.sunk = { dinghy: 2 }; game.save.target = 'speedboat'; game.save.coins = 500; game.build('${level > 2 ? '4333' : '2222'}'); game.save.grades = Array(${level}).fill(5)`);
+  await go('.post');
+  assert.equal(await p.textContent('.title'), 'Einsatzplan');
+  for (let i = 0; i < level; i++) await go('[aria-label="Nächste Schicht"]');
+  assert.match(await p.textContent('.watch small'), new RegExp(` ${level + 1} · `));
+  const word = await p.textContent('.word b');
+  // bauen gehen und zurück: gleiche Schicht
+  await go('.desk .quiet');
+  await p.waitForTimeout(420);
+  assert.match(await p.textContent('.need'), /m von .* m/);
+  assert.equal(await p.textContent('.launch .go'), 'Zum Einsatzplan');
+  if (touch) await p.screenshot({ path: '.shots/zentrale/bauen.png' });
+  await go('.launch .go');
+  assert.equal(await p.textContent('.word b'), word, 'Losung bleibt nach dem Bauen');
+  await go('.central [data-primary]');
+  await p.evaluate('game.pilot.on = true; game.renderer.setAnimationLoop(null)');
+  let shots = 0;
+  let clicks = 0;
+  for (let i = 0; i < 260; i++) {
+    const s = await look(p);
+    if (s.over) break;
+    let done = false;
+    for (const c of s.list) {
+      const asked = (q) => c.asked[q] !== undefined;
+      const since = s.t - Math.max(0, ...Object.values(c.asked));
+      const known = c.shown === 'friend' || c.text.includes(`Losung ${s.word}`);
+      if (known || (!c.heading && !asked('warn'))) continue;
+      const act = !c.shown ? 'ping' : !asked('call') ? 'call' : /Losung/.test(c.text) || asked('inform') || c.far < 3200 ? (!asked('warn') ? 'warn' : c.heading && since > 1.7 ? 'fire' : null) : 'inform';
+      if (!act) continue;
+      if (!(await pick(p, c.id, touch))) continue;
+      const sel = act === 'fire' ? '.fire' : `[data-ask=${act}]`;
+      if (await p.isDisabled(sel)) continue;
+      await go(sel);
+      clicks++;
+      if (act === 'fire') {
+        shots++;
+        assert.equal(c.side, 'enemy', `Kontakt ${c.id} ist kein Gegner`);
+        assert.equal(await p.textContent('.hud strong'), `Kontakt ${c.id}`);
+        await p.evaluate("game.run(() => game.battle.phase !== 'fly', 70)");
+        await p.evaluate('game.run(() => false, 0.3)');
+        await p.waitForSelector('.sheet .go', { timeout: 4000 });
+        if (shots === 1) await p.screenshot({ path: `.shots/zentrale/treffer-${touch ? 'handy' : 'pc'}.png` });
+        await go('.sheet .go');
+        await p.evaluate('game.renderer.setAnimationLoop(null)');
+        assert.equal(await p.isVisible('.central .fire'), true, 'zurück am Radar');
+      }
+      done = true;
+      break;
+    }
+    await tick(p, done ? 0.35 : 0.8);
+  }
+  await p.waitForSelector('.log');
+  const grade = Number(await p.textContent('.grade'));
+  const gain = Number((await p.textContent('.sum')).replace(/\D/g, ''));
+  await p.waitForTimeout(1300);
+  await p.screenshot({ path: `.shots/zentrale/log-${touch ? 'handy' : 'pc'}.png` });
+  const save = await stored(p);
+  assert.equal(save.coins, 500 + gain, 'Coins genau einmal gebucht');
+  assert.deepEqual(save.sunk, { dinghy: 2 }, 'Schiffe der Einsätze unverändert');
+  assert.equal(save.target, 'speedboat');
+  assert.ok(!(await p.textContent('.log ol')).match(/Zivile|Eigene/), 'keine Unschuldigen');
+  assert.equal(save.grades.length, level + (grade >= 4 ? 1 : 0));
+  if (grade >= 4) {
+    await go('.log .go');
+    assert.match(await p.textContent('.watch small'), new RegExp(` ${level + 2} · `));
+  }
+  await close();
+  return `Schicht ${level + 1} ${touch ? 'getippt' : 'geklickt'}: ${clicks} Knöpfe, ${shots} Schüsse, Note ${grade}, +${gain}`;
+}
+
+/** Zivile beschossen: Note 1, keine Coins, nichts frei; dazwischen neu laden kostet nichts */
+async function awful() {
+  const { p, close } = await open(phone);
+  const go = press(p, true);
+  await p.evaluate("game.save.coins = 700; game.build('4333'); game.panel.refresh()");
+  await go('.post');
+  await go('.central [data-primary]');
+  await tick(p, 6);
+  await p.evaluate("document.querySelector('.central .tools button').click()");
+  assert.equal((await stored(p)).coins, 700);
+  // mitten in der Schicht neu laden
+  await p.reload();
+  await ready(p);
+  assert.equal(await p.isVisible('.launch .go'), true, 'nach dem Neuladen in der Werkstatt');
+  assert.equal(await p.evaluate('game.save.coins'), 700);
+  assert.deepEqual(await p.evaluate('game.save.grades'), []);
+  await p.evaluate("game.build('4333')");
+  await go('.post');
+  await go('.central [data-primary]');
+  await p.evaluate("game.pilot.on = true; game.battle.peace = true; game.tick(() => game.central.shift.contacts.some((c) => c.side !== 'enemy'), 60)");
+  const id = await p.evaluate("(() => { const c = game.central.shift.contacts.find((e) => e.side !== 'enemy'); Object.assign(c, { x: 300, z: -2300, hp: 50 }); return c.id; })()");
+  await tick(p, 7);
+  assert.ok(await pick(p, id, true), 'Kontakt antippen');
+  await go('.fire');
+  await p.evaluate("game.run(() => game.battle.phase !== 'fly', 60); game.run(() => false, 0.3)");
+  assert.equal(await p.textContent('.banner'), 'Versenkt');
+  await p.waitForSelector('.sheet .go');
+  await go('.sheet .go');
+  await p.evaluate('game.tick(() => game.central.shift.over, 300)');
+  await p.waitForSelector('.log');
+  assert.equal(await p.textContent('.grade'), '1');
+  assert.equal(await p.textContent('.log h2'), 'Schrecklich');
+  assert.equal(await p.locator('.log [data-tone=awful]').count() > 0, true);
+  await p.waitForTimeout(1300);
+  await p.screenshot({ path: '.shots/zentrale/schrecklich.png' });
+  const save = await stored(p);
+  assert.equal(save.coins, 700, 'keine Coins, aber auch nichts verloren');
+  assert.deepEqual(save.grades ?? [], []);
+  assert.equal(await p.textContent('.log .go'), 'Nochmal');
+  await close();
+  return 'Unschuldige versenkt: Note 1, keine Coins; Neuladen kostet nichts';
+}
+
+/** Abbruch im Flug, nachladen, Schicht verlassen; danach ein Einsatz mit dem Jet */
+async function abort() {
+  const { p, close } = await open();
+  await p.evaluate("game.build('3333')");
+  await p.click('.post');
+  await p.click('.central [data-primary]');
+  await p.evaluate("game.tick(() => game.central.shift.contacts.length > 0, 60); Object.assign(game.central.shift.contacts[0], { x: 0, z: -2500 })");
+  await tick(p, 6.5);
+  const [id, hp, stock] = await p.evaluate('(() => { const s = game.central.shift, c = s.contacts[0]; return [c.id, c.hp, s.missiles]; })()');
+  assert.ok(await pick(p, id));
+  await p.click('.fire');
+  await p.evaluate("game.run(() => game.battle.state()?.flight.phase === 'burn', 9); game.run(() => false, 1)");
+  // Leertaste darf nichts Verstecktes drücken
+  await p.keyboard.press('Space');
+  assert.equal(await p.isVisible('.central'), false);
+  await p.screenshot({ path: '.shots/zentrale/flug.png' });
+  await p.click('.hud .tools button:last-child');
+  assert.equal(await p.textContent('.banner'), 'Abgebrochen');
+  await p.evaluate('game.run(() => false, 0.4)');
+  await p.waitForSelector('.sheet .go');
+  await p.keyboard.press('Space');
+  await p.waitForSelector('.central .fire');
+  assert.deepEqual(await p.evaluate(`(() => { const s = game.central.shift, c = s.contacts.find((e) => e.id === ${id}); return [c.hp, s.missiles, c.fate ?? null]; })()`), [hp, stock - 1, null]);
+  assert.equal(await p.textContent('.fire'), 'Lädt nach');
+  assert.equal(await p.evaluate('game.renderer.toneMappingExposure'), 1);
+  // verlassen: zuerst doch nicht, dann wirklich
+  await p.click('[aria-label="Schicht abbrechen"]');
+  const t = await p.evaluate('game.central.shift.time');
+  await p.evaluate('for (let i = 0; i < 60; i++) game.central.update(1 / 30)');
+  assert.equal(await p.evaluate('game.central.shift.time'), t, 'Uhr steht bei der Frage');
+  await p.screenshot({ path: '.shots/zentrale/verlassen.png' });
+  await p.click('.report .go');
+  await tick(p, 1);
+  assert.ok(await p.evaluate('game.central.shift.time') > t);
+  await p.click('[aria-label="Schicht abbrechen"]');
+  await p.click('.report .quiet');
+  await p.waitForTimeout(420);
+  // Zentrale ist offen gewesen und versteckt; jetzt ein Einsatz mit dem Jet und der Leertaste
+  await p.click('.post');
+  await p.click('.central .top button');
+  await p.waitForTimeout(420);
+  await p.click('.launch .go');
+  await p.evaluate('game.pilot.on = true; game.run(() => false, 0.3)');
+  await p.keyboard.press('Space');
+  assert.equal(await p.isVisible('.central'), false, 'Leertaste startet keine versteckte Schicht');
+  assert.equal(await p.textContent('.hud strong'), 'Schlauchboot');
+  await p.evaluate("game.run(() => game.battle.phase !== 'fly', 60)");
+  await p.waitForSelector('.sheet.card', { timeout: 8000 });
+  assert.match(await p.textContent('.sheet h2'), /versenkt/i);
+  assert.equal((await stored(p)).sunk.dinghy, 1);
+  await close();
+  return 'Abbruch, Nachladen, Verlassen; Einsatz mit dem Jet geht wie vorher';
+}
+
+/** Alle Schichten in allen Grössen: nichts abgeschnitten, nichts übereinander, alles gross genug zum Tippen */
+async function sizes(list) {
+  const { p, close } = await open({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  const bad = [];
+  const measure = (where) => p.evaluate((name) => {
+    const out = [];
+    const visible = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[hidden]'); };
+    const box = (e) => e.getBoundingClientRect();
+    const root = document.querySelector('.central:not([hidden])') ?? document.querySelector('.workshop');
+    const cover = root.querySelector('.report:not(:empty)');
+    const buttons = [...(cover ?? root).querySelectorAll('button')].filter(visible).filter((b) => root.matches('.central') || b.closest('.launch'));
+    for (const b of buttons) {
+      const r = box(b);
+      const label = `${name}: «${b.textContent || b.ariaLabel}»`;
+      if (r.left < -0.5 || r.right > innerWidth + 0.5 || r.top < -0.5 || r.bottom > innerHeight + 0.5) out.push(`${label} ragt hinaus`);
+      if (r.height < 43.5 || r.width < 43.5) out.push(`${label} ist klein (${r.width.toFixed(0)}×${r.height.toFixed(0)})`);
+      if (b.scrollWidth > b.clientWidth + 1) out.push(`${label} Text zu breit`);
+      for (const o of buttons) if (o !== b) { const q = box(o); if (Math.min(r.right, q.right) - Math.max(r.left, q.left) > 1 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 1) out.push(`${label} liegt über «${o.textContent || o.ariaLabel}»`); }
+    }
+    for (const e of (cover ?? root).querySelectorAll('.tactic p, .checks li > *, .contact dd, .contact strong, .heard li, .watchman *, .title, .watch strong, .watch small, .need *, .log li div, .log h2, .log header small')) {
+      if (!visible(e)) continue;
+      const r = box(e);
+      if (r.right > innerWidth + 0.5 || r.left < -0.5) out.push(`${name}: «${e.textContent}» ragt hinaus`);
+      if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') out.push(`${name}: «${e.textContent}» abgeschnitten`);
+      if (!e.closest('.log ol') && (r.bottom > innerHeight + 0.5 || r.top < -0.5)) out.push(`${name}: «${e.textContent}» unten draussen`);
+    }
+    const desk = root.querySelector('.desk'), top = root.querySelector('.top');
+    if (!cover && desk?.firstElementChild && top) {
+      const r = box(desk.firstElementChild), q = box(top);
+      if (r.top < q.bottom - 1 && r.right > q.left && r.left < q.right) out.push(`${name}: Kopf liegt über dem Inhalt`);
+    }
+    return out;
+  }, where).then((r) => bad.push(...r));
+  for (const [w, h] of list) {
+    await p.setViewportSize({ width: w, height: h });
+    await p.waitForTimeout(80);
+    for (let level = 0; level < 6; level++) {
+      await p.evaluate(`game.renderer.setAnimationLoop(null); game.save.owned = []; game.build('4333'); game.watch(${level}); game.central.update(0)`);
+      await measure(`${w}×${h} Plan ${level + 1}`);
+      if (level === 5) await p.screenshot({ path: `.shots/zentrale/${w}-plan.png` });
+      await p.evaluate("document.querySelector('.central [data-primary]').click()");
+      await p.evaluate(`{ const s = game.central.shift; game.tick(() => s.contacts.length > 3 || s.over, 100, 0.1); const c = s.contacts.find((e) => !e.fate) ; game.central.select(c.id); for (const q of ['ping', 'call', 'warn']) { document.querySelector('[data-ask=' + q + ']').click(); const t = s.time; game.tick(() => s.over || s.time > t + 2.8, 10, 0.1); } }`);
+      await measure(`${w}×${h} Radar ${level + 1}`);
+      if (level === 5) await p.screenshot({ path: `.shots/zentrale/${w}-radar.png` });
+      await p.evaluate('game.tick(() => game.central.shift.over, 400, 0.1)');
+      await measure(`${w}×${h} Log ${level + 1}`);
+      if (level === 5) { await p.waitForTimeout(1200); await p.screenshot({ path: `.shots/zentrale/${w}-log.png` }); }
+      await p.evaluate("game.toWorkshop(); game.toCentral(); [...document.querySelectorAll('.desk .quiet')][0].click()");
+      await p.evaluate('game.draw(performance.now(), 0)');
+      await measure(`${w}×${h} Werkstatt ${level + 1}`);
+      if (level === 5) await p.screenshot({ path: `.shots/zentrale/${w}-bauen.png` });
+      await p.evaluate("document.querySelector('.launch .quiet').click()");
+      await measure(`${w}×${h} Schiffe`);
+    }
+  }
+  await close();
+  assert.deepEqual([...new Set(bad)], []);
+  return `Grössen ${list.map((s) => s.join('×')).join(', ')} sauber`;
+}
+
+/** Mit echter Uhr: flüssig, und ein langer Druck auf einen Knopf im Kopf geht nicht verloren */
+async function live() {
+  const { p, close } = await open();
+  await p.evaluate("game.build('2222')");
+  await p.click('.post');
+  await p.click('.central [data-primary]');
+  const mean = await p.evaluate(`new Promise((done) => { const t = []; const f = (n) => { t.push(n); t.length > 150 ? done((t.at(-1) - t[30]) / (t.length - 31)) : requestAnimationFrame(f); }; requestAnimationFrame(f); })`);
+  assert.ok(mean < 18.5, `Bildzeit ${mean}`);
+  for (let i = 0; i < 3; i++) {
+    const before = await p.evaluate('game.save.sound');
+    await p.hover('.central .tools button:first-child');
+    await p.mouse.down();
+    await p.waitForTimeout(1150);
+    await p.mouse.up();
+    assert.equal(await p.evaluate('game.save.sound'), !before, 'Tondruck zählt');
+  }
+  await p.waitForFunction('game.sound.state().ready === 23', null, { timeout: 9000 });
+  assert.ok(await p.evaluate('game.central.shift.time') > 3);
+  await p.keyboard.press('KeyM');
+  await close();
+  return `läuft mit echter Uhr, ${mean.toFixed(1)} ms je Bild`;
+}
+
+const all = {
+  klicken: () => whole(0, false), tippen: () => whole(1, true), spaet: () => whole(3, false), schrecklich: awful, abbruch: abort, echt: live,
+  ...Object.fromEntries([[390, 844], [375, 667], [667, 375], [844, 390], [768, 1024], [1280, 800]].map((s) => [s.join('x'), () => sizes([s])]))
+};
+const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(all);
+let failed = 0;
+// höchstens drei Browser zugleich
+const queue = [...names];
+await Promise.all(Array.from({ length: 3 }, async () => {
+  for (let n = queue.shift(); n; n = queue.shift()) {
+    const t = Date.now();
+    await all[n]().then((r) => console.log(`ok   ${n}: ${r} (${((Date.now() - t) / 1000).toFixed(0)} s)`), (e) => { failed++; console.log(`FEHLER ${n}: ${e.message.slice(0, 1500)}\n${(e.stack ?? '').split('\n').filter((l) => l.includes('check-zentrale')).slice(0, 3).join('\n')}`); });
+  }
+}));
+if (errors.length) console.log('Seitenfehler:', [...new Set(errors)].join('\n').slice(0, 3000));
+process.exit(failed || errors.length ? 1 : 0);

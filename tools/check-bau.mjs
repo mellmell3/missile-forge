@@ -161,11 +161,10 @@ async function exact() {
   const names = ['nose-2', 'charge-2', 'body-1', 'brain-1', 'body-2', 'engine-2'];
   /** Mitte eines Teils im Bild, aus der Szene gerechnet */
   const at = (id) => p.evaluate(async (n) => {
-    const { partById } = await import('/src/core/parts.ts');
     const { scene, camera } = game.workshop;
     let g = null;
     scene.traverse((o) => { if (o.name === n && o.children.length) g = o; });
-    const v = g.localToWorld(g.position.clone().set(0, 0, partById(n).length / 2)).project(camera);
+    const v = g.localToWorld(g.position.clone().set(0, 0, game.part(n).length / 2)).project(camera);
     return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (0.5 - v.y * 0.5) * innerHeight };
   }, id);
   const pull = async (a, b) => { await p.mouse.move(a.x, a.y); await p.mouse.down(); await p.mouse.move(a.x, a.y + 30, { steps: 3 }); await p.mouse.move(b.x, b.y, { steps: 8 }); await p.waitForTimeout(260); await p.mouse.up(); await p.waitForTimeout(120); };
