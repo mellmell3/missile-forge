@@ -80,8 +80,9 @@ export function createBoard(): Board {
     const ink = script(cell.text, size(), slot * 17 + column.length, at.w - 9);
     return { slot, column, ink, x: at.x + 4, y: head + line * slot + (line - size()) / 2, pen: cell.pen, done: 0 };
   };
+  // bei «versenkt» hört der Strich vor dem Ergebnis auf, damit es lesbar bleibt
   const strike = (slot: number, how: 'sunk' | 'gone'): Job => ({
-    slot, column: 'line', ink: stroke(w - 2 * PAD - 8, (slot % 2 ? 1 : -1) * 2, slot + 3, how === 'sunk' ? 2.6 : 1.8), x: PAD + 4, y: head + line * (slot + 0.5), pen: how === 'sunk' ? 'red' : 'white', done: 0
+    slot, column: 'line', ink: stroke(((how === 'sunk' && spot('reply')?.x) || w - PAD) - PAD - 8, (slot % 2 ? 1 : -1) * 2, slot + 3, how === 'sunk' ? 2.6 : 1.8), x: PAD + 4, y: head + line * (slot + 0.5), pen: how === 'sunk' ? 'red' : 'white', done: 0
   });
   const paint = (j: Job, to: number) => {
     ctx.strokeStyle = wax(ctx, PENS[j.pen], ratio);

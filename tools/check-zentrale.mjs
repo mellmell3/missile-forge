@@ -419,7 +419,7 @@ async function board() {
   await p.tap('.flip');
   assert.equal(await p.isVisible('.central .screen'), true);
   // nach einem Schuss ist alles fertig getippt und geschrieben
-  await p.evaluate(`{ const c = game.central.shift.contacts[1]; Object.assign(c, { x: 200, z: -2200 }); }`);
+  await p.evaluate(`{ const c = game.central.shift.contacts[1]; Object.assign(c, { ship: 'trawler', x: 200, z: -2200, hp: 900, speed: 2 }); }`);
   await tick(p, 5);
   await p.evaluate(`game.central.select(${ids[1]})`);
   await p.tap('[data-ask=warn]');
