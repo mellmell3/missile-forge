@@ -67,10 +67,10 @@ test('Einsetzen, Abnehmen, Reihenfolge', () => {
   assert.equal(ids(insert(d, 'body-1', 0)!).startsWith('nose-2 body-1 charge-1'), true, 'nichts vor der Spitze');
   assert.equal(ids(insert(d, 'charge-1', 99)!).endsWith('charge-1 engine-1'), true, 'nichts hinter dem Antrieb');
   assert.equal(joints(d).length, d.length - 1);
-  assert.equal(missing(remove(d, { section: 0 })), 'Spitze fehlt');
-  assert.equal(missing(remove(d, { section: d.length - 1 })), 'Antrieb fehlt');
-  assert.equal(missing(insert(insert([], 'nose-1')!, 'engine-1')!), 'Tank fehlt');
-  assert.equal(missing(remove(STARTER, layout(STARTER).fins[0]!.spot)), 'Ruder fehlen');
+  assert.equal(missing(remove(d, { section: 0 })), 'No warhead');
+  assert.equal(missing(remove(d, { section: d.length - 1 })), 'No motor');
+  assert.equal(missing(insert(insert([], 'nose-1')!, 'engine-1')!), 'No fuel tank');
+  assert.equal(missing(remove(STARTER, layout(STARTER).fins[0]!.spot)), 'No control fins');
   assert.equal(insert(fromCode('4333'), 'body-2'), null, 'zu lang');
   let empty = STARTER;
   while (empty.length) { empty = remove(empty, { section: 0 }); check(empty); statsOf(empty); balanceOf(empty); }
@@ -190,7 +190,7 @@ test('Anpassen: Länge, Spannweite, Material, Lack', () => {
 
 test('Neue Teile: Schwenkdüse lenkt allein, Klappflügel und Turbine tragen weit, Ballast zieht nach vorn', () => {
   const bare = remove(fromCode('2221'), layout(fromCode('2221')).fins.at(-1)!.spot);
-  assert.equal(missing(bare), 'Ruder fehlen');
+  assert.equal(missing(bare), 'No control fins');
   const swivel = add(bare, 'engine-5')!;
   assert.equal(missing(swivel), null);
   assert.ok(statsOf(swivel).agility > 10);

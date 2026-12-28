@@ -1,405 +1,491 @@
-/** Die Zentrale: Einsatzplan, Radar und Funk, Log am Schichtende */
+/** Die Kommandozentrale: verbindet den Raum mit der Wache, dazu die Leiste mit Kontakt, Funk und Waffen */
 import { hitsFor } from '../core/mission.ts';
 import { DUTIES } from '../core/duties.ts';
 import { missing, statsOf } from '../core/design.ts';
 import {
-  ask, away, BASE_LIFE, canAsk, clock, contactById, echo, holdFire, knots, live, newShift, PASS, radioBusy, reachOf, review, stepShift, trend,
-  type Contact, type Query, type Review, type Shift
-} from '../core/shift.ts';
-import { shipById } from '../core/ships.ts';
+  ask, away, BASIC_GEAR, callStrike, canAsk, clock, contactById, cpa, designate, EMITTER_NAMES, fireAuto, headingOf, holdFire, inbound, launchChaff, live, newWatch, PASS, reachOf, review, setRadar, SHIP_LIFE, stepWatch, title, trend, ZONE,
+  type Contact, type Gear, type Line, type Mode, type Query, type Review, type Tag, type Watch
+} from '../core/watch.ts';
+import { shipById, type ShipId } from '../core/ships.ts';
 import { createAboard, type Cue } from '../core/aboard.ts';
 import type { Save } from '../core/save.ts';
-import { createBoard, type Pen, type Row } from './board.ts';
-import { coins, h, icons } from './dom.ts';
+import { bearing, knots, letter, mark as gradeText, range as yd, skunk } from '../core/units.ts';
+import { createCicRoom, type Station } from '../cic/room.ts';
+import type { Switch } from '../cic/console.ts';
+import { SCOPE } from '../cic/furniture.ts';
+import { tracked } from '../cic/glass.ts';
+import { drawCard, drawChart, drawIntel, drawOrder, headline } from '../cic/papers.ts';
+import { h, icons, money } from './dom.ts';
 import type { DutyBrief } from './panel.ts';
 import { ring, script, sketch, tick } from './pencil.ts';
-import { createRoom } from './room.ts';
-import { createScope } from './scope.ts';
-import { createTypist } from './typist.ts';
+import './cic.css';
+import type { Camera, Scene, WebGLRenderer } from 'three';
 
 export interface Central {
   root: HTMLElement;
-  /** Einsatzplan zeigen; die geplante Schicht bleibt beim Bauen erhalten */
+  scene: Scene;
+  camera: Camera;
+  /** Befehl zeigen; die geplante Wache bleibt beim Bauen erhalten */
   plan(): void;
-  /** nach dem Flug zurück ans Radar */
+  /** nach dem Flug zurück ins CIC */
   resume(): void;
   update(dt: number): void;
   resize(): void;
-  readonly shift: Shift | null;
+  readonly watch: Watch | null;
   readonly mode: 'plan' | 'radar' | 'log';
+  readonly station: Station;
+  go(station: Station, now?: boolean): void;
   /** Taste gedrückt; true = verbraucht */
   key(code: string): boolean;
   hide(): void;
-  /** Kontakt wählen, wie angetippt */
+  /** Kontakt wählen, wie angeklickt */
   select(id: number): void;
   /** Ort eines Kontakts auf dem Schirm */
   spot(id: number): { x: number; y: number } | null;
-  /** was zu einem Kontakt auf der Tafel steht */
+  /** Ort einer Taste am Waffenpult */
+  button(id: Switch): { x: number; y: number };
+  /** Ort eines Punkts (0…1) einer Station auf dem Schirm */
+  at(station: Station, u: number, v: number): { x: number; y: number };
+  /** was zu einem Kontakt auf der Statustafel steht */
   noted(id: number): string[];
   /** kurz für das Zielfeld der Werkstatt */
   brief(): DutyBrief;
 }
 interface Hooks {
   save: Save;
-  /** Schuss auf einen Kontakt */
+  renderer: WebGLRenderer;
+  canvas: HTMLCanvasElement;
+  /** ist die Zentrale gerade auf dem Schirm? */
+  open(): boolean;
+  pictures(): Partial<Record<ShipId, string>>;
+  gear?(): Gear;
+  /** Rakete von Hand auf einen Kontakt fliegen */
   fire(contact: Contact): void;
   build(): void;
+  lab?(): void;
   home(): void;
   heard(kind: 'click' | 'ping' | 'radio' | 'alarm' | 'type' | 'bell' | 'pencil'): void;
   /** Geräusch an Bord */
   aboard(cue: Cue): void;
   sound(): void;
-  /** Schicht verbuchen */
+  /** Wache verbuchen */
   booked(level: number, result: Review): void;
 }
-const QUERIES: readonly Query[] = ['ping', 'call', 'inform', 'warn'];
-const QUERY_NAMES: Record<Query, string> = { ping: 'Ping', call: 'Anfragen', inform: 'Informieren', warn: 'Warnen' };
-const PAPER_RED = [176, 36, 24] as const;
-const PAPER_GREEN = [34, 92, 60] as const;
-
-/** Funkspruch in Stichworten für die Tafel; für alle Seiten gleich, sie verrät nichts */
-const brief = (text: string): string => {
-  const word = /Losung (\S+?)[.!]/.exec(text)?.[1];
-  const who = /^Patrouille (\d+)/.exec(text)?.[1];
-  if (word) return `${who ? `P${who}, ` : ''}Losung ${word}`;
-  if (/drehen ab/.test(text)) return 'dreht ab';
-  if (/schneller/.test(text)) return 'schneller!';
-  if (/flieht/.test(text)) return 'flieht';
-  if (/^Getroffen/.test(text)) return 'getroffen';
-  if (/^Nicht getroffen/.test(text)) return 'verfehlt';
-  if (/^Keine Antwort/.test(text)) return 'schweigt';
-  return text.replace(', Ziel Hafen.', ', Hafen').replace(', wir fischen hier.', ', fischt').replace('. Wo sind wir?', ', verirrt').replace(/\.$/, '');
-};
+const QUERIES: readonly (readonly [Query, string])[] = [['iff', 'IFF'], ['hail', 'Hail'], ['advise', 'Advise'], ['warn', 'Warn'], ['helo', 'Helo']];
+const TAGS: readonly (readonly [Tag, string, string])[] = [['friend', 'Friend', 'Y'], ['neutral', 'Neutral', 'N'], ['hostile', 'Hostile', 'H']];
+const STATIONS: readonly (readonly [Station, string, string])[] = [['orders', 'Orders', 'O'], ['chart', 'Chart', 'C'], ['scope', 'Radar', 'R'], ['plot', 'Plot', 'P'], ['status', 'Status', 'B'], ['weapons', 'Weapons', 'W'], ['log', 'Log', 'L']];
+const NAMES: Partial<Record<Station, string>> = { ...Object.fromEntries(STATIONS.map(([id, name]) => [id, name])), order: 'Operation order', intel: 'Recognition', card: 'Authentication', door: 'Missile house', safe: 'Research' };
+const PAPER_RED = [170, 40, 28] as const;
+const PAPER_GREEN = [40, 78, 56] as const;
+const BLUE_PEN = [44, 54, 92] as const;
 
 export function createCentral(hooks: Hooks): Central {
-  const { save } = hooks;
-  const scope = createScope();
-  const room = createRoom();
+  const { save, canvas } = hooks;
+  const room = createCicRoom(hooks.renderer);
   const aboard = createAboard();
-  const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const board = createBoard();
-  const paper = createTypist();
-  /** gewählte Schicht; frei ist die erste noch nicht bestandene */
+  /** gewählte Wache; frei ist die erste noch nicht bestandene */
   let level = Math.min(save.grades.length, DUTIES.length - 1);
-  let shift: Shift | null = null;
+  let watch: Watch | null = null;
   let mode: Central['mode'] = 'plan';
   let chosen: number | null = null;
-  let time = 0;
   let heardLines = 0;
-  let known = 0;
-  /** wann die Tafel wieder nachgeführt wird */
   let nextBoard = 0;
+  let time = 0;
+  let alarm = 0;
+  let jolt = 99;
   let leaving = false;
   let drawn = '';
+  const battery = { mode: 'manual' as Mode, salvo: 1 };
+  const stats = () => statsOf(save.design);
+  const reach = () => reachOf(stats().range);
 
-  const head = h('header.top');
-  const card = h('div.contact');
-  const asks = h('div.asks');
-  const fire = h('button.go.fire', { type: 'button', onclick: () => shoot() }, 'Feuer');
-  const side = h('section.desk');
+  // ————— Leiste und Kopf —————
+  const card = h('div.track');
+  const askButtons = new Map(QUERIES.map(([q, name], i) => [q, h('button.key', { type: 'button', 'data-ask': q, onclick: () => send(q) }, h('kbd', null, String(i + 1)), h('span', null, name))]));
+  const tagButtons = new Map(TAGS.map(([t, name, key]) => [t, h('button.key', { type: 'button', 'data-tag': t, onclick: () => tag(t) }, h('kbd', null, key), h('span', null, name))]));
+  const press = (id: string, key: string, name: string, go: () => void) => h('button.key', { type: 'button', 'data-do': id, onclick: go }, h('kbd', null, key), h('span', null, name), h('small'));
+  const guide = press('guide', 'G', 'By hand', () => cycle());
+  const strike = press('strike', 'K', 'Air strike', () => pull('strike'));
+  const chaff = press('chaff', 'X', 'Chaff', () => pull('chaff'));
+  const emcon = press('radar', 'E', 'Radar', () => pull('radar'));
+  const fire = h('button.go.fire', { type: 'button', onclick: () => shoot() }, 'Fire');
+  const strip = h('section.strip');
+  const consoleParts = [
+    card,
+    h('div.group', { 'aria-label': 'Interrogate' }, ...askButtons.values()),
+    h('div.group', { 'aria-label': 'Identify' }, ...tagButtons.values()),
+    h('div.group.arms', { 'aria-label': 'Weapons' }, guide, strike, chaff, emcon),
+    fire
+  ];
+  const hour = h('strong');
+  const word = h('b');
+  const lives = h('div.lives', null, ...Array.from({ length: SHIP_LIFE }, () => icons.shield()));
+  const stock = h('span.stock');
+  const mute = h('button.round', { type: 'button', onclick: () => { hooks.sound(); drawHead(); } });
+  const back = h('button.round', { type: 'button', 'data-back': '', 'aria-label': 'Back', onclick: () => retreat() }, icons.left());
+  const facts = h('div.facts', null, hour, h('small', null, 'Reply ', word), lives, stock);
+  const tabs = new Map(STATIONS.map(([id, name, key]) => [id, h('button', { type: 'button', 'data-station': id, onclick: () => go(id === room.at ? 'room' : id) }, h('kbd', null, key), name)]));
+  const head = h('header.top', null, back, facts, h('nav.stations', null, ...tabs.values()), mute);
+  const captions = h('ol.captions', { 'aria-live': 'polite' });
+  const label = h('div.tip', { hidden: true });
   const sheet = h('div.report');
-  const desk = h('div.console', null, card, asks, fire);
-  /** am Handy: Tafel statt Radar */
-  const flip = h('button.flip', { type: 'button', onclick: () => turn(root.dataset.view !== 'board') }, 'Tafel');
-  const root = h('div.central', { hidden: true }, room.root, h('div.screen', null, scope.canvas), board.root, flip, head, side, sheet);
-  const turn = (on: boolean) => {
-    root.dataset.view = on ? 'board' : 'radar';
-    flip.textContent = on ? 'Radar' : 'Tafel';
-    board.resize();
-  };
-  const range = () => reachOf(statsOf(save.design).range);
+  const root = h('div.central', { hidden: true }, head, captions, strip, label, sheet);
 
-  /** Raum neu malen; er richtet sich nach dem, was gerade wo steht */
-  const furnish = () => {
-    if (root.hidden) return;
-    const all = root.getBoundingClientRect();
-    const rect = (e: Element) => {
-      const r = e.getBoundingClientRect();
-      return { x: r.left - all.left, y: r.top - all.top, w: r.width, h: r.height };
-    };
-    const screen = rect(scope.canvas);
-    const tube = scope.dial();
-    room.paint({
-      mode, night: !!shift?.duty.night, screen, desk: rect(side), head: rect(head),
-      dial: mode === 'radar' ? { x: screen.x + tube.x, y: screen.y + tube.y, r: tube.r } : null,
-      flip: flip.offsetParent ? rect(flip) : null,
-      note: mode === 'plan' && side.firstElementChild ? rect(side.querySelector('.order') ?? side) : null
-    });
+  const free = (station: Station = room.at) => {
+    const low = strip.offsetHeight || 120;
+    const top = head.offsetHeight || 56;
+    // links stehen während der Wache die Meldungen; nur der runde Schirm lässt dort von selbst Platz
+    const left = mode === 'radar' && !['room', 'scope'].includes(station) ? captions.clientWidth + 26 : 0;
+    return { x: left, y: top, w: innerWidth - left, h: Math.max(200, innerHeight - low - top - 8) };
   };
-  /** Funk und Alarm gehen vor: Der Raum schweigt so lange */
-  const say = (kind: 'radio' | 'alarm') => {
-    hooks.heard(kind);
-    aboard.hush(kind === 'alarm' ? 2.5 : 1.1);
-    if (kind === 'radio') room.speak(0.9);
+  const go = (station: Station, now = false) => {
+    if (station === 'door') return mode === 'plan' ? hooks.build() : void caption({ text: 'Not during the watch.', from: 'cic' });
+    if (station === 'safe') return mode === 'plan' ? hooks.lab?.() : void caption({ text: 'Not during the watch.', from: 'cic' });
+    room.go(station, now, free(station));
+    hot(null);
+    root.dataset.station = station;
+    for (const [id, b] of tabs) b.toggleAttribute('data-on', id === station || (id === 'orders' && ['order', 'intel', 'card'].includes(station)));
+    back.setAttribute('aria-label', station === 'room' ? (mode === 'plan' ? 'Workshop' : 'End the watch') : 'Back');
+  };
+  /** eine Ebene zurück */
+  const retreat = () => {
+    if (['order', 'intel', 'card'].includes(room.at)) go('orders');
+    else if (room.at !== 'room') go('room');
+    else if (mode === 'plan') hooks.home();
+    else if (mode === 'radar') leave();
   };
 
-  const askButtons = new Map<Query, HTMLButtonElement>(QUERIES.map((q) => [q, h('button.ask', { type: 'button', 'data-ask': q, onclick: () => send(q) }, icons[q](), h('span', null, QUERY_NAMES[q]))]));
-  asks.append(...askButtons.values());
-
+  // ————— Handeln —————
   const send = (q: Query) => {
-    if (!shift || chosen === null || !ask(shift, chosen, q)) return;
-    if (q === 'ping') hooks.heard('ping');
-    else say('radio');
+    if (!watch || chosen === null || !ask(watch, chosen, q)) return;
+    hooks.heard(q === 'iff' ? 'ping' : 'radio');
+    if (q !== 'iff') aboard.hush(1.1);
+    drawDesk();
+  };
+  const tag = (t: Tag) => {
+    const c = watch && chosen !== null ? contactById(watch, chosen) : undefined;
+    if (!watch || !c || !designate(watch, c.id, c.tag === t ? 'unknown' : t)) return;
+    hooks.heard('pencil');
+    nextBoard = 0;
+    drawDesk();
+  };
+  const cycle = () => {
+    // von Hand → eine selbstlenkende → zwei → von Hand
+    if (battery.mode === 'manual') Object.assign(battery, { mode: 'auto', salvo: 1 });
+    else if (battery.salvo === 1) battery.salvo = 2;
+    else Object.assign(battery, { mode: 'manual', salvo: 1 });
+    drawDesk();
+  };
+  const pull = (id: Switch) => {
+    const s = watch;
+    if (!s || mode !== 'radar') return;
+    const c = chosen !== null ? contactById(s, chosen) : undefined;
+    hooks.heard('click');
+    if (id === 'manual') Object.assign(battery, { mode: 'manual', salvo: 1 });
+    else if (id === 'auto') battery.mode = 'auto';
+    else if (id === 'salvo') Object.assign(battery, { mode: 'auto', salvo: battery.salvo === 1 ? 2 : 1 });
+    else if (id === 'chaff') launchChaff(s);
+    else if (id === 'radar') setRadar(s, !s.radiating);
+    else if (id === 'strike' && c) callStrike(s, c);
+    else if (id === 'fire') return shoot();
     drawDesk();
   };
   const shoot = () => {
-    const c = shift && chosen !== null ? contactById(shift, chosen) : undefined;
-    if (!shift || !c || holdFire(shift, c, range())) return;
-    hooks.fire(c);
+    const c = watch && chosen !== null ? contactById(watch, chosen) : undefined;
+    if (!watch || !c || !c.mark || holdFire(watch, c, reach(), battery.mode, battery.salvo)) return;
+    if (battery.mode === 'manual') return hooks.fire(c);
+    fireAuto(watch, c, stats(), battery.salvo);
+    drawDesk();
   };
 
+  // ————— Wache einrichten —————
   const fresh = () => {
-    shift = newShift(DUTIES[level]!, (Math.random() * 2 ** 31) | 0);
-    scope.clear();
+    watch = newWatch(DUTIES[level]!, (Math.random() * 2 ** 31) | 0, hooks.gear?.() ?? BASIC_GEAR);
     chosen = null;
-    time = 0;
-    heardLines = 0;
-    known = 0;
-    nextBoard = 0;
+    time = heardLines = nextBoard = alarm = 0;
+    room.ppi.clear();
+    room.plot.clear(watch);
+    room.status.clear();
+    room.teletype.clear(headline(watch, level));
+    room.light(watch.duty.night);
+    captions.replaceChildren();
+    Object.assign(battery, { mode: 'manual', salvo: 1 });
   };
-  const setMode = (next: Central['mode']) => {
-    mode = next;
-    root.hidden = false;
-    root.dataset.mode = next;
-    root.toggleAttribute('data-night', !!shift?.duty.night);
-    turn(false);
-    if (next !== 'log') root.classList.remove('struck');
-    drawn = '';
-    leaving = false;
-    sheet.replaceChildren();
-  };
-
   const goal = (): DutyBrief => {
     const duty = DUTIES[level]!;
     const ship = shipById(duty.toughest)!;
     return { title: duty.name, range: duty.range, hp: ship.hp, hits: duty.hits, toughest: ship.name };
   };
-
-  /** Note mit Rotstift, eingekreist */
-  const mark = (grade: number) => {
-    const ink = script(String(grade), 34, 7);
-    const circle = ring(33, 5, 3, 1.1);
-    for (const l of ink.lines) for (let i = 0; i < l.length; i += 2) { l[i]! += 39 - ink.width / 2; l[i + 1]! += 22; }
-    for (const l of circle.lines) for (let i = 0; i < l.length; i += 2) { l[i] = l[i]! * 1.06 + 39; l[i + 1] = l[i + 1]! * 0.98 + 39; }
-    return sketch({ ...ink, lines: [...ink.lines, ...circle.lines], thick: 4 }, grade >= PASS ? PAPER_GREEN : PAPER_RED, 78, 78, 0, 0);
+  const fit = () => {
+    const b = goal();
+    const hits = hitsFor(b.hp, stats().damage);
+    return { reach: reach(), far: reach() >= b.range, hits, strong: hits <= b.hits, ready: !missing(save.design) };
+  };
+  const setMode = (next: Central['mode']) => {
+    mode = next;
+    root.hidden = false;
+    root.dataset.mode = next;
+    drawn = '';
+    leaving = false;
+    sheet.replaceChildren();
   };
   const drawPlan = () => {
-    if (!shift) return;
-    const duty = shift.duty;
+    if (!watch) return;
+    const duty = watch.duty;
+    const f = fit();
     const b = goal();
     const lack = missing(save.design);
-    const reach = range();
-    const hits = hitsFor(b.hp, statsOf(save.design).damage);
-    const far = reach >= b.range;
-    const strong = hits <= b.hits;
+    drawOrder(room.order, watch, level, f);
+    drawCard(room.card, watch);
+    void drawIntel(room.intel, watch, hooks.pictures());
+    drawChart(room.chart, watch, f.reach);
     const step = (d: number) => () => {
       level += d;
       fresh();
       drawPlan();
-      scope.resize();
-      root.toggleAttribute('data-night', !!shift?.duty.night);
-      furnish();
     };
-    head.replaceChildren(
-      h('button.round', { type: 'button', 'aria-label': 'Zurück', onclick: hooks.home }, icons.left()),
-      h('strong.title', null, 'Einsatzplan'),
-      h('span.round.flat', null));
-    const check = (ok: boolean, name: string, value: string, want: string) => h('li', { 'data-ok': ok ? '' : undefined }, sketch(tick(14, ok), ok ? PAPER_GREEN : PAPER_RED, 20, 20, 3, 3), h('span', null, name), h('b', null, value), h('small', null, want));
     const grade = save.grades[level];
-    side.replaceChildren(
-      h('div.goal.watch', null,
-        h('button.step', { type: 'button', 'aria-label': 'Vorige Schicht', disabled: level === 0, onclick: step(-1) }, icons.left()),
-        h('div.ship', null, h('strong', null, duty.name), h('small', null, `${duty.night ? 'Nacht' : 'Tag'} ${level + 1} · ${duty.missiles} Raketen${grade ? ` · Note ${grade}` : ''}`)),
-        h('button.step', { type: 'button', 'aria-label': 'Nächste Schicht', disabled: level >= Math.min(save.grades.length, DUTIES.length - 1), onclick: step(1) }, icons.right())),
-      h('div.order', null,
-        h('strong', null, 'Einsatzbefehl'), h('span.stamp', { 'aria-hidden': 'true' }, 'Geheim'),
-        h('div.tactic', null, ...duty.brief.map((t) => h('p', null, t)), h('p.word', null, 'Losung heute: ', h('b', null, shift.word))),
-        h('ul.checks', null,
-        check(far, 'Reichweite', `${coins(reach)} m`, `ab ${coins(b.range)} m`),
-        check(strong, b.toughest, Number.isFinite(hits) ? `${hits} Treffer` : 'keine Ladung', `max. ${b.hits}`))),
+    const check = (ok: boolean, text: string, own: string) => h('li', { 'data-ok': ok }, h('i', { 'aria-hidden': 'true' }), h('span', null, text), h('b', null, own));
+    strip.replaceChildren(
+      h('div.choose', null,
+        h('button.step', { type: 'button', 'data-step': 'back', 'aria-label': 'Previous watch', disabled: level === 0, onclick: step(-1) }, icons.left()),
+        h('div', null, h('strong', null, duty.name), h('small', null, `Watch ${level + 1} of ${DUTIES.length} · ${duty.night ? 'night' : 'day'}${grade ? ` · mark ${gradeText(grade)}` : ''}`)),
+        h('button.step', { type: 'button', 'data-step': 'next', 'aria-label': 'Next watch', disabled: level >= Math.min(save.grades.length, DUTIES.length - 1), onclick: step(1) }, icons.right())),
+      h('ul.checks', null,
+        check(f.far, `Reach ${yd(b.range)} yd`, `${yd(f.reach)} yd`),
+        check(f.strong, `${b.toughest} in ${b.hits}`, Number.isFinite(f.hits) ? `${f.hits} hit${f.hits === 1 ? '' : 's'}` : 'no warhead')),
       h('div.row', null,
-        h('button.quiet', { type: 'button', onclick: hooks.build }, 'Rakete bauen'),
-        h('button.go', { type: 'button', 'data-primary': '', disabled: !!lack, onclick: begin }, lack ?? 'Schicht starten')));
+        h('button.quiet', { type: 'button', 'data-build': '', onclick: hooks.build }, 'Build missile'),
+        h('button.go', { type: 'button', 'data-primary': '', disabled: !!lack, onclick: begin }, lack ?? 'Take the watch')));
+    drawHead();
   };
   const begin = () => {
-    if (!shift || missing(save.design)) return;
+    if (!watch || missing(save.design)) return;
     setMode('radar');
-    head.replaceChildren(...radarHead);
+    strip.replaceChildren(...consoleParts);
     drawHead();
-    side.replaceChildren(paper.root, desk);
-    paper.clear();
-    paper.add({ time: clock(shift, 0), id: 0, way: '', text: `Wache beginnt. Losung ${shift.word}.` });
-    // eine Zeile je Kontakt; bei wenigen bleibt unten Platz
-    board.clear(Math.max(8, shift.waiting.length + shift.contacts.length));
     drawDesk();
-    scope.resize();
-    board.resize();
-    furnish();
+    room.resize(innerWidth, innerHeight, free());
+    go('scope');
     aboard.sit();
   };
-
-  // Kopf am Radar: bleibt stehen, nur die Werte ändern sich (sonst ginge ein Tipp während des Zeichnens verloren)
-  const watch = h('strong');
-  const word = h('b');
-  const lives = h('div.lives', null, ...Array.from({ length: BASE_LIFE }, () => icons.shield()));
-  const stock = h('span');
-  const stocked = h('div.stock', null, icons.missile(), stock);
-  const mute = h('button.round', { type: 'button', onclick: () => { hooks.sound(); drawHead(); } });
-  const radarHead = [h('div.watchman', null, watch, h('small', null, 'Losung ', word)), lives, stocked,
-    h('div.tools', null, mute, h('button.round', { type: 'button', 'aria-label': 'Schicht abbrechen', onclick: () => leave() }, icons.close()))];
   const drawHead = () => {
-    if (!shift) return;
-    watch.textContent = clock(shift, shift.time);
-    word.textContent = shift.word;
-    stock.textContent = String(shift.missiles);
-    stocked.setAttribute('aria-label', `${shift.missiles} Raketen`);
-    lives.setAttribute('aria-label', `Basis ${shift.life} von ${BASE_LIFE}`);
-    [...lives.children].forEach((icon, i) => icon.toggleAttribute('data-used', i >= shift!.life));
+    if (!watch) return;
+    hour.textContent = clock(watch, watch.time);
+    word.textContent = watch.reply;
+    stock.textContent = `${watch.missiles} missile${watch.missiles === 1 ? '' : 's'}`;
+    lives.setAttribute('aria-label', `Ship ${watch.life} of ${SHIP_LIFE}`);
+    [...lives.children].forEach((icon, i) => icon.toggleAttribute('data-used', i >= watch!.life));
     if (mute.dataset.on !== String(save.sound)) {
       mute.dataset.on = String(save.sound);
-      mute.setAttribute('aria-label', save.sound ? 'Ton aus' : 'Ton an');
+      mute.setAttribute('aria-label', save.sound ? 'Sound off' : 'Sound on');
       mute.replaceChildren(save.sound ? icons.sound() : icons.mute());
     }
   };
   const leave = () => {
     leaving = true;
-    sheet.replaceChildren(h('div.box', null, h('h2', null, 'Schicht abbrechen?'), h('div.row', null,
-      h('button.quiet', { type: 'button', onclick: () => { shift = null; hooks.home(); } }, 'Abbrechen'),
-      h('button.go', { type: 'button', 'data-primary': '', onclick: () => { leaving = false; sheet.replaceChildren(); } }, 'Weiter'))));
+    sheet.replaceChildren(h('div.box', null, h('h2', null, 'Leave the watch?'), h('div.row', null,
+      h('button.quiet', { type: 'button', onclick: () => { watch = null; hooks.home(); } }, 'Leave'),
+      h('button.go', { type: 'button', 'data-primary': '', onclick: () => { leaving = false; sheet.replaceChildren(); } }, 'Stay'))));
   };
 
-  /** Kontaktkarte und Knöpfe; nur neu zeichnen, wenn sich etwas geändert hat */
+  // ————— Leiste nachführen —————
+  const caption = (l: Pick<Line, 'text' | 'from' | 'tone'>, id = 0) => {
+    const who = l.from === 'us' ? 'You' : l.from === 'them' ? (id ? skunk(id) : 'Radio') : 'CIC';
+    captions.append(h('li', { 'data-from': l.from, 'data-tone': l.tone }, h('b', null, who), h('span', null, l.text)));
+    while (captions.childElementCount > 4) captions.firstElementChild!.remove();
+    const li = captions.lastElementChild!;
+    setTimeout(() => li.classList.add('old'), 9000);
+  };
   const drawDesk = () => {
-    if (!shift) return;
-    const s = shift;
+    if (!watch) return;
+    const s = watch;
     const c = chosen === null ? undefined : contactById(s, chosen);
     if (!c) chosen = null;
-    const m = c && scope.seen(c);
-    const t = c && trend(s, c);
-    paper.pick(chosen);
+    const m = c?.mark;
     const waiting = s.pending.filter((p) => p.id === chosen).map((p) => p.query);
-    const hold = c ? holdFire(s, c, range()) : 'x';
-    const far = m ? Math.round(Math.hypot(m.x, m.z) / 50) * 50 : 0;
-    const state = [chosen, far, t?.to, waiting.join(), hold, radioBusy(s), c?.shown, c && Object.keys(c.asked).length, live(s).length > 0, s.missiles].join('|');
+    if (s.helo.state === 'out' && s.helo.id === chosen) waiting.push('helo');
+    const hold = c ? (m ? holdFire(s, c, reach(), battery.mode, battery.salvo) : 'No radar track') : 'x';
+    const state = [chosen, m?.at, c?.tag, c?.esm, c?.shown, c?.sighted, waiting.join(), hold, s.pending.length, s.helo.state, c && Object.keys(c.asked).length, live(s).length > 0, s.missiles, s.chaff, s.strikes, s.radiating, battery.mode, battery.salvo, s.birds.length, s.cloud > s.time].join('|');
     if (state === drawn) return;
     drawn = state;
-    if (!c || !t) {
-      card.replaceChildren(h('strong', null, live(s).length ? 'Kontakt antippen' : 'Radar sucht …'));
-    } else {
-      const to = { Basis: 'Kurs Basis', Hafen: 'Kurs Hafen', vorbei: 'fährt vorbei', steht: 'hält an' }[t.to];
-      card.replaceChildren(
-        h('strong', null, `Kontakt ${c.id}`),
-        h('dl', null,
-          ...([['Echo', echo(c)], ['Tempo', `${c.halt > 0 ? 0 : knots(c.speed)} kn`], ['Abstand', `${coins(far)} m`]] as const).map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b))),
-          h('div', { 'data-hot': t.to === 'Basis' ? '' : undefined }, h('dt', null, 'Bahn'), h('dd', null, to))));
+    if (!c) card.replaceChildren(h('strong', null, live(s).some((e) => e.mark) ? 'Select a contact' : 'Searching …'));
+    else {
+      const to = trend(s, c);
+      const near = m && cpa(m);
+      const rows: [string, string, boolean?][] = [
+        ['Brg', bearing((m ?? c).x, (m ?? c).z)], ['Range', m ? yd(away(m)) : '–'], ['Course', m ? headingOf(m) : '–'], ['Knots', m ? String(knots(m.speed)) : '–'],
+        ['CPA', near ? yd(near.pass) : '–', !!near && near.pass < ZONE && to === 'inbound'], ['Emitter', c.esm ? EMITTER_NAMES[c.esm].toLowerCase() : '–', c.esm === 'jam' || c.esm === 'fire']
+      ];
+      card.replaceChildren(h('strong', { 'data-tag': c.tag }, title(c)), h('dl', null, ...rows.map(([k, v, hotly]) => h('div', { 'data-hot': !!hotly }, h('dt', null, k), h('dd', null, v)))));
     }
     for (const [q, b] of askButtons) {
       b.disabled = !c || !canAsk(s, c.id, q);
       b.toggleAttribute('data-done', !!c && c.asked[q] !== undefined);
       b.toggleAttribute('data-wait', waiting.includes(q));
     }
+    for (const [t, b] of tagButtons) {
+      b.disabled = !c;
+      b.toggleAttribute('data-on', c?.tag === t);
+    }
+    const set = (b: HTMLElement, name: string, small: string, on: boolean, dead = false) => {
+      b.children[1]!.textContent = name;
+      b.children[2]!.textContent = small;
+      b.toggleAttribute('data-on', on);
+      (b as HTMLButtonElement).disabled = dead;
+    };
+    set(guide, battery.mode === 'manual' ? 'By hand' : 'Beam rider', battery.mode === 'manual' ? '' : `×${battery.salvo}`, battery.mode === 'auto');
+    set(strike, 'Air strike', String(s.strikes), false, !s.strikes || c?.tag !== 'hostile');
+    set(chaff, 'Chaff', String(s.chaff), s.cloud > s.time, !s.chaff);
+    set(emcon, 'Radar', s.radiating ? 'on' : 'off', s.radiating);
     fire.disabled = !c || !!hold;
-    fire.textContent = c && hold ? hold : 'Feuer';
+    fire.textContent = c && hold ? hold : 'Fire';
   };
 
-  /** nur, was die Wache wissen kann: Echo, Kennung und Funk */
-  const rows = (s: Shift): Row[] => s.contacts.map((c) => {
-    const m = scope.seen(c);
-    if (c.fate || !m) return { id: c.id, cells: c.fate === 'sunk' ? { reply: ['versenkt', 'red'] } : {}, out: c.fate ? (c.fate === 'sunk' ? 'sunk' : 'gone') : null };
-    const heard = s.lines.filter((l) => l.id === c.id && l.from !== 'base');
-    const of = (...q: Query[]) => heard.findLast((l) => l.query && q.includes(l.query));
-    const call = of('call');
-    const back = heard.findLast((l) => !l.query) ?? of('inform', 'warn');
-    const to = trend(s, c).to;
-    const code = c.shown && ({ friend: ['Freund', 'blue'], civil: ['Zivil', 'green'], none: ['keine', 'yellow'] } as const)[c.shown];
-    const pen = (tone?: string): Pen => (tone === 'bad' ? 'red' : 'yellow');
-    return {
-      id: c.id, out: null,
-      cells: {
-        nr: [String(c.id)],
-        bearing: [String(Math.round(((Math.atan2(m.x, -m.z) * 180) / Math.PI + 360) % 360)).padStart(3, '0')],
-        km: [(Math.hypot(m.x, m.z) / 1000).toFixed(1)],
-        speed: [String(c.halt > 0 ? 0 : knots(c.speed))],
-        course: [to, to === 'Basis' ? 'red' : 'white'],
-        ...(code && { code }),
-        ...(call ? { answer: [brief(call.text), 'yellow'] as const } : back && { answer: [board.slim ? brief(back.text) : '', pen(back.tone)] as const }),
-        ...(back && { reply: [back.text === 'Basis getroffen!' ? 'schiesst!' : brief(back.text).replace('Losung ', ''), pen(back.tone)] as const })
-      }
-    };
-  });
-
-  /** neue Funksprüche aufs Papier, mit Ton */
-  const listen = (s: Shift) => {
+  /** neue Meldungen: Lautsprecher, Papier, Ton */
+  const listen = (s: Watch, quietly = false) => {
     for (const l of s.lines.slice(heardLines)) {
-      paper.add({ time: clock(s, l.t), id: l.id, way: l.from === 'base' ? 'an' : l.from === 'ship' ? 'von' : 'zu', text: l.text, red: l.tone === 'bad' });
+      const who = l.from === 'us' ? 'OUT' : l.from === 'them' ? `IN ${l.id ? letter(l.id) : ''}`.trim() : l.id ? letter(l.id) : '';
+      room.teletype.add({ t: clock(s, l.t), who, text: l.text, red: l.tone === 'bad' });
       nextBoard = 0;
-      if (l.text === 'Basis getroffen!') {
-        say('alarm');
-        root.classList.remove('struck');
-        void root.offsetWidth;
-        root.classList.add('struck');
-      } else if (l.from !== 'base') say('radio');
+      const c = contactById(s, l.id);
+      // Die Kennung ist sicher: der Bediener zeichnet den Freund gleich ein
+      if (l.code === 'friend' && c?.tag === 'unknown') designate(s, l.id, 'friend');
+      if (quietly) continue;
+      if (l.code !== 'none' || l.id === chosen) caption(l, l.id);
+      if (l.code === 'struck' || l.code === 'vampire') {
+        hooks.heard('alarm');
+        aboard.hush(2.5);
+        alarm = l.code === 'struck' ? 1.6 : 1.1;
+        if (l.code === 'struck') {
+          jolt = 0;
+          root.classList.remove('struck');
+          void root.offsetWidth;
+          root.classList.add('struck');
+        }
+      } else if (l.code === 'new') hooks.heard('ping');
+      else if (l.from !== 'us') {
+        hooks.heard('radio');
+        aboard.hush(1.1);
+      }
     }
     heardLines = s.lines.length;
   };
 
+  /** Note mit Rotstift, eingekreist */
+  const mark = (grade: number) => {
+    const text = gradeText(grade);
+    const ink = script(text, 32, 7);
+    const circle = ring(33, 5, 3, 1.1);
+    for (const l of ink.lines) for (let i = 0; i < l.length; i += 2) { l[i]! += 43 - ink.width / 2; l[i + 1]! += 27; }
+    for (const l of circle.lines) for (let i = 0; i < l.length; i += 2) { l[i] = l[i]! * 1.18 + 43; l[i + 1] = l[i + 1]! * 0.98 + 43; }
+    return sketch({ ...ink, lines: [...ink.lines, ...circle.lines], thick: 4 }, grade >= PASS ? PAPER_GREEN : PAPER_RED, 86, 86, 0, 0);
+  };
   const drawLog = (r: Review) => {
-    if (!shift) return;
-    const s = shift;
-    const verdict = r.innocents ? 'Schrecklich' : r.grade >= 5.5 ? 'Hervorragend' : r.grade >= PASS ? 'Gut gemacht' : 'Ungenügend';
+    if (!watch) return;
+    const s = watch;
+    const verdict = r.innocents ? 'Relieved of duty' : r.grade >= 5.5 ? 'Outstanding' : r.grade >= PASS ? 'Well done' : 'Unsatisfactory';
     const on = r.grade >= PASS && level < DUTIES.length - 1;
-    head.replaceChildren();
-    side.replaceChildren();
+    strip.replaceChildren();
     sheet.replaceChildren(h('div.box.log', null,
       h('header', null,
-        h('b.grade', { 'data-tone': r.innocents ? 'awful' : r.grade >= PASS ? 'good' : 'bad' }, h('span', null, String(r.grade)), mark(r.grade)),
-        h('div', null, h('small', null, `Log ${s.duty.night ? 'Nacht' : 'Tag'} ${level + 1} · Basis ${s.life}/${BASE_LIFE}`), h('h2', { 'data-tone': r.grade >= PASS ? 'good' : 'bad' }, verdict))),
+        h('div', null, h('small', null, `After action report · Watch ${level + 1}`), h('h2', { 'data-tone': r.grade >= PASS ? 'good' : 'bad' }, verdict),
+          h('p', null, `Hostiles stopped ${r.stopped}/${r.hostiles} · Identified ${r.known}/${r.entries.length} · Hits taken ${r.hits}`)),
+        h('b.grade', { 'aria-label': `Mark ${gradeText(r.grade)}` }, mark(r.grade))),
       h('ol', null, ...r.entries.map((e) => h('li', { 'data-tone': e.tone },
-        h('time', null, clock(s, e.t)),
-        h('i', { 'data-side': e.side }),
-        h('div', null, h('b', null, e.name), h('span', null, ` ${e.deed}`), (e.tell && e.side === 'enemy') && h('small', null, e.tell), (e.tone === 'awful') && h('small', null, e.side === 'friend' ? 'Eigene Leute' : 'Zivile an Bord')),
-        h('em', null, e.coins ? `+${coins(e.coins)}` : ''),
+        h('time', null, clock(s, e.t)), h('i', null, letter(e.id)),
+        h('div', null, h('b', null, e.name), h('span', null, ` ${e.deed}`), (e.tell && e.side === 'hostile') && h('small', null, e.tell), (e.tone === 'awful') && h('small', null, e.side === 'friend' ? 'Our own people' : 'Civilians aboard')),
+        h('em', null, e.coins ? money(e.coins) : ''),
         sketch(tick(13, e.tone === 'good'), e.tone === 'good' ? PAPER_GREEN : PAPER_RED, 18, 18, 3, 3)))),
-      h('p.sum', null, icons.coin(), coins(r.coins)),
+      h('footer', null, h('span', null, 'Budget granted'), h('b', null, money(r.coins)), sketch(script('J. Halloran', 17, 9), BLUE_PEN, 150, 26, 2, 4)),
       h('div.row', null,
-        h('button.quiet', { type: 'button', onclick: hooks.home }, 'Werkstatt'),
-        h('button.go', { type: 'button', 'data-primary': '', onclick: () => central.plan() }, on ? 'Nächste Schicht' : 'Nochmal'))));
+        h('button.quiet', { type: 'button', onclick: hooks.home }, 'Workshop'),
+        h('button.go', { type: 'button', 'data-primary': '', onclick: () => central.plan() }, on ? 'Next watch' : 'Again'))));
     if (on) level++;
   };
 
-  scope.canvas.addEventListener('pointerdown', (e) => {
-    if (!shift || mode !== 'radar') return;
-    const box = scope.canvas.getBoundingClientRect();
-    chosen = scope.pick(shift, e.clientX - box.left, e.clientY - box.top, chosen);
-    if (chosen !== null) hooks.heard('click');
-    drawDesk();
-  });
-  board.root.addEventListener('pointerdown', (e) => {
-    if (!shift || mode !== 'radar') return;
-    const id = board.pick(e.clientX, e.clientY - board.root.getBoundingClientRect().top - board.root.clientTop);
-    if (id === null) return;
-    chosen = id;
+  // ————— Maus —————
+  const hot = (station: Station | null, x = 0, y = 0) => {
+    room.hover(station);
+    const name = station && NAMES[station];
+    label.hidden = !name;
+    if (!name) return;
+    const key = STATIONS.find(([id]) => id === station)?.[2];
+    label.replaceChildren(...(key ? [h('kbd', null, key)] : []), name);
+    label.style.transform = `translate(${Math.min(innerWidth - 170, x + 16)}px, ${y + 18}px)`;
+  };
+  const pickAt = (x: number, y: number): { station: Station; id?: number | null; switch?: Switch | null } | null => {
+    const hit = room.hit(x, y);
+    if (!hit) return null;
+    const s = watch;
+    if (hit.station !== room.at || !s || mode !== 'radar') return { station: hit.station };
+    if (hit.station === 'scope') {
+      const k = (SCOPE.r + 0.08) / SCOPE.r;
+      return { station: 'scope', id: room.ppi.pick(s, (hit.u * 2 - 1) * k, (1 - hit.v * 2) * k, chosen) };
+    }
+    if (hit.station === 'status') return { station: 'status', id: room.status.pick(hit.v) };
+    if (hit.station === 'plot') {
+      const near = tracked(s).map((c) => ({ id: c.id, d: Math.hypot((c.mark!.x / 6000) * 0.456 - (hit.u - 0.5), (c.mark!.z / 6000) * 0.456 - (hit.v - 0.5)) })).sort((a, b) => a.d - b.d)[0];
+      return { station: 'plot', id: near && near.d < 0.04 ? near.id : null };
+    }
+    if (hit.station === 'weapons') return { station: 'weapons', switch: room.firing.pick(hit.u, hit.v) };
+    return { station: hit.station };
+  };
+  let down: { x: number; y: number; t: number } | null = null;
+  canvas.addEventListener('pointerdown', (e) => { down = hooks.open() && !leaving && mode !== 'log' ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null; });
+  canvas.addEventListener('pointerup', (e) => {
+    if (!down || !hooks.open() || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12) return;
+    down = null;
+    if (e.button === 2) return retreat();
+    const p = pickAt(e.clientX, e.clientY);
     hooks.heard('click');
-    drawDesk();
+    if (!p) return retreat();
+    if (p.station !== room.at) return p.station === 'orders' && ['order', 'intel', 'card'].includes(room.at) ? go('orders') : go(p.station);
+    if (p.switch) return pull(p.switch);
+    if (p.id !== undefined) {
+      chosen = p.id;
+      drawDesk();
+    } else if (!['orders', 'weapons'].includes(p.station)) retreat();
   });
-
-  root.addEventListener('animationend', () => root.classList.remove('struck'));
+  canvas.addEventListener('contextmenu', (e) => { if (hooks.open()) e.preventDefault(); });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!hooks.open() || mode === 'log') return;
+    room.look(e.clientX, e.clientY);
+    const p = pickAt(e.clientX, e.clientY);
+    const other = p && p.station !== room.at && !(p.station === 'orders' && ['order', 'intel', 'card'].includes(room.at)) ? p.station : null;
+    hot(other, e.clientX, e.clientY);
+    canvas.style.cursor = other || (p && (p.id || p.switch)) ? 'pointer' : 'default';
+  });
+  canvas.addEventListener('pointerleave', () => hot(null));
+  let rolled = 0;
+  canvas.addEventListener('wheel', (e) => {
+    if (!hooks.open() || mode === 'log' || room.moving || e.timeStamp - rolled < 380 || Math.abs(e.deltaY) < 12) return;
+    rolled = e.timeStamp;
+    if (e.deltaY > 0) {
+      if (room.at !== 'room') retreat();
+      return;
+    }
+    const p = pickAt(e.clientX, e.clientY);
+    if (p && p.station !== room.at && p.station !== 'door' && p.station !== 'safe') go(p.station);
+  }, { passive: true });
+  root.addEventListener('animationend', (e) => { if (e.target === root) root.classList.remove('struck'); });
 
   const central: Central = {
-    root,
-    get shift() { return shift; },
+    root, scene: room.scene, camera: room.camera, go,
+    get watch() { return watch; },
     get mode() { return mode; },
+    get station() { return room.at; },
     brief: goal,
-    noted: (id) => board.text(id),
+    noted: (id) => room.status.text(id),
     plan() {
-      if (!shift || mode !== 'plan') {
+      if (!watch || mode !== 'plan') {
         level = Math.min(level, save.grades.length, DUTIES.length - 1);
         fresh();
       }
       setMode('plan');
       drawPlan();
-      scope.resize();
-      furnish();
+      room.resize(innerWidth, innerHeight, free());
+      go('room', true);
     },
     resume() {
       root.hidden = false;
@@ -407,76 +493,100 @@ export function createCentral(hooks: Hooks): Central {
       drawn = '';
       drawHead();
       drawDesk();
-      scope.resize();
-      board.resize();
-      // der Flug hat gedauert: Papier und Tafel sind inzwischen nachgeführt
-      if (shift) {
-        listen(shift);
-        board.sync(rows(shift), chosen);
+      // der Flug hat gedauert: Papier und Tafeln sind inzwischen nachgeführt
+      if (watch) {
+        listen(watch);
+        room.plot.sync(watch);
+        room.status.sync(watch);
       }
-      board.settle();
-      paper.settle();
-      furnish();
+      room.plot.pane.settle();
+      room.status.pane.settle();
+      room.teletype.settle();
+      room.resize(innerWidth, innerHeight, free());
       aboard.sit();
     },
     hide() {
       root.hidden = true;
+      hot(null);
+      canvas.style.cursor = '';
     },
-    resize() {
-      scope.resize();
-      board.resize();
-      furnish();
-    },
+    resize: () => room.resize(innerWidth, innerHeight, free()),
     select(id) {
       chosen = id;
       drawDesk();
     },
     spot(id) {
-      const c = shift && contactById(shift, id);
-      return c ? scope.at(c) : null;
+      const c = watch && contactById(watch, id);
+      const at = c && room.ppi.at(c);
+      if (!at) return null;
+      const k = SCOPE.r / (SCOPE.r + 0.08) / 2;
+      return room.project('scope', 0.5 + at.x * k, 0.5 - at.y * k);
+    },
+    at: (station, u, v) => room.project(station, u, v),
+    button(id) {
+      const { u, v } = room.firing.spot(id);
+      return room.project('weapons', u, v);
     },
     update(dt) {
-      if (!shift) return;
       const cue = aboard.step(dt);
       if (cue) hooks.aboard(cue);
-      const [hours, minutes] = clock(shift, shift.time).split(':').map(Number);
-      room.lean(aboard.roll, hours! * 60 + minutes!);
-      if (mode === 'radar' && !leaving) {
-        const second = Math.floor(shift.time);
+      const s = watch;
+      alarm = Math.max(0, alarm - dt);
+      jolt += dt;
+      if (s && mode === 'radar' && !leaving) {
+        const second = Math.floor(s.time);
         time += dt;
-        stepShift(shift, dt);
-        if (Math.floor(shift.time) !== second) drawHead();
-        listen(shift);
-        if (shift.contacts.length > known) {
-          for (const c of shift.contacts.slice(known)) paper.add({ time: clock(shift, c.born), id: c.id, way: 'zu', text: 'Neuer Kontakt' });
-          known = shift.contacts.length;
-          hooks.heard('ping');
-        }
+        stepWatch(s, dt);
+        if (Math.floor(s.time) !== second) drawHead();
+        listen(s);
         drawDesk();
         if (time >= nextBoard) {
-          nextBoard = time + 0.25;
-          board.sync(rows(shift), chosen);
+          nextBoard = time + 0.3;
+          room.status.sync(s);
+          room.plot.sync(s);
         }
-        if (board.update(dt, calm.matches ? 0 : aboard.roll)) hooks.heard('pencil');
-        const typed = paper.update(dt);
-        if (typed) hooks.heard(typed === 'line' ? 'type' : 'bell');
-        if (shift.over) {
-          const r = review(shift);
+        if (s.over) {
+          const r = review(s);
           setMode('log');
           hooks.booked(level, r);
           drawLog(r);
-          furnish();
+          go('room');
         }
       }
-      if (mode !== 'log') scope.draw(shift, { range: range(), ...(mode === 'plan' && { need: shift.duty.range }), chosen, plan: mode === 'plan', time });
+      const wrote = [room.status.pane.update(dt, 900), room.plot.pane.update(dt, 620)];
+      if (wrote.some(Boolean) && mode === 'radar') hooks.heard('pencil');
+      const typed = room.teletype.update(dt);
+      if (typed && mode === 'radar') hooks.heard(typed === 'line' ? 'type' : 'bell');
+      room.firing.draw(mode === 'radar' ? s : null, { ...battery, reach: reach(), stats: stats(), chosen });
+      const hhmm = s ? clock(s, s.time) : '1200';
+      room.update(dt, {
+        watch: mode === 'radar' ? s : null, view: { reach: reach(), chosen }, roll: aboard.roll, minutes: Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(2)),
+        row: chosen === null ? null : room.status.row(chosen), alarm, jolt
+      });
     },
     key(code) {
-      if (mode !== 'radar' || !shift || leaving) return false;
-      const digit = /^Digit([1-4])$/.exec(code)?.[1];
-      if (digit) send(QUERIES[Number(digit) - 1]!);
+      if (mode === 'log') return false;
+      if (leaving) {
+        if (code !== 'Escape') return false;
+        leaving = false;
+        sheet.replaceChildren();
+        return true;
+      }
+      if (code === 'Escape') return retreat(), true;
+      const station = STATIONS.find(([, , k]) => code === `Key${k}`)?.[0];
+      if (station) return go(station === room.at ? 'room' : station), true;
+      if (mode !== 'radar' || !watch) return false;
+      const digit = /^Digit([1-5])$/.exec(code)?.[1];
+      const tagKey = TAGS.find(([, , k]) => code === `Key${k}`)?.[0];
+      if (digit) send(QUERIES[Number(digit) - 1]![0]);
+      else if (tagKey) tag(tagKey);
       else if (code === 'KeyF') shoot();
+      else if (code === 'KeyG') cycle();
+      else if (code === 'KeyK') pull('strike');
+      else if (code === 'KeyX') pull('chaff');
+      else if (code === 'KeyE') pull('radar');
       else if (code === 'Tab') {
-        const list = live(shift).filter((c) => scope.seen(c)).sort((a, b) => away(a) - away(b));
+        const list = tracked(watch);
         if (!list.length) return true;
         chosen = list[(list.findIndex((c) => c.id === chosen) + 1) % list.length]!.id;
         drawDesk();
@@ -484,5 +594,6 @@ export function createCentral(hooks: Hooks): Central {
       return true;
     }
   };
+  void inbound;
   return central;
 }

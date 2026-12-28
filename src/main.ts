@@ -4,7 +4,7 @@ import { jetFor } from './core/jets.ts';
 import { bookShift, isUnlocked, loadSave, newSave, storeSave } from './core/save.ts';
 import { isOver, payout, type Mission } from './core/mission.ts';
 import { SHIPS, shipById, type ShipDef } from './core/ships.ts';
-import { fireAt, settle, type Contact } from './core/shift.ts';
+import { fireAt, settle, title, type Contact } from './core/watch.ts';
 import { createBattle } from './game/battle.ts';
 import { allowTilt, createInput } from './game/input.ts';
 import { createRenderer } from './game/renderer.ts';
@@ -74,7 +74,7 @@ const panel = createPanel({
     const jet = jetFor(save.design);
     if (jet.tier > known && !missing(save.design)) {
       known = jet.tier;
-      panel.note(`Neuer Jet: ${jet.name}`);
+      panel.note(`New aircraft: ${jet.name}`);
     }
     carrier = jet;
     // gleich bauen, nicht erst beim Start
@@ -92,7 +92,7 @@ const panel = createPanel({
   heard: (kind) => sound.tap(kind),
   sound: () => toggleSound(),
   steering: async () => {
-    if (save.steering === 'finger' && !(await allowTilt())) return panel.note('Neigen geht hier nicht');
+    if (save.steering === 'finger' && !(await allowTilt())) return panel.note('Tilt is not available here');
     save.steering = save.steering === 'finger' ? 'tilt' : 'finger';
     input.mode = save.steering;
     persist();
@@ -106,8 +106,12 @@ function toggleSound(): void {
   panel.draw();
 }
 const hud = createHud({ camera: () => battle.toggleCamera(), quit: () => finish() });
+/** Seitenbilder der Schiffe, für Zielwahl und Feindbilder */
+let pictures: ReturnType<typeof shipThumbs> = {};
 const central = createCentral({
-  save,
+  save, renderer, canvas,
+  open: () => screen === 'central',
+  pictures: () => pictures,
   fire: (c) => void shootAt(c),
   build: () => {
     planning = true;
@@ -139,11 +143,11 @@ let warned = false;
 const hint = (): string => {
   if (battle.readout.armed && !warned) {
     warned = true;
-    return 'Flak! Kurven fliegen';
+    return 'Flak! Jink!';
   }
   const refused = save.steering === 'tilt' && input.mode !== 'tilt';
   if (Object.keys(save.sunk).length && !refused) return '';
-  return !touch ? 'WASD zum Steuern' : input.mode === 'tilt' ? 'Handy neigen' : 'Ziehen zum Steuern';
+  return !touch ? 'WASD to steer' : input.mode === 'tilt' ? 'Tilt to steer' : 'Drag to steer';
 };
 
 /** Einsatz schon verbucht? Zeitpunkt der Ergebniskarte (0 = noch keine) */
@@ -180,22 +184,22 @@ async function startMission(def: ShipDef): Promise<void> {
 const NIGHT = 0.34;
 /** Schuss aus der Zentrale: gleicher Flug, aber vom Deck des eigenen Schiffs. Verbucht wird erst am Schichtende. */
 async function shootAt(target: Contact): Promise<void> {
-  const { shift } = central;
-  if (!shift || contact) return;
+  const { watch } = central;
+  if (!watch || contact) return;
   contact = target;
   input.mode = save.steering === 'tilt' && (await allowTilt()) ? 'tilt' : 'finger';
   enterBattle();
-  fireAt(shift, target);
+  fireAt(watch, target);
   const { x, z, heading, hp } = target;
-  renderer.toneMappingExposure = shift.duty.night ? NIGHT : 1;
-  battle.begin(shipById(target.ship)!, save.design, jetFor(save.design), { x, z, heading, hp, speed: target.halt > 0 ? 0 : target.speed, armed: target.side === 'enemy' });
-  hud.begin(battle.mission!, Object.keys(save.sunk).length || save.grades.length ? '' : hint(), { name: `Kontakt ${target.id}`, left: shift.missiles });
+  renderer.toneMappingExposure = watch.duty.night ? NIGHT : 1;
+  battle.begin(shipById(target.ship)!, save.design, jetFor(save.design), { x, z, heading, hp, speed: target.halt > 0 ? 0 : target.speed, armed: target.side === 'hostile' && target.act !== 'decoy' });
+  hud.begin(battle.mission!, Object.keys(save.sunk).length || save.grades.length ? '' : hint(), { name: title(target), left: watch.missiles });
 }
 function backToRadar(): void {
   if (!contact) return;
-  const { shift } = central;
+  const { watch } = central;
   const at = battle.where();
-  if (shift && contact && battle.mission && at) settle(shift, contact, battle.mission.hp, at);
+  if (watch && contact && battle.mission && at) settle(watch, contact, battle.mission.hp, at);
   contact = null;
   cancel();
   sound.hush();
@@ -238,7 +242,7 @@ function book(mission: Mission): void {
   save.coins += payout(mission).total;
   if (mission.hp <= 0) {
     const next = SHIPS[SHIPS.indexOf(mission.ship) + 1];
-    if (next && !isUnlocked(save, next.id)) news = `Neu: ${next.name}`;
+    if (next && !isUnlocked(save, next.id)) news = `New target: ${next.name}`;
     save.sunk[id] = (save.sunk[id] ?? 0) + 1;
     if (next && !save.sunk[next.id]) save.target = next.id;
   }
@@ -269,7 +273,7 @@ function finish(): void {
   cardAt = performance.now();
   if (mission.hp <= 0) sound.tap('win');
   if (payout(mission).total) later(mission.hp <= 0 ? 700 : 100, () => sound.tap('coins'));
-  hud.result(mission, news, { label: 'Nochmal', go: () => void startMission(mission.ship) }, toWorkshop);
+  hud.result(mission, news, { label: 'Fly again', go: () => void startMission(mission.ship) }, toWorkshop);
 }
 
 battle.onImpact = (outcome, damage) => {
@@ -383,7 +387,11 @@ const inside = { ...bench, place: 'central' } as const;
 function draw(now: number, dt: number): void {
   if (sound.held !== paused) sound.held = paused;
   sound.update(screen === 'battle' ? battle.ear() : screen === 'central' ? inside : bench);
-  if (screen === 'central') return central.update(dt);
+  if (screen === 'central') {
+    if (!paused) adapt(dt);
+    central.update(dt);
+    return renderer.render(central.scene, central.camera);
+  }
   if (screen === 'workshop') {
     workshop.update(now / 1000, dt);
     panel.frame();
@@ -399,14 +407,15 @@ function draw(now: number, dt: number): void {
 }
 
 resize();
-panel.setThumbs(workshop.thumbnails(192), shipThumbs(renderer, battle.envMap));
+pictures = shipThumbs(renderer, battle.envMap);
+panel.setThumbs(workshop.thumbnails(192), pictures);
 battle.prepare(carrier);
 await battle.warmUp();
 resize();
 last = performance.now();
 renderer.setAnimationLoop(frame);
 loading.classList.add('gone');
-if (fresh) panel.note('Teile auf die Rakete ziehen');
+if (fresh) panel.note('Drag parts onto the missile');
 setTimeout(() => loading.remove(), 700);
 
 if (import.meta.env.DEV) {

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { add, fromCode, partsIn, STARTER, statsOf } from '../src/core/design.ts';
 import { PARTS } from '../src/core/parts.ts';
 import { SHIPS } from '../src/core/ships.ts';
+import { DUTIES } from '../src/core/duties.ts';
 import { applyHit, fire, isOver, newMission, payout } from '../src/core/mission.ts';
 import { BACKUP, buy, isUnlocked, loadSave, newSave, parseSave, storeSave, bookShift } from '../src/core/save.ts';
 import { direction, hitMargin, launch, snapToBoxes, STEP, stepFlight, sweepBoxes, toShip, type Box } from '../src/core/flight.ts';
@@ -161,7 +162,7 @@ test('Schichten: beste Noten bleiben, alte Spielstände ohne Noten gehen weiter'
   assert.deepEqual(load([5, 'x', 6]).grades, [5]);
   assert.deepEqual(load([5, 3, 6]).grades, [5]);
   assert.deepEqual(load('6').grades, []);
-  assert.deepEqual(load([6, 6, 6, 6, 6, 6, 6, 6, 6]).grades.length, 6);
+  assert.deepEqual(load(Array(DUTIES.length + 3).fill(6)).grades.length, DUTIES.length);
   const save = load([5]);
   assert.equal(bookShift(save, 1, 3, 100), false, 'ungenügend schaltet nichts frei');
   assert.deepEqual([save.grades, save.coins], [[5], 150]);

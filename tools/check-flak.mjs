@@ -25,19 +25,19 @@ async function shotDown() {
   await p.evaluate("game.go('frigate')");
   for (let shot = 1; shot <= 4; shot++) {
     await run(p, "game.battle.phase === 'impact'");
-    assert.equal(await banner(p), 'Abgeschossen');
+    assert.equal(await banner(p), 'Shot down');
     assert.equal(await p.evaluate('game.battle.mission.left'), 4 - shot);
     await run(p, 'false', 1.5);
     if (shot < 4) {
       await p.waitForSelector('.sheet .go');
-      assert.equal(await p.textContent('.sheet .go'), shot === 3 ? 'Letzte Rakete' : 'Nächste Rakete');
+      assert.equal(await p.textContent('.sheet .go'), shot === 3 ? 'Last missile' : 'Next missile');
       await p.click('.sheet .go');
       await run(p, 'false', 0.2);
       assert.equal(await p.evaluate('game.battle.readout.hull'), 1, 'neue Rakete ist heil');
     }
   }
   await p.waitForSelector('.sheet.card');
-  assert.match(await p.textContent('.sheet h2'), /entkommen/);
+  assert.match(await p.textContent('.sheet h2'), /escaped/);
   assert.equal(await p.evaluate('game.save.coins'), 0);
   await close();
   return 'viermal abgeschossen, Karte kommt';
@@ -59,21 +59,21 @@ async function quitAndPause() {
   await p.click('.sheet .go');
   await p.waitForFunction("game.sound.state().context === 'running'", null, { timeout: 3000 });
   // X mitten im Feuer: nichts getroffen, also gleich zurück in die Werkstatt
-  await p.click('[aria-label="Einsatz beenden"]');
+  await p.click('[aria-label="End mission"]');
   assert.ok(await p.isVisible('.purse'));
   await p.evaluate("window.t = setInterval(() => game.draw(performance.now(), 0.016), 30)");
   await p.waitForTimeout(3200);
   const loops = await p.evaluate('game.sound.state().loops');
   for (const [name, gain] of Object.entries(loops)) assert.ok(name === 'music' ? gain > 0.1 : gain < 0.01, `${name} ${gain}`);
-  // Ton aus mit M und mit dem Knopf wieder an
+  // Sound off mit M und mit dem Knopf wieder an
   await p.keyboard.press('KeyM');
   await p.waitForFunction("game.sound.state().context === 'suspended'", null, { timeout: 3000 });
   assert.equal(await p.evaluate("JSON.parse(localStorage.getItem('missile-forge')).sound"), false);
-  await p.click('[aria-label="Ton an"]');
+  await p.click('[aria-label="Sound on"]');
   await p.waitForFunction("game.sound.state().context === 'running'", null, { timeout: 3000 });
-  assert.ok(await p.isVisible('[aria-label="Ton aus"]'));
+  assert.ok(await p.isVisible('[aria-label="Sound off"]'));
   await close();
-  return 'Pause, X und Ton an/aus';
+  return 'Pause, X und Sound on/aus';
 }
 
 async function sinkUnderFire() {
@@ -85,7 +85,7 @@ async function sinkUnderFire() {
   await p.evaluate("Object.assign(game.flakStop, { time: 0.2, gap: 40 })");
   await p.evaluate("game.go('frigate'); game.battle.mission.hp = 100;");
   await run(p, "game.battle.phase === 'impact'");
-  assert.equal(await banner(p), 'Versenkt');
+  assert.equal(await banner(p), 'Target sunk');
   await p.evaluate('window.shots = 0; const n = game.battle.onNoise; game.battle.onNoise = (k, ...r) => { if (/gun/i.test(k)) shots++; n(k, ...r); };');
   await run(p, 'false', 14);
   assert.equal(await p.evaluate('shots'), 0, 'sinkendes Schiff schiesst nicht');

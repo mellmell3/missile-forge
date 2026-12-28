@@ -21,8 +21,8 @@ const result = await page.evaluate(({ bau, x, z }) => {
   game.watch(2);
   game.battle.peace = true;
   document.querySelector('.central [data-primary]').click();
-  game.tick(() => game.central.shift.contacts.length > 0, 200, 1 / 10);
-  const c = game.central.shift.contacts[0];
+  game.tick(() => game.central.watch.contacts.length > 0, 200, 1 / 10);
+  const c = game.central.watch.contacts[0];
   Object.assign(c, { x, z });
   game.shootAt(c);
   const { battle } = game;

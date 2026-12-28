@@ -45,4 +45,6 @@ export const icons = {
   missile: () => svg('<path d="M12 2.500c2 2 2.700 4.300 2.700 6.500v6.500h-5.400V9c0-2.200.7-4.500 2.700-6.500z" fill="currentColor" stroke="none"/><path d="M9.300 13l-2.800 3.500V19l2.800-1.500M14.700 13l2.800 3.500V19l-2.800-1.500" fill="currentColor" stroke="none"/>')
 };
 
-export const coins = (n: number): string => Math.round(n).toLocaleString('de-CH').replace(/[’\u202f]/g, "'");
+export const coins = (n: number): string => Math.round(n).toLocaleString('en-US');
+/** Geld: Haushaltsmittel in Tausend Dollar */
+export const money = (n: number): string => `$${coins(n)}K`;

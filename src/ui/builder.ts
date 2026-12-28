@@ -117,7 +117,7 @@ export function createBuilder(hooks: Hooks): Builder {
     spot = next;
     trial = null;
   };
-  const refuse = (id: PartId) => hooks.note(isFin(id) ? 'Kein Platz am Rumpf' : 'Zu lang: zuerst ein Teil abnehmen');
+  const refuse = (id: PartId) => hooks.note(isFin(id) ? 'No room on the airframe' : 'Too long: take a part off first');
 
   // ───────────── Teil in der Hand ─────────────
 
@@ -318,7 +318,7 @@ export function createBuilder(hooks: Hooks): Builder {
       if (hold) return;
       if (!save.owned.includes(id)) {
         if (preview !== id) builder.tap(id);
-        return hooks.note('Zuerst kaufen');
+        return hooks.note('Buy it first');
       }
       // Spitze und Antrieb gibt es nur einmal: die alte bleibt, bis die neue einrastet
       grab(isFin(id) ? { id } : { id, ...heir(save.design, id), fins: [] }, save.design, e);
@@ -352,7 +352,7 @@ export function createBuilder(hooks: Hooks): Builder {
       }
       const next = fitted(change, all);
       if (!next) {
-        if (spot) hooks.note('Zu lang: zuerst ein Teil abnehmen');
+        if (spot) hooks.note('Too long: take a part off first');
         return;
       }
       commit(next, spot);

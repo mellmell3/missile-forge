@@ -11,10 +11,10 @@ export interface JetDef {
 }
 
 export const JETS: readonly JetDef[] = [
-  { tier: 1, name: 'Krähe', speed: 85 },
-  { tier: 2, name: 'Bussard', speed: 105 },
-  { tier: 3, name: 'Falke', speed: 125 },
-  { tier: 4, name: 'Eule', speed: 145 }
+  { tier: 1, name: 'AT-3 Crow', speed: 85 },
+  { tier: 2, name: 'A-24 Buzzard', speed: 105 },
+  { tier: 3, name: 'F-31 Falcon', speed: 125 },
+  { tier: 4, name: 'F-42 Night Owl', speed: 145 }
 ];
 
 /** Der Jet, der diese Rakete tragen kann: nach Gewicht, Länge und Dicke der Spitze */

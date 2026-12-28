@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAboard, type Cue } from '../src/core/aboard.ts';
-import { seeded } from '../src/core/shift.ts';
+import { seeded } from '../src/core/watch.ts';
 
 /** Geräusche einer ganzen Wache, mit ihrem Zeitpunkt */
 const watch = (seed: number, seconds = 180, dt = 1 / 60) => {

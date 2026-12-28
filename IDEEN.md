@@ -213,6 +213,22 @@
 169. Schaden selbst beheben: Sicherung wechseln, Radar neu starten
 170. Schiffsglocke schlägt die Wachen, am Ende kommt die Ablösung
 
+**Grosser Auftrag: vom 2. Weltkrieg bis heute (29.12.2026)**
+171. Zentrale als 3D-Raum: jede Tafel und jedes Pult anklicken und heranzoomen
+172. Spiel ganz auf Englisch, US Navy mit Rufnamen, Yards, Knoten und Dollar
+173. Täuschungen: gefälschter Notruf, Köderfloss, Störsender, altes Losungswort, Boot im Schatten eines Frachters
+174. Radar abschalten, damit der Gegner uns nicht findet
+175. Düppel gegen anfliegende Raketen
+176. Luftschlag rufen, wenn die eigene Rakete nicht reicht
+177. Leitstrahl: Rakete selbst fliegen oder allein ins Ziel lassen, einzeln oder als Salve
+178. Forschung von 1944 bis heute: Raketen, Antriebe, Sensoren, Jets, Weltraum
+179. Stufen, Booster, Trennringe und Nutzlast-Verkleidung wie im grossen Raketenbau
+180. Startplätze: Schiff, Küste, Weltraumbahnhof
+181. Aufstieg in die Umlaufbahn mit Bahnkarte
+182. Satelliten bauen: Kamera, Funk, Navigation, Frühwarnung, Wetter, Horchen
+183. Satelliten helfen in der Zentrale
+184. Interkontinentaler Testflug auf ein Zielgebiet im Meer
+
 # Fahrplan: alles, Schritt für Schritt
 
 | Stand | Thema | Nummern |
@@ -225,20 +241,17 @@
 | 1.6 | Radarraum: Röhre, Tafel, Schreibmaschine (fertig) | 152, 153, 154, 155 |
 | 1.7 | Zentrale im Schiff, Geräusche an Bord (fertig) | 156, 157, 158, 159 |
 | 1.8 | Start vom Deck des eigenen Schiffs (fertig) | 160 |
-| 1.9 | Selbst hinschauen: Fernglas, Rampe, echte Nacht | 139, 142, 146, 147, 150 |
-| 2.0 | Flugzeuge auf dem Radar, mehr Basis | 86, 87, 88, 137, 138 |
-| 2.1 | Bauen mit Ziel | 20, 99, 100, 101, 105, 112, 113, 128 |
-| 2.2 | Rakete verfeinern | 89, 92, 94, 96, 97, 102, 103, 104, 116, 117, 118, 121, 122, 123, 124 |
-| 2.3 | Genauer treffen | 37, 48, 78, 82, 106, 107, 127 |
-| 2.4 | Grössere Schiffe, Teile verbessern | 25, 32, 33 |
-| 2.5 | Anflug und Abwehr | 40, 41, 42, 79, 83, 108, 125 |
-| 2.6 | Neue Gegner | 34, 35, 44, 80, 109, 110 |
-| 2.7 | Welt | 52, 53, 54, 58, 126 |
-| 2.8 | Endgegner und Spezialspitzen | 15, 16, 36, 43 |
-| 2.9 | Werkstatt und Hangar | 17, 19, 22, 26, 49, 50, 81 |
-| 3.0 | Aufträge und Belohnung | 10, 11, 24, 55, 56, 57, 59, 60, 61 |
-| 3.1 | Extras | 4, 6, 27, 51, 62, 63, 70, 71 |
+| 2.0 | Kommandozentrale in 3D, US Navy, Täuschung und Abwehr (fertig) | 144, 145, 162, 165, 171, 172, 173, 174, 175, 176, 177 |
+| 2.1 | Schönere 3D-Grafik | 54, 147, 148, 149, 150 |
+| 2.2 | Raketenbau mit Stufen, frei stapeln | 20, 89, 92, 94, 96, 97, 102, 104, 179 |
+| 2.3 | Forschung von 1944 bis heute | 25, 33, 178 |
+| 2.4 | Weltraum: Startplätze, Umlaufbahn, Satelliten | 180, 181, 182, 183, 184 |
+| 2.5 | Flugzeuge auf dem Radar, mehr Basis | 86, 87, 88, 137, 138, 163, 166, 168 |
+| 2.6 | Selbst hinschauen und genauer treffen | 37, 48, 78, 82, 106, 107, 127, 139, 142, 146 |
+| 2.7 | Anflug und neue Gegner | 34, 35, 40, 41, 42, 44, 79, 80, 83, 108, 109, 110, 125, 167 |
+| 2.8 | Endgegner, Spezialspitzen, Aufträge | 10, 11, 15, 16, 24, 32, 36, 43, 55, 56, 57, 59, 60, 61 |
+| 2.9 | Werkstatt, Welt und Extras | 4, 6, 17, 19, 22, 26, 27, 49, 50, 51, 52, 53, 58, 62, 63, 70, 71, 81, 126 |
 
-Noch nicht eingeplant: 140, 141, 143, 144, 145, 148, 149, 151, 161 bis 170.
+Noch nicht eingeplant: 99, 100, 101, 103, 105, 112, 113, 116, 117, 118, 121, 122, 123, 124, 128, 140, 141, 143, 151, 161, 164, 169, 170.
 Boris entscheidet später: 64 (braucht einen Server) und der Name (72 bis 75).
 Ersetzt durch eine andere Wahl: 3 (statt 2), 46 (statt 45), 66 und 67 (statt 65).

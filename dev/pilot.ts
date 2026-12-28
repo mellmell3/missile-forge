@@ -60,7 +60,8 @@ export function attach(game: Game) {
     watch(level = 0) {
       game.save.grades = Array.from({ length: level }, () => 5);
       game.toCentral();
-      while (!game.central.root.querySelector<HTMLButtonElement>('[aria-label="Nächste Schicht"]')!.disabled) game.central.root.querySelector<HTMLButtonElement>('[aria-label="Nächste Schicht"]')!.click();
+      const next = () => game.central.root.querySelector<HTMLButtonElement>('[data-step="next"]')!;
+      while (!next().disabled) next().click();
     },
     /** Radaruhr von Hand weiterdrehen, bis until() stimmt */
     tick(until: () => boolean, max = 60, step = 1 / 30): number {

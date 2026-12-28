@@ -237,10 +237,10 @@ function findFin(design: Design, id: FinId, z: number): Layout['fins'][number] |
 /** Was zum Fliegen noch fehlt */
 export function missing(design: Design): string | null {
   const has = (kind: string) => design.some((s) => kindOf(s) === kind);
-  if (!has('nose')) return 'Spitze fehlt';
-  if (!has('engine')) return 'Antrieb fehlt';
-  if (!has('tank')) return 'Tank fehlt';
-  if (!layout(design).fins.some((f) => finPart(f.id).turn > 0) && !design.some((s) => sectionPart(s.id).turn)) return 'Ruder fehlen';
+  if (!has('nose')) return 'No warhead';
+  if (!has('engine')) return 'No motor';
+  if (!has('tank')) return 'No fuel tank';
+  if (!layout(design).fins.some((f) => finPart(f.id).turn > 0) && !design.some((s) => sectionPart(s.id).turn)) return 'No control fins';
   return null;
 }
 

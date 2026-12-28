@@ -1,0 +1,182 @@
+/** Waffenpult: beleuchtete Tasten, Lampen und Anzeigen auf einer Stahlplatte. Jede Taste ist ein Feld, das man anklicken kann. */
+import { away, holdFire, hitChance, type Mode, RELOAD, type Watch } from '../core/watch.ts';
+import type { Stats } from '../core/parts.ts';
+import { letter, num, range, yards } from '../core/units.ts';
+import { LABEL } from './glass.ts';
+import { Sheet } from './papers.ts';
+
+export type Switch = 'manual' | 'auto' | 'salvo' | 'fire' | 'strike' | 'chaff' | 'radar';
+interface Zone { id: Switch; x: number; y: number; w: number; h: number }
+export interface Battery { mode: Mode; salvo: number; reach: number; stats: Stats; chosen: number | null }
+
+const W = 1536;
+const H = 992;
+const ZONES: readonly Zone[] = [
+  { id: 'manual', x: 60, y: 560, w: 250, h: 130 }, { id: 'auto', x: 330, y: 560, w: 250, h: 130 }, { id: 'salvo', x: 600, y: 560, w: 250, h: 130 },
+  { id: 'chaff', x: 60, y: 770, w: 250, h: 130 }, { id: 'strike', x: 330, y: 770, w: 250, h: 130 }, { id: 'radar', x: 600, y: 770, w: 250, h: 130 },
+  { id: 'fire', x: 960, y: 560, w: 510, h: 340 }
+];
+
+export class Firing {
+  readonly sheet = new Sheet(W, H);
+  private state = '';
+  private plate: HTMLCanvasElement | null = null;
+
+  /** Grundplatte einmal malen: Lack, Rahmen, Gravuren */
+  private base(): HTMLCanvasElement {
+    if (this.plate) return this.plate;
+    const s = new Sheet(W, H);
+    const { c } = s;
+    c.fillStyle = '#4a5351';
+    c.fillRect(0, 0, W, H);
+    let seed = 5;
+    for (let i = 0; i < 26000; i++) {
+      seed = (seed * 16807) % 2147483647;
+      c.fillStyle = seed % 2 ? 'rgb(255 255 255 / 0.025)' : 'rgb(0 0 0 / 0.045)';
+      c.fillRect(seed % W, (seed >> 11) % H, 2, 2);
+    }
+    const box = (x: number, y: number, w: number, h: number, name: string) => {
+      c.strokeStyle = 'rgb(214 222 214 / 0.55)';
+      c.lineWidth = 3;
+      c.strokeRect(x, y, w, h);
+      c.font = `400 34px ${LABEL}`;
+      const tw = c.measureText(name).width;
+      c.fillStyle = '#4a5351';
+      c.fillRect(x + 24, y - 8, tw + 20, 16);
+      c.fillStyle = 'rgb(222 230 222 / 0.9)';
+      c.textBaseline = 'middle';
+      c.fillText(name, x + 34, y + 1);
+    };
+    box(36, 44, 838, 190, 'MISSILE BATTERY');
+    box(36, 284, 838, 190, 'TARGET');
+    box(36, 520, 838, 200, 'GUIDANCE');
+    box(36, 742, 838, 190, 'DEFENSE AND SUPPORT');
+    box(930, 44, 570, 430, 'RANGE');
+    box(930, 520, 570, 412, 'LAUNCH');
+    this.plate = s.canvas;
+    return s.canvas;
+  }
+  private button(z: Zone, title: string, sub: string, lit: 'off' | 'on' | 'ready' | 'red', dead = false): void {
+    const { c } = this.sheet;
+    c.fillStyle = 'rgb(12 15 15)';
+    c.fillRect(z.x - 6, z.y - 6, z.w + 12, z.h + 12);
+    const g = c.createLinearGradient(0, z.y, 0, z.y + z.h);
+    const [top, low] = lit === 'on' ? ['#f0d694', '#c99a45'] : lit === 'ready' ? ['#b8d8c2', '#6fa083'] : lit === 'red' ? ['#f08a6a', '#b03822'] : ['#5b6361', '#3f4745'];
+    g.addColorStop(0, top!);
+    g.addColorStop(1, low!);
+    c.fillStyle = g;
+    c.globalAlpha = dead ? 0.55 : 1;
+    c.fillRect(z.x, z.y, z.w, z.h);
+    c.fillStyle = 'rgb(255 255 255 / 0.16)';
+    c.fillRect(z.x, z.y, z.w, 6);
+    c.fillStyle = 'rgb(0 0 0 / 0.25)';
+    c.fillRect(z.x, z.y + z.h - 7, z.w, 7);
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = lit === 'off' ? 'rgb(222 230 222 / 0.85)' : '#16110a';
+    c.font = `400 ${z.id === 'fire' ? 104 : 52}px ${LABEL}`;
+    c.fillText(title, z.x + z.w / 2, z.y + z.h / 2 - (sub ? (z.id === 'fire' ? 30 : 16) : 0) + 4);
+    if (sub) {
+      c.font = `400 ${z.id === 'fire' ? 48 : 32}px ${LABEL}`;
+      c.fillText(sub, z.x + z.w / 2, z.y + z.h / 2 + (z.id === 'fire' ? 56 : 32));
+    }
+    c.textAlign = 'left';
+    c.globalAlpha = 1;
+  }
+  draw(w: Watch | null, b: Battery): void {
+    const c = w && b.chosen !== null ? w.contacts.find((e) => e.id === b.chosen && !e.fate) : undefined;
+    const far = c?.mark ? Math.hypot(c.mark.x, c.mark.z) : null;
+    const hold = w && c ? holdFire(w, c, b.reach, b.mode, b.salvo) : 'No target';
+    const state = [w?.missiles, w?.chaff, w?.strikes, w && Math.ceil(w.reload * 4), w?.radiating, b.mode, b.salvo, Math.round(b.reach), c?.id, c?.tag, far && Math.round(far / 40), hold, w?.helo.state, w && w.cloud > w.time].join('|');
+    if (state === this.state) return;
+    this.state = state;
+    const { c: x } = this.sheet;
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    x.drawImage(this.base(), 0, 0);
+    // eine Lampe je Rakete
+    const total = w?.duty.missiles ?? 0;
+    const left = w?.missiles ?? 0;
+    for (let i = 0; i < Math.min(16, total); i++) {
+      const [px, py] = [96 + i * 50, 132];
+      const on = i < left;
+      const g = x.createRadialGradient(px, py - 4, 2, px, py, 20);
+      for (const [at, color] of on ? [[0, '#fff3cf'], [0.5, '#e4b659'], [1, '#6f4c14']] as const : [[0, '#5a5f5a'], [1, '#22282a']] as const) g.addColorStop(at, color);
+      x.fillStyle = '#121616';
+      x.beginPath();
+      x.arc(px, py, 22, 0, 7);
+      x.fill();
+      x.fillStyle = g;
+      x.beginPath();
+      x.arc(px, py, 17, 0, 7);
+      x.fill();
+    }
+    const text = (t: string, px: number, py: number, size: number, color = 'rgb(222 230 222 / 0.92)') => {
+      x.font = `400 ${size}px ${LABEL}`;
+      x.textBaseline = 'middle';
+      x.fillStyle = color;
+      x.fillText(t, px, py);
+    };
+    text(`${left} LEFT`, 72, 196, 38);
+    const ready = !!w && w.reload <= 0 && left > 0;
+    text(!w || !left ? 'EMPTY' : ready ? 'LAUNCHER READY' : 'RELOADING', 300, 196, 38, ready ? '#a9dcbb' : '#e4b659');
+    if (w && !ready && left) {
+      x.fillStyle = '#1b2020';
+      x.fillRect(560, 184, 280, 24);
+      x.fillStyle = '#e4b659';
+      x.fillRect(560, 184, 280 * (1 - Math.min(1, w.reload / RELOAD)), 24);
+    }
+    // Ziel
+    if (c) {
+      text(`${c.tag === 'unknown' ? 'SKUNK' : c.tag.toUpperCase()} ${letter(c.id)}`, 72, 350, 72, c.tag === 'hostile' ? '#f08a6a' : 'rgb(238 240 226)');
+      text(far === null ? 'NO RADAR TRACK' : `${range(far)} YD`, 72, 425, 44);
+      text(`HIT CHANCE ${Math.round(hitChance(b.stats, c.ship, w!.gear.aim) * 100)}%`, 430, 425, 44);
+    } else text('NO TARGET', 72, 380, 72, 'rgb(222 230 222 / 0.45)');
+    // Entfernung als Bandanzeige
+    const top = Math.max(b.reach * 1.25, 4200);
+    const at = (m: number) => 980 + (m / top) * 470;
+    x.fillStyle = '#171c1c';
+    x.fillRect(960, 100, 510, 300);
+    x.fillStyle = 'rgb(111 160 131 / 0.38)';
+    x.fillRect(980, 180, at(b.reach) - 980, 120);
+    x.strokeStyle = 'rgb(222 230 222 / 0.75)';
+    x.lineWidth = 3;
+    for (let yd = 0; yd <= yards(top); yd += 500) {
+      const px = at(yd / 1.09361);
+      x.beginPath();
+      x.moveTo(px, 180);
+      x.lineTo(px, yd % 1000 ? 206 : 226);
+      x.stroke();
+      if (yd % 1000 === 0) text(String(yd / 1000), px - 7, 150, 32);
+    }
+    if (far !== null) {
+      const px = Math.min(1462, at(far));
+      x.fillStyle = far <= b.reach ? '#f3e0ae' : '#f08a6a';
+      x.beginPath();
+      x.moveTo(px, 226);
+      x.lineTo(px + 16, 312);
+      x.lineTo(px - 16, 312);
+      x.fill();
+    }
+    text(`MAX ${range(b.reach)} YD`, 980, 356, 42, '#a9dcbb');
+    text('X1000 YD', 1330, 356, 32, 'rgb(222 230 222 / 0.6)');
+    const z = (id: Switch) => ZONES.find((e) => e.id === id)!;
+    this.button(z('manual'), 'FLY IT IN', 'BY HAND', b.mode === 'manual' ? 'on' : 'off');
+    this.button(z('auto'), 'BEAM RIDER', 'AUTOMATIC', b.mode === 'auto' ? 'on' : 'off');
+    this.button(z('salvo'), `SALVO ${b.salvo}`, b.mode === 'auto' ? 'BIRDS' : 'AUTO ONLY', b.salvo > 1 && b.mode === 'auto' ? 'on' : 'off', b.mode !== 'auto');
+    this.button(z('chaff'), 'CHAFF', `${num(w?.chaff ?? 0)} LEFT`, w && w.cloud > w.time ? 'on' : 'off', !w?.chaff);
+    this.button(z('strike'), 'AIR STRIKE', `${num(w?.strikes ?? 0)} ON CALL`, c?.tag === 'hostile' && w?.strikes ? 'ready' : 'off', !w?.strikes);
+    this.button(z('radar'), 'RADAR', w && !w.radiating ? 'SILENT' : 'RADIATING', w && !w.radiating ? 'off' : 'on');
+    this.button(z('fire'), 'FIRE', hold ? hold.toUpperCase() : `${b.mode === 'auto' ? `${b.salvo} BIRD${b.salvo > 1 ? 'S' : ''}` : 'BY HAND'}`, hold ? 'off' : 'red', !!hold);
+    this.sheet.done();
+  }
+  /** Taste unter 0…1 / 0…1 (von oben) */
+  pick(u: number, v: number): Switch | null {
+    const [x, y] = [u * W, v * H];
+    return ZONES.find((z) => x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h)?.id ?? null;
+  }
+  spot(id: Switch): { u: number; v: number } {
+    const z = ZONES.find((e) => e.id === id)!;
+    return { u: (z.x + z.w / 2) / W, v: (z.y + z.h / 2) / H };
+  }
+}
+export { away };

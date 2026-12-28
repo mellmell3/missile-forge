@@ -1,4 +1,4 @@
-/** Anpassen: Farbe, Muster, Material, Länge mit echter Maus und Touch: node tools/check-teile.mjs [adresse] */
+/** Tune: Farbe, Muster, Material, Länge mit echter Maus und Touch: node tools/check-teile.mjs [adresse] */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 const url = process.argv[2] ?? process.env.MF ?? 'http://localhost:5183/';
@@ -35,51 +35,51 @@ const tidy = (p, where) => p.evaluate(() => {
 async function mouse() {
   const { p, close } = await open({ viewport: { width: 1280, height: 800 } }, { coins: 1000, owned: FREE });
   const shot = (n) => p.screenshot({ path: `.shots/teile/${n}.png` });
-  await tab(p, 'Rumpf'); await p.click('[data-part=body-1]'); await p.waitForTimeout(300);
+  await tab(p, 'Airframe'); await p.click('[data-part=body-1]'); await p.waitForTimeout(300);
   const before = await values(p);
-  await p.click('[aria-label="Anpassen"]');
-  await pick(p, 'color-5'); await p.waitForTimeout(250); await shot('m1-farbe'); await tidy(p, 'Farbe');
+  await p.click('[aria-label="Tune"]');
+  await pick(p, 'color-5'); await p.waitForTimeout(250); await shot('m1-farbe'); await tidy(p, 'Paint');
   let tank = (await saved(p)).design[2];
   assert.equal(tank.color ?? (await saved(p)).design.find((s) => s.color)?.color, 5);
   assert.deepEqual(await values(p), before, 'Lack ändert keine Werte');
   assert.equal((await saved(p)).design.filter((s) => s.color).length, 1);
-  await p.click('.scope button:has-text("Ganze Rakete")');
-  assert.ok(await p.isDisabled('.tabs button:has-text("Länge")'));
-  await tab(p, 'Muster'); await pick(p, 'wrap-1'); await pick(p, 'wrap-3'); await p.waitForTimeout(250); await shot('m2-muster');
+  await p.click('.scope button:has-text("Whole missile")');
+  assert.ok(await p.isDisabled('.tabs button:has-text("Length")'));
+  await tab(p, 'Pattern'); await pick(p, 'wrap-1'); await pick(p, 'wrap-3'); await p.waitForTimeout(250); await shot('m2-muster');
   assert.ok((await saved(p)).design.every((s) => s.wrap === 3 && s.fins.every((f) => f.wrap === 3)));
   // Material: ansehen, dann kaufen
   await p.click('.scope button:first-child');
   await tab(p, 'Material'); await shot('m3-material'); await tidy(p, 'Material');
   await pick(p, 'steel');
   assert.equal((await saved(p)).coins, 1000);
-  assert.match(await p.textContent('[data-option=steel]'), /Kaufen/);
+  assert.match(await p.textContent('[data-option=steel]'), /Buy/);
   await pick(p, 'steel'); assert.equal((await saved(p)).coins, 1000, 'Doppeltipp kauft nicht');
   await p.waitForTimeout(450); await pick(p, 'steel');
   let now = await saved(p);
   assert.equal(now.coins, 600); assert.deepEqual(now.metals, ['steel']);
   assert.equal(now.design.filter((s) => s.metal === 'steel').length, 1);
-  await pick(p, 'carbon'); assert.match(await p.textContent('[data-option=carbon]'), /Noch 600/); await shot('m4-zu-teuer');
-  await tab(p, 'Länge');
+  await pick(p, 'carbon'); assert.match(await p.textContent('[data-option=carbon]'), /Need \$/); await shot('m4-zu-teuer');
+  await tab(p, 'Length');
   assert.equal((await saved(p)).design.filter((s) => s.metal === 'carbon').length, 0, 'angesehenes Material bleibt nicht');
-  await pick(p, 'size-5'); await p.waitForTimeout(400); await shot('m5-laenge'); await tidy(p, 'Länge');
+  await pick(p, 'size-5'); await p.waitForTimeout(400); await shot('m5-laenge'); await tidy(p, 'Length');
   assert.notDeepEqual(await values(p), before);
   now = await saved(p);
   const long = now.design.find((s) => s.size === 5);
   assert.deepEqual({ ...long, fins: 0 }, { id: 'body-1', size: 5, metal: 'steel', color: 5, wrap: 3, fins: 0 });
   // rückgängig nimmt nur den letzten Schritt zurück, das Teil bleibt gewählt
-  await p.click('[aria-label="Rückgängig"]');
+  await p.click('[aria-label="Undo"]');
   assert.ok(!(await saved(p)).design.some((s) => s.size)); assert.ok(await p.isVisible('.scope'));
   await pick(p, 'size-5');
-  await p.click('[aria-label="Fertig"]');
+  await p.click('[aria-label="Done"]');
   assert.ok(await p.isVisible('[data-part=body-1]'));
   // verschieben und neu laden: alles bleibt
-  await p.click('[aria-label="Nach hinten"]');
+  await p.click('[aria-label="Move aft"]');
   const kept = (await saved(p)).design;
   assert.ok(kept.some((s) => s.size === 5 && s.metal === 'steel' && s.color === 5));
   await p.reload(); await p.waitForSelector('#loading', { state: 'detached' });
   assert.deepEqual(await p.evaluate(() => game.save.design), kept);
   // Treffer-Anzeige
-  assert.match(await p.textContent('.goal small'), /^1 Treffer nötig/);
+  assert.match(await p.textContent('.goal small'), /^1 hit to sink/);
   await close();
   return 'Maus: Farbe, Muster, Material kaufen, Länge, rückgängig, neu laden';
 }
@@ -92,15 +92,15 @@ async function small(name, viewport) {
   const spot = await p.evaluate(() => { const r = document.querySelector('.weight').getBoundingClientRect(); return { x: r.x, y: r.y }; });
   await p.touchscreen.tap(spot.x, spot.y); await p.waitForTimeout(200);
   await p.screenshot({ path: `.shots/teile/${name}-0.png` }); await tidy(p, `${name} Leiste`);
-  await p.tap('[aria-label="Anpassen"]');
-  for (const t of ['Farbe', 'Muster', 'Material', 'Länge']) {
+  await p.tap('[aria-label="Tune"]');
+  for (const t of ['Paint', 'Pattern', 'Material', 'Length']) {
     const b = p.locator(`.tabs button:has-text("${t}")`);
     if (await b.isDisabled().catch(() => true)) continue;
     await b.tap(); await p.waitForTimeout(180);
     await p.screenshot({ path: `.shots/teile/${name}-${t}.png` }); await tidy(p, `${name} ${t}`);
   }
-  await p.tap('[aria-label="Fertig"]');
-  for (const s of ['Spitze', 'Rumpf', 'Flügel', 'Antrieb']) { await tab(p, s); await p.waitForTimeout(80); await tidy(p, `${name} ${s}`); }
+  await p.tap('[aria-label="Done"]');
+  for (const s of ['Warhead', 'Airframe', 'Fins', 'Propulsion']) { await tab(p, s); await p.waitForTimeout(80); await tidy(p, `${name} ${s}`); }
   await close();
   return `${name}: alle Ansichten passen`;
 }

@@ -36,7 +36,7 @@ async function mouse() {
     await p.mouse.up(); await p.waitForTimeout(450);
   };
   await p.screenshot({ path: '.shots/bau/m0.png' });
-  await tab(p, 'Rumpf');
+  await tab(p, 'Airframe');
   const axis = await point(p, '.weight');
   await drag(await middle(p, '[data-part=charge-2]'), { x: axis.x - 40, y: axis.y + 6 }, 'm1-einrasten');
   assert.match(await stack(p), /charge-2/);
@@ -45,7 +45,7 @@ async function mouse() {
   await drag(await middle(p, '[data-part=body-1]'), { x: axis.x, y: 130 }, 'm2-lose');
   assert.equal((await stack(p)).split(' ').length, 6);
   // rückgängig
-  await p.click('[aria-label="Rückgängig"]');
+  await p.click('[aria-label="Undo"]');
   assert.equal(await stack(p), 'nose-1 body-1 body-1 body-1 engine-1');
   // Teil aus der Rakete ziehen und wegwerfen
   await p.waitForTimeout(500);
@@ -56,33 +56,33 @@ async function mouse() {
   await p.click('[data-part=charge-1]'); await p.waitForTimeout(400);
   assert.equal(await stack(p), 'nose-1 charge-1 body-1 body-1 engine-1');
   await p.screenshot({ path: '.shots/bau/m4-gewaehlt.png' });
-  await p.click('.pick [aria-label="Nach hinten"]');
+  await p.click('.pick [aria-label="Move aft"]');
   assert.equal(await stack(p), 'nose-1 body-1 charge-1 body-1 engine-1');
   assert.ok(await p.isVisible('.pick'));
   await p.keyboard.press('Delete');
   assert.equal(await stack(p), 'nose-1 body-1 body-1 engine-1');
   // zu kurz für Delta und Ruder: bleibt, wie es ist
-  await tab(p, 'Flügel');
+  await tab(p, 'Fins');
   await p.click('[data-part=wing-2]');
-  assert.equal(await p.textContent('.toast'), 'Kein Platz am Rumpf');
-  await tab(p, 'Rumpf');
+  assert.equal(await p.textContent('.toast'), 'No room on the airframe');
+  await tab(p, 'Airframe');
   await p.click('[data-part=body-2]');
-  await tab(p, 'Flügel');
+  await tab(p, 'Fins');
   await p.click('[data-part=wing-2]'); await p.waitForTimeout(400);
   assert.equal(await fins(p), 'wing-2 fin-1');
   const word = () => p.textContent('.balance b');
-  for (let i = 0; i < 14 && (await p.isEnabled('.pick [aria-label="Nach vorn"]')); i++) await p.click('.pick [aria-label="Nach vorn"]');
-  assert.equal(await word(), 'zappelt');
+  for (let i = 0; i < 14 && (await p.isEnabled('.pick [aria-label="Move forward"]')); i++) await p.click('.pick [aria-label="Move forward"]');
+  assert.equal(await word(), 'unstable');
   await p.screenshot({ path: '.shots/bau/m5-zappelt.png' });
   // ohne Spitze kein Start
-  await p.click('[aria-label="Abnehmen"]');
-  await tab(p, 'Spitze');
+  await p.click('[aria-label="Remove"]');
+  await tab(p, 'Warhead');
   await p.click('[data-part=nose-1]'); await p.waitForTimeout(300);
-  await p.click('[aria-label="Abnehmen"]'); await p.waitForTimeout(300);
-  assert.equal(await p.textContent('.workshop .go'), 'Spitze fehlt');
+  await p.click('[aria-label="Remove"]'); await p.waitForTimeout(300);
+  assert.equal(await p.textContent('.workshop .go'), 'No warhead');
   assert.ok(await p.isDisabled('.workshop .go'));
   await p.reload(); await p.waitForSelector('#loading', { state: 'detached' });
-  assert.equal(await p.textContent('.workshop .go'), 'Spitze fehlt', 'Unfertiges bleibt nach dem Neuladen');
+  assert.equal(await p.textContent('.workshop .go'), 'No warhead', 'Unfertiges bleibt nach dem Neuladen');
   await p.click('[data-part=nose-4]'); await p.waitForTimeout(500);
   assert.ok(await p.isEnabled('.workshop .go'));
   await p.screenshot({ path: '.shots/bau/m6.png' });
@@ -115,7 +115,7 @@ async function finger() {
   await swipe(now, { x: now.x, y: now.y + 170 }, 'f1-abnehmen');
   assert.equal(await stack(p), 'nose-4 body-2 engine-3');
   // Reihe blättern, dann ein Teil nach oben ziehen
-  await tab(p, 'Rumpf');
+  await tab(p, 'Airframe');
   const card = await middle(p, '[data-part=body-3]');
   await swipe(card, { x: card.x - 160, y: card.y });
   assert.ok(await p.evaluate(() => document.querySelector('.cards').scrollLeft > 60), 'Reihe blättert');
@@ -130,7 +130,7 @@ async function finger() {
 
 async function wide() {
   const { p, close } = await open({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, { ...old, loadout: { nose: 'nose-2', body: 'body-2', wings: 'wings-2', engine: 'engine-2' } });
-  await tab(p, 'Rumpf');
+  await tab(p, 'Airframe');
   await p.tap('[data-part=charge-1]'); await p.waitForTimeout(500);
   await p.screenshot({ path: '.shots/bau/w1.png' });
   assert.match(await stack(p), /charge-1/);
@@ -144,13 +144,13 @@ async function wide() {
     await touch('touchEnd'); await p.waitForTimeout(450);
   };
   assert.match(await stack(p), /^nose-2 charge-1 body-2 body-2 engine-2$/);
-  await p.click('[aria-label="Abnehmen"]');
+  await p.click('[aria-label="Remove"]');
   await swipe(await middle(p, '[data-part=body-1]'), { x: 225, y: 265 });
   assert.equal((await stack(p)).split(' ').filter((s) => s === 'body-1').length, 1, await stack(p));
-  await tab(p, 'Spitze');
+  await tab(p, 'Warhead');
   await swipe(await middle(p, '[data-part=nose-3]'), { x: 60, y: 260 });
   assert.match(await stack(p), /^nose-3 /);
-  for (const shelf of ['Flügel', 'Antrieb']) { await tab(p, shelf); await p.waitForTimeout(100); await p.screenshot({ path: `.shots/bau/w-${shelf}.png` }); }
+  for (const shelf of ['Fins', 'Propulsion']) { await tab(p, shelf); await p.waitForTimeout(100); await p.screenshot({ path: `.shots/bau/w-${shelf}.png` }); }
   await close();
   return 'Querformat: antippen und seitlich ziehen';
 }
@@ -199,12 +199,12 @@ async function exact() {
   assert.equal((await design(p)).length, 0, 'leer bleibt leer');
   assert.ok(await p.isDisabled('.workshop .go'));
   const from = async (shelf, id, x, y) => { await tab(p, shelf); const c = await middle(p, `[data-part=${id}]`); await pull(c, { x, y }); };
-  await tab(p, 'Flügel'); await p.click('[data-part=fin-1]');
-  assert.equal(await p.textContent('.toast'), 'Kein Platz am Rumpf');
-  await from('Antrieb', 'engine-2', 450, 400); assert.equal(await stack(p), 'engine-2');
-  await from('Rumpf', 'body-2', 450, 400); assert.equal(await stack(p), 'body-2 engine-2');
-  await from('Flügel', 'fin-2', 520, 420); assert.equal(await fins(p), 'fin-2');
-  await from('Spitze', 'nose-2', 300, 400); assert.equal(await stack(p), 'nose-2 body-2 engine-2');
+  await tab(p, 'Fins'); await p.click('[data-part=fin-1]');
+  assert.equal(await p.textContent('.toast'), 'No room on the airframe');
+  await from('Propulsion', 'engine-2', 450, 400); assert.equal(await stack(p), 'engine-2');
+  await from('Airframe', 'body-2', 450, 400); assert.equal(await stack(p), 'body-2 engine-2');
+  await from('Fins', 'fin-2', 520, 420); assert.equal(await fins(p), 'fin-2');
+  await from('Warhead', 'nose-2', 300, 400); assert.equal(await stack(p), 'nose-2 body-2 engine-2');
   assert.ok(await p.isEnabled('.workshop .go'));
   await p.waitForTimeout(500);
   const marks = await p.evaluate(() => JSON.stringify([game.workshop.marks(), game.workshop.scale, game.workshop.camera.position]));
@@ -213,14 +213,14 @@ async function exact() {
   // Tank S antippen und gleich wieder wegwerfen: alles wie vorher
   await p.evaluate(() => game.build('1111'));
   const before = JSON.stringify(await p.evaluate(() => game.save.design));
-  await tab(p, 'Rumpf'); await p.click('[data-part=body-1]'); await p.click('[aria-label="Abnehmen"]');
+  await tab(p, 'Airframe'); await p.click('[data-part=body-1]'); await p.click('[aria-label="Remove"]');
   assert.equal(JSON.stringify(await design(p)), before);
   await close();
   return `Anfassen: ${count} Teile bei drei Drehungen, von null gebaut`;
 }
 
 const stop = setTimeout(() => { console.log('Zeit um'); process.exit(1); }, 45000);
-const done = await Promise.allSettled([mouse(), finger(), wide(), exact()]);
+const done = await Promise.allSettled((process.env.TEIL ?? 'maus,finger,breit,genau').split(',').map((n) => ({ maus: mouse, finger, breit: wide, genau: exact })[n]()));
 clearTimeout(stop);
 for (const d of done) console.log(d.status === 'fulfilled' ? `ok: ${d.value}` : `FEHLER ${d.reason.stack}`);
 console.log(errors.length ? `Seitenfehler:\n${errors.join('\n')}` : 'keine Seitenfehler');

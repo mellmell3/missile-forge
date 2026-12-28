@@ -1,7 +1,7 @@
 {
   "name": "Missile Forge",
   "short_name": "Missile Forge",
-  "lang": "de-CH",
+  "lang": "en-US",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

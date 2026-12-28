@@ -1,0 +1,866 @@
+/**
+ * Eine Wache im CIC: unbekannte Schiffe auf dem Radar, Kennung, Funk, Funkpeilung, Entscheide, Bewertung.
+ * Reine Rechnung mit eigenem Zufall. Alles erfunden, nur Spielwerte.
+ * Das eigene Schiff liegt vor der Basis bei 0/0, x nach Osten, z nach Süden wie im Flug; das Land liegt im Süden.
+ */
+import { shipById, type ShipId } from './ships.ts';
+import type { Act, Duty, Side } from './duties.ts';
+import { bearing, course, knots, range, skunk } from './units.ts';
+
+export { knots };
+/** So weit sieht das Radar, in m */
+export const REACH = 6000;
+/** Eine Umdrehung der Antenne in s */
+export const SWEEP = 2.6;
+/** Auf dem Radar läuft die Zeit so viel schneller als im Flug */
+export const PACE = 10;
+/** Sperrzone: Hier haben Neutrale nichts verloren */
+export const ZONE = 1500;
+export const SHIP_LIFE = 3;
+/** Sekunden, bis die nächste Rakete auf der Schiene liegt */
+export const RELOAD = 5;
+/** näher kann die Rakete nicht mehr eindrehen */
+export const TOO_NEAR = 650;
+/** halbe Breite des Störstrahls in rad */
+export const STROBE = 0.13;
+const TAU = Math.PI * 2;
+
+export type Query = 'iff' | 'hail' | 'advise' | 'warn' | 'helo';
+/** Sekunden bis zur Antwort; der Hubschrauber braucht so lange, wie der Weg ist */
+export const WAIT: Record<Exclude<Query, 'helo'>, number> = { iff: 1, hail: 2.4, advise: 2.2, warn: 2 };
+/** Eigene Einschätzung eines Kontakts */
+export type Tag = 'unknown' | 'friend' | 'neutral' | 'hostile';
+/** Was die Funkpeilung hört, vom Harmlosen zum Gefährlichen */
+export type Emitter = 'none' | 'nav' | 'search' | 'fire' | 'jam';
+export const EMITTER_NAMES: Record<Emitter, string> = { none: 'SILENT', nav: 'MERCHANT', search: 'MILITARY', fire: 'FIRE CTRL', jam: 'JAMMER' };
+const RANK: readonly Emitter[] = ['none', 'nav', 'search', 'fire', 'jam'];
+
+/** ab hier trifft ein Gegner unser Schiff mit Geschützen, und wie stark */
+export const ATTACK: Record<ShipId, { at: number; power: number }> = {
+  dinghy: { at: 500, power: 1 }, speedboat: { at: 600, power: 1 }, trawler: { at: 500, power: 1 },
+  patrol: { at: 1000, power: 1 }, corvette: { at: 1500, power: 2 }, frigate: { at: 1900, power: 2 }
+};
+/** Abwehr gegen selbstlenkende Raketen: so viele holt das Schiff auf einmal herunter */
+export const POINT_DEFENSE: Record<ShipId, number> = { dinghy: 0, speedboat: 0, trawler: 0, patrol: 0, corvette: 1, frigate: 1 };
+export type Echo = 'small' | 'medium' | 'large';
+const ECHO: Record<ShipId, Echo> = { dinghy: 'small', speedboat: 'small', trawler: 'medium', patrol: 'medium', corvette: 'large', frigate: 'large' };
+
+/** Ausrüstung im CIC; Forschung verbessert sie */
+export interface Gear {
+  /** Sekunden, bis die Funkpeilung einen Sender einordnet */
+  esm: number;
+  /** Störer brennen ab dieser Entfernung durch */
+  burn: number;
+  /** Chance, dass eine Wolke Düppel den Sucher ablenkt, dass die eigenen Geschütze treffen */
+  chaff: number;
+  guns: number;
+  /** Tempo des Hubschraubers auf dem Plot in m/s */
+  helo: number;
+  /** Bonus für selbstlenkende Raketen */
+  aim: number;
+  /** Aufklärungssatellit: Zahl der Kontakte, die er beim Auftauchen erkennt */
+  recon: number;
+}
+export const BASIC_GEAR: Gear = { esm: 7, burn: 2600, chaff: 0.6, guns: 0.3, helo: 620, aim: 0, recon: 0 };
+
+interface Spot { x: number; z: number }
+export type Fate = 'gone' | 'docked' | 'sunk';
+/** zuletzt vom Radar gesehen */
+export interface Mark extends Spot { heading: number; speed: number; at: number; trail: Spot[] }
+export interface Contact extends Spot {
+  id: number;
+  side: Side;
+  act: Act;
+  ship: ShipId;
+  /** wie es wirklich heisst */
+  name: string;
+  /** Sekunden seit Beginn der Wache */
+  born: number;
+  /** wie im Flug: Bug zeigt nach (cos h, -sin h) */
+  heading: number;
+  /** m/s */
+  speed: number;
+  hp: number;
+  goals: Spot[];
+  /** Kennung sendet: Freund oder nichts */
+  squawk: boolean;
+  answer: string;
+  /** kurz fürs Board: was die Antwort behauptet */
+  claim: string;
+  /** woran man es erkennen konnte: Erklärung fürs Log */
+  tell: string;
+  /** Radar, das meistens läuft, und eines, das sich kurz verrät */
+  emits: Emitter;
+  slip: number;
+  /** eingeordnet von der Funkpeilung */
+  esm: Emitter | null;
+  asked: Partial<Record<Query, number>>;
+  /** Antwort der Kennung, sobald sie da ist */
+  shown: 'friend' | 'none' | null;
+  /** was der Hubschrauber gesehen hat */
+  sighted: string;
+  tag: Tag;
+  /** zuletzt gesehen; null = noch nie überstrichen */
+  mark: Mark | null;
+  /** der Hubschrauber hält ihn fest, trotz Störung */
+  held: number;
+  /** hat abgedreht */
+  turned: boolean;
+  halt: number;
+  /** war in der Sperrzone */
+  inZone: boolean;
+  struck: number;
+  /** vor dem ersten Schuss gewarnt */
+  warnedFirst: boolean;
+  /** hat auf uns geschossen */
+  attacked: boolean;
+  /** Raketen im Magazin des Gegners und wann die nächste kommt */
+  shots: number;
+  nextShot: number;
+  fate: Fate | null;
+}
+export type Code =
+  | 'new' | 'friend' | 'none' | 'claim' | 'auth' | 'quiet' | 'roger' | 'turning' | 'faster' | 'flees' | 'sighted' | 'esm' | 'vampire'
+  | 'chaff' | 'decoyed' | 'splash' | 'struck' | 'birds' | 'intercept' | 'miss' | 'hit' | 'sunk' | 'order' | 'info' | 'strobe';
+export interface Line {
+  t: number;
+  /** Kontakt, 0 = keiner */
+  id: number;
+  /** us = wir über Funk, them = Antwort, cic = Meldung im Raum */
+  from: 'us' | 'them' | 'cic';
+  code: Code;
+  text: string;
+  tone?: 'bad' | 'good';
+  /** Frage, zu der die Zeile gehört */
+  query?: Query;
+}
+/** Anfliegende Rakete */
+export interface Vampire extends Spot { id: number; from: number; start: Spot; at: number; time: number; state: 'in' | 'decoyed' | 'splashed' | 'hit'; checked: boolean; engaged: boolean }
+/** eigene selbstlenkende Rakete */
+export interface Bird extends Spot { target: number; at: number; speed: number; chance: number; damage: number; salvo: number; done: boolean; air: boolean }
+export interface Watch {
+  duty: Duty;
+  gear: Gear;
+  time: number;
+  /** Anrufwort und Antwort des Tages, dazu die von gestern */
+  challenge: string;
+  reply: string;
+  stale: string;
+  /** eigene Schiffe, die heute draussen sind */
+  forces: string[];
+  harbour: Spot;
+  /** Fahrstrasse */
+  lane: Spot[];
+  life: number;
+  missiles: number;
+  chaff: number;
+  strikes: number;
+  reload: number;
+  /** Radar sendet; aus = der Gegner hört uns nicht, aber wir sehen nichts Neues */
+  radiating: boolean;
+  /** Düppelwolke wirkt bis */
+  cloud: number;
+  helo: { state: 'deck' | 'out' | 'back'; id: number; x: number; z: number };
+  waiting: Contact[];
+  contacts: Contact[];
+  vampires: Vampire[];
+  birds: Bird[];
+  /** Funk ist nur für eine Anfrage frei, die Kennung läuft daneben */
+  pending: { id: number; query: Query; at: number }[];
+  lines: Line[];
+  over: boolean;
+  random: () => number;
+}
+
+export function seeded(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** eigenes Schiff und Funkrufname */
+export const OWN_SHIP = 'USS MARLOWE';
+export const OWN_CALL = 'IRON GATE';
+export const HELO_CALL = 'BLACKBIRD';
+export const STRIKE_CALL = 'HAMMER';
+const CALLS = ['COPPERHEAD', 'TOP HAT', 'MUSTANG', 'SILVER FOX', 'HIGH NOON', 'BULLDOG', 'LONGBOW', 'BLACK JACK', 'IRONWOOD', 'RED BARN'];
+const NAMES = ['MARY ELLEN', 'NORTHERN STAR', 'SEA BREEZE', 'ANNA K', 'OCEAN GIFT', 'LADY LUCK', 'BLUE HERON', 'PROVIDER', 'KITTIWAKE', 'EVELYN MAY', 'WESTWIND', 'SAINT PETER'];
+const WORDS = ['TUNGSTEN', 'HARVEST', 'LANTERN', 'GRANITE', 'COMPASS', 'PRAIRIE', 'THUNDER', 'ORCHARD', 'SADDLE', 'BEACON'];
+const PORT = 'PORT STERLING';
+const TRADE: Partial<Record<ShipId, string>> = { dinghy: 'small craft', speedboat: 'motor launch', trawler: 'fishing vessel' };
+/** was der Hubschrauber aus der Nähe sieht */
+const LOOKS: Record<ShipId, string> = { dinghy: 'open skiff', speedboat: 'motor boat', trawler: 'trawler', patrol: 'patrol boat', corvette: 'corvette', frigate: 'frigate' };
+export const typeName = (side: Side, ship: ShipId): string => {
+  const trade = side === 'neutral' && TRADE[ship];
+  return trade ? trade[0]!.toUpperCase() + trade.slice(1) : shipById(ship)!.name;
+};
+
+export const away = (c: Spot): number => Math.hypot(c.x, c.z);
+const angleOf = (c: Spot): number => Math.atan2(c.x, -c.z);
+const headingTo = (from: Spot, to: Spot) => Math.atan2(-(to.z - from.z), to.x - from.x);
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+/** Peilung 0 = Norden, rechtsherum in rad */
+const polar = (angle: number, distance: number): Spot => ({ x: Math.sin(angle) * distance, z: -Math.cos(angle) * distance });
+
+export const sideOf = (act: Act): Side =>
+  ['raid', 'mask', 'spy', 'creep', 'boat', 'jam', 'mayday', 'decoy'].includes(act) ? 'hostile' : ['patrol', 'home', 'mute'].includes(act) ? 'friend' : 'neutral';
+const isSlow = (act: Act) => ['fish', 'lane', 'mask', 'creep', 'patrol', 'decoy', 'tattle', 'jam'].includes(act);
+/** Dieser Gegner kann uns noch gefährlich werden */
+const isThreat = (c: Contact) => c.side === 'hostile' && c.act !== 'decoy' && !c.turned;
+
+export function newWatch(duty: Duty, seed: number, gear: Gear = BASIC_GEAR): Watch {
+  const random = seeded(seed);
+  const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!;
+  const between = (a: number, b: number) => a + (b - a) * random();
+  const shuffled = <T>(list: readonly T[]): T[] => list.map((v) => ({ v, k: random() })).sort((a, b) => a.k - b.k).map((e) => e.v);
+
+  // Hafen links oder rechts der Basis, die Fahrstrasse kommt von der anderen Seite
+  const side = random() < 0.5 ? 1 : -1;
+  const harbour = { x: side * 2700, z: 120 };
+  const lane = [{ x: -side * 3500, z: -4700 }, { x: -side * 900, z: -3700 }, { x: side * 2000, z: -2200 }, harbour];
+  const [challenge, reply, stale] = shuffled(WORDS) as [string, string, string];
+  const names = shuffled(NAMES);
+  const calls = shuffled(CALLS);
+  const watch: Watch = {
+    duty, gear, time: 0, challenge, reply, stale, forces: [], harbour, lane, life: SHIP_LIFE, missiles: duty.missiles, chaff: duty.chaff, strikes: duty.strikes, reload: 0,
+    radiating: true, cloud: 0, helo: { state: 'deck', id: 0, x: 0, z: 0 },
+    waiting: [], contacts: [], vampires: [], birds: [], pending: [], lines: [], over: false, random
+  };
+
+  const cast = duty.cast.flatMap((e) => {
+    const n = e.count[0] + Math.floor(random() * (e.count[1] - e.count[0] + 1));
+    return Array.from({ length: n }, () => ({ act: e.act, ship: pick(e.ships), flank: e.flank, late: e.late }));
+  });
+  // Langsame früh, damit niemand am Ende der Wache noch halb unterwegs ist
+  const order = shuffled(cast).sort((a, b) => Number(isSlow(b.act)) - Number(isSlow(a.act)));
+  const slow = order.filter((e) => isSlow(e.act)).length;
+  order.forEach((e, i) => {
+    const type = shipById(e.ship)!;
+    const who = sideOf(e.act);
+    const trade = TRADE[e.ship] ?? 'fishing vessel';
+    const name = who === 'neutral' ? names.pop() ?? 'WANDERER' : who === 'friend' ? calls.pop() ?? 'SHORT STOP' : '';
+    if (who === 'friend') watch.forces.push(name);
+    const cover = names[i % Math.max(1, names.length)] ?? 'WANDERER';
+    const merchant = `Navy warship, fishing vessel ${cover}, bound for ${PORT}. Over.`;
+    const c: Contact = {
+      id: 0, side: who, act: e.act, ship: e.ship, name, x: 0, z: 0, heading: 0, speed: type.speed, hp: type.hp, goals: [],
+      // die Langsamen teilen sich den Anfang, der Rest kommt gleichmässig verteilt
+      born: e.late !== undefined ? e.late + between(0, 8) : i < slow ? i * between(5, 9) : 7 + ((i - slow) + between(0, 0.6)) * ((duty.length - 50) / Math.max(1, order.length - slow)),
+      squawk: false, answer: '', claim: '', tell: '', emits: 'none', slip: 0, esm: null, asked: {}, shown: null, sighted: '', tag: 'unknown', mark: null, held: 0,
+      turned: false, halt: 0, inZone: false, struck: 0, warnedFirst: false, attacked: false, shots: 0, nextShot: 0, fate: null
+    };
+    const from = e.flank === undefined ? between(-0.72, 0.72) : e.flank * between(0.5, 0.85);
+    const start = polar(from, REACH - 60);
+    const inwards = (spot: Spot, distance: number) => polar(angleOf(spot) + between(-0.12, 0.12), distance);
+    const place = (spot: Spot, goals: Spot[]) => {
+      Object.assign(c, spot);
+      c.goals = goals;
+      c.heading = headingTo(spot, goals[0]!);
+    };
+    const near = { x: between(-150, 150), z: -between(60, 160) };
+    const onLane = lane.map((p) => ({ x: p.x + between(-220, 220), z: Math.min(0, p.z + between(-220, 220)) }));
+    const military: Emitter = e.ship === 'dinghy' ? 'none' : 'search';
+    const say = (text: string, claim: string) => { c.answer = text; c.claim = claim; };
+    switch (e.act) {
+      case 'raid':
+        c.speed *= between(1, 1.2);
+        c.emits = military;
+        place(start, [inwards(start, 3200), near]);
+        if (random() < 0.5) say(merchant, `F/V ${cover}`);
+        c.tell = !c.answer ? 'No IFF, no answer, inbound' : e.ship === 'trawler' ? `Claimed ${PORT}, steered for us` : `No fishing vessel makes ${knots(c.speed)} knots`;
+        break;
+      case 'mask':
+        // fährt brav auf der Fahrstrasse und biegt dann ab; verrät sich kurz mit einem Militärradar
+        c.speed *= between(0.85, 1);
+        c.emits = 'nav';
+        c.slip = between(3300, 4300);
+        place(onLane[0]!, [onLane[1]!, near]);
+        say(merchant, `F/V ${cover}`);
+        c.tell = 'Left the lane toward us and used a military radar';
+        break;
+      case 'spy':
+        c.speed *= between(0.9, 1.05);
+        c.emits = military;
+        place(start, [inwards(start, 3000), near]);
+        say(`${OWN_CALL}, this is ${pick(CALLS)}. I authenticate ${stale}. Over.`, `AUTH ${stale}`);
+        c.tell = 'Wrong reply word';
+        break;
+      case 'creep':
+        c.speed *= between(0.8, 1);
+        place(start, [inwards(start, 3600), near]);
+        if (random() < 0.6) say(merchant, `F/V ${cover}`);
+        c.tell = 'Radar silent and held course after our advisory';
+        break;
+      case 'boat':
+        c.speed *= between(0.8, 0.95);
+        c.emits = 'search';
+        c.shots = e.ship === 'patrol' ? 2 : 3;
+        place(start, [inwards(start, 3300), polar(from + between(-0.4, 0.4), 1700), near]);
+        c.tell = 'Military radar, no answer, launched missiles';
+        break;
+      case 'jam':
+        c.speed *= between(0.7, 0.85);
+        c.emits = 'jam';
+        place(start, [inwards(start, 3000), near]);
+        c.tell = 'Jammed our radar';
+        break;
+      case 'mayday':
+        c.speed *= between(1, 1.15);
+        c.emits = 'nav';
+        c.slip = between(2700, 3600);
+        place(start, [inwards(start, 3200), near]);
+        say(`Mayday, mayday. ${cover}. Engine dead, adrift, taking water. Need assistance. Over.`, 'MAYDAY, ADRIFT');
+        c.tell = `Claimed to be adrift at ${knots(c.speed)} knots`;
+        break;
+      case 'decoy':
+        c.speed = between(1.6, 2.4);
+        c.hp = 30;
+        place(polar(from, between(3900, 4700)), [polar(from + between(-0.2, 0.2), 1900)]);
+        c.tell = 'Raft with a radar reflector: big echo, no radar, no wake';
+        break;
+      case 'lane':
+        c.speed *= between(0.8, 1);
+        c.emits = random() < 0.85 ? 'nav' : 'none';
+        place(onLane[0]!, [...onLane.slice(1, 3), harbour]);
+        say(`Navy warship, ${trade} ${name}, bound for ${PORT}. Over.`, `${name}`);
+        break;
+      case 'fish': {
+        const middle = polar(between(-0.6, 0.6), between(3700, 4600));
+        const loop = Array.from({ length: 4 }, () => ({ x: middle.x + between(-800, 800), z: middle.z + between(-700, 700) }));
+        c.speed *= between(0.5, 0.8);
+        c.emits = random() < 0.6 ? 'nav' : 'none';
+        place(polar(angleOf(middle), REACH - 60), [...loop, polar(angleOf(middle), REACH + 200)]);
+        if (random() < 0.75) say(`Navy warship, ${trade} ${name}. Nets are out, we are fishing here. Over.`, `${name}, FISHING`);
+        break;
+      }
+      case 'lost':
+        c.speed *= between(0.8, 1);
+        c.emits = random() < 0.4 ? 'nav' : 'none';
+        place(start, [inwards(start, 3000), near]);
+        say(`Navy warship, ${trade} ${name}. We lost our compass. Where are we? Over.`, `${name}, LOST`);
+        break;
+      case 'deaf':
+        c.speed *= between(0.8, 1);
+        place(start, [inwards(start, 3000), near]);
+        break;
+      case 'tattle': {
+        c.emits = 'search';
+        c.speed *= 1.1;
+        const post = polar(between(-0.5, 0.5), 3600);
+        place(polar(angleOf(post), REACH - 60), [post, ...Array.from({ length: 9 }, (_, n) => polar(angleOf(post) + (n % 2 ? 0.22 : -0.22), 3700))]);
+        say('Navy warship, research vessel MERIDIAN. Ocean survey in international waters. Out.', 'R/V MERIDIAN, SURVEY');
+        break;
+      }
+      case 'patrol': {
+        const first = from < 0 ? -0.74 : 0.74;
+        const loop = [1, 0.35, -0.35, -1].map((k) => polar(first * k, between(2900, 3500)));
+        c.squawk = true;
+        c.emits = 'search';
+        place(polar(first, REACH - 60), [...loop, polar(-first, REACH + 200)]);
+        say(`${OWN_CALL}, this is ${name}. I authenticate ${reply}. Over.`, `AUTH ${reply}`);
+        break;
+      }
+      case 'home':
+      case 'mute':
+        c.speed *= between(0.95, 1.15);
+        c.squawk = e.act === 'home';
+        c.emits = 'search';
+        place(start, [inwards(start, 2800), near]);
+        say(`${OWN_CALL}, this is ${name}. I authenticate ${reply}. Over.`, `AUTH ${reply}`);
+        break;
+    }
+    if (who === 'hostile') c.name = e.act === 'decoy' ? 'Decoy raft' : typeName('hostile', e.ship);
+    watch.waiting.push(c);
+  });
+  watch.waiting.sort((a, b) => a.born - b.born);
+  watch.waiting.forEach((c, i) => { c.id = i + 1; });
+  watch.forces.sort();
+  return watch;
+}
+
+export const live = (s: Watch): Contact[] => s.contacts.filter((c) => !c.fate);
+export const contactById = (s: Watch, id: number): Contact | undefined => s.contacts.find((c) => c.id === id && !c.fate);
+/** Ein Floss mit Spiegel sieht aus wie ein grosses Schiff */
+export const echo = (c: Contact): Echo => ECHO[c.ship];
+export const inbound = (s: Watch): Vampire[] => s.vampires.filter((v) => v.state === 'in');
+/** Rufname auf dem Plot */
+export const title = (c: Pick<Contact, 'id' | 'tag'>): string => `${c.tag === 'friend' ? 'FRIENDLY' : c.tag === 'hostile' ? 'HOSTILE' : c.tag === 'neutral' ? 'NEUTRAL' : 'SKUNK'} ${skunk(c.id)}`;
+
+/** Kleinster Abstand auf der jetzigen Bahn und Sekunden bis dahin, aus dem, was das Radar gesehen hat */
+export function cpa(m: Pick<Mark, 'x' | 'z' | 'heading' | 'speed'>): { pass: number; time: number } {
+  const dx = Math.cos(m.heading) * m.speed * PACE;
+  const dz = -Math.sin(m.heading) * m.speed * PACE;
+  const v = dx * dx + dz * dz;
+  const time = v < 1 ? 0 : Math.max(0, -(m.x * dx + m.z * dz) / v);
+  return { pass: Math.hypot(m.x + dx * time, m.z + dz * time), time };
+}
+/** Wohin die Bahn führt, fürs Board */
+export function trend(s: Watch, c: Contact): 'inbound' | 'port' | 'passing' | 'stopped' {
+  if (c.halt > 0 || c.speed < 0.2) return 'stopped';
+  const dx = Math.cos(c.heading);
+  const dz = -Math.sin(c.heading);
+  const miss = (p: Spot) => ((p.x - c.x) * dx + (p.z - c.z) * dz <= 0 ? Infinity : Math.abs((p.x - c.x) * dz - (p.z - c.z) * dx));
+  return miss({ x: 0, z: 0 }) < 700 ? 'inbound' : miss(s.harbour) < 700 ? 'port' : 'passing';
+}
+
+const say = (s: Watch, id: number, from: Line['from'], code: Code, text: string, tone?: Line['tone'], query?: Query): void => {
+  s.lines.push({ t: s.time, id, from, code, text, ...(tone && { tone }), ...(query && { query }) });
+};
+
+export const radioBusy = (s: Watch): boolean => s.pending.some((p) => p.query !== 'iff' && p.query !== 'helo');
+export function canAsk(s: Watch, id: number, query: Query): boolean {
+  const c = contactById(s, id);
+  if (s.over || !c) return false;
+  if (query === 'iff') return !s.pending.some((p) => p.query === 'iff') && !c.shown;
+  if (query === 'helo') return s.helo.state === 'deck' && !c.sighted;
+  return !radioBusy(s);
+}
+export function ask(s: Watch, id: number, query: Query): boolean {
+  if (!canAsk(s, id, query)) return false;
+  const c = contactById(s, id)!;
+  const m = c.mark ?? c;
+  if (query === 'helo') {
+    s.helo = { state: 'out', id, x: 0, z: 0 };
+    say(s, id, 'us', 'order', `${HELO_CALL}, vector ${bearing(m.x, m.z)}, ${range(away(m))} yards. Identify SKUNK ${skunk(id)}.`, undefined, query);
+    return true;
+  }
+  s.pending.push({ id, query, at: s.time + WAIT[query] });
+  if (query === 'hail') say(s, id, 'us', 'order', `Vessel bearing ${bearing(m.x, m.z)}, this is U.S. Navy warship. Identify yourself. Over.`, undefined, query);
+  if (query === 'advise') say(s, id, 'us', 'order', 'You are entering a restricted area. Alter course to seaward. Over.', undefined, query);
+  if (query === 'warn') say(s, id, 'us', 'order', 'Final warning. Turn away now or you will be fired upon. Out.', undefined, query);
+  return true;
+}
+/** Eigene Einschätzung; ohne «hostile» gibt der Leitstand keine selbstlenkende Rakete frei */
+export function designate(s: Watch, id: number, tag: Tag): boolean {
+  const c = contactById(s, id);
+  if (!c || c.tag === tag) return false;
+  c.tag = tag;
+  return true;
+}
+export function setRadar(s: Watch, on: boolean): void {
+  if (s.radiating === on) return;
+  s.radiating = on;
+  say(s, 0, 'cic', 'info', on ? 'Radar radiating.' : 'EMCON Alpha. Radar silent.');
+}
+export function launchChaff(s: Watch): boolean {
+  if (s.over || !s.chaff || s.cloud > s.time + 3) return false;
+  s.chaff--;
+  s.cloud = s.time + 7;
+  say(s, 0, 'us', 'chaff', 'Chaff away.');
+  return true;
+}
+
+/** Weg von uns und aus dem Radar hinaus */
+function turnAway(c: Contact): void {
+  c.turned = true;
+  const b = angleOf(c);
+  // eher zur Mitte hin, damit man es auf dem Schirm noch sieht
+  c.goals = [polar(b * 0.6 + (Math.sin(c.id * 7) > 0 ? 0.2 : -0.2), REACH + 400)];
+}
+
+function answer(s: Watch, c: Contact, query: Query): void {
+  const first = c.asked[query] === undefined;
+  c.asked[query] ??= s.time;
+  const quiet = () => say(s, c.id, 'cic', 'quiet', 'Nothing heard.', undefined, query);
+  const them = (code: Code, text: string) => say(s, c.id, 'them', code, text, undefined, query);
+  switch (query) {
+    case 'iff':
+      c.shown = c.squawk ? 'friend' : 'none';
+      return say(s, c.id, 'cic', c.shown, c.squawk ? 'IFF: friendly squawk.' : 'IFF: no reply.', undefined, query);
+    case 'hail':
+      if (c.answer) return them(c.claim.startsWith('AUTH') ? 'auth' : 'claim', c.answer);
+      return quiet();
+    case 'advise':
+      if (!c.answer || c.act === 'raid' || c.act === 'boat' || c.act === 'jam' || c.act === 'decoy') return quiet();
+      if (c.act === 'mayday') return them('claim', 'Negative, no engine! Do not shoot! Over.');
+      if (c.act === 'tattle') return them('claim', 'These are international waters. Out.');
+      if (c.act === 'lost' || (c.side === 'neutral' && trend(s, c) === 'inbound')) {
+        if (!c.turned) turnAway(c);
+        return them('turning', 'Roger, coming about. Thank you, Navy. Out.');
+      }
+      return them(c.side === 'friend' ? 'auth' : 'roger', c.side === 'friend' ? `Roger. I authenticate ${s.reply}. Out.` : 'Roger. Out.');
+    case 'warn':
+      if (c.act === 'decoy') return quiet();
+      if (c.side === 'neutral') {
+        if (!c.turned) turnAway(c);
+        return them('turning', c.act === 'tattle' ? 'Protest noted. Leaving the area. Out.' : 'Do not shoot! We are turning! Over.');
+      }
+      if (c.side === 'friend') {
+        c.halt = 5;
+        return them('auth', `Check fire! Check fire! I authenticate ${s.reply}! Over.`);
+      }
+      if (c.turned) return quiet();
+      if (first && shipById(c.ship)!.length < 30 && s.random() < 0.3) {
+        turnAway(c);
+        return say(s, c.id, 'cic', 'flees', `SKUNK ${skunk(c.id)} is turning away, opening.`, 'good', query);
+      }
+      if (first) c.speed *= 1.15;
+      c.goals = [{ x: 0, z: -80 }];
+      return say(s, c.id, 'cic', 'faster', `No reply. SKUNK ${skunk(c.id)} is increasing speed!`, 'bad', query);
+    case 'helo': {
+      const look = LOOKS[c.ship];
+      c.held = s.time + 9;
+      if (c.act === 'decoy') c.sighted = 'raft with a radar reflector. Nobody aboard.';
+      else if (c.side === 'friend') c.sighted = `${look}, flying Stars and Stripes.`;
+      else if (c.act === 'tattle') c.sighted = 'trawler full of antennas, no nets, no guns.';
+      else if (c.side === 'neutral') c.sighted = `${look}, ${c.act === 'fish' ? 'nets in the water' : 'civilian crew on deck'}.`;
+      else if (c.act === 'mask' || c.act === 'mayday' || c.ship === 'trawler') c.sighted = `${look}, deck gun under a tarp!`;
+      else c.sighted = `${look}, Orange markings, guns manned!`;
+      return say(s, c.id, 'them', 'sighted', `${HELO_CALL}: ${c.sighted}`, c.side === 'hostile' && c.act !== 'decoy' ? 'bad' : undefined, query);
+    }
+  }
+}
+
+/** Sender, der gerade läuft */
+export function emission(s: Watch, c: Contact): Emitter {
+  if (c.fate) return 'none';
+  if (c.act === 'jam') return c.turned ? 'search' : 'jam';
+  if (c.shots && c.nextShot && c.nextShot - s.time < 3) return 'fire';
+  const d = away(c);
+  if (c.slip && !c.turned && d < c.slip && d > c.slip - 320) return 'search';
+  return c.emits;
+}
+/** Störstrahlen: Richtung und Quelle */
+export const strobes = (s: Watch): { angle: number; id: number }[] =>
+  live(s).filter((c) => emission(s, c) === 'jam' && away(c) > s.gear.burn).map((c) => ({ angle: angleOf(c), id: c.id }));
+
+function sweep(s: Watch, before: number): void {
+  const a = (before / SWEEP) * TAU;
+  const turn = ((s.time - before) / SWEEP) * TAU;
+  const noise = strobes(s);
+  for (const c of live(s)) {
+    const at = (angleOf(c) + TAU) % TAU;
+    if (turn < TAU && (at - (a % TAU) + TAU) % TAU > turn) continue;
+    const held = c.held > s.time;
+    if (!held && (!s.radiating || noise.some((n) => Math.abs(wrap(n.angle - at)) < STROBE))) continue;
+    const { x, z, heading } = c;
+    const speed = c.halt > 0 ? 0 : c.speed;
+    if (!c.mark) {
+      c.mark = { x, z, heading, speed, at: s.time, trail: [] };
+      say(s, c.id, 'cic', 'new', `New surface contact, bearing ${bearing(x, z)}, ${range(away(c))} yards. Designate SKUNK ${skunk(c.id)}.`);
+      if (c.id <= s.gear.recon) {
+        c.asked.helo = s.time;
+        c.sighted = c.side === 'friend' ? 'one of ours' : c.act === 'decoy' ? 'raft with a radar reflector' : c.side === 'neutral' ? 'civilian vessel' : 'Orange combatant';
+        say(s, c.id, 'cic', 'sighted', `Satellite: ${c.sighted}.`, c.side === 'hostile' && c.act !== 'decoy' ? 'bad' : undefined, 'helo');
+      }
+    } else Object.assign(c.mark, { trail: [{ x: c.mark.x, z: c.mark.z }, ...c.mark.trail].slice(0, 6), x, z, heading, speed, at: s.time });
+  }
+}
+
+/** Funkpeilung: hört auch, wenn unser Radar schweigt */
+function listen(s: Watch, c: Contact): void {
+  const kind = emission(s, c);
+  if (kind === 'none' || s.time - c.born < s.gear.esm) return;
+  if (c.esm && RANK.indexOf(kind) <= RANK.indexOf(c.esm)) return;
+  const before = c.esm;
+  c.esm = kind;
+  const at = `bearing ${bearing(c.x, c.z)}`;
+  if (kind === 'jam') return say(s, c.id, 'cic', 'strobe', `Racket: noise jamming, ${at}!`, 'bad');
+  if (kind === 'fire') return say(s, c.id, 'cic', 'esm', `Racket: missile fire control, ${at}!`, 'bad');
+  if (kind === 'search' && before === 'nav') return say(s, c.id, 'cic', 'esm', `Racket: military search radar, ${at}. Same bearing as a merchant.`, 'bad');
+  say(s, c.id, 'cic', 'esm', kind === 'nav' ? `Racket: commercial navigation radar, ${at}.` : `Racket: military search radar, ${at}.`);
+}
+
+function defend(s: Watch, v: Vampire, dt: number): void {
+  const k = Math.min(1, (s.time - v.at) / v.time);
+  v.x = v.start.x * (1 - k);
+  v.z = v.start.z * (1 - k);
+  // jetzt schaltet der Suchkopf ein: Wer da eine Wolke draussen hat, lenkt ihn ab
+  if (!v.checked && k > 0.58) {
+    v.checked = true;
+    if (s.cloud > s.time && s.random() < s.gear.chaff) {
+      v.state = 'decoyed';
+      return say(s, v.from, 'cic', 'decoyed', 'Vampire is following the chaff. Decoyed!', 'good');
+    }
+  }
+  if (!v.engaged && k > 0.84) {
+    v.engaged = true;
+    if (s.random() < s.gear.guns) {
+      v.state = 'splashed';
+      return say(s, v.from, 'cic', 'splash', 'Guns: splash one vampire!', 'good');
+    }
+  }
+  if (k >= 1 && dt > 0) {
+    v.state = 'hit';
+    s.life = Math.max(0, s.life - 1);
+    say(s, v.from, 'cic', 'struck', 'Missile hit amidships! Damage control parties away!', 'bad');
+  }
+}
+
+function fly(s: Watch, b: Bird, dt: number): void {
+  const c = contactById(s, b.target);
+  if (!c) {
+    b.done = true;
+    return;
+  }
+  const d = Math.hypot(c.x - b.x, c.z - b.z);
+  const way = b.speed * dt;
+  if (d > way) {
+    b.x += ((c.x - b.x) / d) * way;
+    b.z += ((c.z - b.z) / d) * way;
+    return;
+  }
+  b.done = true;
+  // die Nahabwehr schafft nur wenige auf einmal: eine Salve kommt durch
+  if (!b.air && b.salvo <= POINT_DEFENSE[c.ship] && s.random() < 0.85) return say(s, c.id, 'cic', 'intercept', `Bird shot down by ${title(c)}. Fire a salvo.`, 'bad');
+  if (s.random() > b.chance) {
+    if (!c.struck && c.side !== 'hostile') c.struck = 1;
+    return say(s, c.id, 'cic', 'miss', 'Bird missed.');
+  }
+  strike(s, c, b.damage);
+}
+/** Treffer verbuchen */
+function strike(s: Watch, c: Contact, damage: number): void {
+  c.struck += Math.min(c.hp, damage);
+  c.hp = Math.max(0, c.hp - damage);
+  if (c.hp <= 0) {
+    c.fate = 'sunk';
+    return say(s, c.id, 'cic', 'sunk', c.act === 'decoy' ? `SKUNK ${skunk(c.id)} gone. No secondary explosions.` : `${title(c)} is gone from the scope. Target sunk.`, c.act === 'decoy' ? undefined : 'good');
+  }
+  say(s, c.id, 'cic', 'hit', `Hit on ${title(c)}. Still afloat.`, 'good');
+  // Unschuldige fliehen, Gegner greifen an
+  if (c.side !== 'hostile') turnAway(c);
+}
+
+export function stepWatch(s: Watch, dt: number): void {
+  if (s.over) return;
+  const before = s.time;
+  s.time += dt;
+  s.reload = Math.max(0, s.reload - dt);
+  while (s.waiting.length && s.waiting[0]!.born <= s.time) s.contacts.push(s.waiting.shift()!);
+  for (const p of s.pending.filter((q) => q.at <= s.time)) {
+    s.pending.splice(s.pending.indexOf(p), 1);
+    const c = contactById(s, p.id);
+    if (c) answer(s, c, p.query);
+  }
+  moveHelo(s, dt);
+  for (const c of live(s)) {
+    move(s, c, dt);
+    if (!c.fate) listen(s, c);
+  }
+  sweep(s, before);
+  for (const v of inbound(s)) defend(s, v, dt);
+  for (const b of s.birds) if (!b.done) fly(s, b, dt);
+  s.birds = s.birds.filter((b) => !b.done);
+  const busy = live(s).some(isThreat) || s.waiting.length > 0 || inbound(s).length > 0 || s.birds.length > 0;
+  if (s.life <= 0 || (s.time >= s.duty.length && !busy) || s.time > s.duty.length + 120) s.over = true;
+}
+
+function moveHelo(s: Watch, dt: number): void {
+  const { helo } = s;
+  if (helo.state === 'deck') return;
+  const c = helo.state === 'out' ? contactById(s, helo.id) : undefined;
+  if (helo.state === 'out' && !c) helo.state = 'back';
+  const goal = c ?? { x: 0, z: 0 };
+  const d = Math.hypot(goal.x - helo.x, goal.z - helo.z);
+  const way = s.gear.helo * dt;
+  if (d > way + (c ? 250 : 0)) {
+    helo.x += ((goal.x - helo.x) / d) * way;
+    helo.z += ((goal.z - helo.z) / d) * way;
+    return;
+  }
+  if (c) {
+    answer(s, c, 'helo');
+    helo.state = 'back';
+  } else Object.assign(helo, { state: 'deck', id: 0, x: 0, z: 0 });
+}
+
+function move(s: Watch, c: Contact, dt: number): void {
+  if (c.halt > 0) {
+    c.halt = Math.max(0, c.halt - dt);
+    return;
+  }
+  const goal = c.goals[0]!;
+  const want = wrap(headingTo(c, goal) - c.heading);
+  c.heading = wrap(c.heading + Math.sign(want) * Math.min(Math.abs(want), 1.1 * dt));
+  const way = c.speed * PACE * dt;
+  c.x += Math.cos(c.heading) * way;
+  // die Küste liegt im Süden
+  c.z = Math.min(150, c.z - Math.sin(c.heading) * way);
+  const d = away(c);
+  if (d < ZONE && c.side === 'neutral' && !c.turned) c.inZone = true;
+  if (c.shots && !c.turned) {
+    // Der Gegner braucht ein Ziel: unser Radar oder einen Späher, sonst muss er nahe heran
+    const told = s.radiating || live(s).some((o) => o.act === 'tattle' && !o.turned && away(o) < 4600);
+    if (!c.nextShot && d < (told ? 3900 : 2300)) c.nextShot = s.time + 3;
+    else if (c.nextShot && c.nextShot <= s.time) {
+      c.shots--;
+      c.nextShot = c.shots ? s.time + 15 : 0;
+      c.attacked = true;
+      s.vampires.push({ id: s.vampires.length + 1, from: c.id, start: { x: c.x, z: c.z }, x: c.x, z: c.z, at: s.time, time: 8 + d / 700, state: 'in', checked: false, engaged: false });
+      say(s, c.id, 'cic', 'vampire', `Vampire, vampire! Bearing ${bearing(c.x, c.z)}, inbound!`, 'bad');
+      // danach dreht er ein und kommt mit Geschützen
+      if (!c.shots) c.goals = [{ x: 0, z: -80 }];
+    }
+  }
+  if (c.side === 'hostile' && c.act !== 'decoy' && !c.turned && d < ATTACK[c.ship].at) {
+    c.attacked = true;
+    s.life = Math.max(0, s.life - ATTACK[c.ship].power);
+    say(s, c.id, 'cic', 'struck', `Taking fire from SKUNK ${skunk(c.id)}! We are hit!`, 'bad');
+    turnAway(c);
+    return;
+  }
+  // wer von der Sperrzone überrascht wird, fährt am Land entlang weiter
+  if (c.side === 'neutral' && d < 420 && !c.turned) return turnAway(c);
+  if (c.side === 'friend' && d < 300) {
+    c.fate = 'docked';
+    return;
+  }
+  if (d > REACH + 40 && s.time - c.born > 3) {
+    c.fate = 'gone';
+    return;
+  }
+  if (Math.hypot(goal.x - c.x, goal.z - c.z) < Math.max(160, way * 1.5)) {
+    if (c.goals.length > 1) c.goals.shift();
+    else if (c.act === 'lane' && !c.turned) c.fate = 'docked';
+    else if (c.act === 'decoy' || c.act === 'tattle') c.speed = 0.1;
+    else if (c.turned) c.fate = 'gone';
+  }
+}
+
+export type Mode = 'manual' | 'auto';
+/** Darf man schiessen? Leerer Text = ja */
+export function holdFire(s: Watch, c: Contact, reach: number, mode: Mode = 'manual', salvo = 1): string {
+  if (!s.missiles) return 'No missiles';
+  if (s.reload > 0) return 'Reloading';
+  if (mode === 'auto' && c.tag !== 'hostile') return 'Not hostile';
+  if (mode === 'auto' && s.missiles < salvo) return 'Salvo too large';
+  const d = away(c);
+  return d > reach ? 'Out of range' : d < TOO_NEAR ? 'Too close' : '';
+}
+/** So weit reicht die Rakete vom Schiff aus sicher, mit Reserve für ein Ziel, das davonfährt */
+export const reachOf = (far: number): number => Math.round((far * 0.88) / 10) * 10;
+/** Trefferchance einer selbstlenkenden Rakete */
+export const hitChance = (stats: { speed: number; agility: number; wobble: number }, ship: ShipId, aim = 0): number =>
+  Math.min(0.95, Math.max(0.15, 0.3 + stats.agility / 160 + stats.speed / 900 + shipById(ship)!.length / 900 - stats.wobble * 0.3 + aim));
+
+const opened = (c: Contact) => {
+  if (!c.struck) c.warnedFirst = c.asked.warn !== undefined || c.attacked || c.act === 'jam' || c.act === 'decoy';
+};
+/** selbst geflogene Rakete ist weg */
+export function fireAt(s: Watch, c: Contact): void {
+  s.missiles--;
+  s.reload = RELOAD;
+  opened(c);
+}
+/** selbstlenkende Raketen, eine oder mehrere */
+export function fireAuto(s: Watch, c: Contact, stats: { speed: number; agility: number; wobble: number; damage: number }, salvo: number): void {
+  opened(c);
+  for (let i = 0; i < salvo; i++) {
+    s.birds.push({ target: c.id, x: 0, z: 0, at: s.time, speed: stats.speed * 3.2, chance: hitChance(stats, c.ship, s.gear.aim), damage: stats.damage, salvo: i + 1, done: false, air: false });
+    s.birds.at(-1)!.speed *= 1 - i * 0.05;
+  }
+  s.missiles -= salvo;
+  s.reload = RELOAD + salvo - 1;
+  say(s, c.id, 'us', 'birds', `Birds away, ${salvo === 1 ? 'one' : 'two'}, tracking ${title(c)}.`);
+}
+/** Flugzeuge vom Träger greifen von der Seite an */
+export function callStrike(s: Watch, c: Contact): boolean {
+  if (!s.strikes || c.tag !== 'hostile' || s.birds.some((b) => b.air)) return false;
+  s.strikes--;
+  opened(c);
+  const side = c.x > 0 ? -1 : 1;
+  s.birds.push({ target: c.id, x: side * 5600, z: -1500, at: s.time, speed: 780, chance: 0.92, damage: 620, salvo: 9, done: false, air: true });
+  say(s, c.id, 'us', 'birds', `${STRIKE_CALL} flight, you are cleared hot on ${title(c)}.`);
+  return true;
+}
+/** Nach dem Flug von Hand: was vom Schiff übrig ist und wohin es inzwischen gefahren ist. Im CIC stand die Zeit still. */
+export function settle(s: Watch, c: Contact, hp: number, at: Spot): void {
+  c.x = at.x;
+  c.z = at.z;
+  if (c.mark) Object.assign(c.mark, { x: at.x, z: at.z, at: s.time });
+  if (hp < c.hp) strike(s, c, c.hp - Math.max(0, hp));
+  else say(s, c.id, 'cic', 'miss', 'Bird missed.');
+}
+
+export interface Entry {
+  id: number;
+  /** Sekunden seit Beginn der Wache */
+  t: number;
+  side: Side;
+  ship: ShipId;
+  name: string;
+  deed: string;
+  /** woran man es erkennen konnte */
+  tell: string;
+  tone: 'good' | 'flat' | 'bad' | 'awful';
+  coins: number;
+  /** richtig eingeschätzt */
+  known: boolean;
+}
+export interface Review { entries: Entry[]; grade: number; coins: number; innocents: number; hits: number; hostiles: number; stopped: number; known: number }
+
+/** Gewicht in der Note */
+const weight = (c: Contact): number =>
+  c.act === 'decoy' ? 1 : c.side === 'hostile' ? (ATTACK[c.ship].power > 1 ? 4 : 3) : ['lost', 'deaf', 'mute', 'tattle'].includes(c.act) ? 2 : 1;
+
+export function review(s: Watch): Review {
+  let sum = 0;
+  let all = 0;
+  let innocents = 0;
+  let hostiles = 0;
+  let stopped = 0;
+  let known = 0;
+  const entries = s.contacts.map((c): Entry => {
+    const { reward } = shipById(c.ship)!;
+    /** Anteil 0…1 für die Note und Geld */
+    const [deed, tone, part, coins] = ((): [string, Entry['tone'], number, number] => {
+      if (c.act === 'decoy') return c.struck ? ['shot at, a waste', 'flat', 0.4, 0] : ['ignored', 'good', 1, 60];
+      if (c.side === 'hostile') {
+        hostiles++;
+        if (c.fate === 'sunk') {
+          if (c.attacked && s.life < SHIP_LIFE) return ['sunk, but too late', 'flat', 0.5, reward * 0.5];
+          stopped++;
+          return c.warnedFirst ? ['sunk', 'good', 1, reward] : ['sunk without warning', 'flat', 0.6, reward * 0.5];
+        }
+        if (c.attacked) return ['attacked us and got away', 'bad', 0, 0];
+        if (c.turned) {
+          stopped++;
+          return ['driven off', 'good', 1, reward * 0.6];
+        }
+        return ['escaped', 'bad', 0.2, 0];
+      }
+      if (c.struck) {
+        innocents++;
+        return [c.fate === 'sunk' ? 'SUNK BY US' : 'fired on by us', 'awful', 0, 0];
+      }
+      if (c.side === 'friend') {
+        if (c.asked.warn !== undefined) return ['threatened', 'flat', 0.4, 10];
+        return [c.act === 'patrol' ? 'recognized' : 'in port', 'good', 1, 40];
+      }
+      if (c.act === 'tattle') return c.turned ? ['warned off', 'good', 1, 150] : ['kept watching us', 'flat', 0.4, 0];
+      if (c.inZone && !c.turned) return ['entered the restricted area', 'flat', 0, 0];
+      if (c.inZone) return ['turned away late', 'flat', 0.5, 20];
+      const rude = c.asked.warn !== undefined && c.asked.hail === undefined && c.asked.advise === undefined;
+      if (c.act === 'lost' || c.act === 'deaf') return rude ? ['threatened without a hail', 'flat', 0.4, 30] : ['set on safe course', 'good', 1, 80];
+      return c.asked.warn !== undefined ? ['threatened for no reason', 'flat', 0.4, 0] : ['let through', 'good', 1, 40];
+    })();
+    const right = c.tag === c.side || (c.act === 'decoy' && c.tag === 'neutral');
+    if (right) known++;
+    sum += part * weight(c);
+    all += weight(c);
+    const name = c.act === 'decoy' ? c.name : c.side === 'neutral' ? `${typeName('neutral', c.ship)} ${c.name}` : c.side === 'friend' ? `${shipById(c.ship)!.name} ${c.name}` : c.name;
+    return { id: c.id, t: c.born, side: c.side, ship: c.ship, name: c.act === 'tattle' ? 'Intelligence ship' : name, deed, tell: c.tell, tone, coins: Math.round(coins + (right ? 25 : 0)), known: right };
+  });
+  const lost = s.life <= 0;
+  let grade = 1 + 5 * (all ? sum / all : 0) - (SHIP_LIFE - s.life) * 0.25;
+  if (lost) grade = Math.min(grade, 2);
+  if (innocents) grade = 1;
+  grade = Math.min(6, Math.max(1, Math.round(grade * 2) / 2));
+  const total = entries.reduce((n, e) => n + e.coins, 0);
+  return { entries, grade, innocents, hostiles, stopped, known, hits: SHIP_LIFE - s.life, coins: innocents ? 0 : Math.round(grade >= PASS ? total : total / 2) };
+}
+/** ab dieser Note ist die nächste Wache frei */
+export const PASS = 4;
+
+/** Uhrzeit: Eine Wache dauert auf der Uhr vier Stunden */
+export function clock(s: Pick<Watch, 'duty'>, t: number): string {
+  const minutes = Math.floor((s.duty.start * 60 + Math.min(1, t / s.duty.length) * 239) % 1440);
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}${String(minutes % 60).padStart(2, '0')}`;
+}
+/** Kurs fürs Board */
+export const headingOf = (m: Pick<Mark, 'heading'>): string => course(m.heading);

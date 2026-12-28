@@ -1,0 +1,407 @@
+/** Papier im CIC: Befehl des Kommandanten, Feindbilder, Parolenkarte, Seekarte und das Blatt im Fernschreiber */
+import { CanvasTexture, SRGBColorSpace } from 'three';
+import { ATTACK, clock, OWN_CALL, OWN_SHIP, POINT_DEFENSE, REACH, ZONE, type Watch } from '../core/watch.ts';
+import { DUTIES } from '../core/duties.ts';
+import { SHIPS, shipById, type ShipId } from '../core/ships.ts';
+import { feet, knots, range, skunk } from '../core/units.ts';
+import { ring, script, stroke, tick, trace, wax, type Ink, type Rgb } from '../ui/pencil.ts';
+import { LABEL } from './glass.ts';
+
+type Ctx = CanvasRenderingContext2D;
+const TYPE = "'Courier New', Courier, 'Liberation Mono', monospace";
+const INK = 'rgb(20 18 17)';
+const RED: Rgb = [170, 40, 28];
+const GREEN: Rgb = [40, 78, 56];
+const BLUE: Rgb = [44, 54, 92];
+
+export class Sheet {
+  readonly canvas = document.createElement('canvas');
+  readonly c: Ctx;
+  readonly texture: CanvasTexture;
+  readonly w: number;
+  readonly h: number;
+  constructor(w: number, h: number) {
+    this.w = this.canvas.width = w;
+    this.h = this.canvas.height = h;
+    this.c = this.canvas.getContext('2d')!;
+    this.texture = new CanvasTexture(this.canvas);
+    this.texture.colorSpace = SRGBColorSpace;
+    this.texture.anisotropy = 8;
+  }
+  done(): void {
+    this.texture.needsUpdate = true;
+  }
+  /** Altes Papier: vergilbt, am Rand dunkler, mit Falz */
+  paper(tone: string, seed = 1, fold = true): void {
+    const { c, w, h } = this;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.fillStyle = tone;
+    c.fillRect(0, 0, w, h);
+    let a = seed * 7919;
+    const rnd = () => ((a = (a * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 900; i++) {
+      c.fillStyle = `rgb(70 52 28 / ${0.012 + 0.03 * rnd()})`;
+      c.fillRect(rnd() * w, rnd() * h, 2 + rnd() * 26, 1 + rnd() * 2);
+    }
+    for (let i = 0; i < 5; i++) {
+      const [x, y, r] = [rnd() * w, rnd() * h, (0.1 + 0.25 * rnd()) * w];
+      const g = c.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, 'rgb(96 70 34 / 0.07)');
+      g.addColorStop(1, 'rgb(96 70 34 / 0)');
+      c.fillStyle = g;
+      c.fillRect(0, 0, w, h);
+    }
+    const edge = c.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.42, w / 2, h / 2, Math.hypot(w, h) * 0.56);
+    edge.addColorStop(0, 'rgb(60 42 18 / 0)');
+    edge.addColorStop(1, 'rgb(60 42 18 / 0.3)');
+    c.fillStyle = edge;
+    c.fillRect(0, 0, w, h);
+    if (fold) for (const y of [h / 3, (h * 2) / 3]) {
+      c.fillStyle = 'rgb(50 36 18 / 0.12)';
+      c.fillRect(0, y, w, 2);
+      c.fillStyle = 'rgb(255 250 235 / 0.2)';
+      c.fillRect(0, y + 2, w, 2);
+    }
+  }
+  /** Schreibmaschine: jeder Buchstabe sitzt und druckt ein wenig anders */
+  type(text: string, x: number, y: number, size: number, color = INK, bold = false): void {
+    const { c } = this;
+    c.font = `${bold ? 700 : 400} ${size}px ${TYPE}`;
+    c.textBaseline = 'alphabetic';
+    const step = size * 0.6;
+    for (let i = 0; i < text.length; i++) {
+      if (text[i] === ' ') continue;
+      const k = ((text.charCodeAt(i) * 31 + i * 17 + Math.round(y)) % 13) / 13;
+      c.globalAlpha = 0.84 + 0.16 * k;
+      c.fillStyle = color;
+      c.fillText(text[i]!, x + i * step, y + (k - 0.5) * size * 0.07);
+      if (k > 0.7) c.fillText(text[i]!, x + i * step + 0.7, y);
+    }
+    c.globalAlpha = 1;
+  }
+  /** umbrechen; gibt die nächste Höhe zurück */
+  wrap(text: string, x: number, y: number, size: number, width: number, gap = 1.42): number {
+    const most = Math.floor(width / (size * 0.6));
+    let line = '';
+    for (const word of text.split(' ')) {
+      if (line && line.length + word.length + 1 > most) {
+        this.type(line, x, y, size);
+        y += size * gap;
+        line = '';
+      }
+      line += (line ? ' ' : '') + word;
+    }
+    this.type(line, x, y, size);
+    return y + size * gap;
+  }
+  hand(ink: Ink, x: number, y: number, color: Rgb): void {
+    this.c.strokeStyle = wax(this.c, color);
+    trace(this.c, ink, x, y);
+  }
+  stamp(text: string, x: number, y: number, size: number, turn: number): void {
+    const { c } = this;
+    c.save();
+    c.translate(x, y);
+    c.rotate(turn);
+    c.font = `700 ${size}px ${LABEL}`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    const w = c.measureText(text).width + size * 0.9;
+    c.globalAlpha = 0.72;
+    c.strokeStyle = c.fillStyle = 'rgb(158 34 22)';
+    c.lineWidth = size * 0.09;
+    c.strokeRect(-w / 2, -size * 0.72, w, size * 1.44);
+    c.fillText(text, 0, size * 0.06);
+    c.restore();
+    c.textAlign = 'left';
+  }
+}
+
+export interface Fit { reach: number; far: boolean; hits: number; strong: boolean; ready: boolean }
+
+/** Schlachtbefehl, unterschrieben vom Kommandanten */
+export function drawOrder(s: Sheet, w: Watch, level: number, fit: Fit): void {
+  const d = w.duty;
+  s.paper('#ddd1b2', 3 + level);
+  const x = 78;
+  const width = s.w - 2 * x;
+  s.stamp('CONFIDENTIAL', s.w - 250, 92, 46, -0.05);
+  s.type(OWN_SHIP, x, 92, 38, INK, true);
+  s.type('OPERATION ORDER', x, 140, 30);
+  s.type(`NO. ${String(level + 1).padStart(2, '0')}-${d.night ? 'N' : 'D'}`, x, 180, 30);
+  s.c.fillStyle = INK;
+  s.c.fillRect(x, 206, width, 3);
+  s.type('FROM: COMMANDING OFFICER', x, 252, 28);
+  s.type('TO:   CIC WATCH OFFICER', x, 290, 28);
+  const end = String((d.start + 4) % 24).padStart(2, '0');
+  s.type(`WATCH: ${String(d.start).padStart(2, '0')}00-${end}00  "${d.name.toUpperCase()}"`, x, 328, 28, INK, true);
+  let y = 400;
+  const part = (name: string, text: string) => {
+    s.type(name, x, y, 31, INK, true);
+    y = s.wrap(text, x + 34, y + 46, 36, width - 34) + 26;
+  };
+  part('1. SITUATION', d.brief[0]!);
+  part('2. MISSION', d.brief[1]!);
+  part('3. RULES OF ENGAGEMENT', d.roe);
+  part('4. ORDNANCE', `${d.missiles} missiles, ${d.chaff} chaff${d.strikes ? `, ${d.strikes} air strike${d.strikes > 1 ? 's' : ''}` : ''}.`);
+  s.type('5. MISSILE MUST', x, y, 31, INK, true);
+  y += 54;
+  const check = (ok: boolean, text: string, own: string) => {
+    s.c.strokeStyle = INK;
+    s.c.lineWidth = 3;
+    s.c.strokeRect(x + 36, y - 27, 30, 30);
+    s.hand(tick(42, ok), x + 34, y - 44, ok ? GREEN : RED);
+    s.type(text, x + 88, y, 32);
+    s.hand(script(own, 27, y, 230), s.w - x - 210, y - 25, ok ? GREEN : RED);
+    y += 58;
+  };
+  check(fit.far, `REACH ${range(d.range)} YD`, `${range(fit.reach)} YD`);
+  const top = shipById(d.toughest)!.name.toUpperCase();
+  check(fit.strong, `SINK A ${top} WITH ${d.hits}`, Number.isFinite(fit.hits) ? `TAKES ${fit.hits}` : 'NO WARHEAD');
+  s.hand(script('J. Halloran', 46, 9), s.w - x - 330, s.h - 128, BLUE);
+  s.hand(stroke(310, -8, 3, 4), s.w - x - 340, s.h - 66, BLUE);
+  s.type('J. R. HALLORAN, CDR, USN', s.w - x - 400, s.h - 30, 26);
+  s.done();
+}
+
+/** Parolenkarte: was gilt heute, was galt gestern, wer von uns ist draussen */
+export function drawCard(s: Sheet, w: Watch): void {
+  s.paper('#cfd3c0', 8, false);
+  const x = 50;
+  s.c.strokeStyle = INK;
+  s.c.lineWidth = 4;
+  s.c.strokeRect(20, 20, s.w - 40, s.h - 40);
+  s.type('AUTHENTICATION', x, 86, 44, INK, true);
+  s.type(`CALL SIGN  ${OWN_CALL}`, x, 146, 32);
+  s.type('CHALLENGE', x, 226, 30);
+  s.type(w.challenge, x + 250, 226, 42, INK, true);
+  s.type('REPLY', x, 292, 30);
+  s.type(w.reply, x + 250, 292, 42, INK, true);
+  const round = ring(118, 4, 6, 1.04);
+  s.hand({ ...round, lines: round.lines.map((l) => l.map((v, i) => (i % 2 ? v * 0.27 : v * (0.32 + w.reply.length * 0.11)))) }, x + 250 + w.reply.length * 12.6, 279, RED);
+  s.type('YESTERDAY', x, 372, 30);
+  s.type(w.stale, x + 250, 372, 34);
+  s.hand(stroke(w.stale.length * 21, -8, 5, 6), x + 246, 364, RED);
+  s.type('OWN UNITS AT SEA', x, 460, 32, INK, true);
+  w.forces.forEach((f, i) => s.type(f, x + 24 + (i % 2) * 330, 510 + Math.floor(i / 2) * 44, 32));
+  if (!w.forces.length) s.type('NONE', x + 24, 510, 32);
+  s.done();
+}
+
+/** Feindbilder: unscharfe Schwarzweissfotos aus der Luft mit Werten */
+export async function drawIntel(s: Sheet, w: Watch, pictures: Partial<Record<ShipId, string>>): Promise<void> {
+  const types = SHIPS.filter((d) => w.waiting.some((c) => c.ship === d.id && c.side === 'hostile')).slice(-3);
+  const images = await Promise.all(types.map((d) => new Promise<HTMLImageElement | null>((done) => {
+    const src = pictures[d.id];
+    if (!src) return done(null);
+    const image = new Image();
+    image.onload = () => done(image);
+    image.onerror = () => done(null);
+    image.src = src;
+  })));
+  s.paper('#d8d0ba', 21, false);
+  s.type('RECOGNITION', 60, 84, 42, INK, true);
+  s.type('ORANGE SURFACE UNITS', 60, 128, 28);
+  s.stamp('SECRET', s.w - 170, 86, 40, 0.06);
+  types.forEach((d, i) => {
+    const y = 168 + i * 372;
+    const [pw, ph] = [s.w - 120, 214];
+    s.c.fillStyle = '#efece0';
+    s.c.fillRect(52, y - 8, pw + 16, ph + 16);
+    const sky = s.c.createLinearGradient(0, y, 0, y + ph);
+    sky.addColorStop(0, '#a5a59d');
+    sky.addColorStop(0.62, '#c4c3b9');
+    sky.addColorStop(0.64, '#6e6f6b');
+    sky.addColorStop(1, '#494b49');
+    s.c.fillStyle = sky;
+    s.c.fillRect(60, y, pw, ph);
+    const image = images[i];
+    if (image) {
+      s.c.save();
+      s.c.beginPath();
+      s.c.rect(60, y, pw, ph);
+      s.c.clip();
+      s.c.filter = 'grayscale(1) contrast(1.25) brightness(0.72) blur(1.1px)';
+      const iw = pw * 0.86;
+      s.c.drawImage(image, 60 + pw * 0.07, y + ph * 0.8 - iw * 0.3, iw, iw * 0.3);
+      s.c.restore();
+    }
+    let seed = 77 + i;
+    for (let n = 0; n < 5000; n++) {
+      seed = (seed * 16807) % 2147483647;
+      s.c.fillStyle = seed % 2 ? 'rgb(255 255 255 / 0.09)' : 'rgb(0 0 0 / 0.13)';
+      s.c.fillRect(60 + (seed % pw), y + ((seed >> 9) % ph), 2, 2);
+    }
+    const at = ATTACK[d.id].at;
+    s.type(`${d.name.toUpperCase()}  ${Math.round(feet(d.length))} FT  ${knots(d.speed)} KT`, 60, y + ph + 50, 31, INK, true);
+    s.type(`GUNS FROM ${range(at)} YD${POINT_DEFENSE[d.id] ? ' - SHOOTS MISSILES DOWN' : ''}`, 60, y + ph + 92, 26);
+  });
+  s.done();
+}
+
+/** Seekarte mit Fahrstrasse, Sperrzone, Hafen und Reichweite */
+export function drawChart(s: Sheet, w: Watch, reach: number): void {
+  const { c } = s;
+  s.paper('#cfccb8', 33, false);
+  const k = s.w / (REACH * 2.15);
+  const [ox, oy] = [s.w / 2, s.h * 0.8];
+  const at = (p: { x: number; z: number }) => [ox + p.x * k, oy + p.z * k] as const;
+  // Tiefenlinien und Land
+  c.lineWidth = 2;
+  for (let i = 0; i < 5; i++) {
+    c.strokeStyle = `rgb(84 104 112 / ${0.42 - i * 0.06})`;
+    c.beginPath();
+    for (let x = 0; x <= s.w; x += 16) {
+      const y = oy + 26 - i * i * 24 - i * 30 + Math.sin(x * 0.008 + i) * (10 + i * 9) + Math.sin(x * 0.021 + i * 2) * 8;
+      if (x) c.lineTo(x, y);
+      else c.moveTo(x, y);
+    }
+    c.stroke();
+  }
+  c.beginPath();
+  c.moveTo(0, s.h);
+  for (let x = 0; x <= s.w; x += 12) c.lineTo(x, oy + 62 + Math.sin(x * 0.011) * 12 + Math.sin(x * 0.037) * 6);
+  c.lineTo(s.w, s.h);
+  c.closePath();
+  c.fillStyle = 'rgb(168 150 104 / 0.75)';
+  c.fill();
+  c.strokeStyle = INK;
+  c.lineWidth = 3;
+  c.stroke();
+  // Gitter
+  c.strokeStyle = 'rgb(50 50 46 / 0.22)';
+  c.lineWidth = 1.5;
+  for (let x = s.w / 10; x < s.w; x += s.w / 5) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, s.h); c.stroke(); }
+  for (let y = s.h / 8; y < s.h; y += s.w / 5) { c.beginPath(); c.moveTo(0, y); c.lineTo(s.w, y); c.stroke(); }
+  c.fillStyle = 'rgb(50 60 64 / 0.6)';
+  c.font = `400 22px ${TYPE}`;
+  for (let i = 0; i < 46; i++) c.fillText(String(6 + ((i * 37) % 48)), (i * 211) % s.w, 30 + ((i * 127) % (oy - 60)));
+  // Fahrstrasse
+  const lane = w.lane.map(at);
+  c.setLineDash([26, 16]);
+  c.strokeStyle = 'rgb(112 62 92 / 0.9)';
+  c.lineWidth = 4;
+  for (const off of [-300 * k, 300 * k]) {
+    c.beginPath();
+    lane.forEach(([x, y], i) => (i ? c.lineTo(x, y + off) : c.moveTo(x, y + off)));
+    c.stroke();
+  }
+  c.setLineDash([]);
+  const [lx, ly] = lane[1]!;
+  s.type('SHIPPING LANE', lx - 110, ly - 320 * k - 22, 28);
+  const [hx, hy] = at(w.harbour);
+  s.type('PORT STERLING', Math.min(s.w - 260, Math.max(20, hx - 110)), hy + 92, 28, INK, true);
+  // eigene Lage
+  s.hand(ring(ZONE * k, 3, 5, 1.02), ox, oy, RED);
+  s.type('RESTRICTED', ox - 88, oy - ZONE * k + 40, 26, 'rgb(150 40 28)');
+  c.setLineDash([18, 12]);
+  s.hand(ring(Math.min(reach, REACH) * k, 6, 4, 1.01), ox, oy, BLUE);
+  c.setLineDash([]);
+  s.hand(script(`${range(reach)} YD`, 30, 5), ox + reach * k * 0.72 + 10, oy - reach * k * 0.72 - 20, BLUE);
+  c.setLineDash([6, 12]);
+  s.hand(ring(w.duty.range * k, 9, 3, 1.01), ox, oy, GREEN);
+  c.setLineDash([]);
+  c.fillStyle = INK;
+  c.beginPath();
+  c.moveTo(ox, oy - 26);
+  c.quadraticCurveTo(ox + 12, oy, ox + 8, oy + 24);
+  c.lineTo(ox - 8, oy + 24);
+  c.quadraticCurveTo(ox - 12, oy, ox, oy - 26);
+  c.fill();
+  s.type(OWN_SHIP, ox - 100, oy + 56, 24, INK, true);
+  // Windrose
+  c.save();
+  c.translate(s.w - 150, 170);
+  c.strokeStyle = 'rgb(112 62 92 / 0.8)';
+  c.lineWidth = 3;
+  c.beginPath();
+  c.arc(0, 0, 92, 0, 7);
+  c.stroke();
+  for (let i = 0; i < 36; i++) {
+    c.rotate(Math.PI / 18);
+    c.beginPath();
+    c.moveTo(0, -92);
+    c.lineTo(0, i % 9 === 8 ? -20 : -78);
+    c.stroke();
+  }
+  c.restore();
+  s.type('N', s.w - 160, 60, 32, INK, true);
+  s.done();
+}
+
+export interface Typed { t: string; who: string; text: string; red: boolean }
+const LINE = 40;
+/** Zeichen je Zeile auf dem Fernschreiber */
+const WIDE = 46;
+/** Fernschreiber: schreibt Zeile für Zeile, das Papier rückt hoch */
+export class Teletype {
+  readonly sheet = new Sheet(1024, 1280);
+  private lines: { text: string; red: boolean }[] = [];
+  private queue: { text: string; red: boolean }[] = [];
+  private at = 0;
+  private wait = 0;
+  clear(head: string[]): void {
+    this.lines = head.map((text) => ({ text, red: false }));
+    this.queue = [];
+    this.at = 0;
+    this.draw();
+  }
+  add(e: Typed): void {
+    const text = `${e.t} ${e.who ? `${e.who}: ` : ''}${e.text}`.toUpperCase();
+    let line = '';
+    for (const word of text.split(' ')) {
+      if (line && line.length + word.length + 1 > WIDE) {
+        this.queue.push({ text: line, red: e.red });
+        line = '    ';
+      }
+      line += (line.trim() ? ' ' : '') + word;
+    }
+    this.queue.push({ text: line, red: e.red });
+  }
+  private draw(partial = ''): void {
+    const { sheet: s } = this;
+    const { c } = s;
+    s.paper('#d9d3bd', 5, false);
+    c.fillStyle = 'rgb(40 30 18 / 0.35)';
+    for (let y = 20; y < s.h; y += 44) for (const x of [22, s.w - 22]) { c.beginPath(); c.arc(x, y, 8, 0, 7); c.fill(); }
+    const all = partial ? [...this.lines, { text: partial, red: this.queue[0]?.red ?? false }] : this.lines;
+    const room = Math.floor((s.h - 90) / LINE);
+    all.slice(-room).forEach((l, i, shown) => s.type(l.text, 62, s.h - 44 - (shown.length - 1 - i) * LINE, 33, l.red ? 'rgb(150 34 22)' : INK, l.red));
+    s.done();
+  }
+  /** 'line' = eine Zeile fängt an, 'bell' = alles getippt */
+  update(dt: number): 'line' | 'bell' | null {
+    const now = this.queue[0];
+    if (!now) return null;
+    const began = this.at === 0;
+    this.at += dt * (62 + 60 * this.queue.length);
+    this.wait -= dt;
+    if (this.at >= now.text.length) {
+      this.lines.push(now);
+      if (this.lines.length > 90) this.lines.splice(0, 40);
+      this.queue.shift();
+      this.at = 0;
+      this.draw();
+      this.wait = 0.05;
+      return this.queue.length ? (began ? 'line' : null) : 'bell';
+    }
+    if (this.wait <= 0) {
+      this.wait = 0.05;
+      this.draw(now.text.slice(0, Math.ceil(this.at)));
+    }
+    return began ? 'line' : null;
+  }
+  settle(): void {
+    this.lines.push(...this.queue);
+    this.queue = [];
+    this.at = 0;
+    this.draw();
+  }
+  get text(): string {
+    return this.lines.map((l) => l.text).join('\n');
+  }
+}
+export const headline = (w: Watch, level: number): string[] => [
+  `${OWN_SHIP} - CIC LOG`, `WATCH ${String(level + 1).padStart(2, '0')} "${w.duty.name.toUpperCase()}" OF ${DUTIES.length}`, `REPLY TODAY: ${w.reply}`, '', `${clock(w, 0)} ON WATCH.`
+];
+export { skunk };

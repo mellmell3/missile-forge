@@ -38,7 +38,7 @@ async function touchRun() {
   const p = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
   const cdp = await p.context().newCDPSession(p);
   const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
-  assert.equal(await p.textContent('.purse'), '0');
+  assert.equal(await p.textContent('.purse'), '$0K');
   await p.tap('.workshop .go');
   for (let shot = 0; shot < 3; shot++) {
     await p.waitForFunction(() => document.querySelector('.hud')?.dataset.flying === '');
@@ -65,11 +65,11 @@ async function touchRun() {
   assert.equal(after.sunk.dinghy, 1);
   assert.equal(after.target, 'speedboat');
   await p.tap('.sheet .quiet');
-  assert.equal(await p.textContent('.purse'), String(after.coins));
+  assert.equal(await p.textContent('.purse'), `$${after.coins}K`);
   await p.context().close();
 }
 
-/** Kaufen, neuer Jet, danach mit WASD ein Schnellboot treffen; X zahlt nur einmal */
+/** Kaufen, neuer Jet, danach mit WASD ein Torpedo Boat treffen; X zahlt nur einmal */
 async function keysRun() {
   const p = await open({ viewport: { width: 1280, height: 800 } });
   await rich(p, 260);
@@ -77,15 +77,15 @@ async function keysRun() {
   assert.equal((await saved(p)).coins, 260);
   await p.click('[data-part=nose-2]'); await p.click('[data-part=nose-2]');
   assert.equal((await saved(p)).coins, 260, 'Doppelklick kauft nicht');
-  assert.equal(await p.textContent('.workshop .go'), 'Start ohne Keil');
+  assert.equal(await p.textContent('.workshop .go'), 'Launch without Wedge');
   await p.waitForTimeout(450); await p.click('[data-part=nose-2]');
-  assert.equal(await p.textContent('.toast'), 'Neuer Jet: Bussard');
+  assert.equal(await p.textContent('.toast'), 'New aircraft: A-24 Buzzard');
   const end = await saved(p);
   assert.equal(end.coins, 10); assert.equal(end.design[0].id, 'nose-2');
-  assert.equal(await p.textContent('.ship strong'), 'Schnellboot');
-  await p.click('[aria-label="Grösseres Schiff"]');
+  assert.equal(await p.textContent('.ship strong'), 'Torpedo Boat');
+  await p.click('[aria-label="Larger ship"]');
   assert.ok(await p.isDisabled('.workshop .go'), 'gesperrtes Schiff');
-  await p.click('[aria-label="Kleineres Schiff"]');
+  await p.click('[aria-label="Smaller ship"]');
   console.log('Kaufen, neuer Jet, gesperrtes Schiff: ok');
   await p.click('.workshop .go');
   let hit = '';
@@ -114,10 +114,10 @@ async function keysRun() {
   }
   const coins = (await saved(p)).coins;
   console.log('WASD:', hit, coins);
-  assert.match(hit, /Treffer|Versenkt/, 'mit WASD nichts getroffen');
+  assert.match(hit, /Hit|sunk/, 'mit WASD nichts getroffen');
   assert.ok(coins > 10);
   await p.waitForTimeout(450);
-  await p.click('[aria-label="Einsatz beenden"]');
+  await p.click('[aria-label="End mission"]');
   assert.ok(await p.isVisible('.purse'), 'X schliesst die Karte');
   assert.equal((await saved(p)).coins, coins, 'X zahlt nicht nochmals');
   await p.context().close();
@@ -138,7 +138,7 @@ async function missRun() {
     await p.waitForTimeout(100);
   }
   console.log('Daneben:', await p.textContent('.banner'), 'leer geflogen:', empty);
-  assert.equal(await p.textContent('.banner'), 'Daneben');
+  assert.equal(await p.textContent('.banner'), 'Miss');
   assert.ok(empty);
   await p.screenshot({ path: '.shots/main/check-miss.png' });
   await p.context().close();
@@ -156,7 +156,7 @@ async function loseRun() {
     await p.waitForSelector(shot < 2 ? '.sheet .go' : '.sheet.card', { timeout: 20000 });
     if (shot < 2) await p.keyboard.press('Space');
   }
-  assert.match(await p.textContent('.sheet h2'), /entkommen/);
+  assert.match(await p.textContent('.sheet h2'), /escaped/);
   assert.equal((await saved(p)).coins, 0);
   await p.click('.sheet .quiet'); await p.waitForTimeout(400); assert.ok(await p.isEnabled('.workshop .go'));
   console.log('Alle Raketen daneben, danach weiter spielbar: ok');
@@ -165,7 +165,7 @@ async function loseRun() {
 
 const stop = setTimeout(() => { console.log('Zeit um'); process.exit(1); }, 40000);
 try {
-  const done = await Promise.allSettled([touchRun(), keysRun(), missRun(), loseRun()]);
+  const done = await Promise.allSettled((process.env.TEIL ?? 'finger,tasten,daneben,verloren').split(',').map((n) => ({ finger: touchRun, tasten: keysRun, daneben: missRun, verloren: loseRun })[n]()));
   for (const d of done) if (d.status === 'rejected') console.log('FEHLER', d.reason);
   console.log(errors.length ? `Seitenfehler:\n${errors.join('\n')}` : 'keine Seitenfehler');
   process.exitCode = errors.length || done.some((d) => d.status === 'rejected') ? 1 : 0;

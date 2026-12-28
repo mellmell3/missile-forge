@@ -1,7 +1,8 @@
 import type { Outcome, Readout } from '../game/battle.ts';
 import type { Input } from '../game/input.ts';
 import { payout, type Mission } from '../core/mission.ts';
-import { coins, h, icons } from './dom.ts';
+import { range as far } from '../core/units.ts';
+import { coins, h, icons, money } from './dom.ts';
 
 export interface Hud {
   root: HTMLElement;
@@ -36,12 +37,12 @@ const alsoSecond = (button: HTMLButtonElement, go: () => void): HTMLButtonElemen
 };
 
 export function createHud(hooks: { camera(): void; quit(): void }): Hud {
-  const ammo = h('div.ammo', { 'aria-label': 'Raketen' });
+  const ammo = h('div.ammo', { 'aria-label': 'Missiles' });
   const name = h('strong');
   const life = h('b');
   const head = h('div.foe', null, name, h('span.bar', null, life));
-  const camera = alsoSecond(h('button.round', { type: 'button', 'aria-label': 'Kamera wechseln' }, icons.camera()), hooks.camera);
-  const quit = alsoSecond(h('button.round', { type: 'button', 'aria-label': 'Einsatz beenden' }, icons.close()), hooks.quit);
+  const camera = alsoSecond(h('button.round', { type: 'button', 'aria-label': 'Switch camera' }, icons.camera()), hooks.camera);
+  const quit = alsoSecond(h('button.round', { type: 'button', 'aria-label': 'End mission' }, icons.close()), hooks.quit);
   const mark = h('div.mark', null, h('span'));
   const range = mark.firstElementChild as HTMLElement;
   const arrow = h('div.arrow', null, icons.right());
@@ -49,10 +50,10 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
   const ring = h('div.stick', null, h('i'));
   const knob = ring.firstElementChild as HTMLElement;
   const fuelBar = h('b');
-  const fuel = h('div.fuel', null, h('span.bar', null, fuelBar), h('small', null, 'Reichweite'));
+  const fuel = h('div.fuel', null, h('span.bar', null, fuelBar), h('small', null, 'Fuel'));
   const fuelText = fuel.lastElementChild as HTMLElement;
   const hullBar = h('b');
-  const hull = h('div.hull', null, h('span.bar', null, hullBar), h('small', null, 'Rakete'));
+  const hull = h('div.hull', null, h('span.bar', null, hullBar), h('small', null, 'Airframe'));
   const gauges = h('div.gauges', null, fuel, hull);
   const hurt = h('div.hurt');
   const hint = h('p.hint');
@@ -91,8 +92,8 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
       else drawAmmo(mission.left, mission.ship.missiles);
       name.textContent = post?.name ?? mission.ship.name;
       root.toggleAttribute('data-post', !!post);
-      quit.replaceChildren(...(post ? ['Abbruch'] : [icons.close()]));
-      quit.setAttribute('aria-label', post ? 'Rakete sprengen' : 'Einsatz beenden');
+      quit.replaceChildren(...(post ? ['Abort'] : [icons.close()]));
+      quit.setAttribute('aria-label', post ? 'Self-destruct' : 'End mission');
       life.style.width = `${(mission.hp / mission.ship.hp) * 100}%`;
       hinting = !!text;
       hint.textContent = text;
@@ -132,7 +133,7 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
         const metres = Math.round(data.distance / 10) * 10;
         if (metres !== lastRange) {
           lastRange = metres;
-          range.textContent = `${coins(metres)} m`;
+          range.textContent = `${far(metres)} yd`;
         }
       }
       move(aim, data.aim.x, data.aim.y);
@@ -140,7 +141,7 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
       if (data.empty !== wasEmpty) {
         wasEmpty = data.empty;
         fuel.toggleAttribute('data-empty', data.empty);
-        fuelText.textContent = data.empty ? 'Antrieb leer' : 'Reichweite';
+        fuelText.textContent = data.empty ? 'Burnout' : 'Fuel';
       }
       // in der Zentrale verrät die Anzeige nicht, wer schiessen kann
       const shield = data.armed || root.hasAttribute('data-post');
@@ -180,16 +181,16 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
       void flash.offsetWidth;
       if (outcome === 'hit' || outcome === 'sunk') flash.classList.add('on');
       life.style.width = `${(mission.hp / mission.ship.hp) * 100}%`;
-      banner.textContent = outcome === 'miss' ? 'Daneben' : outcome === 'shot' ? 'Abgeschossen' : outcome === 'abort' ? 'Abgebrochen' : outcome === 'sunk' ? 'Versenkt' : `Treffer −${coins(damage)}`;
+      banner.textContent = outcome === 'miss' ? 'Miss' : outcome === 'shot' ? 'Shot down' : outcome === 'abort' ? 'Destroyed' : outcome === 'sunk' ? 'Target sunk' : `Hit −${coins(damage)}`;
       banner.className = `banner on ${outcome}`;
     },
     offerNext(left, go) {
       sheet.className = 'sheet on';
-      sheet.replaceChildren(primary(left === 1 ? 'Letzte Rakete' : 'Nächste Rakete', go));
+      sheet.replaceChildren(primary(left === 1 ? 'Last missile' : 'Next missile', go));
     },
     offerBack(go) {
       sheet.className = 'sheet on';
-      sheet.replaceChildren(primary('Zum Radar', go));
+      sheet.replaceChildren(primary('Back to CIC', go));
     },
     result(mission, news, again, workshop) {
       const pay = payout(mission);
@@ -199,18 +200,18 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
       hint.hidden = true;
       ring.hidden = true;
       banner.className = 'banner';
-      const line = (label: string, n: number) => n > 0 && h('li', null, h('span', null, label), h('b', null, `+${coins(n)}`));
+      const line = (label: string, n: number) => n > 0 && h('li', null, h('span', null, label), h('b', null, `+${money(n)}`));
       sheet.className = 'sheet on card';
       sheet.replaceChildren(
-        h('h2', null, sunk ? `${mission.ship.name} versenkt` : `${mission.ship.name} entkommen`),
-        h('ul', null, line('Schiff', pay.ship), line('Treffer', pay.hits), line('Übrige Raketen', pay.spare)),
-        h('p.sum', null, icons.coin(), coins(pay.total)),
+        h('h2', null, sunk ? `${mission.ship.name} sunk` : `${mission.ship.name} escaped`),
+        h('ul', null, line('Ship', pay.ship), line('Hits', pay.hits), line('Missiles left', pay.spare)),
+        h('p.sum', null, money(pay.total)),
         news && h('p.news', null, news),
-        h('div.row', null, h('button.quiet', { type: 'button', onclick: workshop }, 'Werkstatt'), primary(again.label, again.go)));
+        h('div.row', null, h('button.quiet', { type: 'button', onclick: workshop }, 'Workshop'), primary(again.label, again.go)));
     },
     pause(resume) {
       sheet.className = 'sheet on';
-      sheet.replaceChildren(primary('Weiter', () => {
+      sheet.replaceChildren(primary('Resume', () => {
         calm();
         resume();
       }));
