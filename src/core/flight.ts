@@ -1,3 +1,5 @@
+import type { Trouble } from './design.ts';
+import { EXPLODES, FALLS, type Fault } from './faults.ts';
 import type { Stats } from './parts.ts';
 
 export interface Vec3 { x: number; y: number; z: number }
@@ -46,8 +48,20 @@ export interface Flight {
   coast?: number;
   /** Bremsklappen: 0 = angelegt … 1 = offen */
   brake?: number;
+  /** Sekunden, die der laufende Abschnitt schon brennt */
+  lit?: number;
+  /** ausser Kontrolle: warum und seit wie vielen Sekunden */
+  loose?: { fault: Fault; since: number };
+  /** Rakete zerstört sich hier selbst */
+  fail?: Fault;
   phase: 'drop' | 'boost' | 'burn' | 'empty';
 }
+/** So lange überschlägt sie sich, bevor sie auseinanderfliegt */
+export const TUMBLE = 1.5;
+/** Zerlegt sich gerade: Ursache, sonst null */
+export const hasFailed = (f: Flight): Fault | null => f.fail ?? null;
+/** Drehung um die Querachse beim Überschlagen, nur fürs Auge */
+export const flipOf = (f: Flight): number => (f.loose ? 3.4 * f.loose.since ** 1.7 : 0);
 /** Eigener Antrieb zündet erst nach dem Abwurf oder der Startstufe; vorher lenkt sie kaum */
 export const isFree = (f: Flight): boolean => f.phase === 'burn' || f.phase === 'empty';
 
@@ -77,7 +91,7 @@ export function direction(f: Flight): Vec3 {
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** Werte eines Abschnitts; side = nur Zusätze fallen ab, der Antrieb läuft weiter */
-export type LegStats = Stats & { readonly side?: string; readonly drop?: number };
+export type LegStats = Stats & Trouble & { readonly side?: string; readonly drop?: number };
 /** So lange fliegt die Rakete nach einer Trennung ohne Schub */
 export const COAST = 0.55;
 
@@ -94,22 +108,26 @@ export function stepFlight(f: Flight, legs: LegStats | readonly LegStats[], stee
   const burning = f.phase === 'burn';
   const dry = burning && (f.coast ?? 0) > 0;
   if (dry) f.coast! -= dt;
-  const control = f.phase === 'drop' ? 0.25 : f.phase === 'boost' ? 0 : burning ? 1 : 0.45;
+  if (burning && !dry) trouble(f, stats, dt);
+  const loose = f.loose;
+  const control = loose ? 0 : f.phase === 'drop' ? 0.25 : f.phase === 'boost' ? 0 : burning ? 1 : 0.45;
   const max = (stats.agility * Math.PI) / 180;
   const ease = 1 - Math.exp(-dt / 0.14);
   const sx = clamp(steer.x, -1, 1);
   const sy = clamp(steer.y, -1, 1);
   // schlecht ausgewogen: die Rakete pendelt schnell um die Achse und zieht dazu langsam weg
   const shake = !isFree(f) ? 0 : stats.wobble * SHAKE;
+  // einseitiger Schub oder Luftwiderstand drückt sie herum; dagegenlenken geht, solange die Ruder stärker sind
+  const pull = stats.tilt && isFree(f) ? { x: (stats.tilt.x * Math.PI) / 180, y: (stats.tilt.y * Math.PI) / 180 } : null;
   const wx = shake && shake * (Math.sin(f.time * 6.1) * 0.7 + Math.sin(f.time * 1.9 + 1) * 0.5);
   const wy = shake && shake * (Math.sin(f.time * 7.3 + 2) * 0.6 + Math.sin(f.time * 2.3) * 0.4);
-  f.yawRate += (-sx * max * control + wx - f.yawRate) * ease;
-  f.pitchRate += (sy * max * control + wy - f.pitchRate) * ease;
+  f.yawRate += (-sx * max * control + wx - (pull?.x ?? 0) - f.yawRate) * ease;
+  f.pitchRate += (sy * max * control + wy + (pull?.y ?? 0) - f.pitchRate) * ease;
   f.yaw += f.yawRate * dt;
   f.pitch = clamp(f.pitch + f.pitchRate * dt, -MAX_PITCH, MAX_PITCH);
   if (f.ramp && f.time < BOOST_TIME + TIP_OVER) f.pitch += (-0.05 - f.pitch) * (1 - Math.exp(-dt / 0.65)) * (1 - Math.abs(sy));
   if (f.pos.y > CEILING && f.pitch > 0) f.pitch = Math.max(0, f.pitch - max * 1.5 * dt);
-  const bank = clamp((f.yawRate / max) * 0.95, -1, 1);
+  const bank = max ? clamp((f.yawRate / max) * 0.95, -1, 1) : 0;
   f.roll += (bank - f.roll) * (1 - Math.exp(-dt / 0.2));
 
   // Klappen fahren in einer Viertelsekunde aus und bremsen: gleiche Drehung bei weniger Tempo = engere Kurve
@@ -122,9 +140,15 @@ export function stepFlight(f: Flight, legs: LegStats | readonly LegStats[], stee
   if (f.phase === 'drop') f.fall += 9.81 * dt;
   else if (f.phase === 'boost') f.speed += BOOST * dt;
   else if (dry) f.speed = Math.max(55, f.speed - (9 + 60 * drag) * dt);
-  else if (burning) {
+  else if (loose) {
+    // quer zum Fahrtwind: bremst hart und sackt weg
+    f.speed = Math.max(38, f.speed - 62 * dt);
+    f.fall += 9 * dt;
+  } else if (burning) {
     f.speed += (stats.speed * (1 - drag) - f.speed) * (1 - Math.exp(-dt / 0.7));
-    f.fall += (0 - f.fall) * (1 - Math.exp(-dt / 0.45));
+    f.fall += ((stats.sag ?? 0) - f.fall) * (1 - Math.exp(-dt / 0.45));
+    // zu schwer für ihren Antrieb: hochziehen hilft nicht mehr
+    if (stats.sag) f.pitch = Math.min(f.pitch, 0.18);
   } else {
     // Antrieb leer: langsamer werden, Nase senkt sich, die Rakete fällt
     f.speed = Math.max(55, f.speed - (14 + 60 * drag) * dt);
@@ -142,10 +166,25 @@ export function stepFlight(f: Flight, legs: LegStats | readonly LegStats[], stee
     if ((f.leg ?? 0) + 1 >= list.length) f.phase = 'empty';
     else {
       f.leg = (f.leg ?? 0) + 1;
+      f.lit = 0;
       f.since = f.flown;
       f.coast = stats.side ? 0 : COAST;
     }
   }
+}
+
+/** Panne dieses Abschnitts: kommt immer gleich lange nach dem Zünden */
+function trouble(f: Flight, { fault }: LegStats, dt: number): void {
+  if (f.loose) {
+    f.loose.since += dt;
+    if (f.loose.since >= TUMBLE) f.fail = f.loose.fault;
+    return;
+  }
+  if (!fault || FALLS.includes(fault.cause)) return;
+  f.lit = (f.lit ?? 0) + dt;
+  if (f.lit < fault.after) return;
+  if (EXPLODES.includes(fault.cause)) f.fail = fault;
+  else f.loose = { fault, since: 0 };
 }
 
 /** Kleine Boote verzeihen mehr. */

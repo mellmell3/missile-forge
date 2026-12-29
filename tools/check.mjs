@@ -96,7 +96,7 @@ async function keysRun() {
   await p.click('[data-part=nose-2]'); await p.click('[data-part=nose-2]');
   assert.equal((await saved(p)).coins, 260, 'Doppelklick kauft nicht');
   assert.equal(await p.textContent('.workshop .go'), 'Launch without Wedge');
-  await p.waitForTimeout(450); await p.click('[data-part=nose-2]');
+  await p.waitForTimeout(450); await p.dblclick('[data-part=nose-2]');
   const end = await saved(p);
   assert.equal(end.coins, 10); assert.equal(end.design[0].id, 'nose-2');
   assert.equal(await p.textContent('.ship strong'), 'Torpedo Boat');

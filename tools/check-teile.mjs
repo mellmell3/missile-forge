@@ -41,7 +41,7 @@ async function mouse() {
   const { p, close } = await open({ viewport: { width: 1280, height: 800 } }, { coins: 1000, owned: FREE, tech: ['a2', 'a4', 'a5'] });
   const shot = (n) => p.screenshot({ path: `.shots/teile/${n}.png` });
   const whole = async () => { if (!(await p.locator('.whole input').count())) await p.click('[data-page=paint]'); await p.click('.whole input'); };
-  await tab(p, 'Airframe'); await p.click('[data-part=body-1]'); await p.waitForTimeout(300);
+  await tab(p, 'Airframe'); await p.evaluate(() => game.panel.builder.pick({ section: 0 })); await p.dblclick('[data-part=body-1]'); await p.waitForTimeout(300);
   const before = await values(p);
   await pick(p, 'color-5'); await p.waitForTimeout(250); await shot('m1-farbe'); await tidy(p, 'Paint');
   assert.deepEqual((await saved(p)).design.filter((s) => s.color).map((s) => s.color), [5]);

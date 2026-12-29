@@ -242,7 +242,7 @@ test('Bauplan lesen: Fremdes und Kaputtes fällt weg', () => {
   assert.deepEqual(parseDesign(JSON.parse(JSON.stringify(STARTER)), owned), STARTER);
   // alles abgenommen ist erlaubt
   assert.deepEqual(parseDesign([], owned), []);
-  for (const bad of [null, 'x', [{ id: 'nose-4', fins: [] }], [{ id: 'fin-1' }], [{ id: 'body-1' }, { id: 'nose-1' }], [{ id: 'engine-1' }, { id: 'body-1' }], Array(9).fill({ id: 'body-1' }), [null]])
+  for (const bad of [null, 'x', [{ id: 'nose-4', fins: [] }], [{ id: 'fin-1' }], [{ id: 'body-1' }, { id: 'nose-1' }], Array(9).fill({ id: 'body-1' }), [null]])
     assert.equal(parseDesign(bad, owned), null);
   const odd = parseDesign([{ id: 'nose-1' }, { id: 'body-1', fins: [{ id: 'fin-3', at: 0.4 }, { id: 'fin-1', at: 'x' }, { id: 'fin-1', at: 0.5 }, { id: 'fin-1', at: 99 }, { id: 'fin-1', at: 0.6 }, 7] }], owned)!;
   assert.equal(fins(odd), 'fin-1'); check(odd);
@@ -292,8 +292,8 @@ test('Stufen: antippen baut von oben nach unten, jede hat ihren Antrieb', () => 
   // nach dem Antrieb hält nichts ausser einem Trennring
   assert.deepEqual(slots(rest, [{ id: 'body-1', fins: [] }]).map((s) => s.index), [1, 2]);
   assert.deepEqual(slots(rest, [{ id: 'split-1', fins: [] }]).map((s) => s.index), [1, 2, 3]);
-  assert.equal(parseDesign([{ id: 'nose-1' }, { id: 'engine-1' }, { id: 'body-1' }], ALL), null);
-  assert.equal(parseDesign([{ id: 'split-1' }, { id: 'body-1' }], ALL), null);
+  // falsch herum gebaut darf man speichern, aber der strenge Bericht merkt es
+  assert.equal(missing(parseDesign([{ id: 'nose-1' }, { id: 'engine-1' }, { id: 'body-1', fins: [{ id: 'fin-1', at: 0.6 }] }], ALL)!), 'Parts in the wrong order');
 });
 test('Stufen im Flug: hinten zuerst, danach leichter und wendiger', () => {
   const d = mount(twoStage(), 'boost-1', 3.2)!;

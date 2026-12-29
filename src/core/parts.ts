@@ -84,7 +84,7 @@ export const DECALS = ['None', 'Number', 'Kills', 'Star', 'Navy', 'Spade', 'Bolt
 /** Gewicht je Stufe Solarflügel in kg */
 export const CELL_MASS = 160;
 /** Symmetrie: so viele Teile rundherum */
-export const RINGS: readonly number[] = [2, 3, 4, 6];
+export const RINGS: readonly number[] = [1, 2, 3, 4, 6];
 export const TURN_STEP = 15;
 export const SPAN_STEP = 0.12;
 export const LENGTH_STEP = 0.1;

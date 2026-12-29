@@ -2,7 +2,7 @@ import './ui/style.css';
 import './ui/workshop.css';
 import './ui/launch.css';
 import { type Craft, lacking } from './core/blueprint.ts';
-import { missing, statsOf, type Design } from './core/design.ts';
+import { grounded, statsOf, type Design } from './core/design.ts';
 import { jetByTier, jetFor, jetNeeded, tooMuch } from './core/jets.ts';
 import type { Tape } from './core/recorder.ts';
 import { EFFECT_NAMES, partById, type PartId } from './core/parts.ts';
@@ -381,7 +381,7 @@ const hangarSheet = createHangarSheet({
   show: (tier) => {
     const def = jetByTier(tier);
     // nur hinhängen, was das Flugzeug auch tragen kann
-    hall?.show(tier, lookOf(save, tier), missing(save.design) || tooMuch(def, save.design) ? null : save.design);
+    hall?.show(tier, lookOf(save, tier), grounded(save.design) || tooMuch(def, save.design) ? null : save.design);
   },
   dress: (look) => hall?.dress(look),
   changed: () => {
@@ -523,7 +523,7 @@ function enterBattle(): void {
 const FLAG_MOOD: Record<RegionId, Mood> = { home: 'dawn', ocean: 'storm', ice: 'night', reef: 'dusk', ash: 'dusk' };
 const moodOf = ({ id, flag }: ShipDef): Mood => (flag ? FLAG_MOOD[flag] : isLand(id) ? ({ station: 'dawn', bunker: 'day', base: 'dusk' } as const)[id] : (['dusk', 'dawn', 'day', 'storm', 'night'] as const)[SHIPS.findIndex((s) => s.id === id) % 5]!);
 async function startMission(def: ShipDef): Promise<void> {
-  if (!(def.flag ? flagOpen(def.flag, save.sunk) : isUnlocked(save, def.id)) || missing(save.design) || tooMuch(carrier(), save.design)) return;
+  if (!(def.flag ? flagOpen(def.flag, save.sunk) : isUnlocked(save, def.id)) || grounded(save.design) || tooMuch(carrier(), save.design)) return;
   // iOS vergisst die Erlaubnis beim Schliessen, darum bei jedem Start fragen
   input.mode = save.steering === 'tilt' && (await allowTilt()) ? 'tilt' : 'finger';
   enterBattle();
@@ -544,7 +544,7 @@ let patrol: Patrol | null = null;
 let banked: Mission | null = null;
 async function startPatrol(): Promise<void> {
   if (!patrolOpen(save.sunk)) return;
-  if (missing(save.design)) return panel.note(missing(save.design)!);
+  if (grounded(save.design)) return panel.note(grounded(save.design)!);
   if (tooMuch(carrier(), save.design)) return panel.note('This missile does not fit the aircraft');
   input.mode = save.steering === 'tilt' && (await allowTilt()) ? 'tilt' : 'finger';
   flying = save.design;
@@ -595,7 +595,7 @@ function endPatrol(): void {
 }
 
 async function startTest(design: Design, ship: ShipDef): Promise<void> {
-  if (missing(design)) return;
+  if (grounded(design)) return;
   input.mode = save.steering === 'tilt' && (await allowTilt()) ? 'tilt' : 'finger';
   if (battle.tape?.samples.length) lastTape = battle.tape;
   enterBattle();
@@ -895,7 +895,7 @@ let flying: Design = [];
 const rack = (): Shot[] => {
   const text = JSON.stringify(flying);
   const list = [{ name: save.craft || 'Missile', design: save.design }, ...save.crafts].filter((c, i, all) =>
-    !missing(c.design) && !tooMuch(carrier(), c.design) && !lacking(c.design, save).length && all.findIndex((o) => JSON.stringify(o.design) === JSON.stringify(c.design)) === i);
+    !grounded(c.design) && !tooMuch(carrier(), c.design) && !lacking(c.design, save).length && all.findIndex((o) => JSON.stringify(o.design) === JSON.stringify(c.design)) === i);
   // die eben geflogene fehlt nie, auch wenn mehr gespeichert sind, als Platz haben
   const now = list.findIndex((c) => JSON.stringify(c.design) === text);
   if (now >= RACK) list.splice(1, 0, ...list.splice(now, 1));

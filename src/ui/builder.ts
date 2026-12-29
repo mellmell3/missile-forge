@@ -4,7 +4,7 @@
  */
 import type { Workshop } from '../contracts.ts';
 import {
-  addAt, chunkAt, heir, insertAt, itemAt, layout, lengthOf, mountAt, remove, shift, slots, stageAt, stagesOf, trimAll, trimAt,
+  addAt, attach, chunkAt, heir, insertAt, itemAt, layout, lengthOf, mountAt, remove, shift, slots, stageAt, stagesOf, trimAll, trimAt,
   type Design, type Fin, type Loose, type Placed, type Section, type Spot
 } from '../core/design.ts';
 import { angleOf, cleanTrim, finPart, isFin, METALS, partById, ringOf, RINGS, TURN_STEP, type FinId, type Metal, type PartId, type Trim } from '../core/parts.ts';
@@ -33,7 +33,10 @@ export interface Builder {
   readonly ring: number;
   /** Kränze rasten alle 5 cm ein */
   readonly snap: boolean;
-  tap(id: PartId): void;
+  /** at = Mausklick: Das Teil klebt dann am Zeiger, bis man es an eine Naht klickt. Ohne = gleich anstecken */
+  tap(id: PartId, at?: MouseEvent): void;
+  /** Teil klebt am Zeiger */
+  readonly sticky: boolean;
   /** Teil aus dem Regal ziehen */
   take(id: PartId, e: PointerEvent): void;
   /** Baugruppe anstecken oder in die Hand nehmen */
@@ -78,6 +81,8 @@ interface Hooks {
   desk: Desk;
   workshop: Workshop;
   canvas: HTMLElement;
+  /** frei gebaut wie auf der Werkbank für Kampfraketen: jede Naht geht, nichts wird korrigiert */
+  free: boolean;
   /** Werkstatt ist zu sehen */
   open(): boolean;
   /** Bauplan geändert: speichern */
@@ -109,6 +114,8 @@ interface Hold {
   /** zuletzt gezeigte Lage, damit nur Änderungen gezeichnet werden */
   key: string;
   full: boolean;
+  /** klebt am Zeiger, ohne dass die Taste gedrückt ist: seit wann, und welches Teil aus dem Regal */
+  stuck?: { since: number; id: PartId; spot: Spot | null };
 }
 
 const START = 7;
@@ -117,7 +124,7 @@ const LIFT = 54;
 const FINE = 0.01;
 
 export function createBuilder(hooks: Hooks): Builder {
-  const { save, desk, workshop, canvas } = hooks;
+  const { save, desk, workshop, canvas, free } = hooks;
   let preview: PartId | null = null;
   let previewAt = 0;
   let spot: Spot | null = null;
@@ -139,7 +146,7 @@ export function createBuilder(hooks: Hooks): Builder {
   const site = () => (spot ? stageAt(desk.design, spot.section) : stage ?? undefined);
   const step = () => (snap ? undefined : FINE);
   const fresh = (id: PartId): Placed | null => {
-    const placed = addAt(desk.design, id, site());
+    const placed = free ? attach(desk.design, id, spot) : addAt(desk.design, id, site());
     if (!placed || !isFin(id) || !ring) return placed;
     const design = trimAt(placed.design, placed.spot, { count: ring });
     return design && { design, spot: placed.spot };
@@ -167,6 +174,12 @@ export function createBuilder(hooks: Hooks): Builder {
     }
     spot = next;
     trial = null;
+  };
+  /** Teil am Zeiger festkleben */
+  const stick = (id: PartId, e: MouseEvent) => {
+    const was = spot;
+    grab(isFin(id) ? { id, ...(ring && cleanTrim(id, { count: ring })) } : [{ id, ...(free ? {} : heir(desk.design, id)), fins: [] }], desk.design, { pointerId: -1, clientX: e.clientX, clientY: e.clientY, pointerType: 'mouse' });
+    hold!.stuck = { since: performance.now(), id, spot: was };
   };
   const refuse = (id: PartId) => hooks.note(isFin(id) ? 'No room on the airframe' : 'Too long: take a part off first');
 
@@ -211,14 +224,26 @@ export function createBuilder(hooks: Hooks): Builder {
       else h.full = true;
     } else if (near && isChunk(h.item)) {
       const half = lengthOf(h.item) / 2;
-      const places = slots(h.base, h.item);
+      const places = slots(h.base, h.item, free);
       if (places.length) {
-        const best = places.reduce((a, b) => (Math.abs(b.z + half - z) < Math.abs(a.z + half - z) ? b : a));
-        fit = insertAt(h.base, h.item, best.index);
+        // frei gebaut gilt, was man sieht: der nächste Knoten. Sitzt das Teil schon, ist dahinter alles um seine Länge weiter
+        const now = free && h.fit ? h.fit.spot.section : -1;
+        const shift = now < 0 && (!free || h.base !== h.before) ? half : 0;
+        const away = (p: { index: number; z: number }) => (now < 0 || p.index < now ? Math.abs(p.z + shift - z)
+          : p.index > now ? Math.abs(p.z + half * 2 - z) : Math.max(p.z - z, z - p.z - half * 2, 0));
+        const best = places.reduce((a, b) => (away(b) < away(a) ? b : a));
+        fit = insertAt(h.base, h.item, best.index, free);
         if (fit) key = String(fit.spot.section);
       }
       if (!fit) h.full = true;
     }
+    if (free && isChunk(h.item)) {
+      // Knoten in der gezeigten Rakete: hinter dem eingesetzten Teil rückt alles um dessen Länge weiter
+      const at = fit ? fit.spot.section : -1;
+      const long = fit ? lengthOf(fit.design) - lengthOf(h.base) : 0;
+      const places = slots(h.base, h.item, true);
+      workshop.joints(places.map((p) => p.z + (at >= 0 && p.index > at ? long : 0)), places.findIndex((p) => p.index === at));
+    } else workshop.joints([]);
     const changed = key !== h.key;
     h.fit = fit;
     h.key = key;
@@ -229,7 +254,7 @@ export function createBuilder(hooks: Hooks): Builder {
     const h = hold!;
     hold = null;
     workshop.hold(null);
-    if (!keep) spot = null;
+    if (!keep) spot = h.stuck?.spot ?? null;
     else if (h.fit) {
       commit(h.fit.design, h.fit.spot);
       hooks.heard('mount');
@@ -253,22 +278,35 @@ export function createBuilder(hooks: Hooks): Builder {
       const mid = fins.find((f) => f.spot.section === at.section && f.spot.fin === at.fin)!.z;
       const [a, b] = finPart(fin.id).reach;
       const { at: _, ...item } = fin;
-      return grab(item, copy ? desk.design : remove(desk.design, at), e, Math.max(-a, Math.min(b, z - mid)));
+      return grab(item, copy ? desk.design : remove(desk.design, at, free), e, Math.max(-a, Math.min(b, z - mid)));
     }
     // Umschalt nimmt alles dahinter mit
-    const chunk = e.shiftKey ? desk.design.slice(at.section) : chunkAt(desk.design, at.section);
-    const base = copy ? desk.design : e.shiftKey ? desk.design.slice(0, at.section) : remove(desk.design, at);
+    const chunk = e.shiftKey ? desk.design.slice(at.section) : chunkAt(desk.design, at.section, free);
+    const base = copy ? desk.design : e.shiftKey ? desk.design.slice(0, at.section) : remove(desk.design, at, free);
     const length = lengthOf(chunk);
     grab(chunk, base, e, Math.max(-length / 2, Math.min(length / 2, z - starts[at.section]! - length / 2)));
   };
 
   canvas.addEventListener('pointerdown', (e) => {
+    if (hold?.stuck && hooks.open()) {
+      hold.x = e.clientX;
+      hold.y = e.clientY;
+      seek();
+      if (e.button > 0) return letGo(false);
+      // daneben geklickt: Das Teil bleibt in der Hand
+      if (!hold.fit) return hooks.note(hold.full ? 'Too long: take a part off first' : 'Click a joint. Esc puts it back');
+      const { id } = hold.stuck;
+      letGo(true);
+      // mit Alt gleich das nächste
+      if (e.altKey) stick(id, e);
+      return;
+    }
     if (!hooks.open() || press || hold || e.button > 0) return;
     const at = workshop.touch(e.clientX, e.clientY).spot;
     press = { pointer: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, spot: preview ? null : at, mode: 'wait', touch: e.pointerType !== 'mouse' };
   });
   window.addEventListener('pointermove', (e) => {
-    if (hold && e.pointerId === hold.pointer) {
+    if (hold && (hold.stuck || e.pointerId === hold.pointer)) {
       hold.way += Math.hypot(e.clientX - hold.x, e.clientY - hold.y);
       hold.x = e.clientX;
       hold.y = e.clientY;
@@ -290,7 +328,7 @@ export function createBuilder(hooks: Hooks): Builder {
     press.lastY = e.clientY;
   });
   for (const type of ['pointerup', 'pointercancel'] as const) window.addEventListener(type, (e) => {
-    if (hold && e.pointerId === hold.pointer) {
+    if (hold && !hold.stuck && e.pointerId === hold.pointer) {
       hold.x = e.clientX || hold.x;
       hold.y = e.clientY || hold.y;
       if (type === 'pointerup') seek();
@@ -389,12 +427,19 @@ export function createBuilder(hooks: Hooks): Builder {
     get stage() { return spot ? stageAt(desk.design, spot.section) : stage; },
     get trial() { return trial?.metal ?? null; },
     get holding() { return !!hold; },
+    get sticky() { return !!hold?.stuck; },
     get canUndo() { return past.length > 0; },
     get canRedo() { return future.length > 0; },
     get ring() { return ring; },
     get snap() { return snap; },
-    tap(id) {
-      if (hold) return;
+    tap(id, at) {
+      if (hold) {
+        if (!hold.stuck) return;
+        // zweimal schnell geklickt: gleich anstecken
+        const quick = hold.stuck.id === id && performance.now() - hold.stuck.since < 450;
+        letGo(false);
+        if (quick) at = undefined;
+      }
       const part = partById(id)!;
       if (!save.owned.includes(id)) {
         if (preview !== id) {
@@ -410,6 +455,7 @@ export function createBuilder(hooks: Hooks): Builder {
         hooks.changed();
       }
       preview = null;
+      if (free && at) return stick(id, at);
       const next = fresh(id);
       if (!next) {
         refuse(id);
@@ -426,12 +472,12 @@ export function createBuilder(hooks: Hooks): Builder {
         return hooks.note(partById(id)!.loot ? 'Capture it first' : knows(save, techOf(id)) ? 'Buy it first' : 'Research it first');
       }
       // Spitze und Antrieb gibt es je Stufe nur einmal: das alte Teil bleibt, bis das neue einrastet
-      grab(isFin(id) ? { id, ...(ring && cleanTrim(id, { count: ring })) } : [{ id, ...heir(desk.design, id), fins: [] }], desk.design, e);
+      grab(isFin(id) ? { id, ...(ring && cleanTrim(id, { count: ring })) } : [{ id, ...(free ? {} : heir(desk.design, id)), fins: [] }], desk.design, e);
     },
     place(chunk) {
       if (hold) return;
       const at = site();
-      const next = insertAt(desk.design, chunk, at === undefined ? Infinity : stagesOf(desk.design)[at]!.to + 1);
+      const next = insertAt(desk.design, chunk, free && spot ? spot.section + 1 : at === undefined ? Infinity : stagesOf(desk.design)[at]!.to + 1, free);
       preview = null;
       if (!next) {
         refuse(chunk[0]!.id);
@@ -450,11 +496,11 @@ export function createBuilder(hooks: Hooks): Builder {
         const s = stagesOf(design)[of];
         return s && s.to >= s.from ? design.slice(s.from, s.to + 1) : null;
       }
-      return spot && design[spot.section] ? chunkAt(design, spot.section) : null;
+      return spot && design[spot.section] ? chunkAt(design, spot.section, free) : null;
     },
-    canNudge: (way) => !!spot && !!shift(desk.design, spot, way),
+    canNudge: (way) => !!spot && !!shift(desk.design, spot, way, free),
     nudge(way) {
-      const next = spot && shift(desk.design, spot, way);
+      const next = spot && shift(desk.design, spot, way, free);
       if (!next) return;
       commit(next.design, next.spot);
       hooks.heard('click');
@@ -462,7 +508,7 @@ export function createBuilder(hooks: Hooks): Builder {
     },
     drop() {
       if (!spot) return;
-      commit(remove(desk.design, spot), null);
+      commit(remove(desk.design, spot, free), null);
       hooks.heard('click');
       show();
     },
@@ -473,7 +519,7 @@ export function createBuilder(hooks: Hooks): Builder {
       if ('at' in item) {
         const { at, ...loose } = item;
         next = mountAt(desk.design, loose, layout(desk.design).starts[spot.section]! + at);
-      } else next = insertAt(desk.design, chunkAt(desk.design, spot.section), spot.section + 1);
+      } else next = insertAt(desk.design, chunkAt(desk.design, spot.section, free), spot.section + 1, free);
       if (!next) return refuse(item.id);
       commit(next.design, next.spot);
       hooks.heard('mount');
@@ -543,6 +589,14 @@ export function createBuilder(hooks: Hooks): Builder {
       const [ring, ...rest] = desk.stage;
       if (!save.owned.includes(ring)) return builder.tap(ring);
       const last = stagesOf(desk.design).length - 1;
+      if (free) {
+        const next = insertAt(desk.design, [ring, ...rest].map((id) => ({ id, fins: [] }) as Section), Infinity, true);
+        if (!next) return refuse(ring);
+        commit(next.design, null);
+        stage = stagesOf(next.design).length - 1;
+        hooks.heard('mount');
+        return show();
+      }
       let next = addAt(desk.design, ring, last);
       // gleich mit dem kleinsten Tank und Antrieb, damit sie fliegt
       for (const id of rest) next = next && addAt(next.design, id, last + 1);

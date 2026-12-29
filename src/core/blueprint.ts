@@ -24,7 +24,8 @@ export function design(text: string): Design {
   if (/^\d{4}$/.test(text)) return fromCode(text);
   const [stack, fins = ''] = text.split('|');
   let d: Design = [];
-  for (const id of stack!.trim().split(/\s+/)) d = insertAt(d, [{ ...trimmed<SectionId>(id), fins: [] } as Section], d.length)?.design ?? d;
+  // genau so, wie es dasteht, auch wenn es nicht fliegen kann
+  for (const id of stack!.trim().split(/\s+/).filter(Boolean)) d = insertAt(d, [{ ...trimmed<SectionId>(id), fins: [] } as Section], d.length, true)?.design ?? d;
   for (const f of fins.trim().split(/\s+/).filter(Boolean)) {
     const [id, z] = f.split('@');
     d = mount(d, trimmed<FinId>(id!), Number(z)) ?? d;

@@ -126,9 +126,14 @@ export function createHud(hooks: { camera(): void; photo(): void; quit(): void; 
 
   /** Überschrift und kleine Zeile zu einem Einschlag */
   const say = (outcome: Outcome, damage: number, mission: Mission, zone: Zone | null, guard?: Escort): [string, string] => [
-    outcome === 'mock' ? 'Plywood!' : outcome === 'miss' ? 'Miss' : outcome === 'shot' ? 'Shot down' : outcome === 'jet' ? 'Aircraft lost' : outcome === 'abort' ? 'Destroyed' : outcome === 'sunk' ? `Target ${isLand(mission.ship.id) ? 'destroyed' : 'sunk'}` : guard ? `${guard.def.name} ${guard.sunk ? 'sunk' : guard.quiet ? 'silenced' : 'hit'}` : damage ? `Hit −${coins(damage)}` : 'Hit',
-    (!guard && outcome === 'hit' && mission.damage.hits.at(-1)?.note) || (zone && zone !== 'hull' ? zoneName(guard ? guard.def.id : mission.ship.id, zone) : outcome === 'mock' ? 'A decoy site' : outcome === 'jet' ? 'Crew picked up' : '')
+    outcome === 'fail' ? mission.shots.at(-1)?.fail?.title ?? 'Missile lost' : outcome === 'mock' ? 'Plywood!' : outcome === 'miss' ? 'Miss' : outcome === 'shot' ? 'Shot down' : outcome === 'jet' ? 'Aircraft lost' : outcome === 'abort' ? 'Destroyed' : outcome === 'sunk' ? `Target ${isLand(mission.ship.id) ? 'destroyed' : 'sunk'}` : guard ? `${guard.def.name} ${guard.sunk ? 'sunk' : guard.quiet ? 'silenced' : 'hit'}` : damage ? `Hit −${coins(damage)}` : 'Hit',
+    (outcome === 'fail' && mission.shots.at(-1)?.fail?.why) || (!guard && outcome === 'hit' && mission.damage.hits.at(-1)?.note) || (zone && zone !== 'hull' ? zoneName(guard ? guard.def.id : mission.ship.id, zone) : outcome === 'mock' ? 'A decoy site' : outcome === 'jet' ? 'Crew picked up' : '')
   ];
+  /** selbst verschuldete Verluste, der letzte mit Grund */
+  const failures = (mission: Mission) => {
+    const lost = mission.shots.filter((s) => s.fail);
+    return lost.length ? [h('p.why', null, h('b', null, `${lost.length > 1 ? `${lost.length} missiles failed` : lost[0]!.fail!.title}: `), lost.at(-1)!.fail!.why)] : [];
+  };
   const spark = (outcome: Outcome) => {
     flash.classList.remove('on');
     void flash.offsetWidth;
@@ -382,6 +387,7 @@ export function createHud(hooks: { camera(): void; photo(): void; quit(): void; 
       sheet.replaceChildren(
         h('h2', null, `${mission.ship.name} ${isLand(mission.ship.id) ? (sunk ? 'destroyed' : 'still standing') : sunk ? 'sunk' : 'escaped'}`),
         hitMap(mission) || '',
+        ...failures(mission),
         h('ul', null, line(isLand(mission.ship.id) ? 'Target' : 'Ship', pay.ship), line('Hits', pay.hits), line('Missiles left', pay.spare),
           ...pay.extra.filter((e) => e.coins < 0).map((e) => h('li.loss', null, h('span', null, e.label), h('b', null, `−${money(-e.coins)}`))),
           ...pay.extra.filter((e) => e.order).map((e) => carriedRow(e.label, `+${money(e.coins)}`)),
@@ -414,6 +420,7 @@ export function createHud(hooks: { camera(): void; photo(): void; quit(): void; 
       const { hits } = damage;
       const { speed, g, seconds, flown } = summary(tape);
       const { miss } = tape;
+      const fail = mission.shots.at(-1)?.fail;
       const loss = ship.hp - hp;
       delete root.dataset.flying;
       root.removeAttribute('data-nose');
@@ -422,7 +429,8 @@ export function createHud(hooks: { camera(): void; photo(): void; quit(): void; 
       const fact = (label: string, value: string) => h('li', null, h('span', null, label), h('b', null, value));
       sheet.className = 'sheet on card tape';
       sheet.replaceChildren(
-        h('h2', null, hits.length ? `Hit: ${zoneName(ship.id, hits.at(-1)!.zone).toLowerCase()}` : miss ? `Missed by ${coins(Math.max(1, yards(miss.distance)))} yd, ${miss.side}` : 'Lost'),
+        h('h2', null, fail ? fail.title : hits.length ? `Hit: ${zoneName(ship.id, hits.at(-1)!.zone).toLowerCase()}` : miss ? `Missed by ${coins(Math.max(1, yards(miss.distance)))} yd, ${miss.side}` : 'Lost'),
+        ...(fail ? [h('p.why', null, fail.why)] : []),
         strip(tape, before, ship.distance),
         h('ul', null,
           fact('Top speed', `${coins(knots(speed))} kn`), fact('Hardest turn', `${g.toFixed(1)} g`),

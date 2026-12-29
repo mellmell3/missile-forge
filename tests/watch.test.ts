@@ -327,6 +327,20 @@ test('Selbstlenkend: nur auf Feinde, Korvetten holen einzelne herunter, Salven k
   assert.ok(one < 0.3 && two > 0.6, `${one} ${two}`);
 });
 
+test('Schlecht gebaute Raketen kommen nie an und sagen, warum', () => {
+  for (const speed of [300, 1200]) {
+    const { s, c } = alone('heavy', 'boat', 3);
+    s.random = seeded(3);
+    until(s, () => away(c) < 3000);
+    designate(s, c.id, 'hostile');
+    const hp = c.hp;
+    fireAuto(s, c, { speed, agility: 45, wobble: 0, damage: 5000 }, 2, 'skim', { after: 0.3, text: 'Too bad.' });
+    until(s, () => !s.birds.length, 20);
+    assert.equal(c.hp, hp, `${speed} m/s`);
+    assert.equal(s.lines.filter((l) => l.code === 'lost' && l.text === 'Missile lost! Too bad.').length, 2);
+  }
+});
+
 test('Luftangriff braucht einen Feind und ist nur einmal da', () => {
   const { s, c } = alone('strobe', 'raid');
   until(s, () => !!c.mark);

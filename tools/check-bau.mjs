@@ -52,8 +52,23 @@ async function mouse() {
   const mid = await point(p, '.weight');
   await drag(mid, { x: mid.x, y: mid.y + 260 }, 'm3-abnehmen');
   assert.equal(await stack(p), 'nose-1 body-1 body-1 engine-1');
-  // antippen steckt an, dann mit der Leiste und den Tasten verschieben
-  await p.click('[data-part=charge-1]'); await p.waitForTimeout(400);
+  // ein Klick: Das Teil klebt am Zeiger, die Nähte leuchten, Esc legt es zurück
+  const glue = await middle(p, '[data-part=charge-1]');
+  await p.mouse.click(glue.x, glue.y); await p.mouse.move(mid.x, 130, { steps: 5 }); await p.waitForTimeout(150);
+  assert.equal(await p.evaluate(() => game.panel.builder.sticky), true);
+  await p.mouse.click(mid.x, 130);
+  assert.match(await p.textContent('.toast'), /joint/);
+  await p.keyboard.press('Escape');
+  assert.equal(await p.evaluate(() => game.panel.builder.holding), false);
+  assert.equal(await stack(p), 'nose-1 body-1 body-1 engine-1');
+  // ein zweiter Klick auf die Rakete steckt es an
+  await p.mouse.click(glue.x, glue.y); await p.mouse.move(mid.x, mid.y, { steps: 10 }); await p.waitForTimeout(350); await p.mouse.click(mid.x, mid.y); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => game.panel.builder.holding), false);
+  assert.match(await stack(p), /charge-1/);
+  await p.click('[aria-label="Undo"]');
+  // Doppelklick steckt gleich hinter das gewählte Teil, dann mit der Leiste und den Tasten verschieben
+  await p.evaluate(() => game.panel.builder.pick({ section: 0 }));
+  await p.dblclick('[data-part=charge-1]'); await p.waitForTimeout(400);
   assert.equal(await stack(p), 'nose-1 charge-1 body-1 body-1 engine-1');
   await p.screenshot({ path: '.shots/bau/m4-gewaehlt.png' });
   await p.click('.pick [aria-label="Move aft"]');
@@ -63,27 +78,28 @@ async function mouse() {
   assert.equal(await stack(p), 'nose-1 body-1 body-1 engine-1');
   // zu kurz für Delta und Ruder: bleibt, wie es ist
   await tab(p, 'Fins');
-  await p.click('[data-part=wing-2]');
+  await p.dblclick('[data-part=wing-2]');
   assert.equal(await p.textContent('.toast'), 'No room on the airframe');
   await tab(p, 'Airframe');
-  await p.click('[data-part=body-2]');
+  await p.evaluate(() => game.panel.builder.pick({ section: 0 }));
+  await p.dblclick('[data-part=body-2]');
   await tab(p, 'Fins');
-  await p.click('[data-part=wing-2]'); await p.waitForTimeout(400);
+  await p.dblclick('[data-part=wing-2]'); await p.waitForTimeout(400);
   assert.equal(await fins(p), 'wing-2 fin-1');
   const word = () => p.textContent('.balance b');
   for (let i = 0; i < 14 && (await p.isEnabled('.pick [aria-label="Move forward"]')); i++) await p.click('.pick [aria-label="Move forward"]');
-  assert.equal(await word(), 'unstable');
+  assert.match(await word(), /^stability [-−]/);
   await p.screenshot({ path: '.shots/bau/m5-zappelt.png' });
-  // ohne Spitze kein Start
+  // auch ohne Spitze darf man starten: selber schuld
   await p.click('[aria-label="Remove"]');
   await tab(p, 'Warhead');
-  await p.click('[data-part=nose-1]'); await p.waitForTimeout(300);
+  await p.dblclick('[data-part=nose-1]'); await p.waitForTimeout(300);
   await p.click('[aria-label="Remove"]'); await p.waitForTimeout(300);
-  assert.equal(await p.textContent('.workshop .go'), 'No warhead');
-  assert.ok(await p.isDisabled('.workshop .go'));
+  assert.match(await stack(p), /^body/);
+  assert.ok(await p.isEnabled('.workshop .go'));
   await p.reload(); await p.waitForSelector('#loading', { state: 'detached' });
-  assert.equal(await p.textContent('.workshop .go'), 'No warhead', 'Unfertiges bleibt nach dem Neuladen');
-  await p.click('[data-part=nose-4]'); await p.waitForTimeout(500);
+  assert.match(await stack(p), /^body/, 'Unfertiges bleibt nach dem Neuladen');
+  await p.dblclick('[data-part=nose-4]'); await p.waitForTimeout(500);
   assert.ok(await p.isEnabled('.workshop .go'));
   await p.screenshot({ path: '.shots/bau/m6.png' });
   await close();
@@ -99,8 +115,8 @@ async function staged() {
   await p.click('[data-extend]'); await p.waitForTimeout(250);
   assert.equal(await stack(p), 'nose-1 body-1 body-1 engine-1 split-1 body-1 engine-1');
   assert.equal(await p.locator('.stage:visible').count(), 2);
-  // in die hintere Stufe bauen: sie ist gewählt
-  await tab(p, 'Airframe'); await p.click('[data-part=ballast-1]'); await p.waitForTimeout(250);
+  // in die hintere Stufe bauen: hinter das gewählte Teil
+  await tab(p, 'Airframe'); await p.evaluate(() => game.panel.builder.pick({ section: 5 })); await p.dblclick('[data-part=ballast-1]'); await p.waitForTimeout(250);
   assert.match(await stack(p), /split-1 .*ballast-1.* engine-1$/);
   // kopieren mit D, rückgängig, wiederholen
   const n = (await design(p)).length;
@@ -110,9 +126,9 @@ async function staged() {
   await press('Meta+z');
   // Symmetrie für neue Kränze
   await press('Escape');
-  await press('x'); await press('x'); assert.equal(await p.textContent('.dock .wide:first-child b'), '3 ×');
+  for (let i = 0; i < 6 && (await p.textContent('.dock .wide:first-child b')) !== '3 ×'; i++) await press('x');
   await eval_(() => game.panel.builder.work(1));
-  await tab(p, 'Staging'); await p.click('[data-part=boost-1]'); await p.waitForTimeout(250);
+  await tab(p, 'Staging'); await p.dblclick('[data-part=boost-1]'); await p.waitForTimeout(250);
   assert.equal((await design(p)).flatMap((s) => s.fins).find((f) => f.id === 'boost-1').count, 3);
   await p.screenshot({ path: '.shots/bau/s1.png' });
   await press('Escape');
@@ -199,7 +215,9 @@ async function kits() {
   const a = await middle(p, '[data-kit="Spark stage"]');
   const { x, y } = await point(p, '.weight');
   await p.mouse.move(a.x, a.y); await p.mouse.down();
-  await p.mouse.move(x + 60, y + 8, { steps: 14 }); await p.waitForTimeout(350);
+  // unten durch bis zum hintersten Knoten
+  await p.mouse.move(x + 60, y + 240, { steps: 8 }); await p.waitForTimeout(700);
+  await p.mouse.move(706, y + 8, { steps: 10 }); await p.waitForTimeout(350);
   await p.screenshot({ path: '.shots/bau/k-ziehen.png' });
   await p.mouse.up(); await p.waitForTimeout(300);
   assert.equal(await stack(p), 'nose-1 body-1 engine-1 split-1 body-2 engine-1');
@@ -334,7 +352,7 @@ async function exact() {
   assert.equal((await design(p)).length, 0, 'leer bleibt leer');
   assert.ok(await p.isDisabled('.workshop .go'));
   const from = async (shelf, id, x, y) => { await tab(p, shelf); const c = await middle(p, `[data-part=${id}]`); await pull(c, { x, y }); };
-  await tab(p, 'Fins'); await p.click('[data-part=fin-1]');
+  await tab(p, 'Fins'); await p.dblclick('[data-part=fin-1]');
   assert.equal(await p.textContent('.toast'), 'No room on the airframe');
   await from('Propulsion', 'engine-2', 450, 400); assert.equal(await stack(p), 'engine-2');
   await from('Airframe', 'body-2', 450, 400); assert.equal(await stack(p), 'body-2 engine-2');
@@ -348,7 +366,7 @@ async function exact() {
   // Tank S antippen und gleich wieder wegwerfen: alles wie vorher
   await p.evaluate(() => game.build('1111'));
   const before = JSON.stringify(await p.evaluate(() => game.save.design));
-  await tab(p, 'Airframe'); await p.click('[data-part=body-1]'); await p.click('[aria-label="Remove"]');
+  await tab(p, 'Airframe'); await p.dblclick('[data-part=body-1]'); await p.click('[aria-label="Remove"]');
   assert.equal(JSON.stringify(await design(p)), before);
   await close();
   return `Anfassen: ${count} Teile bei drei Drehungen, von null gebaut`;

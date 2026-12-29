@@ -195,7 +195,10 @@ void main() {
   float t0 = (BASE - 0.55) / up;
   float t1 = min(TOP / up, t0 + 13.0);
   float stepLength = (t1 - t0) / float(STEPS);
-  float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  // echtes Rauschen: ein regelmässiges Muster sieht man vergrössert als Karo in dunklen Wolken
+  vec3 seed = fract(gl_FragCoord.xyx * vec3(0.1031, 0.1030, 0.0973));
+  seed += dot(seed, seed.yzx + 33.33);
+  float jitter = fract((seed.x + seed.y) * seed.z);
   float seen = 1.0;
   vec3 sum = vec3(0.0);
   // ohne Normieren: im Scheitel laufen alle Richtungen gleich zusammen
@@ -254,15 +257,20 @@ void main() {
 }
 `;
 
-/** Glättet das Korn der versetzten Schritte: Mittel über 3 × 3 Punkte */
+/** Glättet das Korn der versetzten Schritte: weiches Mittel über 5 × 5 Punkte */
 const SMOOTH_FRAGMENT = /* glsl */ `
 uniform sampler2D uImage;
 varying vec2 vUv;
 void main() {
-  vec2 texel = 0.75 / vec2(textureSize(uImage, 0));
-  gl_FragColor = 0.25 * (
-    texture2D(uImage, vUv + texel * vec2(-1.0, -1.0)) + texture2D(uImage, vUv + texel * vec2(1.0, -1.0)) +
-    texture2D(uImage, vUv + texel * vec2(-1.0, 1.0)) + texture2D(uImage, vUv + texel));
+  vec2 texel = 1.0 / vec2(textureSize(uImage, 0));
+  vec4 sum = vec4(0.0);
+  float all = 0.0;
+  for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+    float w = exp(-0.42 * float(x * x + y * y));
+    sum += w * texture2D(uImage, vUv + texel * vec2(x, y));
+    all += w;
+  }
+  gl_FragColor = sum / all;
 }
 `;
 

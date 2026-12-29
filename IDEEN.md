@@ -246,6 +246,13 @@ Lassen wir weg: Besatzung, Andocken, Landebeine, Fallschirme, Treibstoffleitunge
 189. Mondsonde wie 1964: einschlagen und bis zum letzten Bild Fernsehbilder senden
 190. Filmkapsel: der Aufklärungssatellit wirft seinen Film ab, ein Flugzeug fängt ihn am Fallschirm
 191. Sowjetischer Satellit piepst über dem Schiff, das Funkgerät hört mit
+192. Windkanal in der Werkstatt: Luft sichtbar an der Rakete entlang
+193. Frei bauen wie bei Kerbal: jedes Teil an jede Naht, auch Unsinn, Knoten leuchten, nichts wird korrigiert
+194. Echte Pannen: explodieren, überschlagen, wegdrehen, Flossen verbrennen, Blindgänger; danach steht da, warum
+195. Seitenstapel an Pylonen und Trennern, mit eigenen Tanks, Antrieben und Spitzen
+196. Treibstoffleitungen und Streben, die man selbst legt; ohne Strebe bricht es in der Kurve
+197. Viele neue Teile: Adapter, Mehrfach-Kupplungen, Träger, Kappen
+198. Startort in der Zentrale wählen: Hangar, Schiff oder Küste
 
 # Fahrplan: alles, Schritt für Schritt
 
@@ -282,8 +289,11 @@ Lassen wir weg: Besatzung, Andocken, Landebeine, Fallschirme, Treibstoffleitunge
 | 2.20 | Schichten mit Folgen: Warnschuss, Rückkehrer, Sturmnacht, Glocke (fertig) | 143, 151, 161, 170 |
 | 2.21 | Bremsklappen und Fotomodus (fertig) | 118, 124 |
 | 2.22 | Filmkapsel in der Luft fangen (fertig) | 190 |
+| 2.23 | Frei stecken und echte Pannen (fertig) | 193, 194 |
+| 2.24 | Seitenstapel, Leitungen, Streben, neue Teile | 195, 196, 197 |
+| 2.25 | Startort in der Zentrale | 198 |
 
-Noch nicht eingeplant: 6, 26, 27, 101, 121, 141, 169, 191.
+Noch nicht eingeplant: 6, 26, 27, 101, 121, 141, 169, 191, 192.
 Schon enthalten: 17 (Antriebe seit 1.3), 50 (Flugzeuge über die Forschung), 128 (Rakete vor jedem Schuss wählen, seit 2.11), 140 (Zentrale in 3D, seit 2.0).
 Nur fürs Handy, später ein eigenes Projekt: 4, 62, 70.
 Boris entscheidet später: 64 (braucht einen Server) und der Name (72 bis 75).

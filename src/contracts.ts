@@ -144,6 +144,8 @@ export interface Missile {
   brake(amount: number): void;
   /** Nächstes Stück abtrennen; hängt noch in der Rakete, bis es jemand in die Szene holt. null = nichts mehr übrig */
   shed(): Shed | null;
+  /** Zerlegt sich: jedes Rumpfteil mit seinen Flossen einzeln; danach ist die Rakete leer */
+  burst(): Shed[];
   /** Rest rückt langsam in die Mitte */
   settle(dt: number): void;
   /** Verkleidung weg: Ort, an den der Satellit gehört (from/to = vorn und hinten im Raum von holder). null = keine mehr da */
@@ -181,6 +183,8 @@ export interface Workshop {
   pull(x: number, y: number): void;
   /** Umstecken: Seitenansicht, base (Rakete ohne das Teil) bleibt stehen. extra = Platz für das Teil in Metern; null = fertig */
   hold(base: Design | null, extra?: number): void;
+  /** freie Nähte zeigen, in Metern ab der Spitze der gezeigten Rakete; on = Nummer der Naht, an der das Teil gerade sitzt */
+  joints(at: readonly number[], on?: number): void;
   /** Zeiger (CSS-Pixel) auf die Rakete umrechnen, beim Umstecken auf base */
   touch(x: number, y: number): Touch;
   /** CSS-Pixel je Meter Rakete */

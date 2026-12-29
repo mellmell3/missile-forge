@@ -5,7 +5,7 @@
 import {
   AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DirectionalLight, FogExp2, Group,
   HalfFloatType, HemisphereLight, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial,
-  NoBlending, OrthographicCamera, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Points, Raycaster, Scene, ShaderMaterial, SpotLight,
+  NoBlending, OrthographicCamera, PerspectiveCamera, PlaneGeometry, SphereGeometry, PMREMGenerator, Points, Raycaster, Scene, ShaderMaterial, SpotLight,
   SRGBColorSpace, Vector2, Vector3, WebGLRenderTarget, type Camera, type DataTexture, type Object3D, type Texture, type WebGLRenderer
 } from 'three';
 import type { CreateWorkshop, Module, Point, Workshop } from '../contracts.ts';
@@ -951,6 +951,17 @@ void main() {
     return mesh;
   });
 
+  // Knoten an den freien Nähten, solange ein Teil in der Hand ist
+  const knots = new InstancedMesh(own(new SphereGeometry(0.036, 20, 14)), own(new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, depthTest: false, depthWrite: false, fog: false })), 28);
+  knots.count = 0;
+  knots.renderOrder = 7;
+  knots.frustumCulled = false;
+  cradle.add(knots);
+  let nodes: readonly number[] = [];
+  let pulse = 0;
+  let taken = -1;
+  const [free1, taken1, spare] = [new Color(0.75, 1.25, 1.9), new Color(2.1, 1.35, 0.45), new Matrix4()];
+
   // Zustand
   let views: View[] = [];
   let shown: Design = [];
@@ -1152,6 +1163,16 @@ void main() {
       view.module.unfold(1 - Math.min(1, view.spread / 0.5));
       view.module.brake(Math.min(1, view.spread * 2.4));
     }
+    knots.count = still ? nodes.length : 0;
+    for (let i = 0; i < knots.count; i++) {
+      const big = i === taken ? 1.35 : 1 + 0.12 * Math.sin(pulse * 5);
+      knots.setMatrixAt(i, spare.makeScale(big, big, big).setPosition(0, 0, origin + nodes[i]!));
+      knots.setColorAt(i, i === taken ? taken1 : free1);
+    }
+    if (knots.count) {
+      knots.instanceMatrix.needsUpdate = true;
+      knots.instanceColor!.needsUpdate = true;
+    }
     cap();
     const ease = dt > 0 ? 1 - Math.exp(-dt / 0.08) : 1;
     smooth.weight += (origin + balance.weight - smooth.weight) * ease;
@@ -1242,6 +1263,10 @@ void main() {
       } else still = null;
       yawSpeed = pitchSpeed = 0;
     },
+    joints(at, on = -1) {
+      nodes = at.slice(0, 28);
+      taken = on;
+    },
     touch(x, y) {
       const from = still ? anchor - layout(still).hull[0] : origin;
       const long = Math.max(1, still ? layout(still).length : length);
@@ -1321,6 +1346,7 @@ void main() {
     },
     update(time, dt) {
       const step = clamp(dt, 0, 0.1);
+      pulse = time;
       if (step > 0) {
         if (still) {
           yaw += (side - yaw) * (1 - Math.exp(-step / 0.09));

@@ -91,7 +91,7 @@ const PARTS = {
     await p.keyboard.press('Escape');
     // im Versuchsbau frei, bestellen geht nicht: der Knopf zeigt das Flaggschiff
     await p.evaluate("game.swapBench('protos')");
-    await p.locator('.card[data-part="nose-13"]:visible').click();
+    await p.locator('.card[data-part="nose-13"]:visible').dblclick();
     assert.equal(await p.getByRole('button', { name: 'Capture', exact: true }).count(), 1);
     await p.getByRole('button', { name: 'Capture', exact: true }).click();
     assert.equal(await p.locator('.seachart .area h2').textContent(), 'North Atlantic');
@@ -110,7 +110,7 @@ const PARTS = {
     assert.deepEqual(s.flags, { ocean: 1 });
     await p.evaluate("game.toWorkshop(); game.swapBench('missiles')");
     assert.notEqual(await p.locator('.card[data-part="nose-13"]:visible .tag').innerText(), 'Grey Wolf');
-    await p.locator('.card[data-part="nose-13"]:visible').click();
+    await p.locator('.card[data-part="nose-13"]:visible').dblclick();
     assert.equal((await saved(p, 'design')).design[0].id, 'nose-13');
     // zweites Mal: keine zweite Beute
     await p.evaluate("game.boss('ocean')");

@@ -4,7 +4,7 @@ import { hitsFor } from '../core/mission.ts';
 import { punch } from '../core/damage.ts';
 import { DUTIES, levelOf } from '../core/duties.ts';
 import { parseOrder, reward, wording } from '../core/orders.ts';
-import { missing, statsOf } from '../core/design.ts';
+import { grounded, statsOf, verdict } from '../core/design.ts';
 import {
   ask, away, BASIC_GEAR, callStrike, canAsk, clock, contactById, cpa, designate, domain, EMITTER_NAMES, fireAuto, fireBow, fireFish, fireSam, fireShore, headingOf, holdBow, holdFire, holdShore, inAir, inbound, launchChaff, live, lureFor, menace, newWatch, PASS, reachOf, review,
   setRadar, soundQuarters, speedOf, stepWatch, title, trend, turnShip, ZONE,
@@ -286,7 +286,7 @@ export function createCentral(hooks: Hooks): Central {
       return drawDesk();
     }
     if (battery.mode === 'manual') return hooks.fire(c);
-    fireAuto(watch, c, stats(), battery.salvo, battery.profile);
+    fireAuto(watch, c, stats(), battery.salvo, battery.profile, verdict(save.design));
     drawDesk();
   };
 
@@ -321,7 +321,7 @@ export function createCentral(hooks: Hooks): Central {
   const fit = () => {
     const b = goal();
     const hits = hitsFor(b.ship.hp, punch(stats(), b.ship));
-    return { reach: reach(), far: reach() >= b.range, hits, strong: hits <= b.hits, ready: !missing(save.design) };
+    return { reach: reach(), far: reach() >= b.range, hits, strong: hits <= b.hits, ready: !grounded(save.design) };
   };
   const setMode = (next: Central['mode']) => {
     mode = next;
@@ -336,7 +336,7 @@ export function createCentral(hooks: Hooks): Central {
     const duty = watch.duty;
     const f = fit();
     const b = goal();
-    const lack = missing(save.design);
+    const lack = grounded(save.design);
     drawOrder(room.order, watch, level, f, save.sats);
     drawCard(room.card, watch);
     void drawIntel(room.intel, watch, hooks.pictures(), save.sats);
@@ -395,7 +395,7 @@ export function createCentral(hooks: Hooks): Central {
       }, s.fish.name, list.length > 1 && icons.right()));
   };
   const begin = () => {
-    if (!watch || missing(save.design)) return;
+    if (!watch || grounded(save.design)) return;
     setMode('radar');
     strip.replaceChildren(...consoleParts);
     drawHead();

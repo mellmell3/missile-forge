@@ -189,7 +189,7 @@ export interface Contact extends Spot {
 }
 export type Code =
   | 'new' | 'friend' | 'civil' | 'none' | 'claim' | 'auth' | 'quiet' | 'roger' | 'turning' | 'faster' | 'flees' | 'sighted' | 'esm' | 'vampire'
-  | 'chaff' | 'decoyed' | 'splash' | 'struck' | 'birds' | 'intercept' | 'miss' | 'hit' | 'sunk' | 'order' | 'info' | 'strobe' | 'quarters' | 'zebra' | 'convoy' | 'sonar' | 'riser' | 'echo' | 'torpedo' | 'bow' | 'holds';
+  | 'chaff' | 'decoyed' | 'splash' | 'struck' | 'lost' | 'birds' | 'intercept' | 'miss' | 'hit' | 'sunk' | 'order' | 'info' | 'strobe' | 'quarters' | 'zebra' | 'convoy' | 'sonar' | 'riser' | 'echo' | 'torpedo' | 'bow' | 'holds';
 export interface Line {
   t: number;
   /** Kontakt, 0 = keiner */
@@ -207,7 +207,7 @@ export interface Vampire extends Spot { id: number; from: number; start: Spot; a
 /** Torpedo auf ein Schiff im Konvoi */
 export interface Runner { from: number; target: number; at: number; time: number }
 /** eigene selbstlenkende Rakete */
-export interface Bird extends Spot { target: number; at: number; speed: number; chance: number; damage: number; /** Wirkung der Spitze */ effect?: Effect; salvo: number; done: boolean; /** aus unserem Werfer, vom Träger, gegen Flugzeuge, von der Küste oder Raketentorpedo */ kind: 'bird' | 'strike' | 'sam' | 'shore' | 'torp'; /** Torpedo: Ort, wo er eintaucht, und wann das war */ aim?: Spot; wet?: number; /** Täuschblasen beim Eintauchen in der Nähe */ lured?: boolean; /** Störsender und Tarnhaut: Anteil der Abwehr, der danebengeht */ slip: number }
+export interface Bird extends Spot { target: number; at: number; speed: number; chance: number; damage: number; /** geht wegen ihrer Bauart von selbst verloren: wann und warum */ flaw?: { at: number; text: string }; /** Wirkung der Spitze */ effect?: Effect; salvo: number; done: boolean; /** aus unserem Werfer, vom Träger, gegen Flugzeuge, von der Küste oder Raketentorpedo */ kind: 'bird' | 'strike' | 'sam' | 'shore' | 'torp'; /** Torpedo: Ort, wo er eintaucht, und wann das war */ aim?: Spot; wet?: number; /** Täuschblasen beim Eintauchen in der Nähe */ lured?: boolean; /** Störsender und Tarnhaut: Anteil der Abwehr, der danebengeht */ slip: number }
 /** Gefechtsalarm: erst Schotten zu, dann eine Weile voll da, dann müde */
 export interface Quarters { state: 'off' | 'setting' | 'set' | 'tired'; until: number; since: number }
 export const QUARTERS = { set: 5, hold: 60, rest: 35 };
@@ -728,6 +728,8 @@ export function designate(s: Watch, id: number, tag: Tag): boolean {
   c.tag = tag;
   return true;
 }
+/** So lange schiebt die Startstufe, bevor der eigene Antrieb zündet */
+const RAIL = 2;
 export function setRadar(s: Watch, on: boolean): void {
   if (s.radiating === on) return;
   s.radiating = on;
@@ -1133,6 +1135,11 @@ function fly(s: Watch, b: Bird, dt: number): void {
   }
   const d = Math.hypot(c.x - b.x, c.z - b.z);
   const way = b.speed * dt;
+  // eine Fehlkonstruktion kommt nie an, auch nicht auf kurze Distanz
+  if (b.flaw && (s.time >= b.flaw.at || d <= way)) {
+    b.done = true;
+    return say(s, b.target, 'cic', 'lost', `Missile lost! ${b.flaw.text}`, 'bad');
+  }
   if (d > way) {
     b.x += ((c.x - b.x) / d) * way;
     b.z += ((c.z - b.z) / d) * way;
@@ -1460,13 +1467,13 @@ export const PROFILES: Record<Profile, { speed: number; damage: number; /** Ante
   dive: { speed: 0.8, damage: 1.35, slip: 0, storm: 0 }
 };
 /** selbstlenkende Raketen, eine oder mehrere */
-export function fireAuto(s: Watch, c: Contact, stats: { speed: number; agility: number; wobble: number; damage: number; seek?: number; fuze?: number; jam?: number; sneak?: number; effect?: Effect; hunts?: true }, salvo: number, profile: Profile = 'skim'): void {
+export function fireAuto(s: Watch, c: Contact, stats: { speed: number; agility: number; wobble: number; damage: number; seek?: number; fuze?: number; jam?: number; sneak?: number; effect?: Effect; hunts?: true }, salvo: number, profile: Profile = 'skim', flaw: { after: number; text: string } | null = null): void {
   opened(c);
   const p = PROFILES[profile];
   const chance = Math.max(0.1, hitChance(stats, c.ship, s.gear.aim, c.emits === 'none') - (s.duty.rough ? p.storm : 0));
   const damage = domain(c) !== 'sea' ? stats.damage : punch(stats, shipById(c.ship as ShipId));
   for (let i = 0; i < salvo; i++) {
-    s.birds.push({ target: c.id, x: 0, z: 0, at: s.time, speed: stats.speed * 3.2 * p.speed, chance, damage: damage * p.damage, ...(stats.effect && { effect: stats.effect }), salvo: i + 1, done: false, kind: 'bird', slip: 1 - (stats.effect === 'torpedo' ? 0.4 : 1) * (1 - (stats.jam ?? 0)) * (1 - (stats.sneak ?? 0) * 0.45) * (1 - p.slip) });
+    s.birds.push({ target: c.id, x: 0, z: 0, at: s.time, speed: stats.speed * 3.2 * p.speed, chance, damage: damage * p.damage, ...(stats.effect && { effect: stats.effect }), salvo: i + 1, done: false, kind: 'bird', slip: 1 - (stats.effect === 'torpedo' ? 0.4 : 1) * (1 - (stats.jam ?? 0)) * (1 - (stats.sneak ?? 0) * 0.45) * (1 - p.slip), ...(flaw && { flaw: { at: s.time + RAIL + flaw.after, text: flaw.text } }) });
     s.birds.at(-1)!.speed *= 1 - i * 0.05;
   }
   s.missiles -= salvo;

@@ -23,15 +23,16 @@ test('Jede Stufe und jedes Teil lässt sich speichern und kommt nach dem Laden g
 });
 test('Ist etwas falsch, fällt nur diese Baugruppe weg; fehlende Teile bleiben als Entwurf', () => {
   const save = newSave();
-  const raw = { ...save, kits: [{ name: 'A', design: [{ id: 'body-1' }] }, { name: 'B', design: [{ id: 'engine-3' }] }, { name: '', design: [{ id: 'body-1' }] }, 7, { name: 'C', design: [] }, { name: 'D', design: [{ id: 'split-1' }, { id: 'split-1' }] }] };
+  const raw = { ...save, kits: [{ name: 'A', design: [{ id: 'body-1' }] }, { name: 'B', design: [{ id: 'engine-3' }] }, { name: '', design: [{ id: 'body-1' }] }, 7, { name: 'C', design: [] }, { name: 'D', design: [{ id: 'body-1' }, { id: 'nose-1' }] }] };
   assert.deepEqual(parseSave(JSON.stringify(raw)).kits.map((k) => k.name), ['A', 'B']);
   assert.deepEqual(lacking(design('nose-1 engine-3[steel]'), save), ['engine-3', 'steel']);
   const { kits: _, rocketKits: __, ...old } = save;
   assert.deepEqual(parseSave(JSON.stringify(old)), save, 'älterer Spielstand ohne Baugruppen');
 });
-test('Ein Bauplan darf weiterhin nicht mit einem Trennring beginnen', () => {
+test('Mit einem Trennring darf eine Kampfrakete beginnen, eine Trägerrakete nicht', () => {
   const owned = PARTS.map((p) => p.id);
-  assert.equal(parseDesign([{ id: 'split-1' }, { id: 'body-1' }], owned), null);
+  assert.equal(parseDesign([{ id: 'split-1' }, { id: 'body-1' }], owned)?.length, 2);
+  assert.equal(parseDesign([{ id: 'ring-1' }, { id: 'tank-1' }], owned, [], true), null);
   assert.equal(parseDesign([{ id: 'split-1' }, { id: 'body-1' }], owned, [], false, true)?.length, 2);
 });
 test('Einsetzen: untere Stufe hinten dran, vorderste Stufe löst die alte ab, Flossen kommen mit', () => {

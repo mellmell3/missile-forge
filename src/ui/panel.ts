@@ -3,7 +3,7 @@ import type { Workshop } from '../contracts.ts';
 import { cleanName, type Craft, design as planOf, kitName, lacking, wareName, NAME_MAX, ROCKETS, silhouette, STOCK } from '../core/blueprint.ts';
 import { regionById, type RegionId } from '../core/regions.ts';
 import { readShared, shareText } from '../core/share.ts';
-import { balanceOf, itemAt, legsOf, lengthOf, missing, partsIn, report, stagesOf, statsOf, STARTER, type Design, type Leg } from '../core/design.ts';
+import { balanceOf, grounded, itemAt, legsOf, lengthOf, missing, partsIn, report, stagesOf, statsOf, STARTER, verdict, type Design, type Issue, type Leg } from '../core/design.ts';
 import { ARMOR, punch } from '../core/damage.ts';
 import { hitsFor } from '../core/mission.ts';
 import {
@@ -19,6 +19,7 @@ import { DAILY, parseOrder, reward, RULES, type Order } from '../core/orders.ts'
 import { checked, parseContract, specText, wildCraft, wildName } from '../core/contracts.ts';
 import { reachOf } from '../core/watch.ts';
 import { SITES, siteById, spinOf } from '../core/sites.ts';
+import { TITLES } from '../core/faults.ts';
 import { courseOf, figuresOf, goalOf, needFor, payloadOf, rocketMissing, rocketReport, SCALE, type Burn } from '../core/rocket.ts';
 import { circle } from '../core/ascent.ts';
 import { BONUS, isSat, SERVICE } from '../core/satellites.ts';
@@ -92,7 +93,6 @@ interface Hooks {
   sound(): void;
   heard(kind: 'mount' | 'coins' | 'click'): void;
 }
-const MOODS = { wild: 'unstable', calm: 'stable', stiff: 'sluggish' } as const;
 type Piece = { readonly id: PartId } & Trim;
 
 export function createPanel(hooks: Hooks): Panel {
@@ -105,7 +105,13 @@ export function createPanel(hooks: Hooks): Panel {
   /** angesehener Startplatz; gestartet wird nur von einem eigenen */
   let place = SITES.findIndex((x) => x.id === save.site);
   const site = () => SITES[place]!;
-  const check = space ? (d: Design) => rocketReport(d, site()) : report;
+  /** Rat des Ingenieurs. Bei Kampfraketen sagt er nur etwas, wenn man ihn fragt */
+  const advice = (d: Design): Issue[] => {
+    const list = report(d);
+    const v = verdict(d);
+    return v && !list.some((i) => i.level === 'stop') ? [{ level: 'stop', spot: { section: v.section }, text: TITLES[v.cause] }, ...list] : list;
+  };
+  const check = space ? (d: Design) => rocketReport(d, site()) : advice;
   const unfit = space ? (d: Design) => rocketMissing(d, site()) : missing;
   let shelf: Shelf | 'kits' = 'nose';
   let wanted = '';
@@ -230,7 +236,7 @@ export function createPanel(hooks: Hooks): Panel {
     toastTimer = window.setTimeout(() => (toast.hidden = true), 2600);
   };
   const builder = createBuilder({
-    save, desk, workshop: hooks.workshop, canvas: hooks.canvas, open: hooks.open, changed: hooks.changed, heard: hooks.heard, note,
+    save, desk, free: !space, workshop: hooks.workshop, canvas: hooks.canvas, open: hooks.open, changed: hooks.changed, heard: hooks.heard, note,
     draw: () => draw()
   });
 
@@ -394,16 +400,18 @@ export function createPanel(hooks: Hooks): Panel {
           h('b', { style: `width:${Math.min(100, low * 100)}%` }),
           need ? h('u', { style: `left:${Math.min(100, (need / max) * 100)}%` }) : null));
     }));
-    const issues = check(builder.shown);
+    const issues = space ? check(builder.shown) : [];
+    const empty = !builder.shown.length;
     const stop = issues.find((i) => i.level === 'stop');
-    const { mood } = balanceOf(builder.shown);
+    const { mood, margin } = balanceOf(builder.shown);
     const f = space ? figuresOf(builder.shown, site()) : null;
     const mass = space ? f?.mass ?? 0 : balanceOf(builder.shown).mass;
-    balance.dataset.mood = stop ? 'lack' : space ? (issues.length ? 'wild' : 'calm') : mood;
+    // frei gebaut: nur Zahlen, kein Urteil
+    balance.dataset.mood = stop ? 'lack' : space && issues.length ? 'wild' : 'calm';
     balance.replaceChildren(h('i'), h('span', null, `${coins(pounds(mass))} lb · ${space ? feet(lengthOf(builder.shown) * SCALE).toFixed(0) : feet(lengthOf(builder.shown)).toFixed(1)} ft`),
-      h('b', null, stop?.text ?? (space ? (f && f.dv < f.need ? payloadOf(builder.shown)?.range ? 'short of the area' : 'short of orbit' : 'ready') : MOODS[mood])));
-    testButton.hidden = space || proto || !!stop;
-    const off = !!stop || !markers || space || hooks.workshop.apart;
+      h('b', null, stop?.text ?? (space ? (f && f.dv < f.need ? payloadOf(builder.shown)?.range ? 'short of the area' : 'short of orbit' : 'ready') : empty ? 'empty' : `stability ${margin.toFixed(1)}`)));
+    testButton.hidden = space || proto || empty;
+    const off = !!stop || empty || !markers || space || hooks.workshop.apart;
     for (const el of [weight, air]) el.hidden = off;
     const { focus } = { focus: peek ?? (builder.spot ? null : builder.stage) };
     hooks.workshop.focus(focus !== null && stagesOf(builder.shown).length > 1 ? focus : null);
@@ -633,7 +641,7 @@ export function createPanel(hooks: Hooks): Panel {
       return h('button.card', {
         type: 'button', 'data-part': part.id, 'data-on': on ? '' : undefined, 'data-view': viewed ? '' : undefined,
         'data-off': owned ? undefined : '', 'data-locked': locked ? '' : undefined, onpointerdown: press(part.id), onpointerenter: read(part.id), onpointerleave: () => { leaflet.hidden = true; },
-        onclick: () => { if (!pulled) locked ? (part.loot ? hooks.chart(part.loot) : hooks.research(tech.id)) : builder.tap(part.id); }
+        onclick: (e: MouseEvent) => { if (!pulled) locked ? (part.loot ? hooks.chart(part.loot) : hooks.research(tech.id)) : builder.tap(part.id, e.detail > 0 && (e as PointerEvent).pointerType !== 'touch' ? e : undefined); }
       }, thumbs[part.id] ? h('img', { src: thumbs[part.id], alt: '', draggable: 'false' }) : h('span.blank'), h('strong', null, part.name), tag);
     }), ...(list.length || kitCards.length ? [] : [h('p.none', null, wanted ? 'No such part' : 'Select a part or a stage and save it here')]));
   };
@@ -651,7 +659,7 @@ export function createPanel(hooks: Hooks): Panel {
     }
     const plan = (name: string, d: Design, noteText: string, own: boolean) => {
       const lack = lacking(d, save);
-      const s = space || missing(d) ? null : statsOf(d);
+      const s = space || !d.length ? null : statsOf(d);
       const f = space ? figuresOf(d) : null;
       return h('li', { 'data-off': lack.length ? '' : undefined },
         h('button.plan', {
@@ -706,12 +714,13 @@ export function createPanel(hooks: Hooks): Panel {
   };
 
   const drawDock = () => {
-    const issues = check(builder.shown);
+    const issues = space ? check(builder.shown) : [];
     markButton.hidden = space;
     const stop = issues.filter((i) => i.level === 'stop').length;
     ringButton.replaceChildren(icons.ring(), h('span', null, 'Symmetry'), h('b', null, builder.ring ? `${builder.ring} ×` : 'auto'));
     snapButton.replaceChildren(icons.snap(), h('span', null, 'Snap'), h('b', null, builder.snap ? 'on' : 'off'));
     markButton.replaceChildren(icons.radar(), h('span', null, 'Balance'), h('b', null, markers ? 'on' : 'off'));
+    if (!space) return void reportButton.replaceChildren(icons.check(), h('span', null, 'Advice'), h('b', null, 'ask'));
     reportButton.replaceChildren(icons.check(), h('span', null, 'Report'), h('b', { 'data-level': stop ? 'stop' : issues.length ? 'warn' : 'good' }, issues.length ? String(issues.length) : 'ok'));
   };
 
@@ -826,7 +835,7 @@ export function createPanel(hooks: Hooks): Panel {
     if (space) return drawOrbit();
     drawPlane();
     const duty = hooks.duty();
-    const lack = missing(desk.design);
+    const lack = grounded(desk.design);
     if (proto) {
       const { price, tech, loot } = hooks.order();
       centralButton.replaceChildren(loot ? 'Capture' : tech ? 'Research' : price ? 'Order' : 'Build');

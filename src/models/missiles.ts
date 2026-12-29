@@ -2629,6 +2629,32 @@ export const createMissile: CreateMissile = (design) => {
         }
       };
     },
+    burst() {
+      const all = pieces;
+      pieces = [];
+      const parts = [...new Set(all.map((p) => p.section))].sort((a, b) => a - b);
+      return parts.map((section) => {
+        const gone = all.filter((p) => p.section === section);
+        const { length: long } = sectionOf(design[section]!);
+        const part = new Group();
+        part.name = 'shed';
+        part.position.z = front + starts[section]! + long / 2;
+        stack.add(part);
+        for (const p of gone) {
+          p.module?.setThrust(0, 0);
+          p.group.position.z -= part.position.z;
+          part.add(p.group);
+        }
+        return {
+          group: part, length: long, side: false,
+          fling: () => {},
+          dispose() {
+            part.removeFromParent();
+            gone.forEach((p) => p.module?.dispose());
+          }
+        };
+      });
+    },
     settle(dt) {
       shift += ((length - tail) / 2 - shift) * (1 - Math.exp(-dt / 0.7));
       stack.position.z = shift;
