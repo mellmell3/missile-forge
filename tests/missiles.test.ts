@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COLORS, finPart, isFin, PARTS, sectionOf, type SectionId, type Trim } from '../src/core/parts.ts';
+import { COLORS, finPart, isFin, METALS, PARTS, sectionOf, type Metal, type SectionId, type Trim } from '../src/core/parts.ts';
 import { hasFlame, partShapes, RADIUS } from '../src/models/missiles.ts';
 
 const sizes = (id: string): number[] => {
@@ -61,6 +61,6 @@ test('Lack: Werk bleibt gleich, Farbe und Muster landen auf der Hülle, Schraube
     const all = COLORS.slice(1).map((_, i) => sum({ color: i + 1 }).painted);
     for (const n of all) assert.ok(n > 250, `${id}: nur ${n} Punkte lackiert`);
     assert.ok(sum({ wrap: 2 }).wrapped > 250, id);
-    for (const metal of ['steel', 'carbon'] as const) assert.ok(sum({ metal }).painted > 250, `${id} ${metal}`);
+    for (const metal of Object.keys(METALS) as Metal[]) assert.ok(sum({ metal }).painted > 250, `${id} ${metal}`);
   }
 });

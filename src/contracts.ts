@@ -31,7 +31,7 @@ export interface Environment {
 }
 export type CreateEnvironment = (renderer: WebGLRenderer, scene: Scene) => Environment;
 
-export type EmitterKind = 'fire' | 'smoke' | 'trail' | 'steam';
+export type EmitterKind = 'fire' | 'smoke' | 'trail' | 'steam' | 'flare';
 export interface Emitter {
   /** Weltposition, jeden Frame vom Besitzer gesetzt */
   position: Vector3;
@@ -54,6 +54,8 @@ export interface Fx {
   /** Trümmer fliegen im Bogen und klatschen ins Wasser */
   debris(at: Vector3, count: number, size: number, spread: number): void;
   sparks(at: Vector3, count: number, speed: number): void;
+  /** Wolke glitzernder Metallstreifen, sinkt langsam */
+  chaff(at: Vector3): void;
   emitter(kind: EmitterKind, size: number): Emitter;
   /** Leuchtspur mit fester Flugzeit; heavy = grosses Geschütz */
   tracer(at: Vector3, velocity: Vector3, life: number, heavy: boolean): void;

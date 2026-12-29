@@ -2,7 +2,7 @@ import { cleanName, type Craft } from './blueprint.ts';
 import { fromLoadout, parseDesign, STARTER, type Design } from './design.ts';
 import { METALS, PARTS, partById, type Metal, type PartId } from './parts.ts';
 import { DUTIES } from './duties.ts';
-import { earned, FIRSTS, implied, knows, techOf, techOfMetal, watchScience, withNeeds, type Progress } from './research.ts';
+import { earned, FIRSTS, implied, knows, paidFor, techOf, techOfMetal, watchScience, withNeeds, type Progress } from './research.ts';
 import { SHIPS, shipById, type ShipId } from './ships.ts';
 
 export type Steering = 'finger' | 'tilt';
@@ -99,8 +99,7 @@ export function parseSave(text: string | null): Save {
     save.grades = list.slice(0, bad < 0 ? undefined : bad) as number[];
   }
   // Gekauftes bleibt immer benutzbar: es gilt als erforscht, samt allem davor
-  const known = Array.isArray(raw.tech) ? raw.tech.map(String) : [];
-  save.tech = withNeeds([...known, ...implied(save.owned, save.metals, [save.design, ...(Array.isArray(raw.tech) ? [] : save.crafts.map((c) => c.design))])]);
+  save.tech = Array.isArray(raw.tech) ? withNeeds([...raw.tech.map(String), ...paidFor(save.owned, save.metals)]) : implied(save.owned, save.metals, [save.design, ...save.crafts.map((c) => c.design)]);
   save.science = Array.isArray(raw.tech) ? count(raw.science) : earned(save.sunk, save.grades);
   if (Array.isArray(raw.firsts)) save.firsts = FIRSTS.filter((f) => (raw.firsts as unknown[]).includes(f.id)).map((f) => f.id);
   if (raw.steering === 'tilt') save.steering = 'tilt';

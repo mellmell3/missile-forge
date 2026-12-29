@@ -156,6 +156,7 @@ function simpleFx(scene: Scene): Fx & { step(dt: number): void } {
       for (let i = 0; i < 40; i++) add(0, at, size * 0.7, size, 0.9, size * 0.7, size * 0.5);
       for (let i = 0; i < 24; i++) add(1, at, size * 0.8, size * 0.6, 3, size * 0.35, size * 0.5);
     },
+    chaff() {},
     splash(at, h) {
       for (let i = 0; i < 14; i++) add(2, at, h * 0.16, h * 0.2, 1, h * 0.3, h * 1.1, 9.8 * 0.6);
     },

@@ -1,6 +1,8 @@
 /** Raketenteile. Alles erfunden, nur Spielwerte. */
 
 /** Fach im Regal der Werkstatt */
+import type { Bait } from './lures.ts';
+
 export type Shelf = 'nose' | 'body' | 'wings' | 'engine' | 'stage';
 export const SHELVES: readonly Shelf[] = ['nose', 'body', 'wings', 'engine', 'stage'];
 export const SHELF_NAMES: Record<Shelf, string> = { nose: 'Warhead', body: 'Airframe', wings: 'Fins', engine: 'Propulsion', stage: 'Staging' };
@@ -76,6 +78,8 @@ export interface SectionPart extends Common {
   turn?: number;
   /** Sucher: lenkt selbst mit, 0…1, und ab welcher Entfernung in m */
   seek?: number;
+  /** womit Schiffe diesen Suchkopf täuschen */
+  bait?: Bait;
   lock?: number;
   /** Störsender: Anteil der Flak, der danebengeht */
   jam?: number;
@@ -120,8 +124,8 @@ export const PARTS: readonly Part[] = [
   { id: 'charge-3', shelf: 'body', kind: 'charge', name: 'Charge L', price: 2200, mass: 205, drag: 0.04, length: 1.2, damage: 165, steps: [0, 3] },
   { id: 'brain-1', shelf: 'body', kind: 'brain', name: 'Guidance', price: 600, mass: 18, drag: 0.02, length: 0.36 },
   { id: 'ballast-1', shelf: 'body', kind: 'ballast', name: 'Ballast', price: 40, mass: 60, drag: 0.01, length: 0.2 },
-  { id: 'seek-1', shelf: 'body', kind: 'seek', name: 'Heat Seeker', price: 700, mass: 16, drag: 0.02, length: 0.32, seek: 0.3, lock: 900 },
-  { id: 'seek-2', shelf: 'body', kind: 'seek', name: 'Radar Seeker', price: 1500, mass: 26, drag: 0.02, length: 0.44, seek: 0.5, lock: 1500 },
+  { id: 'seek-1', shelf: 'body', kind: 'seek', name: 'Heat Seeker', price: 700, mass: 16, drag: 0.02, length: 0.32, seek: 0.3, lock: 900, bait: 'flare' },
+  { id: 'seek-2', shelf: 'body', kind: 'seek', name: 'Radar Seeker', price: 1500, mass: 26, drag: 0.02, length: 0.44, seek: 0.5, lock: 1500, bait: 'chaff' },
   { id: 'seek-3', shelf: 'body', kind: 'seek', name: 'Image Seeker', price: 3000, mass: 13, drag: 0.02, length: 0.32, seek: 0.75, lock: 2200 },
   { id: 'seek-4', shelf: 'body', kind: 'seek', name: 'Network Link', price: 5200, mass: 9, drag: 0.02, length: 0.28, seek: 1, lock: 9000 },
   { id: 'jam-1', shelf: 'body', kind: 'jam', name: 'Jammer', price: 1800, mass: 32, drag: 0.03, length: 0.46, jam: 0.35 },
@@ -168,8 +172,8 @@ export const LORE: Record<PartId, readonly [year: number, about: string]> = {
   'charge-3': [1968, 'Extra explosive, wound casing. Very heavy.'],
   'brain-1': [1953, 'Gyros and tubes. Calms a nervous missile, turns tighter.'],
   'ballast-1': [1944, 'Steel discs. Moves the center of mass.'],
-  'seek-1': [1959, 'Looks for hot exhausts. Helps you steer in the last half mile.'],
-  'seek-2': [1970, 'Small radar dish. Finds the ship from farther out.'],
+  'seek-1': [1959, 'Looks for hot exhausts. Flares fool it.'],
+  'seek-2': [1970, 'Finds the ship from farther out. Chaff fools it.'],
   'seek-3': [1994, 'Camera and computer. Recognizes the ship and holds on.'],
   'seek-4': [2011, 'Talks to ships and satellites. Flies itself from launch.'],
   'jam-1': [1977, 'Confuses enemy fire control. More flak goes wide.'],
@@ -288,6 +292,8 @@ export interface Stats {
   soft: number;
   /** Sucher: lenkt selbst mit (0…1), ab dieser Entfernung in m */
   seek?: number;
+  /** womit Schiffe diesen Suchkopf täuschen */
+  bait?: Bait;
   lock?: number;
   /** Anteil Flak, der danebengeht, und wie spät das Radar die Rakete sieht (0…1) */
   jam?: number;

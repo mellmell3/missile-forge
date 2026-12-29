@@ -8,6 +8,7 @@ import {
   type Design, type Fin, type Loose, type Placed, type Section, type Spot
 } from '../core/design.ts';
 import { angleOf, cleanTrim, finPart, isFin, METALS, partById, ringOf, RINGS, TURN_STEP, type FinId, type Metal, type PartId, type Trim } from '../core/parts.ts';
+import { knows, techOf } from '../core/research.ts';
 import { buy, buyMetal, type Save } from '../core/save.ts';
 
 import { typing } from './dom.ts';
@@ -406,8 +407,8 @@ export function createBuilder(hooks: Hooks): Builder {
     take(id, e) {
       if (hold) return;
       if (!save.owned.includes(id)) {
-        if (preview !== id) builder.tap(id);
-        return hooks.note('Buy it first');
+        if (preview !== id && knows(save, techOf(id))) builder.tap(id);
+        return hooks.note(knows(save, techOf(id)) ? 'Buy it first' : 'Research it first');
       }
       // Spitze und Antrieb gibt es je Stufe nur einmal: das alte Teil bleibt, bis das neue einrastet
       grab(isFin(id) ? { id, ...(ring && cleanTrim(id, { count: ring })) } : [{ id, ...heir(save.design, id), fins: [] }], save.design, e);

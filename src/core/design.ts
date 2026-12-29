@@ -466,7 +466,7 @@ function measure(design: Design, from: number, side?: 'boost' | 'pod'): Stats {
     agility: Math.round(AGILE * Math.tanh(agility / AGILE)),
     wobble: clamp((CALM - margin - (smart ? 0.9 : 0)) / 1.8, 0, 1),
     soft: Math.round((soft / area) * 100) / 100,
-    ...(eye && { seek: eye.seek!, lock: eye.lock! }),
+    ...(eye && { seek: eye.seek!, lock: eye.lock!, ...(eye.bait && { bait: eye.bait }) }),
     ...(quiet < 1 && { jam: Math.round((1 - quiet) * 100) / 100 }),
     ...(sneak && { sneak: Math.round((sneak / area) * 100) / 100 })
   };

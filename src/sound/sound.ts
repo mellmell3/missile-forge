@@ -7,7 +7,7 @@ import type { Creak, Cue } from '../core/aboard.ts';
 import { LOOPS, distant, levels, type LoopName, type Scene, type Voice } from './mix.ts';
 import type { ClipName } from './recipes.ts';
 
-export type Tap = 'click' | 'mount' | 'coins' | 'win' | 'ping' | 'radio' | 'alarm' | 'type' | 'bell' | 'pencil';
+export type Tap = 'click' | 'mount' | 'coins' | 'win' | 'ping' | 'radio' | 'alarm' | 'type' | 'bell' | 'pencil' | 'stamp';
 export interface Sound {
   /** ein oder aus */
   on: boolean;
@@ -37,12 +37,15 @@ const VOICES: Record<Noise, (power: number) => Voice> = {
   pointGun: () => ({ clip: 'pointGun', gain: 0.4, pitch: 1, near: 220, gap: 0.07 }),
   burst: () => ({ clip: 'burst', gain: 0.95, pitch: 1, near: 38, gap: 0.09 }),
   pointBurst: () => ({ clip: 'pointBurst', gain: 0.4, pitch: 1, near: 30, gap: 0.06 }),
-  hurt: (p) => ({ clip: 'hurt', gain: Math.min(0.9, 0.5 + p / 60), pitch: 1, near: 1e4, gap: 0.08 })
+  hurt: (p) => ({ clip: 'hurt', gain: Math.min(0.9, 0.5 + p / 60), pitch: 1, near: 1e4, gap: 0.08 }),
+  lure: () => ({ clip: 'pointGun', gain: 0.5, pitch: 0.62, near: 60, gap: 0.05 }),
+  // Suchkopf hat das Ziel: hoher Ton im Kopfhörer
+  lock: () => ({ clip: 'ping', gain: 0.14, pitch: 1.7, near: 1e4, gap: 0.6 })
 };
 const TAPS: Record<Tap, { gain: number; pitch: number }> = {
   click: { gain: 0.16, pitch: 1 }, mount: { gain: 0.4, pitch: 1 }, coins: { gain: 0.3, pitch: 1 }, win: { gain: 0.42, pitch: 1 },
   ping: { gain: 0.2, pitch: 1 }, radio: { gain: 0.2, pitch: 1 }, alarm: { gain: 0.34, pitch: 1 },
-  type: { gain: 0.13, pitch: 1 }, bell: { gain: 0.07, pitch: 1 }, pencil: { gain: 0.035, pitch: 1 }
+  type: { gain: 0.13, pitch: 1 }, bell: { gain: 0.07, pitch: 1 }, pencil: { gain: 0.035, pitch: 1 }, stamp: { gain: 0.5, pitch: 1 }
 };
 /** deutlich über dem Raumton, aber leiser als der Funk */
 const ABOARD: Record<Creak, number> = { seat: 0.2, swivel: 0.12, hull: 0.2, steps: 0.2, rattle: 0.09, voices: 0.08 };

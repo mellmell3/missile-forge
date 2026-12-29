@@ -3,7 +3,9 @@ import type { Battle } from '../src/game/battle.ts';
 import type { Input } from '../src/game/input.ts';
 import type { Central } from '../src/ui/central.ts';
 import type { Save } from '../src/core/save.ts';
-import { statsOf } from '../src/core/design.ts';
+import { partsIn, statsOf, type Design } from '../src/core/design.ts';
+import { jetNeeded } from '../src/core/jets.ts';
+import { techOf, techOfJet, withNeeds } from '../src/core/research.ts';
 import { FLAK_STOP, GUN_TYPES } from '../src/core/flak.ts';
 import { PARTS, partById } from '../src/core/parts.ts';
 import { SHIPS, shipById, type ShipDef } from '../src/core/ships.ts';
@@ -34,6 +36,12 @@ export function attach(game: Game) {
     return { x: c((-yaw * 2.2) / max), y: c((pitch * 2.2) / max) };
   };
   let clock = 0;
+  /** Rakete samt Forschung und Flugzeug, aber ohne bessere Ausrüstung im CIC */
+  const grant = (d: Design) => {
+    game.save.owned = PARTS.map((p) => p.id);
+    game.save.design = d;
+    game.save.tech = withNeeds([...partsIn(d).map((id) => techOf(id).id), techOfJet(jetNeeded(d).tier).id]);
+  };
   return {
     pilot,
     /** Uhr anhalten und in festen Schritten weiterrechnen, bis until() stimmt (für schnelle, gleiche Bilder) */
@@ -49,8 +57,7 @@ export function attach(game: Game) {
     },
     /** Rakete setzen: «4333» oder «nose-4 charge-1 body-3 engine-3 | fin-3@4.8»; alle Teile gehören dann dazu */
     build(text: string) {
-      game.save.owned = PARTS.map((p) => p.id);
-      game.save.design = design(text);
+      grant(design(text));
       game.panel.refresh();
     },
     guns: GUN_TYPES, flakStop: FLAK_STOP, part: partById,
@@ -77,7 +84,10 @@ export function attach(game: Game) {
     go(id: string, best = false) {
       const i = SHIPS.findIndex((s) => s.id === id);
       for (const s of SHIPS.slice(0, i)) game.save.sunk[s.id] ??= 1;
-      if (best) game.save.design = design('4333');
+      if (best) {
+        grant(design('4333'));
+        game.panel.refresh();
+      }
       void game.startMission(shipById(id)!);
     }
   };

@@ -1,6 +1,6 @@
 /** Forschung: vom Zweiten Weltkrieg bis heute. Projekte kosten Forschungspunkte und geben Teile, Flugzeuge oder Ausrüstung frei. */
 import { jetNeeded, type JetTier } from './jets.ts';
-import { METALS, PARTS, type Metal, type PartId } from './parts.ts';
+import { PARTS, type Metal, type PartId } from './parts.ts';
 import type { Design } from './design.ts';
 import { DUTIES } from './duties.ts';
 import { SHIPS, type ShipId } from './ships.ts';
@@ -33,8 +33,9 @@ export interface Tech {
   /** verbessert die Ausrüstung im CIC */
   gear?: Partial<Gear>;
 }
+const LETTERS: Record<string, Lane> = { w: 'warhead', a: 'airframe', f: 'fins', e: 'engine', s: 'stage', b: 'brain', p: 'air', c: 'cic' };
 const t = (id: string, year: number, name: string, cost: number, needs: string, about: string, gives: Pick<Tech, 'parts' | 'metals' | 'jet' | 'gear'> = {}): Tech =>
-  ({ id, lane: LANES.find((l) => l.id.startsWith(({ w: 'warhead', a: 'airframe', f: 'fins', e: 'engine', s: 'stage', b: 'brain', p: 'air', c: 'cic' } as Record<string, string>)[id[0]!]!))!.id, year, name, cost, needs: needs.split(' ').filter(Boolean), about, ...gives });
+  ({ id, lane: LETTERS[id[0]!]!, year, name, cost, needs: needs.split(' ').filter(Boolean), about, ...gives });
 
 /** Der Buchstabe der Kennung ist die Reihe: w Spitzen, a Rumpf, f Flossen, e Antrieb, s Stufen, b Lenkung, p Flugzeuge, c Zentrale */
 export const TECHS: readonly Tech[] = [
@@ -131,6 +132,8 @@ export function stateOf(p: Progress, tech: Tech): State {
   if (!tech.needs.every((id) => knows(p, BY_ID.get(id)!)) || !eraOpen(p, eraOf(tech.year))) return 'locked';
   return p.science >= tech.cost ? 'ready' : 'poor';
 }
+/** so viele Projekte sind gerade bezahlbar */
+export const affordable = (p: Progress): number => TECHS.filter((x) => stateOf(p, x) === 'ready').length;
 export function study(p: Progress, id: string): boolean {
   const tech = BY_ID.get(id);
   if (!tech || stateOf(p, tech) !== 'ready') return false;
@@ -161,11 +164,13 @@ export function gearOf(p: Progress): Gear {
   }
   return gear;
 }
-/** Was ein älterer Spielstand schon können muss: gekaufte Teile, Material und die Flugzeuge für seine Raketen */
+/** Was ein Spielstand schon können muss: alles Gekaufte samt dem, was davor kommt */
+export const paidFor = (owned: readonly PartId[], metals: readonly Metal[]): string[] => withNeeds([...owned.map((id) => PART_TECH.get(id)?.id ?? ''), ...metals.map((m) => METAL_TECH.get(m)?.id ?? '')]);
+/** … und die Flugzeuge für seine Raketen */
 export function implied(owned: readonly PartId[], metals: readonly Metal[], designs: readonly Design[]): string[] {
   const noses = PARTS.filter((x) => 'jet' in x && owned.includes(x.id)).map((x) => ('jet' in x && x.jet) || 1);
   const tier = Math.max(noses.length ? Math.max(...noses.map((n) => (n === 1 ? 0 : n === 2 ? 1 : n))) : 0, ...designs.map((d) => (d.length ? jetNeeded(d).tier : 0))) as JetTier;
-  return withNeeds([...owned.map((id) => PART_TECH.get(id)?.id ?? ''), ...metals.map((m) => METAL_TECH.get(m)?.id ?? ''), techOfJet(tier).id]);
+  return withNeeds([...paidFor(owned, metals), techOfJet(tier).id]);
 }
 
 // ───────────── Forschungspunkte ─────────────
@@ -206,4 +211,3 @@ export function newFirsts(done: string[], flight: Telemetry): First[] {
 /** Nachträglich für alles, was ein älterer Spielstand schon geschafft hat */
 export const earned = (sunk: Partial<Record<ShipId, number>>, grades: readonly number[]): number =>
   SHIPS.reduce((n, { id }) => n + (sunk[id] ? FIRST[id] : 0), 0) + grades.slice(0, DUTIES.length).reduce((n, g, i) => n + watchScience(i, g, 0), 0);
-export const METAL_LIST = Object.keys(METALS) as Metal[];

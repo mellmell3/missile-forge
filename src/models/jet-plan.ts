@@ -1,4 +1,4 @@
-/** Gemeinsames Gerüst der vier Flugzeuge: Sammler, Knochen, übliche Fugenmuster und Lichter. */
+/** Gemeinsames Gerüst der Flugzeuge: Sammler, Knochen, übliche Fugenmuster und Lichter. */
 import type { Glow } from './jet-glow.ts';
 import type { Field, JetPaint, Sheet } from './jet-material.ts';
 import { DARK, hingeOf, look, type Flap, type Mesher, type Plan, type Shape, type V } from './jet-kit.ts';
@@ -22,6 +22,8 @@ export interface JetDesign {
   hardpoint: V;
   paint: JetPaint;
   seed: number;
+  /** Propeller: Gelenk und Drehzahl in rad/s bei vollem Schub */
+  spin?: { joint: number; rate: number };
   build(b: Build): void;
   /** Winkel der Knochen aus Rollen, Nicken (je -1…1) und Schacht (0…1) */
   pose(roll: number, pitch: number, bay: number, set: (joint: number, angle: number) => void, lift: (joint: number, y: number) => void): void;

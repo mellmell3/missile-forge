@@ -72,7 +72,8 @@ interface Hooks {
   aboard(cue: Cue): void;
   sound(): void;
   /** Wache verbuchen */
-  booked(level: number, result: Review): void;
+  /** gibt die Forschungspunkte zurück */
+  booked(level: number, result: Review): number;
 }
 const QUERIES: readonly (readonly [Query, string])[] = [['iff', 'IFF'], ['hail', 'Hail'], ['advise', 'Advise'], ['warn', 'Warn'], ['helo', 'Helo']];
 const TAGS: readonly (readonly [Tag, string, string])[] = [['friend', 'Friend', 'Y'], ['neutral', 'Neutral', 'N'], ['hostile', 'Hostile', 'H']];
@@ -384,7 +385,7 @@ export function createCentral(hooks: Hooks): Central {
     for (const l of circle.lines) for (let i = 0; i < l.length; i += 2) { l[i] = l[i]! * 1.18 + 43; l[i + 1] = l[i + 1]! * 0.98 + 43; }
     return sketch({ ...ink, lines: [...ink.lines, ...circle.lines], thick: 4 }, grade >= PASS ? PAPER_GREEN : PAPER_RED, 86, 86, 0, 0);
   };
-  const drawLog = (r: Review) => {
+  const drawLog = (r: Review, science: number) => {
     if (!watch) return;
     const s = watch;
     const verdict = r.innocents ? 'Relieved of duty' : r.grade >= 5.5 ? 'Outstanding' : r.grade >= PASS ? 'Well done' : 'Unsatisfactory';
@@ -400,7 +401,7 @@ export function createCentral(hooks: Hooks): Central {
         h('div', null, h('b', null, e.name), h('span', null, ` ${e.deed}`), (e.tell && e.side === 'hostile') && h('small', null, e.tell), (e.tone === 'awful') && h('small', null, e.side === 'friend' ? 'Our own people' : 'Civilians aboard')),
         h('em', null, e.coins ? money(e.coins) : ''),
         sketch(tick(13, e.tone === 'good'), e.tone === 'good' ? PAPER_GREEN : PAPER_RED, 18, 18, 3, 3)))),
-      h('footer', null, h('span', null, 'Budget granted'), h('b', null, money(r.coins)), sketch(script('J. Halloran', 17, 9), BLUE_PEN, 150, 26, 2, 4)),
+      h('footer', null, h('span', null, 'Budget granted'), h('b', null, money(r.coins)), science > 0 && h('span', null, 'Research'), science > 0 && h('b', null, `+${science}`), sketch(script('J. Halloran', 17, 9), BLUE_PEN, 150, 26, 2, 4)),
       h('div.row', null,
         h('button.quiet', { type: 'button', onclick: hooks.home }, 'Workshop'),
         h('button.go', { type: 'button', 'data-primary': '', onclick: () => central.plan() }, on ? 'Next watch' : 'Again'))));
@@ -551,8 +552,7 @@ export function createCentral(hooks: Hooks): Central {
         if (s.over) {
           const r = review(s);
           setMode('log');
-          hooks.booked(level, r);
-          drawLog(r);
+          drawLog(r, hooks.booked(level, r));
           go('room');
         }
       }

@@ -97,7 +97,7 @@ const turnTo = (from: number, to: number, step: number): number => {
 const off = (a: number, b: number): number => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
 /** target = null: nichts zu beschiessen (kein Antrieb, sinkendes Schiff …); Granaten in der Luft fliegen weiter. */
-export function stepFlak(f: Flak, ship: ShipPose, target: { pos: Vec3; vel: Vec3; /** Material: Schaden mal so viel */ soft?: number } | null, dt: number, rnd: () => number, on: FlakEvents): void {
+export function stepFlak(f: Flak, ship: ShipPose, target: { pos: Vec3; vel: Vec3; /** Material: Schaden mal so viel */ soft?: number; /** Störsender: mehr Streuung */ jam?: number; /** Tarnhaut: wird später gesehen */ sneak?: number } | null, dt: number, rnd: () => number, on: FlakEvents): void {
   if (target) {
     const k = f.seen ? 1 - Math.exp(-dt / 0.3) : 1;
     f.seen ??= { ...target.vel };
@@ -114,8 +114,9 @@ export function stepFlak(f: Flak, ship: ShipPose, target: { pos: Vec3; vel: Vec3
     const type = GUN_TYPES[g.def.kind];
     g.wait -= dt;
     const from = { x: ship.x + c * g.def.x + s * g.def.z, y: g.def.y, z: ship.z - s * g.def.x + c * g.def.z };
+    const reach = type.reach * (1 - 0.35 * (target?.sneak ?? 0));
     const gap = target ? Math.hypot(target.pos.x - from.x, target.pos.y - from.y, target.pos.z - from.z) : Infinity;
-    if (!target || !f.seen || gap > type.reach * 1.25) {
+    if (!target || !f.seen || gap > reach * 1.25) {
       if (!target && f.shells.length === 0) {
         g.aim = turnTo(g.aim, g.def.rest, type.turn * 0.4 * dt);
         g.lift = turnTo(g.lift, 0, type.turn * 0.2 * dt);
@@ -136,9 +137,9 @@ export function stepFlak(f: Flak, ship: ShipPose, target: { pos: Vec3; vel: Vec3
     if (off(want, g.def.rest) > ARC) continue;
     g.aim = turnTo(g.aim, want, type.turn * dt);
     g.lift = turnTo(g.lift, Math.max(0, Math.atan2(at.y, Math.hypot(at.x, at.z))), type.turn * dt);
-    if (g.wait > 0 || gap > type.reach || gap < quiet || off(g.aim, want) > 0.05) continue;
+    if (g.wait > 0 || gap > reach || gap < quiet || off(g.aim, want) > 0.05) continue;
     const barrage = g.shots % type.aimed !== 0;
-    const wide = type.spread * gap * (barrage ? 3 : 1);
+    const wide = type.spread * gap * (barrage ? 3 : 1) * (1 + 2.4 * (target.jam ?? 0));
     at.x += gauss() * wide;
     at.y += gauss() * wide;
     at.z += gauss() * wide;

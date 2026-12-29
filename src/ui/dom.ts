@@ -43,6 +43,7 @@ export const icons = {
   plus: () => svg('<path d="M12 5.500v13M5.500 12h13"/>'),
   minus: () => svg('<path d="M5.500 12h13"/>'),
   check: () => svg('<path d="M7 4.500h10v16H7z"/><path d="M9.500 4.500v-1.500h5v1.500M9.500 12l2 2 3.500-4"/>'),
+  flask: () => svg('<path d="M9.5 3.5h5M10.5 3.5v6L5 18.8a1.2 1.2 0 001 1.7h12a1.2 1.2 0 001-1.7L13.5 9.5v-6"/><path d="M8 14.5h8"/>'),
   remove: () => svg('<path d="M5 7.500h14M10 7V4.500h4V7M7 7.500l.8 12h8.400l.8-12M10.300 11v5M13.700 11v5"/>'),
   tune: () => svg('<path d="M4 7.5h7M17 7.5h3M4 16.5h3M13 16.5h7"/><circle cx="14" cy="7.5" r="2.7"/><circle cx="10" cy="16.5" r="2.7"/>'),
   radar: () => svg('<path d="M12 12L18.500 5.500"/><path d="M19.800 8.200A8.600 8.600 0 1112 3.400"/><path d="M15.600 13.600A4 4 0 1112 8"/><circle cx="12" cy="12" r="1.200" fill="currentColor"/>'),

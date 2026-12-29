@@ -147,6 +147,16 @@ export const RECIPES = {
     }
     return once(t, 0.85, 1.2);
   },
+  /** Stempel auf Papier: Schlag aufs Holz, kurzes Klatschen, Feder */
+  stamp: () => {
+    const t = new Track(RATE, 0.42, 137);
+    const n = t.noise();
+    t.add(t.filter(n, 'low', 260, 0.9), (x) => 2.4 * Math.exp(-x / 0.035));
+    t.add(t.filter(n, 'band', 1900, 0.8), (x) => 0.5 * Math.exp(-x / 0.012));
+    t.ring(0, [[92, 0.7, 0.06], [171, 0.3, 0.035]], 0.9);
+    t.ring(0.11, [[2350, 0.05, 0.03]], 0.4);
+    return once(t, 0.7, 0.12);
+  },
   click: () => {
     const t = new Track(RATE, 0.09, 61);
     t.ring(0, [[1450, 0.7, 0.009], [2700, 0.35, 0.005]], 1);
@@ -239,6 +249,17 @@ export const RECIPES = {
     // Turbine: leise, leicht schwebend
     for (const [f, a] of [[1684, 0.035], [1691, 0.03], [2526, 0.018], [3371, 0.012]] as const) t.add(t.tone(() => f), a);
     return endless(t, 0.6, 0.9);
+  },
+  /** Sternmotor: Zündfolge als dumpfes Knattern, darüber das Blattgeräusch des Propellers */
+  prop: () => {
+    const t = new Track(RATE, 4.2, 131);
+    const n = t.noise();
+    const beat = 2 * Math.PI * 57;
+    const puff = (i: number, f: number) => Math.max(0, Math.sin((i / RATE) * beat * f)) ** 5;
+    const low = t.filter(n, 'low', 420, 0.8);
+    t.add(low.map((v, i) => v * (0.35 + 1.5 * puff(i, 1) + 0.7 * puff(i, 0.5))), 1.7).add(t.filter(n, 'band', 1500, 0.7).map((v, i) => v * puff(i, 1)), 0.28);
+    for (const [f, a] of [[57, 0.34], [57.4, 0.2], [114, 0.2], [171, 0.1], [228, 0.05]] as const) t.add(t.tone(() => f), a);
+    return endless(t.drive(0.9), 0.6, 0.85);
   },
   engine: () => {
     const t = new Track(RATE, 3.9, 89);

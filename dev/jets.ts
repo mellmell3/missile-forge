@@ -35,6 +35,10 @@ const VIEWS: Record<string, [number[], number[], number?]> = {
 };
 /** Nahaufnahmen je Flugzeug: Ort und Blickpunkt */
 const CLOSE: Record<JetTier, Record<string, [number[], number[], number?]>> = {
+  0: {
+    cockpit: [[2.6, 2.3, -0.6], [0, 0.9, -1.2], 40], intake: [[2.4, 0.8, -8.2], [0, 0, -4.4], 40],
+    nozzle: [[3.4, 1.6, 9.6], [0, 0.6, 5.4], 40], pylon: [[4.8, -1.2, 5.6], [1.9, -0.75, 0], 40]
+  },
   1: {
     cockpit: [[2.3, 1.9, -0.1], [0, 0.85, -2.1], 40], intake: [[2.2, 0.7, -8.6], [0, 0, -4.6], 40],
     nozzle: [[1.9, 1.0, 8.6], [0, 0.1, 4.8], 40], pylon: [[4.6, -1.2, 5.4], [1.9, -0.75, 0], 40]

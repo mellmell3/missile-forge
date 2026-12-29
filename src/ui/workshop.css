@@ -3,6 +3,16 @@
 .workshop .top { inset: 0 var(--right) auto var(--left); padding: 12px 14px 0; pointer-events: none; }
 .workshop .top { z-index: 1; }
 .workshop .purse { position: fixed; left: 18px; top: 16px; }
+.lab { position: fixed; left: calc(var(--left) - 132px); top: 11px; display: flex; align-items: center; gap: 6px; width: 122px; height: 38px; padding: 0 10px; background: rgb(214 226 232 / 0.07); border-radius: 3px; pointer-events: auto; }
+.lab:hover { background: rgb(214 226 232 / 0.14); }
+.lab span:not(.icon) { flex: 1; text-align: left; font: 400 18px/1 var(--label); padding-top: 2px; }
+.lab b { font: 400 18px/1 var(--label); color: var(--dim); padding-top: 2px; }
+.lab .icon { width: 18px; height: 18px; color: var(--dim); }
+.lab[data-ready] :is(b, .icon) { color: var(--brass); }
+.plane { display: flex; align-items: baseline; justify-content: center; gap: 8px; font-size: 12.5px; color: var(--dim); margin-top: -4px; }
+.plane b { font: 400 18px/1 var(--label); color: var(--text); }
+.plane:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.plane[data-over] span { color: var(--warn); }
 .desk { display: flex; align-items: center; margin-inline: auto; background: var(--plate); border-radius: var(--cut); pointer-events: auto; }
 .tool { display: grid; place-items: center; width: 40px; height: 40px; color: var(--dim); }
 .tool:hover:not(:disabled), .tool[aria-pressed='true'] { color: var(--text); }
@@ -35,6 +45,12 @@ input { font: inherit; color: inherit; background: none; border: 0; outline-offs
 .card img { width: 100%; max-width: 70px; aspect-ratio: 1; object-fit: contain; pointer-events: none; -webkit-user-drag: none; }
 .card .blank { width: 70px; aspect-ratio: 1; }
 .card[data-off]:not([data-view]) img { opacity: 0.55; }
+.card[data-locked]:not([data-view]) img { opacity: 0.28; filter: grayscale(1); }
+.card[data-locked] { cursor: pointer; }
+.card[data-locked] strong { color: var(--dim); }
+.card.found { animation: found 1.6s ease-out; }
+@keyframes found { 0%, 45% { box-shadow: inset 0 0 0 2px var(--brass); } }
+.tag .icon { width: 13px; height: 13px; margin-right: 3px; }
 .card strong { font-weight: 600; font-size: 11.5px; letter-spacing: -0.025em; white-space: nowrap; }
 .none { grid-column: 1 / -1; color: var(--dim); font-size: 13px; }
 .tag { display: inline-flex; align-items: center; height: 18px; font-size: 11px; color: var(--dim); white-space: nowrap; }
@@ -51,7 +67,7 @@ dt { color: var(--dim); }
 dd { margin: 0; font-variant-numeric: tabular-nums; }
 
 .side {
-  position: absolute; inset: 0 0 0 auto; width: var(--right); display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto auto; gap: 12px; padding: 18px 18px 16px 30px; pointer-events: auto;
+  position: absolute; inset: 0 0 0 auto; width: var(--right); display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto auto auto; gap: 12px; padding: 18px 18px 16px 30px; pointer-events: auto;
   background: linear-gradient(90deg, rgb(12 16 19 / 0), rgb(12 16 19 / 0.88) 26px, rgb(12 16 19 / 0.95));
 }
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 9px 18px; }
@@ -146,6 +162,7 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
 .dab[data-on] { box-shadow: 0 0 0 1.5px var(--text); }
 .dab[data-view] { box-shadow: 0 0 0 1.5px var(--brass); }
 .dab[data-off] { opacity: 0.5; }
+.dab[data-locked] { opacity: 0.22; }
 .swatch { display: block; width: 100%; aspect-ratio: 1; }
 .swatch { --c: #596166; --d: color-mix(in srgb, var(--c) 45%, #14181b); --e: #b9bcb8; }
 .swatch::before {
@@ -158,6 +175,8 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
 .swatch[data-wrap='3']::before { --p: repeating-conic-gradient(var(--c) 0 25%, var(--e) 0 50%) 0 0 / 34% 34%; }
 .swatch[data-metal='alu']::before { --p: linear-gradient(#596166 0 0); }
 .swatch[data-metal='steel']::before { --p: linear-gradient(155deg, #8d9297, #d4d9dc 34%, #767b80 58%, #b3b8bc); }
+.swatch[data-metal='titan']::before { --p: linear-gradient(155deg, #746b60, #b5aa9b 34%, #655d53 60%, #92887a); }
+.swatch[data-metal='stealth']::before { --p: conic-gradient(from 20deg, #26292d, #3b4046, #1b1e21, #33383d, #26292d); }
 .swatch[data-metal='carbon']::before { --p: repeating-linear-gradient(45deg, #1b1e20 0 3px, #3a3f43 0 6px); }
 .whole { display: flex; align-items: center; gap: 8px; margin-top: 7px; font-size: 12px; color: var(--dim); pointer-events: auto; cursor: pointer; }
 .whole input { accent-color: var(--text); }

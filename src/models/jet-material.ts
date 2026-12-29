@@ -434,14 +434,15 @@ reflectedLight.directSpecular *= sunny;`);
 /** Getönte Scheibe: Spiegelung in voller Stärke, Durchsicht nach Tönung */
 function patchGlass(s: WebGLProgramParametersWithUniforms): void {
   s.vertexShader = s.vertexShader
-    .replace('#include <common>', '#include <common>\nattribute vec4 surf;\nvarying float vTint;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint = surf.z;');
+    .replace('#include <common>', '#include <common>\nattribute vec4 surf;\nvarying float vTint;\nvarying float vHaze;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint = surf.z;\nvHaze = step(0.95, surf.y);');
   s.fragmentShader = s.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying float vTint;')
+    .replace('#include <common>', '#include <common>\nvarying float vTint;\nvarying float vHaze;')
     .replace('#include <opaque_fragment>', `
-float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 4.0);
+// matt = Schleier hinter dem Propeller: spiegelt nicht
+float rim = (1.0 - vHaze) * pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 4.0);
 float cover = clamp(mix(vTint, 1.0, rim * 0.85), 0.0, 1.0);
-gl_FragColor = vec4(totalSpecular + totalDiffuse * cover, cover);`)
+gl_FragColor = vec4(totalSpecular * (1.0 - vHaze) + totalDiffuse * cover, cover);`)
     .replace('#include <premultiplied_alpha_fragment>', '');
 }
 

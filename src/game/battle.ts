@@ -5,6 +5,9 @@ import { JETS, type JetDef } from '../core/jets.ts';
 import { HULL, newFlak, resetFlak, stepFlak, type Flak } from '../core/flak.ts';
 import { applyHit, fire, newMission, type Mission } from '../core/mission.ts';
 import { legsOf, STARTER, type Design, type Leg } from '../core/design.ts';
+import type { Telemetry } from '../core/research.ts';
+import { fooledBy, newLures, stepLures, type Lure, type Lures } from '../core/lures.ts';
+import { homing } from '../core/seeker.ts';
 import type { Stats } from '../core/parts.ts';
 import type { ShipDef } from '../core/ships.ts';
 import { startTrack, stepTrack, type Track } from '../core/track.ts';
@@ -32,7 +35,7 @@ export interface Post {
   armed: boolean;
 }
 /** Was man hört. at = Ort in der Welt, power je nach Art (Grösse in m oder Schaden) */
-export type Noise = 'release' | 'ignite' | 'gun' | 'pointGun' | 'burst' | 'pointBurst' | 'hurt' | 'blast' | 'splash' | 'sink';
+export type Noise = 'release' | 'ignite' | 'gun' | 'pointGun' | 'burst' | 'pointBurst' | 'hurt' | 'blast' | 'splash' | 'sink' | 'lock' | 'lure';
 
 /** Was die Anzeige jeden Frame braucht */
 export interface Readout {
@@ -49,6 +52,10 @@ export interface Readout {
   /** Zustand der Rakete 0…1; armed = das Schiff kann schiessen */
   hull: number;
   armed: boolean;
+  /** Suchkopf hat das Ziel */
+  lock: boolean;
+  /** er folgt einem Täuschkörper statt dem Schiff */
+  fooled: boolean;
 }
 
 export interface Battle {
@@ -87,6 +94,8 @@ export interface Battle {
   /** Flug abbrechen, Bild auf das Schiff */
   endFlight(): void;
   leave(): void;
+  /** was der letzte Flug geschafft hat */
+  readonly telemetry: Telemetry;
   /** laufender Flug, für Prüfungen */
   state(): { flight: Flight; track: Track; stats: Stats; def: ShipDef } | null;
   envMap: Environment['envMap'];
@@ -134,6 +143,9 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   /** Ort des Abwurfs: von hier stimmt die Entfernung zum Schiff */
   const releaseAt = new Vector3();
   let flak: Flak | null = null;
+  let lures: Lures | null = null;
+  /** brennende Leuchtfackeln */
+  let torches: { lure: Lure; fire: Emitter; at: Vector3 }[] = [];
   let sinking = false;
   let bearing = 0;
   /** Start vom eigenen Schiff statt vom Flugzeug */
@@ -166,8 +178,10 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   const from = new Vector3();
   const readout: Readout = {
     target: { x: 0, y: 0, behind: false, size: 0 }, aim: { x: 0, y: 0 },
-    distance: 0, fuel: 1, empty: false, nose: false, carried: false, hull: 1, armed: false
+    distance: 0, fuel: 1, empty: false, nose: false, carried: false, hull: 1, armed: false, lock: false, fooled: false
   };
+  /** Messwerte des laufenden oder letzten Flugs */
+  const telemetry: Telemetry = { speed: 0, flown: 0, stages: 0, boosts: 0, hit: false, damage: 0, sunk: false, homing: false };
 
   const heard = new Vector3();
   const noise = (kind: Noise, at: Vector3, power = 1) => {
@@ -235,6 +249,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     const world = ship.group.localToWorld(at.clone());
     const damage = Math.min(stats.damage, mission.hp);
     const down = applyHit(mission, stats.damage);
+    Object.assign(telemetry, { hit: true, damage: stats.damage, sunk: down, homing: readout.lock && !readout.fooled });
     ship.hit(at, damage / def.hp, fx);
     // Beim letzten Treffer eher klein, damit man das Auseinanderbrechen sieht; den Rest macht das Schiff selbst
     const size = down ? Math.min(17, 2.6 + def.length * 0.1) : Math.min(15, 4 + stats.damage / 34);
@@ -324,7 +339,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       noise('hurt', v, damage);
     }
   };
-  const seen = { pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, soft: 1 };
+  const seen = { pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, soft: 1, jam: 0, sneak: 0 };
   const defend = () => {
     if (!flak || !track || !flak.guns.length) return;
     let target: typeof seen | null = null;
@@ -332,6 +347,8 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       const d = direction(flight);
       target = seen;
       seen.soft = stats.soft;
+      seen.jam = stats.jam ?? 0;
+      seen.sneak = stats.sneak ?? 0;
       Object.assign(seen.pos, flight.pos);
       seen.vel.x = d.x * flight.speed;
       seen.vel.y = d.y * flight.speed - flight.fall;
@@ -341,6 +358,31 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     if (target && flight && flak.hull <= 0) shotDown(flight);
   };
 
+  /** Täuschkörper werfen und sinken lassen */
+  const decoy = () => {
+    if (!lures || !track || !def) return;
+    const threat = phase === 'fly' && flight && carry <= 0 && isFree(flight) && !sinking && !battle.peace ? flight.pos : null;
+    stepLures(lures, { ...track, length: def.length }, threat, STEP, (lure) => {
+      const from = v.set(track!.x, def!.length * 0.06 + 3, track!.z);
+      w.set(lure.x, lure.y, lure.z).sub(from).normalize();
+      fx.muzzle(from, w, false);
+      noise('lure', from);
+      const at = new Vector3(lure.x, lure.y, lure.z);
+      if (lure.kind === 'chaff') return fx.chaff(at);
+      for (let i = -1; i < 2; i++) {
+        const fire = fx.emitter('flare', 2.4);
+        const spot = new Vector3(i * 5, i * 2.4, i * -4);
+        torches.push({ lure, fire, at: spot });
+        fx.sparks(w.copy(at).add(spot), 14, 12);
+      }
+    });
+    torches = torches.filter(({ lure, fire, at }) => {
+      fire.position.set(lure.x + at.x, Math.max(0.5, lure.y + at.y), lure.z + at.z);
+      if (lure.left > 0) return true;
+      fire.stop();
+      return false;
+    });
+  };
   const release = () => {
     if (!flight || carry <= 0) return;
     carry = 0;
@@ -388,12 +430,22 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     carrier.step();
     advance();
     defend();
+    decoy();
   };
   const advance = () => {
     if (phase !== 'fly' || !flight || !ship || !def || !track) return;
     const f = flight;
     if (carry > 0) return carryOn(f);
-    const steer = input.read(STEP);
+    let steer = input.read(STEP);
+    if (stats.seek) {
+      const [c, s] = [Math.cos(track.heading) * track.speed, -Math.sin(track.heading) * track.speed];
+      const lure = lures && fooledBy(lures, stats.bait);
+      const led = homing(f, stats, lure ?? { x: track.x, y: def.length * 0.03 + 1.5, z: track.z, vx: c, vz: s }, steer);
+      steer = led;
+      if (led.lock && !readout.lock) noise('lock', v.set(f.pos.x, f.pos.y, f.pos.z));
+      readout.lock = led.lock;
+      readout.fooled = led.lock && !!lure;
+    }
     const ax = f.pos.x;
     const ay = f.pos.y;
     const az = f.pos.z;
@@ -401,6 +453,10 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     const was = f.leg ?? 0;
     const quiet = f.coast ?? 0;
     stepFlight(f, legs, steer, STEP);
+    if (isFree(f)) {
+      telemetry.speed = Math.max(telemetry.speed, f.speed);
+      telemetry.flown = f.flown;
+    }
     if ((f.leg ?? 0) !== was) separate(f);
     if (quiet > 0 && (f.coast ?? 0) <= 0) noise('ignite', v.set(f.pos.x, f.pos.y, f.pos.z));
     if (hanging && isFree(f)) {
@@ -433,6 +489,8 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     const joint = missile.nozzle.clone();
     const piece = missile.shed();
     if (!piece) return;
+    if (piece.side) telemetry.boosts++;
+    else telemetry.stages++;
     if (!piece.side) joint.z -= piece.length;
     missile.group.localToWorld(joint);
     falling.add(piece, w.copy(dir).multiplyScalar(f.speed).setY(dir.y * f.speed - f.fall), v.copy(dir).negate());
@@ -557,7 +615,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     camera,
     get phase() { return phase; },
     get mission() { return mission; },
-    readout,
+    readout, telemetry,
     onImpact: () => {},
     onNoise: () => {},
     peace: false,
@@ -615,6 +673,9 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       if (!mission || !def || !track || !design || !fire(mission)) return false;
       dropMissile();
       stats = legs[0]!;
+      Object.assign(telemetry, { speed: 0, flown: 0, stages: 0, boosts: 0, hit: false, damage: 0, sunk: false, homing: false });
+      readout.lock = readout.fooled = false;
+      lures = newLures(post && !readout.armed ? 'dinghy' : def.id, Math.random() < 0.5 ? 1 : -1);
       if (flak) resetFlak(flak);
       if (post && own) return shootFromDeck(design, own, track);
       flight = launch(def.distance, bearing, jetDef.speed);
@@ -764,7 +825,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       const { jet, near } = carrier;
       const flying = phase === 'fly' && !!flight;
       return {
-        place: 'battle', tier: jetDef.tier - 1,
+        place: 'battle', tier: jetDef.tier,
         jet: jet && near ? camera.position.distanceTo(jet.group.position) : Infinity,
         thrust: flying && carry <= 0 && (flight!.phase === 'burn' || flight!.phase === 'boost') ? 1 : 0,
         speed: flying ? flight!.speed : 0,
@@ -805,6 +866,8 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       track = null;
       def = null;
       flak = null;
+      lures = null;
+      torches = [];
       mission = null;
       phase = 'idle';
       rest = 0;

@@ -1,10 +1,11 @@
 /**
- * Trägerflugzeuge, von denen die Rakete fällt. Vier erfundene Muster in echter Grösse, alles im Code erzeugt.
+ * Trägerflugzeuge, von denen die Rakete fällt. Fünf erfundene Muster in echter Grösse, alles im Code erzeugt.
  * Je Flugzeug drei Zeichenaufrufe: Haut (bewegliche Teile an starren Knochen), Scheiben, Lichter und Flammen.
  */
 import { Bone, Group, Matrix4, Mesh, Skeleton, SkinnedMesh, Sphere, Vector3, Vector4, type BufferGeometry, type CanvasTexture } from 'three';
 import type { CreateJet } from '../contracts.ts';
 import type { JetTier } from '../core/jets.ts';
+import { pelican } from './jet-0.ts';
 import { crow } from './jet-1.ts';
 import { buzzard } from './jet-2.ts';
 import { falcon } from './jet-3.ts';
@@ -15,7 +16,7 @@ import { giveMaterials, SHEET, Sheet, takeMaterials } from './jet-material.ts';
 import type { Build, JetDesign, Joint } from './jet-plan.ts';
 import { acquireSkin } from './missiles.ts';
 
-const DESIGNS: Record<JetTier, JetDesign> = { 1: crow, 2: buzzard, 3: falcon, 4: owl };
+const DESIGNS: Record<JetTier, JetDesign> = { 0: pelican, 1: crow, 2: buzzard, 3: falcon, 4: owl };
 
 /** Rechenergebnis eines Flugzeugs; das zuletzt gebaute bleibt im Arbeitsspeicher, die Grafikkarte wird frei */
 interface Built {
@@ -102,6 +103,7 @@ export const createJet: CreateJet = (tier) => {
       // Zeit klein halten, sonst ruckelt das Flackern bei wenig Genauigkeit
       const t = time % 1000;
       flow.set(a, t, 0, 0);
+      if (design.spin) turn(design.spin.joint, t * design.spin.rate);
       mats.uniforms.uHeat.value.set(a, 1 + 0.05 * Math.sin(t * 37) + 0.04 * Math.sin(t * 61), 0, 0);
     },
     steer(roll, pitch) {

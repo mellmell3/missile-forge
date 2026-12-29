@@ -7,6 +7,8 @@ import {
   COLORS, finOf, hasMetal, isFin, LORE, METALS, partById, PARTS, partsOf, ringOf, RINGS, sectionOf, sectionPart, SHELF_NAMES, SHELVES, spanOf, STAT_KEYS, STAT_MAX,
   STAT_NAMES, STAT_UNITS, WRAPS, type FinId, type Metal, type PartId, type SectionId, type Shelf, type Trim
 } from '../core/parts.ts';
+import { tooMuch, type JetDef } from '../core/jets.ts';
+import { affordable, knows, techOf, techOfMetal } from '../core/research.ts';
 import { isUnlocked, keep, type Save } from '../core/save.ts';
 import { reachOf } from '../core/watch.ts';
 import { SHIPS, type ShipId } from '../core/ships.ts';
@@ -29,6 +31,8 @@ export interface Panel {
   /** Bereich, in dem die Rakete frei zu sehen ist */
   free(): { x: number; y: number; width: number; height: number };
   note(text: string): void;
+  /** Fach öffnen und dieses Teil zeigen */
+  reveal(id: PartId): void;
 }
 
 /** Was die geplante Schicht verlangt */
@@ -44,6 +48,10 @@ interface Hooks {
   start(): void;
   /** Zentrale öffnen */
   central(): void;
+  /** Forschungsplan öffnen, wenn gewünscht gleich bei einem Projekt */
+  research(id?: string): void;
+  /** Flugzeug, das die Rakete trägt */
+  carrier(): JetDef;
   /** Rakete wird gerade für eine Schicht gebaut; null = nicht */
   duty(): DutyBrief | null;
   /** doch keine Schicht */
@@ -71,6 +79,7 @@ export function createPanel(hooks: Hooks): Panel {
 
   // ───────────── Kopf ─────────────
   const purse = h('div.purse', { 'aria-label': 'Funds' });
+  const labButton = h('button.lab', { type: 'button', title: 'Research program (R)', onclick: () => hooks.research() });
   const steerButton = h('button.round', { type: 'button', onclick: () => hooks.steering() });
   const soundButton = h('button.round', { type: 'button', onclick: () => hooks.sound() });
   const tool = (name: string, icon: HTMLElement, go: () => void, key = '') => h('button.tool', { type: 'button', 'aria-label': name, title: key ? `${name} (${key})` : name, onclick: go }, icon);
@@ -95,7 +104,7 @@ export function createPanel(hooks: Hooks): Panel {
   const plansButton = tool('Open blueprint', icons.folder(), () => toggle('plans'));
   const newButton = tool('New missile', icons.file(), () => builder.load([], 'Untitled'));
   const desk = h('div.desk', null, newButton, plansButton, storeButton, title, undoButton, redoButton);
-  const top = h('header.top', null, purse, desk, h('div.tools', null, hooks.touch && steerButton, soundButton));
+  const top = h('header.top', null, purse, labButton, desk, h('div.tools', null, hooks.touch && steerButton, soundButton));
 
   // ───────────── Regal ─────────────
   const search = h('input.search', { type: 'search', placeholder: 'Search parts', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Search parts' });
@@ -111,10 +120,11 @@ export function createPanel(hooks: Hooks): Panel {
   const balance = h('button.balance', { type: 'button', onclick: () => toggle('report') });
   const stages = h('ol.stages');
   const goal = h('div.goal');
+  const plane = h('button.plane', { type: 'button', title: 'Research aircraft', onclick: () => hooks.research('p1') });
   const start = h('button.go', { type: 'button', onclick: () => (hooks.duty() ? hooks.central() : hooks.start()) }, 'Launch');
   const centralButton = h('button.quiet.post', { type: 'button', onclick: () => (hooks.duty() ? hooks.leaveDuty() : hooks.central()) });
   const launch = h('div.row.launch', null, centralButton, start);
-  const side = h('section.side', null, stats, balance, stages, goal, launch);
+  const side = h('section.side', null, stats, balance, stages, goal, plane, launch);
 
   // ───────────── Unten ─────────────
   const ringButton = h('button.wide', { type: 'button', title: 'Symmetry for new rings (X)', onclick: () => builder.mirror() });
@@ -176,6 +186,8 @@ export function createPanel(hooks: Hooks): Panel {
     const p = sectionPart(id);
     if (p.range) return `${range(p.range)} yd`;
     if (p.kind === 'split') return 'separates';
+    if (p.seek) return `${range(p.lock!)} yd`;
+    if (p.jam) return 'jams flak';
     // was die beiden besonderen Antriebe ausmacht
     if (p.turn) return 'gimbals';
     if (p.thrift) return 'long range';
@@ -205,6 +217,8 @@ export function createPanel(hooks: Hooks): Panel {
     if (p.power) out.push(['Speed', `${knots(p.power)} kn`]);
     if (p.thrift) out.push(['Economy', `×${p.thrift.toFixed(2)}`]);
     if (p.turn) out.push(['Steering', String(p.turn)]);
+    if (p.seek) out.push(['Homing', `${Math.round(p.seek * 100)} %`], ['Locks at', `${range(p.lock!)} yd`]);
+    if (p.jam) out.push(['Flak', `−${Math.round(p.jam * 100)} %`]);
     if (p.drag) out.push(['Drag', p.drag.toFixed(2)]);
     return out;
   };
@@ -213,7 +227,8 @@ export function createPanel(hooks: Hooks): Panel {
   const read = (id: PartId) => (e: PointerEvent) => {
     if (e.pointerType !== 'mouse' || pull || builder.holding) return;
     const owned = save.owned.includes(id);
-    leaflet.replaceChildren(h('strong', null, partById(id)!.name), h('p', null, LORE[id][1]), table(sheetOf({ id })), ...(owned ? [] : [h('p.price', null, money(partById(id)!.price))]));
+    const tech = techOf(id);
+    leaflet.replaceChildren(h('strong', null, partById(id)!.name), h('p', null, LORE[id][1]), table(sheetOf({ id })), ...(owned ? [] : [h('p.price', null, knows(save, tech) ? money(partById(id)!.price) : `Research ${tech.name}`)]));
     leaflet.hidden = false;
     const card = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const box = catalog.getBoundingClientRect();
@@ -328,7 +343,7 @@ export function createPanel(hooks: Hooks): Panel {
     rows.push(line('Pattern', named(wrap < 0 ? [] : [WRAPS[wrap]!]), ...WRAPS.map((name, i) => swatch(`wrap-${i}`, i === wrap, { 'data-wrap': i, style: item.color ? `--c:${hex(item.color)}` : '' }, name, { wrap: i }))));
     const metal = items.filter((x) => hasMetal(x.id));
     if (metal.length) {
-      const kinds: readonly (Metal | undefined)[] = [undefined, 'steel', 'carbon'];
+      const kinds: readonly (Metal | undefined)[] = [undefined, ...(Object.keys(METALS) as Metal[])];
       const nameOf = (m: Metal | undefined) => (m ? METALS[m].name : 'Aluminum');
       const now = kinds.find((m) => metal.every((x) => x.metal === m) && !(builder.trial && m !== builder.trial));
       const view = builder.trial;
@@ -336,6 +351,8 @@ export function createPanel(hooks: Hooks): Panel {
       const value = view ? (save.coins < price ? `Need ${money(price - save.coins)}` : `Buy ${money(price)}`) : metal.every((x) => x.metal === now) ? nameOf(now) : 'mixed';
       const row = line('Material', value, ...kinds.map((m) => {
         const owned = !m || save.metals.includes(m);
+        const tech = m && !owned && !knows(save, techOfMetal(m)) ? techOfMetal(m) : null;
+        if (tech) return h('button.dab', { type: 'button', 'data-option': m, 'data-off': '', 'data-locked': '', title: `${nameOf(m)}: research first`, 'aria-label': `${nameOf(m)}: research first`, onclick: () => hooks.research(tech.id) }, h('i.swatch', { 'data-metal': m }));
         return swatch(m ?? 'alu', !view && metal.every((x) => x.metal === m), { 'data-metal': m ?? 'alu' }, owned ? nameOf(m) : `${nameOf(m)} ${money(METALS[m].price)}`, { metal: m }, { 'data-view': view === m && m ? '' : undefined, 'data-off': owned ? undefined : '' });
       }));
       if (view) row.dataset.deal = save.coins < price ? 'poor' : 'buy';
@@ -374,14 +391,17 @@ export function createPanel(hooks: Hooks): Panel {
       const on = owned && used.includes(part.id);
       const viewed = preview === part.id;
       const poor = save.coins < part.price;
+      const tech = techOf(part.id);
+      const locked = !owned && !knows(save, tech);
       let tag: HTMLElement;
-      if (owned) tag = h('span.tag', null, gist(part.id));
+      if (locked) tag = h('span.tag', null, icons.lock(), String(tech.year));
+      else if (owned) tag = h('span.tag', null, gist(part.id));
       else if (viewed) tag = h(poor ? 'span.tag.poor' : 'span.tag.buy', null, poor ? `Need ${money(part.price - save.coins)}` : 'Buy');
       else tag = h(poor ? 'span.tag.price.dear' : 'span.tag.price', null, money(part.price));
       return h('button.card', {
         type: 'button', 'data-part': part.id, 'data-on': on ? '' : undefined, 'data-view': viewed ? '' : undefined,
-        'data-off': owned ? undefined : '', onpointerdown: press(part.id), onpointerenter: read(part.id), onpointerleave: () => { leaflet.hidden = true; },
-        onclick: () => { if (!pulled) builder.tap(part.id); }
+        'data-off': owned ? undefined : '', 'data-locked': locked ? '' : undefined, onpointerdown: press(part.id), onpointerenter: read(part.id), onpointerleave: () => { leaflet.hidden = true; },
+        onclick: () => { if (!pulled) locked ? hooks.research(tech.id) : builder.tap(part.id); }
       }, thumbs[part.id] ? h('img', { src: thumbs[part.id], alt: '', draggable: 'false' }) : h('span.blank'), h('strong', null, part.name), tag);
     }), ...(list.length ? [] : [h('p.none', null, 'No such part')]));
   };
@@ -437,7 +457,18 @@ export function createPanel(hooks: Hooks): Panel {
     reportButton.replaceChildren(icons.check(), h('span', null, 'Report'), h('b', { 'data-level': stop ? 'stop' : issues.length ? 'warn' : 'good' }, issues.length ? String(issues.length) : 'ok'));
   };
 
+  /** Flugzeug und was es tragen kann */
+  const REASON = { heavy: 'Too heavy', long: 'Too long', wide: 'Warhead too big' } as const;
+  const drawPlane = () => {
+    const jet = hooks.carrier();
+    const over = save.design.length ? tooMuch(jet, builder.shown) : null;
+    const { mass, length } = jet.carry;
+    plane.hidden = !!hooks.duty();
+    plane.toggleAttribute('data-over', !!over);
+    plane.replaceChildren(h('b', null, jet.name), h('span', null, over === 'wide' ? 'warhead too big' : Number.isFinite(mass) ? `carries ${coins(pounds(mass))} lb, ${feet(length).toFixed(1)} ft` : 'carries anything'));
+  };
   const drawGoal = () => {
+    drawPlane();
     const duty = hooks.duty();
     const lack = missing(save.design);
     centralButton.replaceChildren(...(duty ? ['Strike missions'] : [icons.radar(), 'CIC']));
@@ -478,14 +509,17 @@ export function createPanel(hooks: Hooks): Panel {
           : h('small', null, icons.lock(), `First: ${SHIPS[target - 1]!.name}`),
         h('span.pips', null, ...SHIPS.map((s, i) => h('i', { 'data-now': i === target ? '' : undefined, 'data-done': save.sunk[s.id] ? '' : undefined })))),
       h('button.step', { type: 'button', 'aria-label': 'Larger ship', disabled: target === SHIPS.length - 1, onclick: step(1) }, icons.right()));
-    start.disabled = !open || !!lack;
+    const over = lack ? null : tooMuch(hooks.carrier(), save.design);
+    start.disabled = !open || !!lack || !!over;
     // angesehenes Teil fliegt nicht mit, solange es nicht gekauft ist
     const extra = builder.preview ? partById(builder.preview)!.name : builder.trial && METALS[builder.trial].name;
-    start.textContent = open && lack ? lack : extra ? `Launch without ${extra}` : 'Launch';
+    start.textContent = open && lack ? lack : open && over ? REASON[over] : extra ? `Launch without ${extra}` : 'Launch';
   };
 
   const draw = () => {
     purse.replaceChildren(money(save.coins));
+    labButton.replaceChildren(icons.flask(), h('span', null, 'Research'), h('b', null, coins(save.science)));
+    labButton.toggleAttribute('data-ready', affordable(save) > 0);
     const tilt = save.steering === 'tilt';
     steerButton.replaceChildren(tilt ? icons.tilt() : icons.finger(), tilt ? 'Tilt' : 'Touch');
     soundButton.replaceChildren(save.sound ? icons.sound() : icons.mute());
@@ -534,6 +568,14 @@ export function createPanel(hooks: Hooks): Panel {
       const y = top.getBoundingClientRect().bottom;
       return { x: left, y, width: Math.max(80, right - left), height: Math.max(80, dock.getBoundingClientRect().top - y) };
     },
-    note
+    note,
+    reveal(id) {
+      shelf = partById(id)!.shelf;
+      search.value = wanted = '';
+      draw();
+      const card = cards.querySelector(`[data-part='${id}']`);
+      card?.scrollIntoView({ block: 'center' });
+      card?.classList.add('found');
+    }
   };
 }

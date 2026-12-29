@@ -94,6 +94,23 @@ export const createFx = ((scene: Scene): LitFx => {
     }
   }
 
+  function chaff(at: Vector3): void {
+    for (let i = 0; i < 150; i++) {
+      const s = particles.reset();
+      const a = rnd() * TAU;
+      const up = range(-0.8, 1);
+      const flat = Math.sqrt(1 - up * up);
+      const v = range(6, 34);
+      s.x = at.x; s.y = at.y; s.z = at.z;
+      s.vx = Math.cos(a) * flat * v; s.vy = up * v * 0.7; s.vz = Math.sin(a) * flat * v;
+      s.life = range(2.4, 4.6); s.size = range(0.07, 0.17); s.sizeEnd = s.size;
+      s.drag = 2.4; s.wind = 1; s.lift = -0.7; s.swirl = 5; s.rot = rnd() * TAU; s.spin = range(-9, 9);
+      s.tile = SPARK; s.r = s.g = 1.7; s.b = 1.8; s.glow = 0.55; s.alpha = range(0.5, 1);
+      s.ax = range(-0.5, 0.5); s.ay = range(-0.5, 0.5); s.az = range(-0.5, 0.5); s.axisSize = 1.2; s.fadeOut = 0.5; s.water = 2;
+      particles.add();
+    }
+  }
+
   function throwDebris(at: Vector3, count: number, size: number, spread: number): void {
     for (let i = 0; i < count; i++) {
       const a = rnd() * TAU;
@@ -514,6 +531,30 @@ export const createFx = ((scene: Scene): LitFx => {
     }
   }
 
+  /** Magnesiumfackel: gleissender Punkt mit weisser Rauchfahne */
+  function feedFlare(e: Source, dt: number): void {
+    const s = particles.reset();
+    s.x = e.position.x; s.y = e.position.y; s.z = e.position.z; s.tile = GLOW; s.glow = 1; s.r = 1; s.g = 0.8; s.b = 0.55;
+    s.heat = range(3.4, 5.2); s.cool = 9; s.size = e.size * range(1.6, 2.2); s.sizeEnd = s.size * 0.7; s.life = 0.07;
+    particles.add();
+    e.due += 11 * dt;
+    while (e.due >= 1) {
+      e.due -= 1;
+      const p = particles.reset();
+      place(p, e, rnd(), e.size * 0.2);
+      p.vy = range(0.5, 2); p.drag = 0.8; p.wind = 0.9; p.lift = 0.6; p.swirl = 1.2;
+      p.size = e.size * 0.35; p.sizeEnd = e.size * range(1.5, 2.6); p.grow = 0.8; p.rot = rnd() * TAU; p.spin = range(-0.4, 0.4);
+      p.tile = pick(0, PUFFS); p.warp = 0.3; p.life = range(2.2, 3.6); p.fadeIn = 0.1; p.fadeOut = 0.3; p.erodeEnd = 0.9; p.alpha = 0.6; p.heat = 0.7; p.cool = 6;
+      white(p, 0.75);
+      particles.add();
+    }
+    e.due2 += 14 * dt;
+    if (e.due2 >= 1) {
+      e.due2 -= 1;
+      sparks(e.position, 1, 9);
+    }
+  }
+
   function feed(e: Source, dt: number): void {
     const p = e.position;
     if (!e.started) {
@@ -527,6 +568,7 @@ export const createFx = ((scene: Scene): LitFx => {
     if (e.strength > 0.01 && dt > 0) {
       if (e.kind === 'fire') feedFire(e, dt);
       else if (e.kind === 'trail') feedTrail(e, dt);
+      else if (e.kind === 'flare') feedFlare(e, dt);
       else feedSmoke(e, dt, e.kind === 'steam');
     }
     e.last.copy(p);
@@ -573,6 +615,7 @@ export const createFx = ((scene: Scene): LitFx => {
     splash,
     debris: throwDebris,
     sparks,
+    chaff,
     emitter,
     tracer,
     muzzle,

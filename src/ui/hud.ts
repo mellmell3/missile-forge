@@ -1,5 +1,6 @@
 import type { Outcome, Readout } from '../game/battle.ts';
 import type { Input } from '../game/input.ts';
+import type { First } from '../core/research.ts';
 import { payout, type Mission } from '../core/mission.ts';
 import { range as far } from '../core/units.ts';
 import { coins, h, icons, money } from './dom.ts';
@@ -14,8 +15,8 @@ export interface Hud {
   offerNext(left: number, go: () => void): void;
   /** zurück ans Radar, statt zu warten */
   offerBack(go: () => void): void;
-  /** news = was neu frei ist, leer = nichts */
-  result(mission: Mission, news: string, again: { label: string; go: () => void }, workshop: () => void): void;
+  /** science = Forschungspunkte samt Bestmarken, news = was neu frei ist */
+  result(mission: Mission, gain: { science: number; firsts: readonly First[]; news: string }, again: { label: string; go: () => void }, workshop: () => void): void;
   pause(resume: () => void): void;
   clear(): void;
   /** Ränder neu messen (Kerbe, Home-Balken) */
@@ -157,6 +158,13 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
       hullBar.style.transform = `scaleX(${data.hull.toFixed(3)})`;
       hull.toggleAttribute('data-low', data.hull < 0.45);
       root.toggleAttribute('data-nose', data.nose);
+      root.toggleAttribute('data-lock', data.lock);
+      if (data.fooled !== root.hasAttribute('data-fooled')) {
+        root.toggleAttribute('data-fooled', data.fooled);
+        hint.textContent = 'Decoys! Steer by hand';
+        hint.hidden = !data.fooled;
+        hinting = false;
+      }
       root.toggleAttribute('data-carried', data.carried);
       const s = input.stick;
       ring.hidden = !s;
@@ -174,7 +182,7 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
       // Abbruch aus der Pause: «Weiter» weg
       calm();
       delete root.dataset.flying;
-      root.removeAttribute('data-nose');
+      for (const x of ['data-nose', 'data-lock', 'data-fooled']) root.removeAttribute(x);
       hint.hidden = true;
       ring.hidden = true;
       flash.classList.remove('on');
@@ -192,7 +200,7 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
       sheet.className = 'sheet on';
       sheet.replaceChildren(primary('Back to CIC', go));
     },
-    result(mission, news, again, workshop) {
+    result(mission, { science, firsts, news }, again, workshop) {
       const pay = payout(mission);
       const sunk = mission.hp <= 0;
       delete root.dataset.flying;
@@ -204,8 +212,8 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
       sheet.className = 'sheet on card';
       sheet.replaceChildren(
         h('h2', null, sunk ? `${mission.ship.name} sunk` : `${mission.ship.name} escaped`),
-        h('ul', null, line('Ship', pay.ship), line('Hits', pay.hits), line('Missiles left', pay.spare)),
-        h('p.sum', null, money(pay.total)),
+        h('ul', null, line('Ship', pay.ship), line('Hits', pay.hits), line('Missiles left', pay.spare), ...firsts.map((f) => h('li.first', null, h('span', null, f.name), h('b', null, `+${f.science}`, icons.flask())))),
+        h('p.sum', null, money(pay.total), science > 0 && h('span.gain', { title: 'Research points' }, `+${science}`, icons.flask())),
         news && h('p.news', null, news),
         h('div.row', null, h('button.quiet', { type: 'button', onclick: workshop }, 'Workshop'), primary(again.label, again.go)));
     },

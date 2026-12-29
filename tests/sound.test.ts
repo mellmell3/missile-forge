@@ -33,7 +33,9 @@ test('Dauergeräusche folgen dem Geschehen und verstummen von selbst', () => {
   const still = levels({ ...calm, place: 'workshop' });
   assert.ok(still.music.gain > 0);
   for (const name of LOOPS) if (name !== 'music') assert.equal(still[name].gain, 0, name);
-  const carried = levels({ ...calm, jet: 18, speed: 85 });
+  const carried = levels({ ...calm, jet: 18, speed: 85, tier: 1 });
+  const old = levels({ ...calm, jet: 18, speed: 85, tier: 0 });
+  assert.ok(old.prop.gain > 0.2 && old.jet.gain === 0 && carried.prop.gain === 0);
   assert.ok(carried.jet.gain > 0.2 && carried.engine.gain === 0 && carried.tension.gain === 0);
   const flying = levels({ ...calm, thrust: 1, speed: 150, tense: true });
   assert.ok(flying.engine.gain > 0.1 && flying.jet.gain === 0 && flying.music.gain === 0 && flying.tension.gain > 0);

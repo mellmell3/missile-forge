@@ -6,7 +6,7 @@ export interface Scene {
   place: 'workshop' | 'battle' | 'central';
   /** Meter vom Ohr zum Flugzeug, Infinity = weg */
   jet: number;
-  /** 0 = altes, 3 = neuestes Flugzeug */
+  /** 0 = Propeller, 1 = ältester, 4 = neuester Jet */
   tier: number;
   /** Schub der Rakete 0…1 und ihr Tempo in m/s, 0 = keine unterwegs */
   thrust: number;
@@ -16,15 +16,16 @@ export interface Scene {
   /** unter Beschuss oder im Anflug */
   tense: boolean;
 }
-export type LoopName = 'jet' | 'engine' | 'wind' | 'sea' | 'room' | 'music' | 'tension';
-export const LOOPS: readonly LoopName[] = ['jet', 'engine', 'wind', 'sea', 'room', 'music', 'tension'];
+export type LoopName = 'jet' | 'prop' | 'engine' | 'wind' | 'sea' | 'room' | 'music' | 'tension';
+export const LOOPS: readonly LoopName[] = ['jet', 'prop', 'engine', 'wind', 'sea', 'room', 'music', 'tension'];
 export interface Level { gain: number; pitch: number }
 
 export function levels(s: Scene): Record<LoopName, Level> {
   const air = s.place === 'battle';
   const fast = Math.min(1.4, s.speed / 160);
   return {
-    jet: { gain: air && Number.isFinite(s.jet) ? 0.3 / (1 + (s.jet / 45) ** 1.5) : 0, pitch: 0.82 + 0.1 * s.tier },
+    jet: { gain: air && s.tier > 0 && Number.isFinite(s.jet) ? 0.3 / (1 + (s.jet / 45) ** 1.5) : 0, pitch: 0.72 + 0.1 * s.tier },
+    prop: { gain: air && s.tier === 0 && Number.isFinite(s.jet) ? 0.34 / (1 + (s.jet / 45) ** 1.5) : 0, pitch: 1 },
     engine: { gain: air ? 0.21 * s.thrust * (1 - 0.45 * s.nose) : 0, pitch: 0.86 + 0.16 * fast },
     wind: { gain: air && s.speed > 0 ? 0.11 * fast * (0.35 + 0.9 * s.nose) : 0, pitch: 0.8 + 0.3 * fast },
     sea: { gain: air ? (s.speed > 0 ? 0.04 : 0.17) : 0, pitch: 1 },
