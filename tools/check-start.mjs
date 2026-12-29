@@ -117,14 +117,12 @@ const tests = {
     // ohne Forschung gesperrt: der Reiter führt ins Forschungszimmer
     const chosen = () => p.evaluate(() => [...document.querySelectorAll('.benches')].find((e) => e.offsetParent).querySelector('[aria-selected=true]').dataset.bench);
     assert.equal(await chosen(), 'missiles');
-    await p.keyboard.press('KeyB');
-    assert.equal(await chosen(), 'missiles');
+    // B blättert weiter: Raketen, Versuchsbau, und erst mit Forschung die grossen
+    const next = async (...list) => { for (const x of list) { await p.keyboard.press('KeyB'); assert.equal(await chosen(), x); } };
+    await next('protos', 'missiles');
     await p.evaluate((t) => game.rocket(t, 'Test'), AUTO);
     assert.equal(await chosen(), 'rockets');
-    await p.keyboard.press('KeyB');
-    assert.equal(await chosen(), 'missiles');
-    await p.keyboard.press('KeyB');
-    assert.equal(await chosen(), 'rockets');
+    await next('missiles', 'protos', 'rockets');
     assert.ok(await p.evaluate(() => [...document.querySelectorAll('button')].some((e) => e.offsetParent && /Roll out/.test(e.textContent))));
     return 'Werkbank wechselt';
   },

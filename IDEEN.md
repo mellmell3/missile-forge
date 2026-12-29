@@ -264,8 +264,9 @@ Lassen wir weg: Besatzung, Andocken, Landebeine, Fallschirme, Treibstoffleitunge
 | 2.10 | Anflug und neue Gegner (fertig) | 32, 34, 40, 41, 42, 44, 79, 80, 108, 110, 125 |
 | 2.11 | Schlachtschiff und Spezialspitzen (fertig) | 15, 16, 33, 36, 43, 56 |
 | 2.12 | Aufträge und Laufbahn (fertig) | 10, 11, 24 (Volltreffer, Serien), 55, 59, 60, 61 |
-| 2.13 | Unter Wasser und an Land | 35, 57, 109, 167 |
-| 2.14 | Werkstatt, Welt und Extras | 4, 6, 17, 19, 22, 24 (Weitschuss), 26, 27, 49, 50, 51, 52, 53, 58, 62, 63, 70, 71, 81, 83, 126 |
+| 2.13 | U-Boot-Jagd und Raketentorpedo (fertig) | 35, 167 |
+| 2.14 | Ziele an Land, Aufklärungsdrohne | 57, 109 |
+| 2.15 | Werkstatt, Welt und Extras | 4, 6, 17, 19, 22, 24 (Weitschuss), 26, 27, 49, 50, 51, 52, 53, 58, 62, 63, 70, 71, 81, 83, 126 |
 
 Noch nicht eingeplant: 100, 101, 113, 118, 121, 124, 128, 140, 141, 143, 151, 161, 169, 170.
 Boris entscheidet später: 64 (braucht einen Server) und der Name (72 bis 75).
