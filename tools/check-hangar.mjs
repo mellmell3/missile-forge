@@ -155,6 +155,7 @@ const PARTS = {
     await p.keyboard.press('ArrowUp');
     assert.equal(await p.locator('.bay h2').innerText(), 'TB-7 Pelican');
     await p.getByRole('button', { name: 'Fly this one' }).click();
+    await p.evaluate("game.panel.turnTo('line')");
     assert.ok(await p.locator('.plane:visible').count());
     assert.equal((await saved(p, 'plane')).plane, 0);
     assert.match(await p.locator('.plane:visible').innerText(), /Pelican/);

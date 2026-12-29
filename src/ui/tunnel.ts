@@ -102,7 +102,11 @@ export function createTunnelHud({ workshop, heard, note, changed }: Hooks): Tunn
         workshop.blow(WIND.min);
         const a = workshop.air;
         if (a) workshop.blow(a.model.cruise);
-        else on = false;
+        else {
+          on = false;
+          workshop.blow(null);
+          note('Nothing on the bench');
+        }
       } else workshop.blow(null);
       root.hidden = !on;
       if (on) hud.frame();

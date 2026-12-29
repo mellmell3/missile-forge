@@ -313,3 +313,29 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
   .workshop .top { inset: 0 0 auto; }
 }
 .realm .tochart { margin-left: 14px; box-shadow: none; text-decoration: underline; text-decoration-color: var(--brass); text-underline-offset: 4px; }
+
+/* zwei Blätter: bauen, oder Ziel wählen und losfliegen */
+.line-head { display: none; }
+.onward { display: none; align-items: center; justify-content: center; gap: 8px; height: 50px; padding-top: 3px; border-radius: 3px; font: 400 25px/1 var(--label); color: var(--ink); background: var(--text); }
+.onward:hover { background: #fff; }
+.onward .icon { width: 19px; height: 19px; margin-top: -3px; }
+[data-bay='build'] :is(.goal, .fleet, .launch) { display: none; }
+[data-bay='build'] .onward { display: flex; }
+/* beim Bau einer Trägerrakete bleibt stehen, was sie können muss */
+[data-bench='rockets'] [data-bay='build'] .goal { display: block; }
+[data-bench='rockets'] [data-bay='build'] :is(.goal > :not(.ship), .site > :not([data-kit])) { display: none; }
+[data-bay='line'] :is(.catalog, .dock, .works, .tender, .point, .verdict, .desk .tool:not(.folder)) { display: none; }
+.workshop[data-bay='line'] { --left: 0px; --right: 420px; }
+[data-bay='line'] .top { left: 230px; }
+[data-bay='line'] .craft { border-left: 0; }
+[data-bay='line'] .side { grid-template-rows: auto auto minmax(0, 1fr); gap: 16px; padding: 18px 26px 22px 40px; }
+[data-bay='line'] .line-head { display: flex; align-items: center; justify-content: space-between; }
+[data-bay='line'] .back { position: static; order: 1; height: 34px; font-size: 17px; }
+[data-bay='line'] .goal { align-content: center; }
+[data-bay='line'] .ship :is(img, .blank) { max-width: none; height: 104px; }
+[data-bay='line'] .ship strong { font-size: 34px; margin-top: 8px; }
+[data-bay='line'] .ship small { font-size: 14px; margin-top: 2px; }
+[data-bay='line'] .realm { margin-bottom: 20px; }
+[data-bay='line'] .attack { margin-top: 24px; }
+[data-bay='line'] .memo { margin-top: 18px; }
+[data-bay='line'] .pips { margin-top: 10px; }

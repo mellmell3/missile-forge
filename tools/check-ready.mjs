@@ -36,6 +36,7 @@ const tidy = async (p, where) => {
 const parts = {
   async brett() {
     const p = await open({});
+    await p.click('.onward:visible');
     await p.click('.memo:visible');
     assert.ok(await shown(p));
     assert.equal(await p.locator('.slip').count(), 4);

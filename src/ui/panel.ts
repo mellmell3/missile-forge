@@ -53,6 +53,10 @@ export interface Panel {
   refresh(): void;
   draw(): void;
   setThumbs(parts: Record<PartId, string>, ships: Partial<Record<TargetId, string>>): void;
+  readonly bay: Bay;
+  turnTo(bay: Bay): void;
+  /** Escape: zurück zum Bauen; false = war schon dort */
+  back(): boolean;
   /** Bereich, in dem die Rakete frei zu sehen ist */
   free(): { x: number; y: number; width: number; height: number };
   note(text: string): void;
@@ -61,6 +65,8 @@ export interface Panel {
 }
 
 export type Bench = 'missiles' | 'rockets' | 'protos';
+/** Blatt der Werkbank: bauen, oder Ziel wählen und losfliegen */
+export type Bay = 'build' | 'line';
 /** Was die geplante Schicht verlangt */
 export interface DutyBrief { title: string; range: number; hits: number; ship: ShipDef; /** Startort */ pad: PadId }
 interface Hooks {
@@ -114,6 +120,11 @@ type Piece = { readonly id: PartId } & Trim;
 
 export function createPanel(hooks: Hooks): Panel {
   const { save, desk } = hooks;
+  /** bauen oder losfliegen */
+  let bay: Bay = 'build';
+  const narrow = matchMedia('(max-width: 959px)');
+  /** im Versuchsbau, mit einem Auftrag aus der Zentrale und auf kleinen Schirmen ist beides auf einem Blatt */
+  const sheets = (): Bay | 'both' => (hooks.bench === 'protos' || hooks.duty() || narrow.matches ? 'both' : bay);
   const space = hooks.bench === 'rockets';
   const proto = hooks.bench === 'protos';
   const folder = space ? 'rockets' : 'crafts';
@@ -169,6 +180,7 @@ export function createPanel(hooks: Hooks): Panel {
     if (popup === 'plans') draw();
   });
   const plansButton = tool('Open blueprint', icons.folder(), () => toggle('plans'));
+  plansButton.classList.add('folder');
   const newButton = tool(space ? 'New rocket' : 'New missile', icons.file(), () => builder.load([], 'Untitled'));
   /** Teile auseinandergezogen, jedes mit Schild */
   const apartButton = tool('Exploded view (V)', icons.apart(), () => { hooks.workshop.explode(!hooks.workshop.apart); hooks.heard('mount'); draw(); });
@@ -194,7 +206,12 @@ export function createPanel(hooks: Hooks): Panel {
   // ───────────── Rechts ─────────────
   const stats = h('div.stats');
   const balance = h('button.balance', { type: 'button', onclick: () => toggle('report') });
-  const fly = () => { if (!space && !unfit(builder.shown)) hooks.test(builder.shown, target); };
+  const fly = () => {
+    if (space) return;
+    const lack = unfit(builder.shown);
+    if (lack) return note(`${lack}: drag a part over first`);
+    hooks.test(builder.shown, target);
+  };
   const testButton = h('button.test', { type: 'button', 'data-practice': '', title: 'Fly it at an old hulk. Costs nothing (T)', onclick: fly }, 'Test flight');
   const fireButton = h('button.test', { type: 'button', 'data-hotfire': '', title: 'Clamp it down and run the firing order. Costs nothing (F)', onclick: () => { hooks.heard('click'); stand.toggle(); } }, 'Static fire');
   const stages = h('ol.stages');
@@ -212,6 +229,23 @@ export function createPanel(hooks: Hooks): Panel {
   const start = h('button.go', { type: 'button', onclick: () => (proto ? fly() : hooks.duty() ? hooks.central() : space && !save.sites.includes(site().id) ? settle() : hooks.start()) }, 'Launch');
   const centralButton = h('button.quiet.post', { type: 'button', onclick: () => (proto ? hooks.build() : hooks.duty() ? hooks.leaveDuty() : hooks.central()) });
   const launch = h('div.row.launch', null, centralButton, start);
+  const onward = h('button.onward', { type: 'button', onclick: () => turnTo('line') }, space ? 'Launch pad' : 'Flight line', icons.right());
+  const lineHead = h('header.line-head', null, h('button.home.back', { type: 'button', title: 'Back to building (Esc)', onclick: () => turnTo('build') }, icons.left(), space ? 'Assembly' : 'Workbench'), h('h1.where', null, space ? 'Launch pad' : 'Flight line'));
+  const turnTo = (next: Bay) => {
+    if (bay === next) return;
+    bay = next;
+    toast.hidden = true;
+    hooks.heard('click');
+    if (next === 'line') {
+      tunnel.toggle(false);
+      stand.toggle(false);
+      hooks.workshop.explode(false);
+      popup = null;
+    }
+    builder.clear();
+    draw();
+    hooks.fitted();
+  };
   /** ältere Flugzeuge wählen: Sie tragen weniger, haben aber vielleicht mehr Aufhängungen */
   const other = (d: number) => () => {
     const mine = JETS.filter((j) => jetsOf(save).includes(j.tier));
@@ -223,7 +257,7 @@ export function createPanel(hooks: Hooks): Panel {
     drawGoal();
   };
   const fleet = h('div.fleet', null, h('button', { type: 'button', hidden: true, 'aria-label': 'Older aircraft', onclick: other(-1) }, icons.left()), plane, h('button', { type: 'button', hidden: true, 'aria-label': 'Newer aircraft', onclick: other(1) }, icons.right()));
-  const side = h('section.side', null, stats, h('div.verdict', null, balance, h('div.shots', null, fireButton, testButton)), h('div.works', null, orderTabs, stages, firing.root), tender, goal, fleet, launch);
+  const side = h('section.side', null, lineHead, stats, h('div.verdict', null, balance, h('div.shots', null, fireButton, testButton)), h('div.works', null, orderTabs, stages, firing.root), tender, goal, fleet, launch, onward);
 
   // ───────────── Unten ─────────────
   const ringButton = h('button.wide', { type: 'button', title: 'Symmetry for new rings (X)', onclick: () => builder.mirror() });
@@ -261,7 +295,7 @@ export function createPanel(hooks: Hooks): Panel {
     toastTimer = window.setTimeout(() => (toast.hidden = true), 2600);
   };
   const builder = createBuilder({
-    save, desk, free: true, workshop: hooks.workshop, canvas: hooks.canvas, open: hooks.open, changed: hooks.changed, heard: hooks.heard, note,
+    save, desk, free: true, workshop: hooks.workshop, canvas: hooks.canvas, open: hooks.open, only: () => sheets() === 'line', changed: hooks.changed, heard: hooks.heard, note,
     draw: () => draw()
   });
 
@@ -900,10 +934,10 @@ export function createPanel(hooks: Hooks): Panel {
         h('strong', null, here.name),
         h('small', null, here.note),
         h('small', null, h('span', { class: f && f.mass > here.most ? 'far' : '' }, here.most < 2e6 ? `up to ${tons(here.most)} tons` : 'any weight')),
-        aim && h('small', null, aim.range ? `${here.test.name} ${coins(nmi(aim.range * 6371))} nmi` : `${coins(nmi(aim.low / 1000))}${aim.far > 3e8 ? ' nmi, then the moon' : aim.far > aim.low ? ` × ${coins(nmi(aim.far / 1000))} nmi` : ' nmi'}`, ' · ',
+        aim && h('small', { 'data-kit': '' }, aim.range ? `${here.test.name} ${coins(nmi(aim.range * 6371))} nmi` : `${coins(nmi(aim.low / 1000))}${aim.far > 3e8 ? ' nmi, then the moon' : aim.far > aim.low ? ` × ${coins(nmi(aim.far / 1000))} nmi` : ' nmi'}`, ' · ',
           h('span', { class: needs ? 'far' : '' }, `${coins(fps(needFor(aim, spinOf(here, courseOf(load, here)))))} ft/s`)),
         run && h('small', { 'data-kit': '' }, h('span', { class: kit.give < kit.need ? 'far' : '' }, `Power ${kit.give} of ${kit.need} kW`)),
-        run && h('small', null, run.why ? h('span.far', null, run.why.replace(/\.$/, '').split('. ')[0]!) : `${run.does.map((x) => WORK[x]).join(' + ')} · ${run.left} watch${run.left > 1 ? 'es' : ''}${run.naps ? ', dark at night' : ''}`),
+        run && h('small', { 'data-kit': '' }, run.why ? h('span.far', null, run.why.replace(/\.$/, '').split('. ')[0]!) : `${run.does.map((x) => WORK[x]).join(' + ')} · ${run.left} watch${run.left > 1 ? 'es' : ''}${run.naps ? ', dark at night' : ''}`),
         wish && h('small', null, lost ? h('span.far', null, `Only from ${siteById(wish.only!).name}`) : wish.best === here.id ? `Best site, +${BONUS} watches` : wish.does),
         h('span.pips', null, ...SITES.map((x, i) => h('i', { 'data-now': i === place ? '' : undefined, 'data-done': save.sites.includes(x.id) ? '' : undefined })))),
       h('button.step', { type: 'button', 'aria-label': 'Next launch site', disabled: place === SITES.length - 1, onclick: step(1) }, icons.right()),
@@ -1041,6 +1075,7 @@ export function createPanel(hooks: Hooks): Panel {
     steerButton.replaceChildren(tilt ? icons.tilt() : icons.finger(), tilt ? 'Tilt' : 'Touch');
     volume.draw();
     steerButton.setAttribute('aria-label', `Steering: ${tilt ? 'Tilt' : 'Touch'}`);
+    root.dataset.bay = sheets();
     if (document.activeElement !== title) title.value = desk.craft;
     undoButton.disabled = !builder.canUndo;
     redoButton.disabled = !builder.canRedo;
@@ -1061,6 +1096,7 @@ export function createPanel(hooks: Hooks): Panel {
     drawGoal();
   };
   window.addEventListener('keydown', (e) => {
+    if (hooks.open() && sheets() === 'line') return;
     if (e.key.toLowerCase() === 'v' && hooks.open() && !builder.holding && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(e)) apartButton.click();
     if (e.key.toLowerCase() === 't' && hooks.open() && !builder.holding && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(e)) fly();
     if (!space && hooks.open() && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(e)) {
@@ -1106,7 +1142,19 @@ export function createPanel(hooks: Hooks): Panel {
       ships = s;
       draw();
     },
+    get bay() { return bay; },
+    turnTo,
+    back() {
+      if (sheets() !== 'line') return false;
+      if (popup) toggle(popup);
+      else turnTo('build');
+      return true;
+    },
     free() {
+      if (sheets() === 'line') {
+        const y = top.getBoundingClientRect().bottom;
+        return { x: 0, y, width: Math.max(80, side.getBoundingClientRect().left), height: Math.max(80, innerHeight - y - 24) };
+      }
       const left = catalog.getBoundingClientRect().right;
       const right = side.getBoundingClientRect().left;
       const y = top.getBoundingClientRect().bottom;

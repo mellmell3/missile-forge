@@ -39,6 +39,7 @@ const tests = {
     await p.evaluate("game.save.tech = game.everything(); game.save.orders = ['space:sat-2', '', '']; game.save.coins = 5000; game.renderer.setAnimationLoop(null); game.ready.show()");
     await p.locator('.go-to[title="Go to the rocket bench"]').click();
     assert.ok(!(await p.evaluate('game.ready.open')));
+    await p.locator('.onward:visible').click();
     assert.equal(await p.locator('.goal:visible').count(), 1);
     await p.evaluate("game.rocket('sat-2 comp-1 tank-1[s-2] bell-4 ring-1 tank-1[s2] bell-1 | strap-1@2.7', 'Test'); game.startLaunch()");
     await p.keyboard.press('Space');
@@ -410,6 +411,7 @@ const tests = {
   async film() {
     const p = await open();
     await film(p);
+    await p.evaluate("game.panel.turnTo('line')");
     await p.locator('.plane[data-film]').click();
     assert.equal(await p.evaluate('game.snatch.active'), true);
     // Tasten wirken: D nach rechts

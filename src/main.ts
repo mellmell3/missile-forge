@@ -69,7 +69,7 @@ import { createHangarSheet } from './ui/hangar.ts';
 import { createHud, type Shot } from './ui/hud.ts';
 import { createLaunchHud } from './ui/launch.ts';
 import { moodAt, type Mood } from './world/moods.ts';
-import { createPanel, type Bench } from './ui/panel.ts';
+import { createPanel, type Bay, type Bench } from './ui/panel.ts';
 import { SLOT_NAMES, slotOf, slotStore, unlockAll } from './core/slots.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
@@ -215,6 +215,8 @@ const panel = {
   refresh: () => now().refresh(),
   draw: () => now().draw(),
   free: () => now().free(),
+  turnTo: (bay: Bay) => now().turnTo(bay),
+  get bay() { return now().bay; },
   note: (text: string) => now().note(text),
   setThumbs(...all: Parameters<typeof benches.missiles.setThumbs>) {
     for (const b of Object.values(benches)) b.setThumbs(...all);
@@ -323,7 +325,7 @@ function pursue(o: Order): void {
   const first = takeAim(save, { id: o.ship }) ? null : SHIPS.filter((s) => isUnlocked(save, s.id)).at(-1)!;
   if (first) takeAim(save, first);
   persist();
-  toBench('missiles');
+  toBench('missiles', 'line');
   panel.refresh();
   if (first) panel.note(`Sink a ${first.name.toLowerCase()} first`);
 }
@@ -339,7 +341,7 @@ const chart = createChart({
   take: (ship) => {
     if (!takeAim(save, ship)) return;
     persist();
-    toBench('missiles');
+    toBench('missiles', 'line');
     chart.hide();
   },
   closed: () => {
@@ -440,7 +442,7 @@ const baseSheet = createBaseSheet({
   funds: () => ({ coins: save.coins, science: save.science, ready: affordable(save) > 0 }),
   volume,
   badge: (id) => badgeOf(id),
-  locked: (door) => (door === 'rockets' && !knows(save, techOf('sat-1')) ? 'Needs the Space Program' : null),
+  locked: (door) => ((door === 'rockets' || door === 'pad') && !knows(save, techOf('sat-1')) ? 'Needs the Space Program' : null),
   enter: (door) => enterDoor(door),
   heard: (kind) => sound.tap(kind)
 });
@@ -453,8 +455,9 @@ function badgeOf(id: PlaceId): string | null {
 }
 function enterDoor(door: DoorId): void {
   if (door === 'bench') return toBench('missiles');
+  if (door === 'line') return toBench('missiles', 'line');
   if (door === 'protos') return toBench('protos');
-  if (door === 'rockets') return knows(save, techOf('sat-1')) ? toBench('rockets') : research.show('r0');
+  if (door === 'rockets' || door === 'pad') return knows(save, techOf('sat-1')) ? toBench('rockets', door === 'pad' ? 'line' : 'build') : research.show('r0');
   if (door === 'jet') return toHangar();
   if (door === 'cic') return toCentral();
   if (door === 'yard') return refit.show();
@@ -910,9 +913,10 @@ function leaveBase(): void {
 }
 /** an eine Werkbank: Kampfraketen im Hangar, Versuchsbau auf dem Testgelände, Trägerraketen am Startplatz */
 let told = false;
-function toBench(next: Bench): void {
+function toBench(next: Bench, bay: Bay = 'build'): void {
   if (screen !== 'workshop') toWorkshop();
   if (bench !== next) swapBench(next);
+  benches[next].turnTo(bay);
   if (fresh && !told) panel.note('Drag parts onto the missile');
   told = true;
 }
@@ -1138,6 +1142,7 @@ window.addEventListener('keydown', (e) => {
     if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && hangarSheet.key(codeOf(e))) e.preventDefault();
     return;
   }
+  if (screen === 'workshop' && e.key === 'Escape' && !e.repeat && now().back()) return;
   if (screen === 'workshop' && !planning && bench === 'missiles' && e.key.toLowerCase() === 'h' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) return toHangar();
   if (screen === 'workshop' && e.key.toLowerCase() === 'n' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) return chart.show();
   if (screen === 'workshop' && e.key.toLowerCase() === 'o' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) return ready.show();

@@ -102,6 +102,8 @@ interface Hooks {
   free: boolean;
   /** Werkstatt ist zu sehen */
   open(): boolean;
+  /** nur anschauen und drehen, nichts umbauen */
+  only(): boolean;
   /** Bauplan geändert: speichern */
   changed(): void;
   draw(): void;
@@ -190,7 +192,7 @@ export function createBuilder(hooks: Hooks): Builder {
 
   const show = () => {
     const mark = hold ? hold.fit?.spot ?? null : preview ? null : spot;
-    workshop.show(shownDesign(), mark, hold && !hold.fit ? hold.item : null, hold ? hold.rest : strays());
+    workshop.show(shownDesign(), mark, hold && !hold.fit ? hold.item : null, hold ? hold.rest : hooks.only() ? NONE : strays());
     hooks.draw();
   };
   const same = (a: Design, b: Design) => JSON.stringify(a) === JSON.stringify(b);
@@ -438,7 +440,7 @@ export function createBuilder(hooks: Hooks): Builder {
       return;
     }
     if (!hooks.open() || press || hold || e.button > 0) return;
-    const { spot: at, stray } = workshop.touch(e.clientX, e.clientY);
+    const { spot: at, stray } = hooks.only() ? { spot: null, stray: -1 } : workshop.touch(e.clientX, e.clientY);
     press = { pointer: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, spot: preview ? null : at, stray, mode: 'wait', touch: e.pointerType !== 'mouse' };
   });
   window.addEventListener('pointermove', (e) => {
@@ -502,7 +504,7 @@ export function createBuilder(hooks: Hooks): Builder {
   }, { passive: false });
   canvas.addEventListener('contextmenu', (e) => { if (hooks.open()) e.preventDefault(); });
   window.addEventListener('keydown', (e) => {
-    if (!hooks.open() || typing(e)) return;
+    if (!hooks.open() || hooks.only() || typing(e)) return;
     if (e.metaKey || e.ctrlKey) {
       // nach dem Buchstaben, nicht nach der Lage: Z und Y sind je nach Tastatur vertauscht
       const key = e.key.toLowerCase();

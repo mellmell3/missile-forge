@@ -10,15 +10,15 @@ import { brief, type Order } from '../core/orders.ts';
 import { ERAS } from '../core/research.ts';
 import { createVolume, type VolumeHooks } from './volume.ts';
 
-export type DoorId = 'bench' | 'jet' | 'cic' | 'yard' | 'orders' | 'chart' | 'lab' | 'protos' | 'rockets';
+export type DoorId = 'bench' | 'line' | 'pad' | 'jet' | 'cic' | 'yard' | 'orders' | 'chart' | 'lab' | 'protos' | 'rockets';
 interface Door { id: DoorId; name: string; about: string }
 const SITES: Record<PlaceId, { name: string; doors: readonly Door[] }> = {
-  hangar: { name: 'Hangar', doors: [{ id: 'bench', name: 'Workbench', about: 'Build missiles, fly strikes' }, { id: 'jet', name: 'Flight line', about: 'Aircraft and paint' }] },
+  hangar: { name: 'Hangar', doors: [{ id: 'bench', name: 'Workbench', about: 'Build missiles' }, { id: 'line', name: 'Flight line', about: 'Pick a target and launch' }, { id: 'jet', name: 'Aircraft', about: 'Buy, choose and paint' }] },
   harbor: { name: 'Harbor', doors: [{ id: 'cic', name: 'CIC', about: 'Stand a watch aboard' }, { id: 'yard', name: 'Shipyard', about: 'Refit your ship' }] },
   hq: { name: 'Headquarters', doors: [{ id: 'orders', name: 'Ready room', about: 'Orders and service record' }, { id: 'chart', name: 'Sea chart', about: 'Waters and targets' }] },
   lab: { name: 'Laboratory', doors: [{ id: 'lab', name: 'Research', about: 'New parts, aircraft, space' }] },
   range: { name: 'Test range', doors: [{ id: 'protos', name: 'Prototype shop', about: 'Every part is free, test flights only' }] },
-  pad: { name: 'Launch complex', doors: [{ id: 'rockets', name: 'Rocket assembly', about: 'Satellites and beyond' }] }
+  pad: { name: 'Launch complex', doors: [{ id: 'rockets', name: 'Rocket assembly', about: 'Build rockets and satellites' }, { id: 'pad', name: 'Launch pad', about: 'Pick a site and roll out' }] }
 };
 export const placeOf = (door: DoorId): PlaceId => PLACES.find((id) => SITES[id].doors.some((d) => d.id === door))!;
 

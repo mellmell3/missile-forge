@@ -16,7 +16,7 @@ const open = async (width = 1280, height = 720) => {
   await p.waitForSelector('#loading', { state: 'detached', timeout: 25000 });
   return { p, close: () => b.close() };
 };
-const ready = (p, sunk) => p.evaluate(`game.save.sunk = ${sunk}; game.save.tech = game.everything(); game.build('${LONG}'); game.pilot.on = true; game.battle.peace = true; game.panel.refresh()`);
+const ready = (p, sunk) => p.evaluate(`game.save.sunk = ${sunk}; game.save.tech = game.everything(); game.build('${LONG}'); game.pilot.on = true; game.battle.peace = true; game.panel.refresh(); game.panel.turnTo('line')`);
 const saved = (p, what) => p.evaluate(`JSON.stringify((({ ${what} }) => ({ ${what} }))(JSON.parse(localStorage.getItem('missile-forge') ?? '{}')))`).then(JSON.parse);
 const flying = (p) => p.waitForFunction("game.battle.phase === 'fly'", null, { timeout: 9000 });
 /** eine Rakete bis zum Ende fliegen */
@@ -77,6 +77,7 @@ const PARTS = {
     await p.reload();
     await p.waitForFunction('window.game');
     await p.waitForSelector('#loading', { state: 'detached', timeout: 25000 });
+    await p.locator('.onward:visible').click();
     assert.match(await goal(p), /^Sea Rat/);
     await p.evaluate('game.pilot.on = true; game.battle.peace = true');
     const before = await p.evaluate('({ coins: game.save.coins, sunk: { ...game.save.sunk } })');

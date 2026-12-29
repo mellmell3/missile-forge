@@ -320,7 +320,7 @@ const tests = {
     await p.evaluate((t) => game.rocket(t, 'Test'), AUTO);
     assert.deepEqual([await chosen(), await title()], ['rockets', 'Rocket assembly']);
     await next(['missiles', 'missiles'], ['protos', 'protos'], ['rockets', 'rockets']);
-    assert.ok(await p.evaluate(() => [...document.querySelectorAll('button')].some((e) => e.offsetParent && /Roll out/.test(e.textContent))));
+    assert.ok(await p.evaluate(() => [...document.querySelectorAll('button')].some((e) => e.offsetParent && /Launch pad/.test(e.textContent))));
     return 'Werkbank wechselt';
   },
   // Testflug über das Meer, von Hand gelenkt und abgeschaltet
@@ -363,7 +363,7 @@ const tests = {
   // Startplatz wählen, kaufen, behalten; Ferret nur über den Pol
   async platz() {
     const p = await open();
-    await p.evaluate(() => { game.save.coins = 2999; game.rocket('sat-7 comp-1 tank-1[s-1] bell-4 ring-1 tank-2 tank-1 bell-2', 'Test'); });
+    await p.evaluate(() => { game.save.coins = 2999; game.rocket('sat-7 comp-1 tank-1[s-1] bell-4 ring-1 tank-2 tank-1 bell-2', 'Test'); game.panel.turnTo('line'); });
     const [go, next] = ['.workshop:not([hidden]) .launch .go', '.workshop:not([hidden]) .goal [aria-label="Next launch site"]'];
     assert.match(await p.textContent(go), /Only from Point Ardent/);
     await p.click(next);
@@ -391,7 +391,7 @@ const tests = {
       ['sat-1 tank-1', 'Nothing lit', /no engine/, 0],
       ['sat-3 tank-2 tank-2 tank-1 bell-1', 'Burned on the pad', /Too heavy/, 1]
     ]) {
-      await p.evaluate((plan) => { game.save.science = 0; game.rocket(plan, 'Test'); }, text);
+      await p.evaluate((plan) => { game.save.science = 0; game.rocket(plan, 'Test'); game.panel.turnTo('line'); }, text);
       const go = '.workshop:not([hidden]) .launch .go';
       assert.match(await p.textContent(go), /Roll out/, text);
       await p.click(go);
@@ -408,7 +408,7 @@ const tests = {
   // nichts an Bord: kommt in die Bahn, und das steht dann auch so da
   async leer() {
     const p = await open();
-    await p.evaluate(() => { game.rocket('cone-1 comp-1 tank-1[s-3] bell-4 ring-1 tank-1 bell-1', 'Test'); });
+    await p.evaluate(() => { game.rocket('cone-1 comp-1 tank-1[s-3] bell-4 ring-1 tank-1 bell-1', 'Test'); game.panel.turnTo('line'); });
     await p.click('.workshop:not([hidden]) .launch .go');
     await p.evaluate(() => { game.launcher.act(); until("r.phase === 'orbit'"); });
     assert.equal(await p.evaluate(() => game.launcher.readout.next), null);
@@ -422,7 +422,7 @@ const tests = {
   async seite() {
     const p = await open();
     const core = 'sat-1 tank-1[s-3] bell-4 ring-1 tank-2 bell-2 | arm-4';
-    await p.evaluate((t) => game.rocket(t, 'Test'), `${core}[b1,p1](cone-1+tank-2+bell-1)@2.3`);
+    await p.evaluate((t) => { game.rocket(t, 'Test'); game.panel.turnTo('line'); }, `${core}[b1,p1](cone-1+tank-2+bell-1)@2.3`);
     await p.click('.workshop:not([hidden]) .launch .go');
     const r = await p.evaluate(() => {
       const jets = () => { let n = 0; game.launcher.state().v && game.battle.scene.traverse((o) => { if (o.isMesh && o.visible && o.renderOrder === 4 && o.scale.x < 0.5) n++; }); return n; };
@@ -436,7 +436,7 @@ const tests = {
     assert.deepEqual([r.stage, r.on, r.burning, r.side, r.next], [0, false, true, null, 'Stage 2']); assert.ok(r.fuel > 155_000, `Rumpf noch voll: ${r.fuel}`);
     await p.evaluate(() => { game.toWorkshop?.(); });
     const bad = await open();
-    await bad.evaluate((t) => game.rocket(t, 'Test'), `${core}[b1](cone-1+bell-1+tank-2)@2.3`);
+    await bad.evaluate((t) => { game.rocket(t, 'Test'); game.panel.turnTo('line'); }, `${core}[b1](cone-1+bell-1+tank-2)@2.3`);
     await bad.click('.workshop:not([hidden]) .launch .go');
     await bad.evaluate(() => { game.launcher.act(); until("r.phase === 'over'", 60); });
     assert.equal(await bad.textContent('.ascent .sheet h2'), 'Blew up'); assert.match(await bad.textContent('.ascent .sheet .why'), /on the side fired straight into Tank B/);
@@ -445,7 +445,7 @@ const tests = {
   // Feststoff: kein Drosseln, einmal abschalten, trotzdem ins Ziel
   async fest() {
     const p = await open();
-    await p.evaluate(() => { game.rocket('cap-1 comp-1 can-2 ring-1 can-1', 'Test'); });
+    await p.evaluate(() => { game.rocket('cap-1 comp-1 can-2 ring-1 can-1', 'Test'); game.panel.turnTo('line'); });
     await p.click('.workshop:not([hidden]) .launch .go');
     const low = await p.evaluate(() => { game.launcher.act(); let low = 1; until("r.phase === 'orbit'"); low = Math.min(low, game.launcher.readout.throttle); return low; });
     assert.equal(low, 1);
