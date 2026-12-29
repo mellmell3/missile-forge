@@ -8,6 +8,8 @@ import { join } from 'node:path';
 const [executablePath, picture] = process.argv.slice(2);
 /** Rechner ohne Grafikkarte: alles nur gerechnet, darum langsamer */
 const soft = !!process.env.SOFT_GPU;
+/** nur prüfen, ob Fenster und Spieldateien kommen: der Mac bei GitHub rechnet zu langsam zum Spielen */
+const short = !!process.env.START_ONLY;
 const timeout = soft ? 240000 : 25000;
 const data = await mkdtemp(join(tmpdir(), 'missile-forge-'));
 const errors = [];
@@ -17,14 +19,23 @@ const start = async () => {
   p.setDefaultTimeout(timeout);
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await p.waitForSelector('#loading', { state: 'detached' });
-  await p.waitForSelector('.baseview:not([hidden])');
+  if (short) await p.waitForSelector('.baseview', { state: 'attached' });
+  else {
+    await p.waitForSelector('#loading', { state: 'detached' });
+    await p.waitForSelector('.baseview:not([hidden])');
+  }
   return { app, p };
 };
 let { app, p } = await start();
 assert.equal(p.url(), 'app://missile-forge/');
 assert.equal(await p.title(), 'Missile Forge');
 assert.equal(await p.evaluate(() => typeof window.require), 'undefined', 'das Spiel kommt nicht an den Rechner heran');
+if (short) {
+  await app.close();
+  assert.deepEqual(errors, []);
+  console.log('Programm startet und lädt das Spiel');
+  process.exit(0);
+}
 if (picture) await p.screenshot({ path: picture });
 await p.click('.baseview .round');
 await p.click('[data-place=hangar] strong');

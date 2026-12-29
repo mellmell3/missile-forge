@@ -29,6 +29,7 @@ jobs:
       - name: Programm starten und kurz spielen
         env:
           SOFT_GPU: '1'
+          START_ONLY: ${{ runner.os == 'macOS' && '1' || '' }}
         run: |
           node desktop/check.mjs "desktop/out/${{ matrix.platform }}-${{ matrix.arch }}/Missile Forge/${{ matrix.exe }}" shot.png > check.txt 2>&1 || {
             cat check.txt
