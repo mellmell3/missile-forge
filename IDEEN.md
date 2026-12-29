@@ -249,7 +249,7 @@
 | 2.5 | Weltraum: Startplätze, alle Satelliten, Testflug (fertig) | 180, 182, 184 |
 | 2.6 | Flugzeuge auf dem Radar, Ruder und Gefechtsalarm (fertig) | 137, 163, 166 |
 | 2.7 | Konvoi, Werft, Küstenbatterie (fertig) | 86, 87, 88, 138, 168 |
-| 2.8 | Selbst hinschauen und genauer treffen | 37, 48, 78, 82, 106, 107, 127, 139, 142, 146 |
+| 2.8 | Selbst hinschauen und genauer treffen (fertig) | 37, 48, 78, 82, 106, 107, 127, 139, 142, 146 |
 | 2.9 | Anflug und neue Gegner | 34, 35, 40, 41, 42, 44, 79, 80, 83, 108, 109, 110, 125, 167 |
 | 2.10 | Endgegner, Spezialspitzen, Aufträge | 10, 11, 15, 16, 24, 32, 36, 43, 55, 56, 57, 59, 60, 61 |
 | 2.11 | Werkstatt, Welt und Extras | 4, 6, 17, 19, 22, 26, 27, 49, 50, 51, 52, 53, 58, 62, 63, 70, 71, 81, 126 |

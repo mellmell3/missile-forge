@@ -188,7 +188,13 @@ async function exact() {
   for (const turn of [0, 90, -110]) {
     await p.evaluate(() => game.build('nose-2 charge-2 body-1 brain-1 body-2 engine-2 | fin-1@4.9'));
     if (turn) { await p.mouse.move(450, 640); await p.mouse.down(); await p.mouse.move(450 + turn, 640, { steps: 8 }); await p.mouse.up(); }
-    await p.waitForTimeout(900);
+    // warten, bis Drehung und Zoom ausgeschwungen sind, auch wenn der Rechner viel zu tun hat
+    for (let last = await at('nose-2'), calm = 0, n = 0; calm < 3 && n < 60; n++) {
+      await p.waitForTimeout(150);
+      const now = await at('nose-2');
+      calm = Math.hypot(now.x - last.x, now.y - last.y) < 0.3 ? calm + 1 : 0;
+      last = now;
+    }
     await p.screenshot({ path: `.shots/bau/e${turn}.png` });
     const points = {};
     for (const n of names) points[n] = await at(n);

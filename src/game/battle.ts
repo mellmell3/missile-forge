@@ -128,6 +128,8 @@ const CARRY = 2.8;
 const CARRY_NEXT = 1.2;
 /** Rampe laden: Rakete fährt auf die Schiene, Hupe, Warnlicht */
 const LOAD = 2.5;
+/** so weit rückt sie dabei vor: lange Raketen kaum, sonst steckt das Heck im Deck */
+const slideOf = (tail: number): number => Math.min(1.7, Math.max(0.25, 4 - tail));
 
 export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   const scene = new Scene();
@@ -863,7 +865,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
         readPose(flight, rest);
         rocket.group.position.copy(pos);
         // die Kette zieht die Rakete auf der Schiene nach vorn
-        if (post && carry > 0) rocket.group.position.addScaledVector(dir, -2 * (1 - smooth(Math.min(1, (LOAD - carry) / (LOAD * 0.45)))));
+        if (post && carry > 0) rocket.group.position.addScaledVector(dir, -slideOf(rocket.nozzle.z) * (1 - smooth(Math.min(1, (LOAD - carry) / (LOAD * 0.45)))));
         rocket.group.quaternion.copy(quat).multiply(roll.setFromAxisAngle(v.set(0, 0, 1), flight.roll));
         rocket.settle(dt);
         const thrust = flight.phase === 'burn' && !((flight.coast ?? 0) > 0) ? Math.min(1, (flight.time - (flight.ramp ? BOOST_TIME : DROP_TIME)) / 0.25) : 0;
