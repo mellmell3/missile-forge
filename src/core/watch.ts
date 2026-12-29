@@ -10,6 +10,8 @@ import { PROXIMITY, type Effect } from './parts.ts';
 import { BATTERIES, type Battery } from './refit.ts';
 import { disarmed, punch, stepDamage, ZONE_NAMES, type Damage } from './damage.ts';
 import { stepLamp } from './signal.ts';
+import { exposedBy, newOverhead, spotted, stepOverhead, type Overhead } from './overhead.ts';
+import { hasRadar, mended, press, trip, type Power } from './power.ts';
 import { ALERT, BUBBLES, carry, COLD, DEEPS, exposed, isDeep, NAVY_FISH, SEARCH, TORPEDO, type Fish } from './sonar.ts';
 import { bearing, course, knots, range, skunk } from './units.ts';
 import { COAST_CALL, COAST_RELOAD, DROP, dropFrom, JET_CALL, JET_PACE, LINGER, stockFor, TURNAROUND, type Coastal, type Hangar, type PadId } from './pads.ts';
@@ -190,7 +192,7 @@ export interface Contact extends Spot {
 }
 export type Code =
   | 'new' | 'friend' | 'civil' | 'none' | 'claim' | 'auth' | 'quiet' | 'roger' | 'turning' | 'faster' | 'flees' | 'sighted' | 'esm' | 'vampire'
-  | 'chaff' | 'decoyed' | 'splash' | 'struck' | 'lost' | 'birds' | 'intercept' | 'miss' | 'hit' | 'sunk' | 'order' | 'info' | 'strobe' | 'quarters' | 'zebra' | 'convoy' | 'sonar' | 'riser' | 'echo' | 'torpedo' | 'bow' | 'holds';
+  | 'chaff' | 'decoyed' | 'splash' | 'struck' | 'lost' | 'birds' | 'intercept' | 'miss' | 'hit' | 'sunk' | 'order' | 'info' | 'strobe' | 'quarters' | 'zebra' | 'convoy' | 'power' | 'bird' | 'sonar' | 'riser' | 'echo' | 'torpedo' | 'bow' | 'holds';
 export interface Line {
   t: number;
   /** Kontakt, 0 = keiner */
@@ -268,6 +270,10 @@ export interface Watch {
   ordered: number;
   helmAt: number;
   quarters: Quarters;
+  /** Sicherungen, die ein Treffer geworfen hat; null = alles in Ordnung */
+  power: Power | null;
+  /** fremder Satellit, der heute über uns hinwegzieht */
+  overhead: Overhead | null;
   helo: Looker;
   /** Jäger in der Luft: schaut sich Flugzeuge an */
   cap: Looker;
@@ -378,7 +384,7 @@ export function newWatch(duty: Duty, seed: number, gear: Gear = BASIC_GEAR, sam:
     duty, gear, time: 0, challenge, reply, stale, forces: [], harbour, lane, lamp: null, route: freight.length ? route : null, life: SHIP_LIFE + gear.hull, hull: SHIP_LIFE + gear.hull, convoy: 0, shore: type ? { type, left: type.shots, reload: 0 } : null,
     pad: 'ship', reach: 0, hangar: { left: duty.storm ? 0 : stockFor(duty.missiles), base: { x: -side * 1700, z: 1500 }, jet: null, reload: 0, heavy: false }, coast: { left: stockFor(duty.missiles) + gear.shore, at: { x: -side * 900, z: 900 }, reload: 0 },
     missiles: duty.missiles + gear.rounds, chaff: duty.chaff + gear.tubes, strikes: duty.storm ? 0 : duty.strikes + gear.strikes, sams: duty.sams ? duty.sams + gear.rounds : 0, sam, torps: duty.torps ? duty.torps + gear.rounds / 2 : 0, fish, reload: 0,
-    radiating: true, cloud: 0, noise: 0, pinged: -99, course: (side * Math.PI) / 2, ordered: (side * Math.PI) / 2, helmAt: 0, quarters: { state: 'off', until: 0, since: 0 }, helo: { state: 'deck', id: 0, x: 0, z: 0 }, cap: { state: 'deck', id: 0, ...STATION },
+    radiating: true, power: null, overhead: newOverhead(duty.bird), cloud: 0, noise: 0, pinged: -99, course: (side * Math.PI) / 2, ordered: (side * Math.PI) / 2, helmAt: 0, quarters: { state: 'off', until: 0, since: 0 }, helo: { state: 'deck', id: 0, x: 0, z: 0 }, cap: { state: 'deck', id: 0, ...STATION },
     across: ACROSS, shell: null, guest: null, waiting: [], contacts: [], vampires: [], runners: [], birds: [], pending: [], lines: [], over: false, random
   };
 
@@ -738,6 +744,28 @@ export function designate(s: Watch, id: number, tag: Tag): boolean {
 }
 /** So lange schiebt die Startstufe, bevor der eigene Antrieb zündet */
 const RAIL = 2;
+/** Sendet unser Radar gerade wirklich? */
+export const seeing = (s: Pick<Watch, 'radiating' | 'power' | 'time'>): boolean => s.radiating && hasRadar(s.power, s.time);
+/** Sicherung einlegen; true = es hat sich etwas getan */
+export function resetBreaker(s: Watch, i: number): boolean {
+  const did = !s.over && s.power ? press(s.power, i, s.time) : null;
+  if (did === 'trip') say(s, 0, 'cic', 'power', 'Short circuit! Everything tripped again. Leave the red one.', 'bad');
+  else if (did && i === 0) say(s, 0, 'cic', 'power', 'Radar has power. Warming up.');
+  return !!did;
+}
+function stepPower(s: Watch): void {
+  if (!s.power || !mended(s.power, s.time)) return;
+  s.power = null;
+  say(s, 0, 'cic', 'power', s.radiating ? 'Radar is back on the air.' : 'All circuits restored.', 'good');
+}
+/** Satellit: ansagen, mithören, abrechnen */
+function stepSky(s: Watch, dt: number): void {
+  const o = s.overhead;
+  const now = o && stepOverhead(o, s.time, dt, seeing(s));
+  if (now === 'near') say(s, 0, 'cic', 'bird', `Radio shack: Soviet satellite overhead at ${clock(s, o!.rise)}. Shut down the radar before it hears us.`);
+  else if (now === 'over') say(s, 0, 'cic', 'bird', seeing(s) ? 'Satellite overhead. We are still radiating!' : 'Satellite overhead. Keep silent.', seeing(s) ? 'bad' : undefined);
+  else if (now === 'gone') say(s, 0, 'cic', 'bird', spotted(o!) ? 'Satellite is gone. It heard us, they know where we are.' : 'Satellite is gone. It never heard us. Radar at your discretion.', spotted(o!) ? 'bad' : 'good');
+}
 export function setRadar(s: Watch, on: boolean): void {
   if (s.radiating === on) return;
   s.radiating = on;
@@ -1019,7 +1047,7 @@ function sweep(s: Watch, before: number): void {
     if (turn < TAU && (at - (a % TAU) + TAU) % TAU > turn) continue;
     const held = c.held > s.time;
     if (c.alt && c.alt < DECK && away(c) > s.gear.low + s.gear.mast) continue;
-    if (!held && (!s.radiating || noise.some((n) => Math.abs(wrap(n.angle - at)) < STROBE))) continue;
+    if (!held && (!seeing(s) || noise.some((n) => Math.abs(wrap(n.angle - at)) < STROBE))) continue;
     const { x, z, heading, alt } = c;
     if (isDeep(c.ship)) {
       if (!held && !exposed(s, c)) continue;
@@ -1196,6 +1224,7 @@ function strike(s: Watch, c: Contact, damage: number, where = ''): void {
 export function stepWatch(s: Watch, dt: number): void {
   if (s.over) return;
   const before = s.time;
+  const { life } = s;
   s.time += dt;
   // auf Gefechtsstation lädt die Mannschaft schneller nach
   s.reload = Math.max(0, s.reload - (dt * (s.quarters.state === 'set' ? 1.5 : 1)) / s.gear.reload);
@@ -1216,6 +1245,8 @@ export function stepWatch(s: Watch, dt: number): void {
     else move(s, c, dt);
     if (!c.fate) listen(s, c);
   }
+  stepPower(s);
+  stepSky(s, dt);
   sweep(s, before);
   if (s.shell && s.shell.at <= s.time) land(s);
   for (const r of s.runners.filter((x) => s.time - x.at >= x.time)) arrive(s, r);
@@ -1223,6 +1254,10 @@ export function stepWatch(s: Watch, dt: number): void {
   for (const v of inbound(s)) defend(s, v, dt);
   for (const b of s.birds) if (!b.done) fly(s, b, dt);
   s.birds = s.birds.filter((b) => !b.done);
+  if (s.life < life && s.life > 0) {
+    s.power = trip(s.hull - s.life, s.time);
+    say(s, 0, 'cic', 'power', 'Breakers tripped. Radar is down! Reset them on the power panel.', 'bad');
+  }
   const busy = live(s).some(isThreat) || s.waiting.length > 0 || convoyOf(s).length > 0 || inbound(s).length > 0 || s.runners.length > 0 || s.birds.length > 0;
   if (s.life <= 0 || (s.time >= s.duty.length && !busy) || s.time > s.duty.length + 120) s.over = true;
 }
@@ -1371,8 +1406,9 @@ function move(s: Watch, c: Contact, dt: number): void {
   if (d < ZONE && c.act !== 'airliner' && c.side === 'neutral' && !c.turned) c.inZone = true;
   if (c.shots && !c.turned) {
     // Der Gegner braucht ein Ziel: unser Radar oder einen Späher, sonst muss er nahe heran
-    const told = s.radiating || live(s).some((o) => o.act === 'tattle' && !o.turned && away(o) < 4600);
-    if (!c.nextShot && d < (told ? 3900 : 2300)) c.nextShot = s.time + 3;
+    const mapped = exposedBy(s.overhead, s.time);
+    const told = seeing(s) || mapped || live(s).some((o) => o.act === 'tattle' && !o.turned && away(o) < 4600);
+    if (!c.nextShot && d < (mapped ? 4800 : told ? 3900 : 2300)) c.nextShot = s.time + 3;
     else if (c.nextShot && c.nextShot <= s.time) {
       c.shots--;
       c.nextShot = c.shots ? s.time + 15 : 0;
@@ -1671,7 +1707,9 @@ export interface Entry {
   /** richtig eingeschätzt */
   known: boolean;
 }
-export interface Review { entries: Entry[]; grade: number; coins: number; innocents: number; hits: number; hostiles: number; stopped: number; known: number }
+export interface Review { entries: Entry[]; grade: number; coins: number; innocents: number; hits: number; hostiles: number; stopped: number; known: number; /** fremder Satellit: hat er uns gehört? null = keiner kam */ sky: 'heard' | 'silent' | null }
+/** Geld fürs Schweigen unter dem Satelliten */
+export const HUSH = 80;
 
 /** Gewicht in der Note */
 const weight = (c: Contact): number =>
@@ -1733,12 +1771,13 @@ export function review(s: Watch): Review {
     return { id: c.id, t: c.born, side: c.side, ship: c.ship, name: c.act === 'tattle' ? 'Intelligence ship' : name, deed, tell: c.tell, tone, coins: Math.round(coins + (right ? 25 : 0)), known: right };
   });
   const lost = s.life <= 0;
-  let grade = 1 + 5 * (all ? sum / all : 0) - (s.hull - s.life) * 0.25;
+  const sky = s.overhead?.state === 'gone' ? (spotted(s.overhead) ? 'heard' : 'silent') : null;
+  let grade = 1 + 5 * (all ? sum / all : 0) - (s.hull - s.life) * 0.25 - (sky === 'heard' ? 0.25 : 0);
   if (lost) grade = Math.min(grade, 2);
   if (innocents) grade = 1;
   grade = Math.min(6, Math.max(1, Math.round(grade * 2) / 2));
-  const total = entries.reduce((n, e) => n + e.coins, 0);
-  return { entries, grade, innocents, hostiles, stopped, known, hits: s.hull - s.life, coins: innocents ? 0 : Math.round(grade >= PASS ? total : total / 2) };
+  const total = entries.reduce((n, e) => n + e.coins, sky === 'silent' ? HUSH : 0);
+  return { entries, grade, innocents, hostiles, stopped, known, sky, hits: s.hull - s.life, coins: innocents ? 0 : Math.round(grade >= PASS ? total : total / 2) };
 }
 /** ab dieser Note ist die nächste Wache frei */
 export const PASS = 4;

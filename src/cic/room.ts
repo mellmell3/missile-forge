@@ -17,8 +17,10 @@ import { createSwingers } from './swing.ts';
 import { createPpi, type Ppi, type View } from './ppi.ts';
 import { Sailor } from './sailor.ts';
 import { Tv } from './tv.ts';
+import { Breakers, POWER } from './breakers.ts';
+import { hasLights, hasRadar } from '../core/power.ts';
 
-export type Station = 'room' | 'orders' | 'order' | 'intel' | 'card' | 'scope' | 'plot' | 'status' | 'chart' | 'weapons' | 'log' | 'tv' | 'sonar' | 'door' | 'safe';
+export type Station = 'room' | 'orders' | 'order' | 'intel' | 'card' | 'scope' | 'plot' | 'status' | 'chart' | 'weapons' | 'log' | 'tv' | 'sonar' | 'power' | 'door' | 'safe';
 /** freier Platz auf dem Schirm in Pixeln */
 export interface Free { x: number; y: number; w: number; h: number }
 export interface Hit { station: Station; /** Ort auf der Fläche: 0…1, v von oben */ u: number; v: number }
@@ -32,6 +34,7 @@ export interface CicRoom {
   teletype: Teletype;
   tv: Tv;
   sonar: Listening;
+  breakers: Breakers;
   order: Sheet;
   intel: Sheet;
   card: Sheet;
@@ -267,6 +270,11 @@ export function createCicRoom(renderer: WebGLRenderer): CicRoom {
   patch(sonar.fall.texture, FALL, 0.002, 0.42);
   patch(sonar.gram.texture, GRAM, 0.002, 0.42);
 
+  // Schalttafel: rechts vor der Tür
+  const breakers = new Breakers();
+  scene.add(breakers.root);
+  face('power', breakers.root, POWER.w, POWER.h, { y: 0, z: 0.012 }, 1.08);
+
   // Tür zum Raketenmagazin und Panzerschrank
   face('door', scene, 0.84, 1.8, { x: 2.46, y: 1.08, z: ROOM.back + 0.24 });
   face('safe', orders, SAFE.w, SAFE.h, { x: 0.12, y: SAFE.y, z: 0.34 });
@@ -354,11 +362,12 @@ export function createCicRoom(renderer: WebGLRenderer): CicRoom {
   let glow = 0;
   /** Lichtfarbe je nach Tageszeit */
   let out = false;
+  let dim = false;
   let night = false;
   let battle = false;
 
   const room: CicRoom = {
-    scene, camera, ppi, plot, status, firing, teletype, tv, sonar, order, intel, card, chart,
+    scene, camera, ppi, plot, status, firing, teletype, tv, sonar, breakers, order, intel, card, chart,
     get at() { return at; },
     get moving() { return way < 1; },
     go(station, quick = false, space = free) {
@@ -447,8 +456,9 @@ export function createCicRoom(renderer: WebGLRenderer): CicRoom {
       camera.updateMatrixWorld();
       ppi.update(dt, s.watch, s.view);
       sonar.update(s.watch, s.view.chosen, at === 'sonar');
+      breakers.update(dt, s.watch?.power ?? null, s.watch?.time ?? 0);
       const flicker = 0.9 + 0.1 * Math.sin(performance.now() * 0.0024 * Math.PI);
-      tube.intensity = (s.watch?.radiating === false ? 0.12 : 0.42) * flicker;
+      tube.intensity = (s.watch?.radiating === false || (s.watch && !hasRadar(s.watch.power, s.watch.time)) ? 0.12 : 0.42) * flicker;
       const pen = (pane: { pen: { x: number; y: number } | null }, g: typeof PLOT | typeof STATUS) => (pane.pen ? { x: g.x + (pane.pen.x - 0.5) * g.w, y: g.y + (0.5 - pane.pen.y) * g.h, z: g.z - 0.02 } : null);
       sailors[0].update(dt, pen(plot.pane, PLOT));
       sailors[1].update(dt, pen(status.pane, STATUS));
@@ -482,6 +492,20 @@ export function createCicRoom(renderer: WebGLRenderer): CicRoom {
         }
       } else if (out) {
         out = false;
+        room.light(night);
+      }
+      // Licht ausgefallen: nur noch die Notlampe hinten rechts und was selbst leuchtet
+      const gloom = !dead && s.alarm <= 0 && !!s.watch && !hasLights(s.watch.power);
+      if (gloom) {
+        dim = true;
+        sky.intensity = 0.16;
+        bulbs.forEach(({ light, bulb }, i) => {
+          light.color.setHex(0xff6a3a);
+          light.intensity = i === 3 ? 1.5 : 0;
+          bulb.color.setHex(i === 3 ? 0xff8a5a : 0x241a14);
+        });
+      } else if (dim && !dead) {
+        dim = false;
         room.light(night);
       }
       const spot = hot && hot !== at ? spots.get(hot) : undefined;

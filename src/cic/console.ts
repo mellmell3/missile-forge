@@ -1,6 +1,6 @@
 /** Waffenpult: beleuchtete Tasten, Lampen und Anzeigen auf einer Stahlplatte. Jede Taste ist ein Feld, das man anklicken kann. */
 import { COAST_RELOAD, PADS, stockFor, TURNAROUND, type PadId } from '../core/pads.ts';
-import { away, domain, holdFire, hitChance, holdShore, inAir, jetStep, lureFor, padStock, padView, type Mode, type Profile, RELOAD, SAM_RELOAD, type Watch } from '../core/watch.ts';
+import { away, domain, holdFire, hitChance, holdShore, inAir, jetStep, lureFor, padStock, padView, type Mode, type Profile, RELOAD, SAM_RELOAD, seeing, type Watch } from '../core/watch.ts';
 import type { Stats } from '../core/parts.ts';
 import { letter, num, range, yards } from '../core/units.ts';
 import { LABEL } from './glass.ts';
@@ -112,7 +112,7 @@ export class Firing {
     const shore = w && c ? holdShore(w, c) : 'No target';
     const step = w && pad === 'hangar' ? (c ? jetStep(w, c) : 'launch') : 'drop';
     const wait = !w ? 0 : pad === 'coast' ? w.coast.reload : pad === 'hangar' ? w.hangar.reload : w.reload;
-    const state = [pad, w?.hangar.left, w?.coast.left, w?.hangar.jet?.state, step, Math.ceil(wait * 4), deep, w?.torps, lure, w && w.noise > w.time, deep && c.mark && Math.floor(w!.time - c.mark.at), b.profile, w?.shore?.left, shore, air, w?.sams, w?.missiles, w?.chaff, w?.strikes, w && Math.ceil(w.reload * 4), w?.radiating, b.mode, salvo, Math.round(reach), c?.id, c?.tag, far && Math.round(far / 40), hold, w?.helo.state, w && w.cloud > w.time].join('|');
+    const state = [pad, w?.hangar.left, w?.coast.left, w?.hangar.jet?.state, step, Math.ceil(wait * 4), deep, w?.torps, lure, w && w.noise > w.time, deep && c.mark && Math.floor(w!.time - c.mark.at), b.profile, w?.shore?.left, shore, air, w?.sams, w?.missiles, w?.chaff, w?.strikes, w && Math.ceil(w.reload * 4), w?.radiating, w && seeing(w), b.mode, salvo, Math.round(reach), c?.id, c?.tag, far && Math.round(far / 40), hold, w?.helo.state, w && w.cloud > w.time].join('|');
     if (state === this.state) return;
     this.state = state;
     const { c: x } = this.sheet;
@@ -194,7 +194,8 @@ export class Firing {
     this.button(z('shore'), 'FORT FIRE', !w?.shore ? 'NOT BUILT' : w.shore.left && w.shore.reload > 0 ? 'RELOADING' : `${num(w.shore.left)} READY`, shore ? 'off' : 'ready', !w?.shore?.left);
     this.button(z('chaff'), lure === 'noise' ? 'NOISEMAKER' : w?.duty.torps ? 'DECOYS' : 'CHAFF', `${num(w?.chaff ?? 0)} LEFT`, w && (w.cloud > w.time || w.noise > w.time) ? 'on' : 'off', !w?.chaff);
     this.button(z('strike'), 'AIR STRIKE', `${num(w?.strikes ?? 0)} ON CALL`, c?.tag === 'hostile' && !air && !deep && w?.strikes ? 'ready' : 'off', !w?.strikes || air || deep);
-    this.button(z('radar'), 'RADAR', w && !w.radiating ? 'SILENT' : 'RADIATING', w && !w.radiating ? 'off' : 'on');
+    const dead = !!w && w.radiating && !seeing(w);
+    this.button(z('radar'), 'RADAR', dead ? 'NO POWER' : w && !w.radiating ? 'SILENT' : 'RADIATING', dead ? 'red' : w && !w.radiating ? 'off' : 'on');
     for (const id of PADS) this.button(z(id), id.toUpperCase(), `${w ? padStock(w, id) : 0} ${id !== 'hangar' ? 'LEFT' : w && padStock(w, id) === 1 ? 'JET' : 'JETS'}`, w?.pad === id ? 'on' : 'off', !w || (id === 'hangar' && w.duty.storm));
     this.button(z('fire'), step === 'launch' ? 'LAUNCH JET' : step === 'redirect' ? 'REDIRECT' : pad === 'hangar' ? 'DROP' : 'FIRE', hold ? hold.toUpperCase() : `${deep ? 'TORPEDO' : auto ? `${salvo} BIRD${salvo > 1 ? 'S' : ''}` : 'BY HAND'}`, hold ? 'off' : 'red', !!hold);
     this.sheet.done();

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DUTIES, levelOf, type Duty, type DutyId } from '../src/core/duties.ts';
 import {
-  ask, attackOf, away, bears, courseText, callStrike, canAsk, clock, contactById, cpa, designate, domain, emission, fireAt, fireAuto, fireBow, fireFish, fireSam, hitChance, holdFire, inAir, inbound, launchChaff, lureFor, live, menace, newWatch, PASS, reachOf, REACH, review, SAM_RELOAD, seeded, setRadar, settle, sideOf, speedOf,
+  ask, attackOf, away, resetBreaker, bears, courseText, callStrike, canAsk, clock, contactById, cpa, designate, domain, emission, fireAt, fireAuto, fireBow, fireFish, fireSam, hitChance, holdFire, inAir, inbound, launchChaff, lureFor, live, menace, newWatch, PASS, reachOf, REACH, review, SAM_RELOAD, seeded, setRadar, settle, sideOf, speedOf,
   soundQuarters, stepWatch, SWEEP, trend, turnShip, typeName, WAIT, type Contact, type Query, type Review, type Watch
 } from '../src/core/watch.ts';
 import { isPlane, PLANES } from '../src/core/planes.ts';
@@ -29,6 +29,13 @@ function play(duty: Duty, seed: number, policy: Policy, rocket = { damage: 0, ai
     if (chaff && inbound(s).some((v) => (s.time - v.at) / v.time > 0.35 && !v.checked)) launchChaff(s);
     if (s.time < next) continue;
     next = s.time + 0.8;
+    // Handgriffe: eine Sicherung je Blick, rot bleibt draussen; unter dem fremden Satelliten schweigt das Radar
+    if (!process.env.FAUL) {
+      const fuse = s.power ? s.power.open.findIndex((o, k) => o && k !== s.power!.short) : -1;
+      if (fuse >= 0) resetBreaker(s, fuse);
+      const over = !!s.overhead && s.time >= s.overhead.rise - 1 && s.time < s.overhead.set;
+      if (over === s.radiating) setRadar(s, !over);
+    }
     // wer dem Konvoi zu nahe kommt, eilt am meisten
     const hurry = (c: Contact) => away(c.mark ?? c) - (menace(s, c) ? 3000 : 0);
     const list = live(s).filter((c) => c.mark || c.heard).sort((a, b) => hurry(a) - hurry(b));

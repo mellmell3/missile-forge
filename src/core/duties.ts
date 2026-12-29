@@ -56,6 +56,8 @@ export interface Duty {
   sams?: number;
   /** Raketentorpedos gegen U-Boote; ohne Angabe kommen keine */
   torps?: number;
+  /** fremder Satellit über uns, von … bis, in Sekunden der Wache: Radar aus */
+  bird?: readonly [number, number];
   cast: readonly Cast[];
   /** Empfehlung: Reichweite in m und das stärkste Schiff */
   range: number;
@@ -119,7 +121,7 @@ export const DUTIES: readonly Duty[] = [
     cast: [cast('charge', ['freighter'], 3), cast('raid', BOATS, 2, 2, { prey: true }), cast('raid', ['patrol'], 1, 1, { prey: true, late: 60 }), cast('creep', BOATS, 1, 1, { prey: true }), cast('raid', BOATS), cast('lane', TRADE), cast('lost', ['trawler']), cast('home', ['patrol'])]
   },
   {
-    id: 'standoff', name: 'Standoff', start: 16, night: false, length: 160, missiles: 5, chaff: 6, strikes: 0, sams: 8, range: 2500, toughest: 'patrol', hits: 2,
+    id: 'standoff', name: 'Standoff', start: 16, night: false, length: 160, missiles: 5, chaff: 6, strikes: 0, bird: [56, 74], sams: 8, range: 2500, toughest: 'patrol', hits: 2,
     brief: ['Bombers launch missiles from far out, then run for home.', 'One of our own fighters is coming back with a dead IFF set.'],
     roe: 'Weapons tight. Authenticate before you shoot.',
     cast: [cast('bomber', ['bomber'], 1, 2), cast('strafe', ['attack'], 1), cast('lame', ['fighter']), cast('airliner', ['airliner']), cast('raid', BOATS), cast('mask', ['trawler']), cast('lane', TRADE), cast('fish', ['trawler'])]
@@ -131,7 +133,7 @@ export const DUTIES: readonly Duty[] = [
     cast: [cast('jam', ['patrol']), cast('raid', BOATS, 1, 2), cast('spy', ['speedboat']), cast('patrol', ['patrol', 'corvette']), cast('lost', ['trawler']), cast('deaf', ['speedboat']), cast('lane', TRADE, 1, 2), cast('fish', ['trawler'])]
   },
   {
-    id: 'shadow', name: 'The Shadow', start: 16, night: false, length: 165, missiles: 8, chaff: 6, strikes: 1, range: 2700, toughest: 'corvette', hits: 2,
+    id: 'shadow', name: 'The Shadow', start: 16, night: false, length: 165, missiles: 8, chaff: 6, strikes: 1, bird: [62, 82], range: 2700, toughest: 'corvette', hits: 2,
     brief: ['A snooper in international waters reports our position.', 'Do not sink it. Warn it off, or keep the radar silent.'],
     roe: 'Weapons tight. The snooper is off limits.',
     cast: [cast('tattle', ['trawler']), cast('boat', ['patrol', 'corvette'], 2), cast('raid', BOATS), cast('home', ['corvette']), cast('lane', CARGO, 1, 2), cast('deaf', ['speedboat'])]
@@ -143,7 +145,7 @@ export const DUTIES: readonly Duty[] = [
     cast: [cast('charge', ['freighter'], 3), cast('lurk', ['sub'], 1, 1, { prey: true, late: 1 }), cast('lurk', ['sub'], 1, 1, { late: 48 }), cast('whale', ['whale'], 1, 1, { late: 22 }), cast('raid', ['patrol'], 1, 1, { prey: true, late: 56 }), cast('raid', BOATS), cast('lane', TRADE), cast('home', ['patrol'])]
   },
   {
-    id: 'diversion', name: 'Diversion', start: 0, night: true, length: 165, missiles: 9, chaff: 5, strikes: 1, range: 2800, toughest: 'corvette', hits: 2,
+    id: 'diversion', name: 'Diversion', start: 0, night: true, length: 165, missiles: 9, chaff: 5, strikes: 1, bird: [46, 64], range: 2800, toughest: 'corvette', hits: 2,
     brief: ['Orange draws fire on one side and strikes from the other.', 'Watch the quiet side. The real strike keeps its radar off.'],
     roe: 'Weapons tight. Keep missiles in reserve.',
     cast: [cast('raid', BOATS, 3, 3, { flank: -1 }), cast('decoy', ['patrol'], 1, 1, { flank: -1 }), cast('creep', ['corvette', 'patrol'], 1, 1, { flank: 1, late: 30 }), cast('mute', ['patrol'], 1, 1, { flank: 1 }), cast('lane', TRADE, 2), cast('fish', ['trawler'])]
@@ -185,13 +187,13 @@ export const DUTIES: readonly Duty[] = [
     cast: [cast('sister', ['sub'], 1, 1, { late: 3 }), cast('lurk', ['sub'], 1, 1, { late: 14 }), cast('lurk', ['sub'], 1, 1, { late: 84 }), cast('whale', ['whale'], 1, 1, { late: 40 }), cast('boat', ['patrol', 'corvette']), cast('creep', BOATS), cast('mute', ['patrol']), cast('lane', CARGO), cast('deaf', ['speedboat'])]
   },
   {
-    id: 'night', name: 'The Long Night', start: 0, night: true, length: 185, missiles: 11, chaff: 8, strikes: 2, range: 3300, toughest: 'frigate', hits: 3,
+    id: 'night', name: 'The Long Night', start: 0, night: true, length: 185, missiles: 11, chaff: 8, strikes: 2, bird: [92, 112], range: 3300, toughest: 'frigate', hits: 3,
     brief: ['A frigate leads the attack under jamming.', 'Break the jammer first, then mass fire on the frigate.'],
     roe: 'Weapons free on tracks that jam or shoot.',
     cast: [cast('boat', ['frigate'], 1, 1, { late: 70 }), cast('jam', ['patrol']), cast('mask', ['trawler']), cast('spy', ['corvette']), cast('raid', BOATS, 1, 2), cast('home', ['frigate', 'corvette']), cast('mute', ['corvette', 'patrol']), cast('lane', CARGO, 2), cast('deaf', ['trawler', 'speedboat'])]
   },
   {
-    id: 'quarters', name: 'General Quarters', start: 4, night: true, length: 210, missiles: 14, chaff: 10, strikes: 3, sams: 5, range: 3400, toughest: 'frigate', hits: 3,
+    id: 'quarters', name: 'General Quarters', start: 4, night: true, length: 210, missiles: 14, chaff: 10, strikes: 3, bird: [104, 124], sams: 5, range: 3400, toughest: 'frigate', hits: 3,
     brief: ['Orange throws in everything, from every side.', 'Hold the line until relieved. Good luck.'],
     roe: 'Weapons tight. Neutrals are still out there.',
     cast: [

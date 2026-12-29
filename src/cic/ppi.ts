@@ -4,7 +4,7 @@
  */
 import { CanvasTexture, CircleGeometry, Group, Mesh, MeshBasicMaterial, ShaderMaterial, SRGBColorSpace, Vector4 } from 'three';
 import { exposed } from '../core/sonar.ts';
-import { away, BLIND, domain, echo, emission, inAir, inbound, live, PACE, padView, REACH, strobes, SWEEP, ZONE, type Contact, type Watch } from '../core/watch.ts';
+import { away, BLIND, domain, echo, emission, inAir, inbound, live, PACE, padView, REACH, seeing, strobes, SWEEP, ZONE, type Contact, type Watch } from '../core/watch.ts';
 import { letter } from '../core/units.ts';
 import { PENS, ring, script, stroke, trace, wax, type Ink } from '../ui/pencil.ts';
 
@@ -284,7 +284,7 @@ void main() {
       const u = screen.uniforms;
       const before = time;
       time = watch ? watch.time : time + dt;
-      const on = !watch || watch.radiating;
+      const on = !watch || seeing(watch);
       off = on ? Math.max(0, off - dt * 4) : off + dt;
       u.uTime!.value = time;
       u.uOn!.value = on ? 1 : 0;
@@ -307,7 +307,7 @@ void main() {
         const track = (key: string, x: number, z: number, size: number) => {
           seen.add(key);
           if (!others.has(key)) others.set(key, new Vector4(0, 0, size, -99));
-          if (watch.radiating && swept(x, z)) others.get(key)!.set(x, z, size, time);
+          if (seeing(watch) && swept(x, z)) others.get(key)!.set(x, z, size, time);
         };
         for (const v of inbound(watch)) if (!v.fish) track(`v${v.id}`, v.x, v.z, 0.45);
         for (const b of watch.birds) if (b.wet === undefined) track(`b${b.target}${b.salvo}${b.at}`, b.x, b.z, 0.35);

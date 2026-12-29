@@ -221,6 +221,23 @@ export const RECIPES = {
     }
     return once(t.drive(1.1), 0.8, 0.3);
   },
+  /** Sicherung rastet ein: Feder, Anschlag, das Blech klingt nach */
+  breaker: () => {
+    const t = new Track(RATE, 0.36, 197);
+    const n = t.noise();
+    t.add(t.filter(n, 'band', 2600, 1), (x) => 0.3 * hit(0.004, 0.0004)(x));
+    t.add(t.filter(n, 'low', 900, 0.8), (x) => 1.5 * hit(0.016, 0.0007, 0.035)(x));
+    t.ring(0.035, metal(318, 0.045), 0.7);
+    return once(t.drive(1.2), 0.85, 0.08);
+  },
+  /** Satellit im Empfänger: Piepsen aus dem Rauschen, wie die Funkamateure es 1957 hörten */
+  beeps: () => {
+    const t = new Track(RATE, 2.4, 199);
+    const hiss = t.filter(t.noise(), 'band', 1700, 0.8);
+    t.add(hiss, (x) => 0.09 * Math.min(1, x / 0.1) * Math.min(1, (2.4 - x) / 0.5));
+    for (let i = 0; i < 4; i++) t.add(t.tone(() => 1390 - i * 5), (x) => { const y = x - 0.1 - i * 0.56; return y < 0 || y > 0.28 ? 0 : 0.42 * Math.min(1, y / 0.012) * Math.min(1, (0.28 - y) / 0.02); });
+    return once(t, 0.6, 0.3);
+  },
   /** Schreibmaschine: eine Zeile Anschläge, ungleich wie von Hand */
   type: () => {
     const t = new Track(RATE, 0.62, 97);

@@ -6,7 +6,7 @@ import { DUTIES, levelOf } from '../core/duties.ts';
 import { parseOrder, reward, wording } from '../core/orders.ts';
 import { grounded, statsOf, verdict } from '../core/design.ts';
 import {
-  ask, away, BASIC_GEAR, callStrike, canAsk, clock, contactById, cpa, designate, domain, EMITTER_NAMES, jetStep, padStock, sendJet, fireAuto, fireBow, fireFish, fireSam, fireShore, headingOf, holdBow, holdFire, holdShore, inAir, inbound, launchChaff, live, lureFor, menace, newWatch, PASS, reachOf, review,
+  ask, away, BASIC_GEAR, callStrike, canAsk, clock, contactById, cpa, designate, domain, EMITTER_NAMES, jetStep, padStock, sendJet, fireAuto, fireBow, fireFish, fireSam, fireShore, headingOf, resetBreaker, seeing, holdBow, holdFire, holdShore, inAir, inbound, HUSH, launchChaff, live, lureFor, menace, newWatch, PASS, reachOf, review,
   setRadar, soundQuarters, speedOf, stepWatch, title, trend, turnShip, ZONE,
   type Contact, type Gear, type Line, type Mode, type Profile, type Query, type Review, type Tag, type Watch
 } from '../core/watch.ts';
@@ -63,6 +63,8 @@ export interface Central {
   spot(id: number): { x: number; y: number } | null;
   /** Ort einer Taste am Waffenpult */
   button(id: Switch): { x: number; y: number };
+  /** Ort einer Sicherung auf der Schalttafel */
+  breaker(i: number): { x: number; y: number };
   /** Ort eines Punkts (0…1) einer Station auf dem Schirm */
   at(station: Station, u: number, v: number): { x: number; y: number };
   /** was zu einem Kontakt auf der Statustafel steht */
@@ -91,7 +93,7 @@ interface Hooks {
   /** Werft */
   yard?(): void;
   home(): void;
-  heard(kind: 'click' | 'ping' | 'radio' | 'alarm' | 'type' | 'bell' | 'pencil' | 'quarters' | 'hatch' | 'sonar' | 'gun'): void;
+  heard(kind: 'click' | 'ping' | 'radio' | 'alarm' | 'type' | 'bell' | 'pencil' | 'quarters' | 'hatch' | 'sonar' | 'gun' | 'breaker' | 'beeps'): void;
   /** Spielstand sichern */
   changed?(): void;
   /** Geräusch an Bord */
@@ -105,7 +107,7 @@ export interface Booked { /** eine Filmkapsel kommt herunter */ film: boolean; s
 const BELOW: Record<Query, string> = { iff: 'Ping', hail: 'Phone', advise: 'Advise', warn: 'Charges', helo: 'Helo' };
 const QUERIES: readonly (readonly [Query, string])[] = [['iff', 'IFF'], ['hail', 'Hail'], ['advise', 'Advise'], ['warn', 'Warn'], ['helo', 'Helo']];
 const TAGS: readonly (readonly [Tag, string, string])[] = [['friend', 'Friend', 'Y'], ['neutral', 'Neutral', 'N'], ['hostile', 'Hostile', 'H']];
-const STATIONS: readonly (readonly [Station, string, string])[] = [['orders', 'Orders', 'O'], ['chart', 'Chart', 'C'], ['scope', 'Radar', 'R'], ['plot', 'Plot', 'P'], ['status', 'Status', 'B'], ['sonar', 'Sonar', 'U'], ['tv', 'Bridge TV', 'V'], ['weapons', 'Weapons', 'W'], ['log', 'Log', 'L']];
+const STATIONS: readonly (readonly [Station, string, string])[] = [['orders', 'Orders', 'O'], ['chart', 'Chart', 'C'], ['scope', 'Radar', 'R'], ['plot', 'Plot', 'P'], ['status', 'Status', 'B'], ['sonar', 'Sonar', 'U'], ['tv', 'Bridge TV', 'V'], ['power', 'Power', 'Z'], ['weapons', 'Weapons', 'W'], ['log', 'Log', 'L']];
 const NAMES: Partial<Record<Station, string>> = { ...Object.fromEntries(STATIONS.map(([id, name]) => [id, name])), order: 'Operation order', intel: 'Recognition', card: 'Authentication', door: 'Missile house', safe: 'Research' };
 const PAPER_RED = [170, 40, 28] as const;
 const PAPER_GREEN = [40, 78, 56] as const;
@@ -193,7 +195,9 @@ export function createCentral(hooks: Hooks): Central {
   const mute = h('button.round', { type: 'button', onclick: () => { hooks.sound(); drawHead(); } });
   const back = h('button.round', { type: 'button', 'data-back': '', 'aria-label': 'Back', onclick: () => retreat() }, icons.left());
   const sams = h('span.stock');
-  const facts = h('div.facts', null, hour, h('small', null, 'Reply ', word), lives, stock, sams);
+  /** fremder Satellit: Zeit bis er kommt oder geht */
+  const pass = h('span.stock.pass');
+  const facts = h('div.facts', null, hour, h('small', null, 'Reply ', word), lives, stock, sams, pass);
   const tabs = new Map(STATIONS.map(([id, name, key]) => [id, h('button', { type: 'button', 'data-station': id, onclick: () => go(id === room.at ? 'room' : id) }, h('kbd', null, key), name)]));
   const head = h('header.top', null, back, facts, h('nav.stations', null, ...tabs.values()), mute);
   const captions = h('ol.captions', { 'aria-live': 'polite' });
@@ -457,6 +461,10 @@ export function createCentral(hooks: Hooks): Central {
     const [one, many] = watch.pad === 'hangar' ? ['jet', 'jets'] : watch.pad === 'coast' ? ['ashore', 'ashore'] : ['missile', 'missiles'];
     stock.textContent = `${left} ${left === 1 ? one : many}`;
     sams.textContent = [watch.duty.sams ? `${watch.sams} SAM${watch.sams === 1 ? '' : 's'}` : '', watch.duty.torps ? `${watch.torps} torpedo${watch.torps === 1 ? '' : 'es'}` : ''].filter(Boolean).join(' · ');
+    const o = watch.overhead;
+    const near = !!o && (o.state === 'near' || o.state === 'over');
+    pass.textContent = near ? `${o.state === 'over' ? 'Satellite' : 'Satellite in'} ${Math.max(1, Math.ceil((o.state === 'over' ? o.set : o.rise) - watch.time))} s` : '';
+    pass.toggleAttribute('data-hot', near && seeing(watch));
     lives.setAttribute('aria-label', `Ship ${watch.life} of ${watch.hull}`);
     [...lives.children].forEach((icon, i) => icon.toggleAttribute('data-used', i >= watch!.life));
     if (mute.dataset.on !== String(save.sound)) {
@@ -521,11 +529,12 @@ export function createCentral(hooks: Hooks): Central {
     const lure = lureFor(s);
     const age = deep && m ? Math.floor(s.time - m.at) : 0;
     const step = s.pad !== 'hangar' || air || deep ? 'drop' : c ? jetStep(s, c) : 'launch';
-    const state = [s.pad, step, s.hangar.left, s.coast.left, deep && bearing(c.x, c.z), age, lure, s.torps, s.noise > s.time, danger?.ship.id, danger && Math.round(danger.pass / 50), battery.profile, battery.pair, s.sams, s.cap.state, m?.alt, chosen, m?.at, c?.tag, c?.esm, c?.shown, c?.sighted, waiting.join(), hold, s.pending.length, s.helo.state, c && Object.keys(c.asked).length, live(s).length > 0, s.missiles, s.chaff, s.strikes, s.radiating, battery.mode, battery.salvo, s.birds.length, s.cloud > s.time, holdLamp(s, c), !!s.lamp, c && across(c) && holdBow(s, c), s.shell?.id].join('|');
+    const state = [seeing(s), s.power?.open[0], !!s.power, s.pad, step, s.hangar.left, s.coast.left, deep && bearing(c.x, c.z), age, lure, s.torps, s.noise > s.time, danger?.ship.id, danger && Math.round(danger.pass / 50), battery.profile, battery.pair, s.sams, s.cap.state, m?.alt, chosen, m?.at, c?.tag, c?.esm, c?.shown, c?.sighted, waiting.join(), hold, s.pending.length, s.helo.state, c && Object.keys(c.asked).length, live(s).length > 0, s.missiles, s.chaff, s.strikes, s.radiating, battery.mode, battery.salvo, s.birds.length, s.cloud > s.time, holdLamp(s, c), !!s.lamp, c && across(c) && holdBow(s, c), s.shell?.id].join('|');
     if (state === drawn) return;
     drawn = state;
     drawPads(s);
-    if (!c) card.replaceChildren(h('strong', null, live(s).some((e) => e.mark || e.heard) ? 'Select a contact' : 'Searching …'));
+    if (!c && s.radiating && !seeing(s)) card.replaceChildren(h('strong', { 'data-tag': 'hostile' }, 'Radar down'), h('small', null, s.power?.open[0] ? 'Reset it on the power panel (Z)' : 'Warming up …'));
+    else if (!c) card.replaceChildren(h('strong', null, live(s).some((e) => e.mark || e.heard) ? 'Select a contact' : 'Searching …'));
     else {
       const to = trend(s, c);
       const near = m && cpa(m);
@@ -570,7 +579,8 @@ export function createCentral(hooks: Hooks): Central {
     else set(guide, battery.mode === 'manual' ? 'By hand' : 'Beam rider', battery.mode === 'manual' ? '' : `${battery.profile} ×${s.pad === 'hangar' ? 1 : battery.salvo}`, battery.mode === 'auto');
     set(strike, 'Air strike', String(s.strikes), false, !s.strikes || air || deep || c?.tag !== 'hostile');
     set(chaff, lure === 'noise' ? 'Noisemaker' : s.duty.torps ? 'Decoys' : 'Chaff', String(s.chaff), s.cloud > s.time || s.noise > s.time, !s.chaff);
-    set(emcon, 'Radar', s.radiating ? 'on' : 'off', s.radiating);
+    set(emcon, 'Radar', s.radiating && !seeing(s) ? 'no power' : s.radiating ? 'on' : 'off', s.radiating);
+    tabs.get('power')!.toggleAttribute('data-alert', !!s.power);
     const dark = holdLamp(s, c);
     set(beam, 'Light', dark === 'No target' ? '' : dark.toLowerCase(), !!s.lamp, !!dark);
     fire.disabled = !c || !!hold;
@@ -609,6 +619,10 @@ export function createCentral(hooks: Hooks): Central {
         alarm = 2.4;
       } else if (l.code === 'zebra') hooks.heard('hatch');
       else if (l.code === 'bow') hooks.heard('gun');
+      else if (l.code === 'bird') {
+        hooks.heard('beeps');
+        aboard.hush(2.4);
+      }
       else if (l.code === 'new' || l.code === 'sonar' || l.code === 'riser') hooks.heard('ping');
       else if (l.from !== 'us') {
         hooks.heard('radio');
@@ -643,6 +657,7 @@ export function createCentral(hooks: Hooks): Central {
         h('div', null, h('b', null, e.name), h('span', null, ` ${e.deed}`), (e.tell && e.side === 'hostile') && h('small', null, e.tell), (e.tone === 'awful') && h('small', null, e.side === 'friend' ? 'Our own people' : 'Civilians aboard')),
         h('em', null, e.coins ? money(e.coins) : ''),
         sketch(tick(13, e.tone === 'good'), e.tone === 'good' ? PAPER_GREEN : PAPER_RED, 18, 18, 3, 3)))),
+      r.sky && h('p.sky', { 'data-tone': r.sky === 'silent' ? 'good' : 'bad' }, h('span', null, r.sky === 'silent' ? 'The Soviet satellite never heard us' : 'The Soviet satellite heard our radar'), h('em', null, r.sky === 'silent' ? money(HUSH) : '')),
       (orders.length > 0 || news.length > 0) && h('div.honors', null, ...orders.map((o) => h('p', null, icons.done(), h('span', null, o.label), h('b', null, `+${money(o.coins)}`))), ...news),
       h('footer', null, h('span', null, 'Budget granted'), h('b', null, money(r.coins)), science > 0 && h('span', null, 'Research'), science > 0 && h('b', null, `+${science}`), sketch(script('J. Halloran', 17, 9), BLUE_PEN, 150, 26, 2, 4)),
       h('div.row', null,
@@ -662,7 +677,7 @@ export function createCentral(hooks: Hooks): Central {
     label.replaceChildren(...(key ? [h('kbd', null, key)] : []), name);
     label.style.transform = `translate(${Math.min(innerWidth - 170, x + 16)}px, ${y + 18}px)`;
   };
-  const pickAt = (x: number, y: number): { station: Station; id?: number | null; switch?: Switch | null } | null => {
+  const pickAt = (x: number, y: number): { station: Station; id?: number | null; switch?: Switch | null; /** Sicherung */ breaker?: number | null } | null => {
     const hit = room.hit(x, y);
     if (!hit) return null;
     const s = watch;
@@ -677,6 +692,7 @@ export function createCentral(hooks: Hooks): Central {
       return { station: 'plot', id: near && near.d < 0.04 ? near.id : null };
     }
     if (hit.station === 'sonar') return { station: 'sonar', id: room.sonar.pick(s, hit.u, hit.v) ?? chosen };
+    if (hit.station === 'power') return { station: 'power', breaker: room.breakers.pick(hit.u, hit.v) };
     if (hit.station === 'weapons') return { station: 'weapons', switch: room.firing.pick(hit.u, hit.v) };
     return { station: hit.station };
   };
@@ -691,6 +707,11 @@ export function createCentral(hooks: Hooks): Central {
     if (!p) return retreat();
     if (p.station !== room.at) return p.station === 'orders' && ['order', 'intel', 'card'].includes(room.at) ? go('orders') : go(p.station);
     if (p.switch) return pull(p.switch);
+    if (p.breaker !== undefined && watch) {
+      if (p.breaker !== null && resetBreaker(watch, p.breaker)) hooks.heard('breaker');
+      drawDesk();
+      return;
+    }
     if (p.id !== undefined) {
       chosen = p.id;
       drawDesk();
@@ -703,7 +724,7 @@ export function createCentral(hooks: Hooks): Central {
     const p = pickAt(e.clientX, e.clientY);
     const other = p && p.station !== room.at && !(p.station === 'orders' && ['order', 'intel', 'card'].includes(room.at)) ? p.station : null;
     hot(other, e.clientX, e.clientY);
-    canvas.style.cursor = other || (p && (p.id || p.switch)) ? 'pointer' : 'default';
+    canvas.style.cursor = other || (p && (p.id || p.switch || (p.breaker != null && watch?.power?.open[p.breaker]))) ? 'pointer' : 'default';
   });
   canvas.addEventListener('pointerleave', () => hot(null));
   let rolled = 0;
@@ -781,6 +802,10 @@ export function createCentral(hooks: Hooks): Central {
     button(id) {
       const { u, v } = room.firing.spot(id);
       return room.project('weapons', u, v);
+    },
+    breaker(i) {
+      const { u, v } = room.breakers.at(i);
+      return room.project('power', u, v);
     },
     update(dt) {
       const s = watch;

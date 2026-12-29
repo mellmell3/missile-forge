@@ -175,7 +175,7 @@ export function drawOrder(s: Sheet, w: Watch, level: number, fit: Fit, sats: rea
   const load = `${d.missiles} missiles on the rail, ${w.hangar.left ? `${w.hangar.left} in the hangar, ` : ''}${w.coast.left} on the coast, ${d.sams ? `${d.sams} interceptors, ` : ''}${d.torps ? `${d.torps} rocket torpedoes, ` : ''}${d.chaff} ${d.torps ? 'decoys' : 'chaff'}${w.strikes ? `, ${w.strikes} air strike${w.strikes > 1 ? 's' : ''}` : ''}.${sky.pass && ` Overhead: ${sky.pass}.`}${sky.stay && ` On station: ${sky.stay}.`}`;
   // viel Text: kleiner schreiben, damit unten Platz für die Unterschrift bleibt
   const back = w.guest && ` The ${shipById(w.guest.ship).name.toLowerCase()} from “${w.guest.from}” got away. Expect her.`;
-  const texts = [d.brief[0]! + (back ?? ''), d.brief[1]!, d.roe, load];
+  const texts = [d.brief[0]! + (back ?? ''), d.brief[1]!, d.roe + (w.overhead ? ` Soviet satellite overhead at ${clock(w, w.overhead.rise)}. Radar off until it is gone.` : ''), load];
   const tall = (size: number, gap: number) => 400 + texts.reduce((n, t) => n + 46 + s.rows(t, size, width - 34) * size * 1.42 + gap, 0) + 54 + (d.sams ? 3 : 2) * 58;
   const [size, space] = ([[36, 26], [32, 14], [29, 8], [27, 2]] as const).find(([a, b]) => tall(a, b) < s.h - 100) ?? [27, 2];
   const part = (name: string, text: string) => {

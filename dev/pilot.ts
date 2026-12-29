@@ -14,6 +14,7 @@ import { PARTS, partById } from '../src/core/parts.ts';
 import { isLand, SHIPS, shipById, type ShipDef, type TargetId } from '../src/core/ships.ts';
 import { DUTIES, levelOf, type DutyId } from '../src/core/duties.ts';
 import { easeOff } from '../src/core/flight.ts';
+import { resetBreaker } from '../src/core/watch.ts';
 import { waveHeight } from '../src/core/waves.ts';
 import { design } from './design.ts';
 
@@ -22,7 +23,12 @@ interface Game { central: Central; resize?(): void; toCentral(): void; panel: { 
 export function attach(game: Game) {
   const human = game.input.read;
   let waved = 0;
-  const pilot = { on: false, /** im tiefen Anflug schlängeln 0…1 */ weave: 1, /** Zielfehler in Metern */ missX: 0, missY: 0, /** Schlangenlinie 0…1, solange geschossen wird */ dodge: 0, /** Höhe in m bis kurz vor dem Ziel, 0 = direkter Weg */ low: 0, /** zieht so hart wie ein Anfänger, auch wenn etwas abreisst */ rough: false, /** Begleitschiff statt Ziel ansteuern, -1 = keines */ guard: -1 };
+  /** nach einem Treffer sofort einlegen, was geht */
+  const mend = () => {
+    const w = game.central.watch;
+    w?.power?.open.forEach((open, i) => { if (open && i !== w.power!.short) resetBreaker(w, i); });
+  };
+  const pilot = { on: false, /** niemand legt gefallene Sicherungen ein */ careless: false, /** im tiefen Anflug schlängeln 0…1 */ weave: 1, /** Zielfehler in Metern */ missX: 0, missY: 0, /** Schlangenlinie 0…1, solange geschossen wird */ dodge: 0, /** Höhe in m bis kurz vor dem Ziel, 0 = direkter Weg */ low: 0, /** zieht so hart wie ein Anfänger, auch wenn etwas abreisst */ rough: false, /** Begleitschiff statt Ziel ansteuern, -1 = keines */ guard: -1 };
   game.input.read = (dt) => {
     const s = game.battle.state();
     if (!pilot.on || !s) return human(dt);
@@ -110,12 +116,14 @@ export function attach(game: Game) {
       const next = () => game.central.root.querySelector<HTMLButtonElement>('[data-step="next"]')!;
       while (!next().disabled) next().click();
     },
+    mend,
     /** Radaruhr von Hand weiterdrehen, bis until() stimmt */
     tick(until: () => boolean, max = 60, step = 1 / 30): number {
       game.renderer.setAnimationLoop(null);
       let t = 0;
       while (t < max && !until()) {
         game.central.update(step);
+        if (!pilot.careless) mend();
         t += step;
       }
       return t;

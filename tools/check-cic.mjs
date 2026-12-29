@@ -1,6 +1,6 @@
 /**
  * Prüft die Kommandozentrale in einem eigenen, leeren Browser: node tools/check-cic.mjs [teil…] [breite x höhe]
- * Teile: plan maus tasten hand auto spaet innocent englisch zeit satellit luft konvoi werft kamera zonen sonar
+ * Teile: plan maus tasten hand auto spaet innocent englisch zeit satellit strom luft konvoi werft kamera zonen sonar
  */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
@@ -494,6 +494,43 @@ const tests = {
     await tick(p, 's.over', 260);
     assert.match(await p.textContent('.log'), /Attack Jet/);
     assert.doesNotMatch(await p.textContent('.log'), /undefined|NaN/);
+  },
+  /** Treffer: Sicherungen fallen, einlegen bringt das Radar zurück; fremder Satellit im Befehl und im Bericht */
+  async strom() {
+    const p = await open();
+    await p.evaluate(() => { game.renderer.setAnimationLoop(null); game.pilot.careless = true; });
+    await start(p, 'standoff');
+    assert.equal(await p.locator('[data-station=power][data-alert]').count(), 0);
+    // ein Einschlag, wie ihn eine Rakete macht
+    await p.evaluate(() => { const w = game.central.watch; w.vampires.push({ id: 99, from: 0, start: { x: 900, z: 0 }, x: 1, z: 0, at: w.time - 9.99, time: 10, state: 'in', checked: true, engaged: true }); });
+    await tick(p, 's.power', 3);
+    const read = () => p.evaluate(() => { const w = game.central.watch; return { open: w.power?.open.map((o, i) => (o ? i : -1)).filter((i) => i >= 0) ?? null, short: w.power?.short, life: w.life, radar: document.querySelector('[data-do=radar] small').textContent }; });
+    const hit = await read();
+    assert.ok(hit.open.includes(0) && hit.open.length >= 3 && hit.life < 3 + 9, JSON.stringify(hit));
+    assert.equal(hit.radar, 'no power');
+    assert.equal(await p.textContent('.track strong'), 'Radar down');
+    assert.equal(await p.locator('[data-station=power][data-alert]').count(), 1);
+    await p.keyboard.press('KeyZ');
+    assert.equal(await p.evaluate(() => game.central.station), 'power');
+    await p.evaluate(() => { game.central.go('power', true); game.central.update(0); });
+    for (const i of hit.open.filter((k) => k !== hit.short)) {
+      const at = await p.evaluate((k) => game.central.breaker(k), i);
+      await p.mouse.click(at.x, at.y);
+    }
+    assert.deepEqual((await read()).open, [hit.short], 'nur Rot bleibt draussen');
+    await tick(p, '!s.power', 8);
+    assert.equal((await read()).radar, 'on');
+    // der Satellit kommt: im Befehl, im Funk, im Bericht
+    await p.evaluate(() => { const w = game.central.watch; w.contacts.forEach((c) => (c.fate = 'gone')); w.waiting.length = 0; });
+    await p.keyboard.press('KeyE');
+    await tick(p, "s.overhead.state === 'over'", 90);
+    await p.evaluate(() => game.tick(() => false, 2));
+    assert.match(await p.textContent('.pass'), /^Satellite \d+ s$/);
+    await tick(p, "s.overhead.state === 'gone'", 90);
+    const sky = await p.evaluate(() => game.central.watch.lines.filter((l) => l.code === 'bird').map((l) => l.text));
+    assert.equal(sky.length, 3, sky.join(' | '));
+    await p.evaluate(() => game.tick(() => game.central.mode === 'log', 300));
+    assert.match(await p.textContent('.log .sky'), /never heard us/);
   },
   async satellit() {
     const p = await open();

@@ -198,7 +198,7 @@ const tests = {
       const play = game.sound.aboard;
       game.sound.aboard = (cue) => { if (cue.clip === 'strike') rings++; play.call(game.sound, cue); };
       game.watch('vampire');
-      window.go = (t) => { for (let k = 0; k < t * 12; k++) game.central.update(1 / 12); };
+      window.go = (t) => { for (let k = 0; k < t * 12; k++) { game.central.update(1 / 12); game.mend(); } };
       go(0.1);
     });
     assert.deepEqual(await p.evaluate('game.central.watch.guest'), { ship: 'patrol', from: 'Strobe' }, 'die Fregatte ist zu gross für diese Wache');
@@ -235,7 +235,7 @@ const tests = {
     await p.evaluate(() => {
       game.renderer.setAnimationLoop(null);
       game.watch('storm');
-      window.go = (t) => { for (let k = 0; k < t * 12; k++) game.central.update(1 / 12); };
+      window.go = (t) => { for (let k = 0; k < t * 12; k++) { game.central.update(1 / 12); game.mend(); } };
       go(0.1);
     });
     await p.locator('.central [data-primary]:visible').click();
