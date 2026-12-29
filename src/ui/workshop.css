@@ -119,7 +119,7 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
 .add button { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 32px; color: var(--dim); font-size: 13px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--line); }
 .add button:hover { color: var(--text); }
 .add .icon { width: 15px; height: 15px; }
-.goal { display: grid; grid-template-columns: 34px 1fr 34px; align-items: center; }
+.goal { display: grid; grid-template-columns: 34px minmax(0, 1fr) 34px; align-items: center; }
 .step { height: 64px; display: grid; place-items: center; color: var(--dim); }
 .step:hover:not(:disabled) { color: var(--text); }
 .step .icon { width: 24px; height: 24px; }
@@ -128,6 +128,7 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
 .ship img, .ship .blank { width: 100%; max-width: 230px; height: 42px; object-fit: contain; object-position: bottom; }
 .ship[data-locked] img { filter: brightness(0) invert(0.32); }
 .ship strong { font: 400 23px/1.1 var(--label); margin-top: 3px; }
+.ship strong em { margin-left: 7px; padding: 1px 5px 0; border: 1px solid currentcolor; border-radius: 2px; font: 400 14px/1 var(--label); vertical-align: 3px; color: var(--dim); }
 .ship small { display: flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--dim); white-space: pre; }
 .ship .far { color: var(--warn); }
 .need { grid-column: 2; }

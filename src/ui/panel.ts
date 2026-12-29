@@ -254,7 +254,7 @@ export function createPanel(hooks: Hooks): Panel {
     }
     if (isFin(id)) return part.kind === 'fin' ? 'steers' : part.kind === 'boost' ? `+${knots((part as { power?: number }).power!)} kn` : part.kind === 'pod' ? `${range((part as { range?: number }).range!)} yd` : 'lifts';
     const p = sectionPart(id);
-    if (p.effect) return EFFECT_NAMES[p.effect].toLowerCase();
+    if (p.effect) return p.effect === 'pierce' ? `Piercing ${p.damage}` : EFFECT_NAMES[p.effect];
     if (p.range) return `${range(p.range)} yd`;
     if (p.kind === 'split') return 'separates';
     if (p.seek) return `${range(p.lock!)} yd`;
@@ -754,9 +754,9 @@ export function createPanel(hooks: Hooks): Panel {
       h('button.step', { type: 'button', 'aria-label': 'Smaller ship', disabled: target === 0, onclick: step(-1) }, icons.left()),
       h('div.ship', { 'data-locked': open ? undefined : '' },
         ships[ship.id] ? h('img', { src: ships[ship.id], alt: '' }) : h('span.blank'),
-        h('strong', null, ship.name),
+        h('strong', null, ship.name, ARMOR[ship.id] ? h('em', { title: 'Pierce the belt or dive at the deck' }, 'armored') : null),
         open
-          ? h('small', null, ARMOR[ship.id] ? h('span', { title: 'Pierce the belt or dive at the deck' }, 'Armored · ') : null, h('span', { class: enough ? '' : 'far' }, !Number.isFinite(hits) ? 'No explosives' : enough ? `${hits} hit${hits > 1 ? 's' : ''} to sink` : `${hits} hits, only ${ship.missiles} missiles`),
+          ? h('small', null, h('span', { class: enough ? '' : 'far' }, !Number.isFinite(hits) ? 'No explosives' : enough ? `${hits} hit${hits > 1 ? 's' : ''} to sink` : `${hits} hits, only ${ship.missiles} missiles`),
             ' · ', h('span', { class: far < ship.distance ? 'far' : '' }, `${range(ship.distance)} yd`))
           : h('small', null, icons.lock(), `First: ${SHIPS[target - 1]!.name}`),
         h('span.pips', null, ...SHIPS.map((s, i) => h('i', { 'data-now': i === target ? '' : undefined, 'data-done': save.sunk[s.id] ? '' : undefined })))),
