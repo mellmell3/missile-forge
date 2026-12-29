@@ -15,6 +15,8 @@ export interface Escort {
   /** ausser Gefecht, gesunken */
   quiet: boolean; sunk: boolean;
 }
+/** rad/s */
+const FOLLOW = 0.012;
 type Spot = { x: number; y: number; z: number };
 type Target = Parameters<typeof stepFlak>[2];
 
@@ -35,17 +37,19 @@ export function createGuards(scene: Scene): Guards {
   let list: Escort[] = [];
   /** 1 oder -1: auf welcher Seite des Ziels der Schütze ist */
   let near = 1;
+  /** Kurs des Verbands: folgt einem hart abdrehenden Ziel nur langsam */
+  let form = 0;
   const place = (e: Escort, main: ShipPose): void => {
-    const [c, s] = [Math.cos(main.heading), Math.sin(main.heading)];
+    const [c, s] = [Math.cos(form), Math.sin(form)];
     const side = e.side * near;
-    // wer getroffen ist, fällt zurück
     e.at.x = main.x + c * e.ahead + s * side;
     e.at.z = main.z - s * e.ahead + c * side;
-    e.at.heading = main.heading;
+    e.at.heading = form;
   };
   return {
     get list() { return list; },
     begin(id, main, toward, body) {
+      form = main.heading;
       near = Math.sin(toward) * Math.sin(main.heading) + Math.cos(toward) * Math.cos(main.heading) >= 0 ? 1 : -1;
       list = (GUARDS[id] ?? []).map((g: Guard): Escort => {
         const def = shipById(g.id);
@@ -57,7 +61,9 @@ export function createGuards(scene: Scene): Guards {
     },
     reset() { for (const e of list) resetFlak(e.flak); },
     step(main, target, dt, on) {
+      if (list.length) form += Math.max(-FOLLOW * dt, Math.min(FOLLOW * dt, Math.atan2(Math.sin(main.heading - form), Math.cos(main.heading - form))));
       for (const e of list) {
+        // wer getroffen ist, fällt zurück
         if (e.quiet) e.ahead -= (e.sunk ? 9 : 4) * dt;
         place(e, main);
         stepFlak(e.flak, e.at, e.quiet ? null : target, dt, Math.random, on(e.ship, e.flak));

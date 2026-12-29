@@ -28,7 +28,8 @@ function approach(id: ShipId, how: { low?: boolean; weave?: number }, seed: numb
   let yaw = Math.atan2(300, 3000);
   let launched = 0;
   for (let t = 0; pos.z > 60 && t < 40 && body.hull > 0; t += STEP) {
-    yaw += (how.weave ?? 0) * Math.sin(t * 2.6) * STEP;
+    // Ruder voll links, voll rechts: mehr als rund 28 °/s schafft keine schwere Rakete
+    yaw += (how.weave ?? 0) * Math.sign(Math.sin(t * 1.9 + 0.8)) * STEP;
     const vel = { x: -Math.sin(yaw) * speed, y: how.low ? 0 : -speed * 0.085, z: -Math.cos(yaw) * speed };
     pos.x += vel.x * STEP; pos.y += vel.y * STEP; pos.z += vel.z * STEP;
     const target = { pos, vel, low: hiddenAt(pos.y), hidden: hiddenAt(pos.y) };
@@ -43,7 +44,7 @@ const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
 test('Kreuzer und Träger: geradeaus kommt man kaum durch, in Kurven oder tief schon', () => {
   for (const id of ['cruiser', 'carrier'] as const) {
     const rest = (how: { low?: boolean; weave?: number }) => mean(seeds.map((x) => approach(id, how, x).hull));
-    const [straight, turning, low] = [rest({}), rest({ weave: 0.6 }), rest({ low: true, weave: 0.4 })];
+    const [straight, turning, low] = [rest({}), rest({ weave: 0.49 }), rest({ low: true, weave: 0.3 })];
     assert.ok(straight < 25, `${id} geradeaus ${straight}`);
     assert.ok(turning > 60, `${id} kurvt ${turning}`);
     assert.ok(low > 60, `${id} tief ${low}`);

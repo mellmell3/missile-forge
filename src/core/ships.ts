@@ -25,8 +25,8 @@ export const SHIPS: readonly ShipDef[] = [
   { id: 'patrol', name: 'Patrol Boat', length: 48, beam: 8.5, hp: 320, distance: 2000, speed: 11, weave: 0.15, reward: 600, missiles: 4 },
   { id: 'corvette', name: 'Corvette', length: 92, beam: 12.5, hp: 700, distance: 2600, speed: 11, weave: 0.08, reward: 1200, missiles: 4 },
   { id: 'frigate', name: 'Frigate', length: 142, beam: 17, hp: 1200, distance: 3100, speed: 10, weave: 0.05, reward: 2400, missiles: 4 },
-  { id: 'cruiser', name: 'Cruiser', length: 186, beam: 20.8, hp: 1900, distance: 3200, speed: 10, weave: 0.04, reward: 4200, missiles: 5 },
-  { id: 'carrier', name: 'Carrier', length: 302, beam: 68, hp: 3000, distance: 3500, speed: 9, weave: 0.02, reward: 8000, missiles: 7 }
+  { id: 'cruiser', name: 'Cruiser', length: 186, beam: 20.8, hp: 1700, distance: 3200, speed: 10, weave: 0.04, reward: 4200, missiles: 6 },
+  { id: 'carrier', name: 'Carrier', length: 302, beam: 68, hp: 2500, distance: 3500, speed: 9, weave: 0.02, reward: 8000, missiles: 8 }
 ];
 
 /** Handelsschiffe: kein Ziel in der Werkstatt, aber auf der Fahrstrasse und im Konvoi */
