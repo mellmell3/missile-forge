@@ -16,6 +16,7 @@ import { createRefit } from './ui/refit.ts';
 import { createResearch } from './ui/research.ts';
 import { bookShift, grantFree, isUnlocked, loadSave, newSave, orderFor, placeOrder, shiftScience, storeSave, testbed } from './core/save.ts';
 import { isOver, payout, type Mission } from './core/mission.ts';
+import { defended } from './core/sam.ts';
 import { SHIPS, shipById, type ShipDef, type ShipId } from './core/ships.ts';
 import { fireAt, settle, title, type Contact } from './core/watch.ts';
 import { createBattle } from './game/battle.ts';
@@ -268,7 +269,13 @@ document.addEventListener('click', (e) => {
 
 /** Der Hinweis auf die Flak kommt einmal pro Besuch */
 let warned = false;
+let toldLow = false;
 const hint = (): string => {
+  // Kreuzer und Träger haben Abfangraketen
+  if (battle.mission && defended(battle.mission.ship.id) && !battle.tape && !toldLow) {
+    warned = toldLow = true;
+    return 'Interceptors! Come in low';
+  }
   if (battle.readout.armed && !warned) {
     warned = true;
     return 'Flak! Jink!';
@@ -495,12 +502,12 @@ function finish(): void {
   hud.result(mission, { science: gain, firsts: marks, news }, { label: 'Fly again', go: () => void startMission(mission.ship) }, toWorkshop);
 }
 
-battle.onImpact = (outcome, damage, zone) => {
+battle.onImpact = (outcome, damage, zone, guard) => {
   const mission = battle.mission!;
   // sinkt das Schiff am Wassereinbruch, kommt die Meldung ein zweites Mal
   timers.forEach(clearTimeout);
   timers = [];
-  hud.impact(outcome, damage, mission, zone);
+  hud.impact(outcome, damage, mission, zone, guard);
   if (trial) return void later(outcome === 'sunk' ? 3800 : 2200, finish);
   const fresh = outcome === 'abort' ? [] : newFirsts(save.firsts, battle.telemetry);
   for (const f of fresh) {

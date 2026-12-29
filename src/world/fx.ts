@@ -442,6 +442,29 @@ export const createFx = ((scene: Scene): LitFx => {
     }
   }
 
+  /** Nebelwand: dicht, bleibt am Wasser liegen und läuft in die Breite */
+  function feedFog(e: Source, dt: number): void {
+    const w = e.size;
+    const rate = 3.4 * Math.sqrt(e.strength);
+    e.due += rate * dt;
+    while (e.due >= 1) {
+      e.due -= 1;
+      const s = particles.reset();
+      const back = e.due / rate;
+      place(s, e, 1 - Math.min(1, back / dt), w * 0.3);
+      s.age = back;
+      s.life = range(9, 13);
+      s.vx = range(-1, 1) * w * 0.12; s.vz = range(-1, 1) * w * 0.12; s.vy = range(1.6, 3.2);
+      s.drag = 0.3; s.lift = range(0.1, 0.5); s.wind = 0.55; s.swirl = 1.6;
+      s.size = w * range(0.3, 0.42); s.sizeEnd = w * range(1.1, 1.7); s.grow = 0.5;
+      s.y += s.size * 0.5;
+      s.rot = rnd() * TAU; s.spin = range(-0.12, 0.12); s.warp = 0.3; s.tile = pick(0, PUFFS);
+      s.fadeIn = 0.6; s.fadeOut = 0.5; s.erode = 0; s.erodeEnd = 0.75; s.alpha = 0.94; s.water = 1;
+      white(s, 0.85);
+      particles.add();
+    }
+  }
+
   /** Abgasspur nach Weg statt nach Zeit, damit sie bei 240 m/s keine Lücken hat */
   function feedTrail(e: Source, dt: number): void {
     const dx = e.position.x - e.last.x, dy = e.position.y - e.last.y, dz = e.position.z - e.last.z;
@@ -569,6 +592,7 @@ export const createFx = ((scene: Scene): LitFx => {
       if (e.kind === 'fire') feedFire(e, dt);
       else if (e.kind === 'trail') feedTrail(e, dt);
       else if (e.kind === 'flare') feedFlare(e, dt);
+      else if (e.kind === 'fog') feedFog(e, dt);
       else feedSmoke(e, dt, e.kind === 'steam');
     }
     e.last.copy(p);

@@ -41,6 +41,8 @@ const VOICES: Record<Noise, (power: number) => Voice> = {
   lure: () => ({ clip: 'pointGun', gain: 0.5, pitch: 0.62, near: 60, gap: 0.05 }),
   // Warnhupe am Startgerät
   horn: () => ({ clip: 'alarm', gain: 0.34, pitch: 0.7, near: 60, gap: 0.5 }),
+  // Abfangrakete unterwegs: Warnton im Kopfhörer
+  inbound: () => ({ clip: 'alarm', gain: 0.2, pitch: 1.35, near: 1e4, gap: 0.8 }),
   // Suchkopf hat das Ziel: hoher Ton im Kopfhörer
   lock: () => ({ clip: 'ping', gain: 0.14, pitch: 1.7, near: 1e4, gap: 0.6 })
 };

@@ -32,7 +32,7 @@ export interface Environment {
 }
 export type CreateEnvironment = (renderer: WebGLRenderer, scene: Scene) => Environment;
 
-export type EmitterKind = 'fire' | 'smoke' | 'trail' | 'steam' | 'flare';
+export type EmitterKind = 'fire' | 'smoke' | 'trail' | 'steam' | 'flare' | 'fog';
 export interface Emitter {
   /** Weltposition, jeden Frame vom Besitzer gesetzt */
   position: Vector3;

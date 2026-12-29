@@ -1,11 +1,13 @@
+import { hiddenAt } from '../core/flak.ts';
 import type { Outcome, Readout } from '../game/battle.ts';
+import type { Escort } from '../game/guards.ts';
 import type { Input } from '../game/input.ts';
 import type { Frame } from '../game/ship-thumbs.ts';
 import type { ShipId } from '../core/ships.ts';
 import type { First } from '../core/research.ts';
 import { ZONE_NAMES, type Zone } from '../core/damage.ts';
 import { payout, type Mission } from '../core/mission.ts';
-import { knots, range as far, yards } from '../core/units.ts';
+import { feet, knots, range as far, yards } from '../core/units.ts';
 import { summary, type Tape } from '../core/recorder.ts';
 import { strip } from './strip.ts';
 import { coins, h, icons, money } from './dom.ts';
@@ -15,7 +17,7 @@ export interface Hud {
   /** post = Schuss aus der Zentrale: Kontakt statt Schiffsname, Raketen auf Vorrat; 'range' = Testgelände */
   begin(mission: Mission, hint: string, post?: { name: string; left: number } | 'range'): void;
   frame(data: Readout, input: Input, flying: boolean): void;
-  impact(outcome: Outcome, damage: number, mission: Mission, zone: Zone | null): void;
+  impact(outcome: Outcome, damage: number, mission: Mission, zone: Zone | null, guard?: Escort): void;
   /** «Nächste Rakete» anbieten */
   offerNext(left: number, go: () => void): void;
   /** zurück ans Radar, statt zu warten */
@@ -62,19 +64,27 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
   const fuelText = fuel.lastElementChild as HTMLElement;
   const hullBar = h('b');
   const hull = h('div.hull', null, h('span.bar', null, hullBar), h('small', null, 'Airframe'));
-  const gauges = h('div.gauges', null, fuel, hull);
+  const height = h('b');
+  const heightText = h('small', null, 'Altitude');
+  const alt = h('div.alt', null, height, heightText);
+  const gauges = h('div.gauges', null, fuel, hull, alt);
+  /** Abfangrakete, die uns verfolgt */
+  const hunter = h('div.hunter', { hidden: true }, h('span'));
   const hurt = h('div.hurt');
   const hint = h('p.hint');
   const banner = h('p.banner', { role: 'status' });
   const flash = h('div.flash');
   const sheet = h('div.sheet');
-  const root = h('div.hud', { hidden: true }, flash, hurt, mark, arrow, aim, ring, h('header.top', null, ammo, head, h('div.tools', null, camera, quit)), gauges, hint, banner, sheet);
+  const root = h('div.hud', { hidden: true }, flash, hurt, mark, hunter, arrow, aim, ring, h('header.top', null, ammo, head, h('div.tools', null, camera, quit)), gauges, hint, banner, sheet);
 
   let hinting = false;
   let torn = false;
   let lastRange = -1;
   let wasEmpty: boolean | null = null;
   let lastHull = 1;
+  let lastHeight = -1;
+  /** zuletzt angezeigte Warnung */
+  let warned = '';
   const safe = { t: 0, r: 0, b: 0, l: 0 };
 
   const drawAmmo = (left: number, all: number) => ammo.replaceChildren(...Array.from({ length: all }, (_, i) => {
@@ -125,6 +135,9 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
       flash.classList.remove('on');
       wasEmpty = null;
       lastHull = 1;
+      lastHeight = -1;
+      warned = '';
+      hunter.hidden = true;
       hurt.classList.remove('on');
     },
     frame(data, input, flying) {
@@ -188,11 +201,26 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
         hint.hidden = hinting = false;
         setTimeout(() => { if (hint.textContent?.startsWith('Fin')) hint.hidden = true; }, 3200);
       }
-      if (data.fooled !== root.hasAttribute('data-fooled')) {
-        root.toggleAttribute('data-fooled', data.fooled);
-        hint.textContent = 'Decoys! Steer by hand';
-        hint.hidden = !data.fooled;
+      root.toggleAttribute('data-fooled', data.fooled);
+      const warn = data.sam ? 'Missile inbound! Dive or break' : data.fooled ? 'Decoys! Steer by hand' : data.smoke ? 'Smoke! Steer by hand' : '';
+      if (warn !== warned) {
+        warned = warn;
+        if (warn) hint.textContent = warn;
+        hint.hidden = !warn;
         hinting = false;
+      }
+      const { sam } = data;
+      hunter.hidden = !sam || sam.behind;
+      if (sam && !sam.behind) move(hunter, sam.x, sam.y);
+      const ft = Math.round(feet(data.height) / (data.height > 60 ? 50 : 5)) * (data.height > 60 ? 50 : 5);
+      if (ft !== lastHeight) {
+        lastHeight = ft;
+        height.textContent = `${coins(ft)} ft`;
+        const low = hiddenAt(data.height) > 0.6;
+        if (low !== alt.hasAttribute('data-low')) {
+          alt.toggleAttribute('data-low', low);
+          heightText.textContent = low ? 'Under radar' : 'Altitude';
+        }
       }
       root.toggleAttribute('data-carried', data.carried);
       const s = input.stick;
@@ -207,18 +235,20 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
         hint.hidden = true;
       }
     },
-    impact(outcome, damage, mission, zone) {
+    impact(outcome, damage, mission, zone, guard) {
       // Abbruch aus der Pause: «Weiter» weg
       calm();
       delete root.dataset.flying;
       for (const x of ['data-nose', 'data-lock', 'data-fooled']) root.removeAttribute(x);
+      warned = '';
+      hunter.hidden = true;
       hint.hidden = true;
       ring.hidden = true;
       flash.classList.remove('on');
       void flash.offsetWidth;
-      if (outcome === 'hit' || outcome === 'sunk') flash.classList.add('on');
+      if (outcome === 'hit' || outcome === 'sunk' || outcome === 'guard') flash.classList.add('on');
       life.style.width = `${(mission.hp / mission.ship.hp) * 100}%`;
-      banner.textContent = outcome === 'miss' ? 'Miss' : outcome === 'shot' ? 'Shot down' : outcome === 'abort' ? 'Destroyed' : outcome === 'sunk' ? 'Target sunk' : `Hit −${coins(damage)}`;
+      banner.textContent = outcome === 'miss' ? 'Miss' : outcome === 'shot' ? 'Shot down' : outcome === 'abort' ? 'Destroyed' : outcome === 'sunk' ? 'Target sunk' : guard ? `${guard.def.name} ${guard.sunk ? 'sunk' : guard.quiet ? 'silenced' : 'hit'}` : `Hit −${coins(damage)}`;
       if (zone && zone !== 'hull') banner.append(h('small', null, ZONE_NAMES[zone]));
       banner.className = `banner on ${outcome}`;
     },
@@ -244,7 +274,7 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
       sheet.replaceChildren(
         h('h2', null, sunk ? `${mission.ship.name} sunk` : `${mission.ship.name} escaped`),
         hitMap(mission) || '',
-        h('ul', null, line('Ship', pay.ship), line('Hits', pay.hits), line('Missiles left', pay.spare), ...firsts.map((f) => h('li.first', null, h('span', null, f.name), h('b', null, `+${f.science}`, icons.flask())))),
+        h('ul', null, line('Ship', pay.ship), line('Hits', pay.hits), line('Missiles left', pay.spare), ...pay.extra.map((e) => line(e.label, e.coins)), ...firsts.map((f) => h('li.first', null, h('span', null, f.name), h('b', null, `+${f.science}`, icons.flask())))),
         h('p.sum', null, money(pay.total), science > 0 && h('span.gain', { title: 'Research points' }, `+${science}`, icons.flask())),
         news && h('p.news', null, news),
         h('div.row', null, h('button.quiet', { type: 'button', onclick: workshop }, 'Workshop'), primary(again.label, again.go)));
