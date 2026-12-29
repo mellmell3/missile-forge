@@ -157,10 +157,10 @@ export function createResearch(hooks: Hooks): Research {
   const figures = (id: PartId): string => {
     if (isFin(id)) {
       const p = finPart(id);
-      return p.power ? `+${knots(p.power)} kn` : p.range ? `+${range(p.range)} yd` : p.turn ? `Steering ${p.turn}` : p.kind === 'brake' ? `−${Math.round((p.brake ?? 0) * 100)}% speed` : `Lift ${p.lift}`;
+      return p.power ? `+${knots(p.power)} kn` : p.range ? `+${range(p.range)} yd` : p.turn ? `Steering ${p.turn}` : p.kind === 'brake' ? `−${Math.round((p.brake ?? 0) * 100)}% speed` : p.kind === 'strut' ? 'Braces a side stack' : `Lift ${p.lift}`;
     }
     const p = sectionPart(id);
-    return p.effect && p.effect !== 'pierce' ? EFFECT_NAMES[p.effect] : p.damage ? `Damage ${p.damage}` : p.range ? `${range(p.range)} yd` : p.power ? `${knots(p.power)} kn` : p.seek ? `Lock at ${range(p.lock!)} yd` : p.jam ? `Flak −${Math.round(p.jam * 100)} %` : `${coins(pounds(p.mass))} lb`;
+    return p.effect && p.effect !== 'pierce' ? EFFECT_NAMES[p.effect] : p.damage ? `Damage ${p.damage}` : p.range ? `${range(p.range)} yd` : p.power ? `${knots(p.power)} kn` : p.seek ? `Lock at ${range(p.lock!)} yd` : p.jam ? `Flak −${Math.round(p.jam * 100)} %` : p.count ? `${p.count} motors` : p.turn ? `Steering ${p.turn}` : `${coins(pounds(p.mass))} lb`;
   };
   const drawFile = () => {
     const tech = techById(chosen)!;

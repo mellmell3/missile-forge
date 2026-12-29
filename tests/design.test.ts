@@ -6,6 +6,7 @@ import { launch, stepFlight, STEP } from '../src/core/flight.ts';
 import { hitsFor } from '../src/core/mission.ts';
 import { SHIPS } from '../src/core/ships.ts';
 import { design } from '../src/core/blueprint.ts';
+import { clusterOf } from '../src/core/racks.ts';
 
 const ALL = PARTS.filter((p) => !p.space).map((p) => p.id);
 const ids = (d: Design) => d.map((s) => s.id).join(' ');
@@ -21,7 +22,7 @@ function check(d: Design): void {
     const next = d[i + 1] && sectionPart(d[i + 1]!.id).kind;
     if (kind === 'engine') assert.ok(!next || next === 'split', `nach dem Antrieb kommt ${next}`);
     if (kind === 'split') assert.ok(i > 0 && next !== 'split', ids(d));
-    if (kind === 'nose' || kind === 'engine' || kind === 'split') assert.equal(s.fins.length, 0, 'Flossen nur am Rumpf');
+    if (['nose', 'engine', 'split', 'mount', 'tail'].includes(kind) && !sectionPart(s.id).solid) assert.equal(s.fins.length, 0, 'Flossen nur am Rumpf');
     for (const f of s.fins) assert.ok(f.at >= -0.011 && f.at <= sectionOf(s).length + 0.011);
   });
   l.fins.forEach((f, i) => {
@@ -230,7 +231,9 @@ test('vierzehntausend Zufallsraketen: immer gültig, nie übermächtig', () => {
     if (d.length) assert.deepEqual(again, d);
     if (missing(d)) continue;
     flying++;
-    assert.ok(s.speed <= (modern(d) ? 370 : 270) && s.agility <= 60, `${ids(d)} ${s.speed}`);
+    // mehrere Antriebe an einem Halter sind schneller, trinken aber auch schneller
+    const cluster = d.some((x, k) => clusterOf(d, k) > 1);
+    assert.ok(s.speed <= (modern(d) ? 370 : 270) + (cluster ? 100 : 0) && s.agility <= 60, `${ids(d)} ${s.speed}`);
     // grosse Schiffe brauchen weiterhin mehrere Treffer
     for (const ship of SHIPS.slice(4)) if (s.range > ship.distance * 1.05) assert.ok(hitsFor(ship.hp, s.damage) > 1 && s.damage <= (modern(d) ? 960 : 700), `${ship.name}: ${ids(d)} ${s.damage}`);
   }

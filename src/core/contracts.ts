@@ -79,8 +79,8 @@ export function parseContract(text: unknown): Contract | null {
 
 /** Eine zufällige Rakete aus den eigenen Teilen, die ruhig fliegt und die das Flugzeug tragen kann */
 export function wildCraft(owned: readonly PartId[], random: () => number, jet?: JetDef, needs?: PartId): Design | null {
-  // leere Spitze und Minitank bleiben draussen: Damit wird kein Auftrag besser
-  const have = PARTS.filter((p) => !p.space && p.id !== 'nose-14' && p.id !== 'body-6' && owned.includes(p.id) && !(jet && 'jet' in p && (p.jet ?? 1) > jet.carry.nose));
+  // leere Spitze, Minitank, Gitter und dergleichen bleiben draussen: Damit wird kein Auftrag besser
+  const have = PARTS.filter((p) => !p.space && !p.extra && owned.includes(p.id) && !(jet && 'jet' in p && (p.jet ?? 1) > jet.carry.nose));
   const of = (...kinds: string[]) => have.filter((p): p is SectionPart => 'length' in p && kinds.includes(p.kind)).map((p) => p.id as SectionId);
   const rings = have.filter((p) => 'reach' in p);
   const steer = rings.filter((p) => 'turn' in p && (p.turn ?? 0) > 0).map((p) => p.id as FinId);

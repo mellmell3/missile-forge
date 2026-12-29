@@ -1,4 +1,4 @@
-/** Seitenstapel im Spiel: mit der Maus stecken und lösen, fliegen, speichern und teilen: TEIL=stecken,loesen,flug,salve,ablage node tools/check-racks.mjs */
+/** Seitenstapel im Spiel: mit der Maus stecken und lösen, fliegen, speichern und teilen: TEIL=stecken,loesen,flug,salve,ablage,streben,bruch node tools/check-racks.mjs */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 const only = process.env.TEIL?.split(',');
@@ -10,10 +10,10 @@ const open = async (width = 1440, height = 900) => {
   p.setDefaultTimeout(6000);
   p.on('pageerror', (e) => errors.push(e.stack));
   p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await p.goto(process.env.MF ?? 'http://localhost:5183/');
+  await p.goto(process.env.MF ?? 'http://localhost:5183/', { timeout: 25000 });
   await p.waitForFunction('window.game', null, { timeout: 25000 });
   await p.waitForSelector('#loading', { state: 'detached', timeout: 25000 });
-  const plan = () => p.evaluate(() => game.save.design.map((s) => s.id + s.fins.map((f) => `{${f.id}${f.feed ? '+line' : ''}${f.stack ? ` ${f.stack.map((x) => x.id).join('+')}` : ''}}`).join('')).join(' '));
+  const plan = () => p.evaluate(() => game.save.design.map((s) => s.id + s.fins.map((f) => `{${f.id}${f.feed ? '+line' : ''}${f.brace ? '+strut' : ''}${f.stack ? ` ${f.stack.map((x) => x.id).join('+')}` : ''}}`).join('')).join(' '));
   const point = (z, angle) => p.evaluate((j) => game.workshop.point(j), { z, angle });
   const tab = async (name) => { await p.click(`.tabs button:has-text("${name}"):visible`); await p.waitForTimeout(80); };
   /** Teil aus dem Regal nehmen und an diese Naht klicken */
@@ -123,6 +123,53 @@ const PARTS = {
     assert.deepEqual(r.legs, [0, 1]); assert.equal(r.least, 2, 'fester Pylon verliert nichts');
     await close();
     return 'fester Pylon fliegt leer mit';
+  },
+  /** Strebe und Mehrfachhalter mit der Maus, Warnung im Datenblatt */
+  async streben() {
+    const { p, plan, tab, put, close } = await open();
+    await p.evaluate("game.save.coins = 50000; game.everything(); game.build('nose-2 body-2 body-2 engine-2 | fin-2@3.9 arm-1(nose-14+body-3+engine-2)@2.2')"); await p.waitForTimeout(400);
+    const warned = () => p.evaluate(() => document.body.innerText.includes('tears off'));
+    await tab('Staging'); await put('strut-1', 2.2, 0);
+    assert.equal(await plan(), 'nose-2 body-2{arm-1+strut nose-14+body-3+engine-2} body-2{fin-2} engine-2');
+    await p.evaluate('game.panel.builder.pick({ section: 1, fin: 0 })');
+    await p.click('[data-option="brace-0"]'); assert.ok(!(await plan()).includes('+strut')); await p.click('[data-option="brace-1"]'); assert.ok((await plan()).includes('+strut'));
+    assert.equal(await warned(), false);
+    // Halter: Doppelklick setzt ihn vor den Antrieb, der nächste ersetzt ihn
+    await p.keyboard.press('Escape'); await p.evaluate('game.panel.builder.pick(null)'); await tab('Propulsion');
+    await p.dblclick('[data-part="mount-2"]:visible'); await p.waitForTimeout(250); assert.match(await plan(), /body-2\{fin-2\} mount-2 engine-2$/);
+    await p.dblclick('[data-part="mount-4"]:visible'); await p.waitForTimeout(250); assert.match(await plan(), /body-2\{fin-2\} mount-4 engine-2$/);
+    // an die Seite geht er nicht, der Bauplan bleibt heil
+    const before = await plan(); await p.evaluate('game.panel.builder.pick({ section: 1, fin: 0, sub: 1 })'); await p.dblclick('[data-part="mount-2"]:visible'); await p.waitForTimeout(250);
+    assert.ok((await plan()).includes('nose-14+body-3+engine-2'), before);
+    await p.keyboard.press('Meta+z'); await p.waitForTimeout(150);
+    await p.reload(); await p.waitForFunction('window.game'); await p.waitForSelector('#loading', { state: 'detached' });
+    assert.ok((await plan()).includes('+strut'), 'Strebe gespeichert');
+    await close();
+    return 'Strebe, Doppel- und Vierfachhalter';
+  },
+  /** harte Kurve: ohne Strebe reisst der Stapel ab, mit Strebe hält er */
+  async bruch() {
+    const { p, close } = await open(1280, 720);
+    const fly = (text) => p.evaluate((text) => {
+      game.renderer.setAnimationLoop(null);
+      game.toWorkshop(); game.build(text); game.battle.peace = true;
+      game.startTest(game.save.design, game.ship('patrol'));
+      for (let i = 0; i < 90; i++) game.battle.update(1 / 60);
+      game.battle.dropNow();
+      const sheds = () => { let n = 0; game.battle.scene.traverse((o) => { if (o.name === 'shed') n++; }); return n; };
+      let [t, most, torn] = [0, 0, 0];
+      game.input.read = () => ({ x: t > 2 && t < 6 ? 1 : 0, y: 0.15 });
+      while (t < 8 && game.battle.phase === 'fly') { game.battle.update(1 / 60); t += 1 / 60; most = Math.max(most, game.battle.readout.strain); torn = Math.max(torn, sheds()); }
+      return { t, most, torn, fail: game.battle.mission.shots.at(-1)?.fail?.title ?? null };
+    }, text);
+    const plain = await fly('nose-2 body-2 body-2 engine-2 | fin-2@3.9 arm-1(nose-14+body-3+engine-2)@2.2');
+    assert.equal(plain.fail, 'Tore apart'); assert.ok(plain.most > 0.6 && plain.torn >= 1, JSON.stringify(plain));
+    const braced = await fly('nose-2 body-2 body-2 engine-2 | fin-2@3.9 arm-1[b1](nose-14+body-3+engine-2)@2.2');
+    assert.equal(braced.fail, null); assert.equal(braced.torn, 0);
+    const girder = await fly('nose-4 charge-3 truss-1 body-3 engine-3 | fin-3@5');
+    assert.equal(girder.fail, 'Broke in two');
+    await close();
+    return `abgerissen nach ${plain.t.toFixed(1)} s, mit Strebe heil`;
   },
   /** speichern, neu laden, teilen, als Baugruppe ablegen, auseinanderziehen */
   async ablage() {

@@ -130,7 +130,8 @@ button:disabled { cursor: default; }
 .hunter::before { content: ''; position: absolute; left: -13px; top: -13px; width: 26px; height: 26px; border: 2px solid var(--warn); transform: rotate(45deg); }
 .gauges .bar { background: rgb(12 16 19 / 0.5); }
 .gauges .bar b { width: 100%; transform-origin: left; }
-.hull[data-low] .bar b { background: var(--warn); }
+.hull[data-low] .bar b, .hull[data-strain] .bar b { background: var(--warn); }
+.hull[data-strain] small { color: var(--warn); font-weight: 600; }
 .gauges small { display: block; margin-top: 4px; font-size: 12px; text-shadow: 0 1px 4px rgb(0 0 0 / 0.8); }
 .fuel[data-empty] small { color: var(--warn); font-size: 15px; font-weight: 600; }
 .hint { position: absolute; left: 0; right: 0; top: calc(84px + var(--sat)); text-align: center; font: 400 27px/1.1 var(--label); text-shadow: 0 1px 8px rgb(0 0 0 / 0.7); }

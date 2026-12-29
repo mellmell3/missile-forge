@@ -8,8 +8,9 @@ import type { Design, Section } from './design.ts';
 /**
  * burn = Strahl trifft das Teil dahinter · none = kein Antrieb · dry = Antrieb ohne Tank · weak = zu schwer für den Antrieb
  * tumble = überschlägt sich · spin = Schub nur auf einer Seite · scorch = Booster verbrennt die Flossen dahinter
+ * snap = Seitenstapel reisst ab · break = Gitterstück bricht; beides erst in harten Kurven
  */
-export type Cause = 'burn' | 'none' | 'dry' | 'weak' | 'tumble' | 'spin' | 'scorch';
+export type Cause = 'burn' | 'none' | 'dry' | 'weak' | 'tumble' | 'spin' | 'scorch' | 'snap' | 'break';
 export interface Fault {
   readonly cause: Cause;
   /** Sekunden nach dem Zünden dieses Abschnitts */
@@ -21,10 +22,10 @@ export interface Fault {
 }
 /** Überschrift nach dem Flug */
 export const TITLES: Record<Cause, string> = {
-  burn: 'Blew up', none: 'No motor', dry: 'No ignition', weak: 'Too heavy', tumble: 'Flipped over', spin: 'Spun out', scorch: 'Lost its fins'
+  burn: 'Blew up', none: 'No motor', dry: 'No ignition', weak: 'Too heavy', tumble: 'Flipped over', spin: 'Spun out', scorch: 'Lost its fins', snap: 'Tore apart', break: 'Broke in two'
 };
 /** diese hier sind sofort vorbei, die anderen fliegen noch taumelnd weiter oder fallen einfach */
-export const EXPLODES: readonly Cause[] = ['burn'];
+export const EXPLODES: readonly Cause[] = ['burn', 'break'];
 export const FALLS: readonly Cause[] = ['none', 'dry', 'weak'];
 
 const kindOf = (s: Section | undefined) => (s ? sectionPart(s.id).kind : undefined);
@@ -36,13 +37,19 @@ export interface Pipes {
   /** Tanks, die an einem Antrieb hängen */
   fed: Set<number>;
 }
-/** Wer ab from an welchem Tank hängt. Trennringe, Spitzen und Antriebe lassen keinen Treibstoff durch, alles andere schon. */
+/** Wer ab from an welchem Tank hängt. Trennringe, Spitzen, Antriebe und Gitter lassen keinen Treibstoff durch, alles andere schon. */
 export function plumbing(design: Design, from = 0): Pipes {
   const lit: number[] = [];
   const fed = new Set<number>();
-  const open = (i: number) => i >= from && i < design.length && !['split', 'nose', 'engine'].includes(kindOf(design[i])!);
+  const open = (i: number) => i >= from && i < design.length && !['split', 'nose', 'engine', 'frame'].includes(kindOf(design[i])!);
   design.forEach((s, i) => {
     if (i < from || kindOf(s) !== 'engine') return;
+    // hat seinen Treibstoff bei sich
+    if (sectionPart(s.id).solid) {
+      lit.push(i);
+      fed.add(i);
+      return;
+    }
     const tanks: number[] = [];
     for (let k = i - 1; open(k); k--) if (kindOf(design[k]) === 'tank') tanks.push(k);
     for (let k = i + 1; open(k); k++) if (kindOf(design[k]) === 'tank') tanks.push(k);
@@ -85,13 +92,17 @@ export function tiltOf(design: Design, from: number, side: 'boost' | 'pod' | und
   return Math.hypot(tx, ty) < 1 ? null : { x: Math.round(tx * 10) / 10, y: Math.round(ty * 10) / 10 };
 }
 
+/** Ein Prallblech zwischen a und b hält den Strahl von der Seite auf */
+const shielded = (design: Design, a: number, b: number, z: (section: number, at: number) => number): boolean =>
+  design.some((s, i) => kindOf(s) === 'shield' && z(i, 0) > a - 0.05 && z(i, 0) < b + 0.05);
+
 /** Booster, dessen Strahl Flossen dahinter trifft */
 function scorched(design: Design, from: number, z: (section: number, at: number) => number): { by: PartId; what: PartId; section: number } | null {
   const rings = design.flatMap((s, section) => s.fins.map((f) => ({ f, section, z: z(section, f.at), n: ringOf(f), a: angleOf(f) })));
   for (const b of rings) {
     if (finPart(b.f.id).kind !== 'boost' || b.section < from) continue;
     for (const t of rings) {
-      if (t.z <= b.z || t.f.id === 'wing-4' || ['boost', 'pod'].includes(finPart(t.f.id).kind)) continue;
+      if (t.z <= b.z || t.f.id === 'wing-4' || ['boost', 'pod'].includes(finPart(t.f.id).kind) || shielded(design, b.z, t.z, z)) continue;
       const hit = Array.from({ length: b.n }, (_, i) => b.a + (i / b.n) * 2 * Math.PI).some((a) =>
         Array.from({ length: t.n }, (_, i) => t.a + (i / t.n) * 2 * Math.PI).some((o) => Math.cos(a - o) > 0.97));
       if (hit) return { by: b.f.id, what: t.f.id, section: t.section };
@@ -104,7 +115,7 @@ function scorched(design: Design, from: number, z: (section: number, at: number)
 function singed(design: Design, r: Burning, z: (section: number, at: number) => number): { what: PartId; section: number } | null {
   for (const [section, s] of design.entries()) for (const f of s.fins) {
     const p = finPart(f.id);
-    if (z(section, f.at) < r.tail - 0.05 || f.id === 'wing-4' || ['boost', 'pod', 'arm'].includes(p.kind)) continue;
+    if (z(section, f.at) < r.tail - 0.05 || f.id === 'wing-4' || ['boost', 'pod', 'arm'].includes(p.kind) || shielded(design, r.tail - 0.3, z(section, f.at), z)) continue;
     const n = ringOf(f);
     if (r.angles.some((a) => Array.from({ length: n }, (_, i) => angleOf(f) + (i / n) * 2 * Math.PI).some((o) => Math.cos(a - o) > 0.97))) return { what: f.id, section };
   }
@@ -112,7 +123,7 @@ function singed(design: Design, r: Burning, z: (section: number, at: number) => 
 }
 
 /** Seitenstapel, wie er in diesem Abschnitt brennt: Winkel, Ende, Teile und was seitlich dahinter hängt */
-export interface Burning { stack: readonly Section[]; section: number; motors: readonly number[]; angles: readonly number[]; tail: number; behind?: readonly { id: PartId; angles: readonly number[] }[] }
+export interface Burning { stack: readonly Section[]; section: number; motors: readonly number[]; angles: readonly number[]; tail: number; behind?: readonly { id: PartId; z: number; angles: readonly number[] }[] }
 /** was measure() schon weiss */
 export interface Known { from: number; racks?: readonly Burning[]; side?: 'boost' | 'pod' | undefined; pipes: Pipes; power: number; mass: number; margin: number; smart: boolean; agility: number; tilt: { x: number; y: number } | null; z(section: number, at: number): number }
 /** Die Panne dieses Abschnitts; die schlimmste zuerst. null = fliegt */
@@ -129,7 +140,7 @@ export function faultOf(design: Design, k: Known): Fault | null {
   }
   // zwei Seitenstapel hintereinander: der vordere heizt dem hinteren ein
   for (const r of k.racks ?? []) {
-    const next = r.motors.length ? r.behind?.find((o) => o.angles.some((a) => r.angles.some((b) => Math.cos(a - b) > 0.8))) : undefined;
+    const next = r.motors.length ? r.behind?.find((o) => !shielded(design, r.tail - 0.3, o.z, k.z) && o.angles.some((a) => r.angles.some((b) => Math.cos(a - b) > 0.8))) : undefined;
     if (next) return { cause: 'burn', after: 0.45, section: r.section, text: `${nameOf(r.stack[r.motors.at(-1)!]!.id)} on the side fired straight into the ${nameOf(next.id)} behind it.` };
   }
   if (!power) {

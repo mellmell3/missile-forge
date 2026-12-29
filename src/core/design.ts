@@ -8,7 +8,7 @@ import {
   type FinId, type Metal, type PartId, type SectionId, type Stats, type Trim
 } from './parts.ts';
 import { FALLS, faultOf, plumbing, TITLES, tiltOf, WEAK, type Fault } from './faults.ts';
-import { clashes, isArm, phasesOf, RACK_LENGTH, RACK_PARTS, rackLength, racksOf, stackOf, team, type Rack } from './racks.ts';
+import { clashes, clusterOf, isArm, isAside, phasesOf, RACK_LENGTH, RACK_PARTS, rackLength, racksOf, stackOf, team, type Rack } from './racks.ts';
 
 /** at = Mitte der Flosse in Metern ab Vorderkante des Teils, an dem sie sitzt */
 export interface Fin extends Trim {
@@ -43,6 +43,8 @@ const loose = (item: FinId | Loose): Loose => (typeof item === 'string' ? { id: 
 /** + 0 macht aus -0 eine gewöhnliche Null */
 const cents = (v: number) => Math.round(v * 100) / 100 + 0;
 
+/** so lang ist die Düse einer Feststoffdose; dort hält keine Flosse */
+const CAN_TAIL = 0.34;
 export interface Layout {
   length: number;
   /** Vorderkante jedes Teils, gemessen ab der Spitze */
@@ -62,11 +64,16 @@ export function layout(design: Design): Layout {
   design.forEach((s, section) => {
     const { length, kind } = sectionOf(s);
     starts.push(z);
-    // hinter Trennring und Antrieb fängt eine neue Rumpfwand an
-    if (kind === 'split' || kind === 'engine') zone = null;
+    // hinter Trennring und Antrieb fängt eine neue Rumpfwand an; an Haltern und Heckkegeln sitzt nichts
+    if (kind === 'split' || kind === 'engine' || kind === 'mount' || kind === 'tail') zone = null;
     else if (kind !== 'nose') {
       if (zone) (zone as [number, number])[1] = z + length;
       else zones.push(zone = [z, z + length]);
+    }
+    // eine Feststoffdose ist bis kurz vor der Düse glatter Rumpf
+    if (sectionPart(s.id).solid) {
+      if (zones.length && Math.abs(zones.at(-1)![1] - z) < 1e-6) zones.at(-1)![1] = z + length - CAN_TAIL;
+      else zones.push([z, z + length - CAN_TAIL]);
     }
     s.fins.forEach((f, fin) => fins.push({ spot: { section, fin }, id: f.id, item: f, z: z + f.at }));
     z += length;
@@ -162,7 +169,7 @@ function hung(design: Design, item: Loose, z: number, own?: number): Placed {
   let host = own ?? 0;
   if (own === undefined) design.forEach((s, i) => {
     const kind = kindOf(s);
-    if (kind !== 'nose' && kind !== 'engine' && kind !== 'split' && z >= starts[i]! - 1e-6) host = i;
+    if ((!['nose', 'engine', 'split', 'mount', 'tail'].includes(kind!) || sectionPart(s.id).solid) && z >= starts[i]! - 1e-6) host = i;
   });
   const fin: Fin = { id: item.id, ...cleanTrim(item.id, item), at: cents(z - starts[host]!), ...(item.stack?.length && { stack: item.stack }) };
   const fins = [...design[host]!.fins, fin].sort((a, b) => a.at - b.at);
@@ -172,8 +179,8 @@ function hung(design: Design, item: Loose, z: number, own?: number): Placed {
 /** Flosse an die nächste freie Stelle bei z hängen, in 5-cm-Schritten */
 export function mountAt(design: Design, item: FinId | Loose, z: number, step = SNAP): Placed | null {
   const fin = loose(item);
-  // eine Leitung sitzt nie allein, siehe pipe()
-  if (finPart(fin.id).kind === 'line') return null;
+  // Leitung und Strebe sitzen nie allein, siehe pipe()
+  if (isLink(fin.id)) return null;
   const start = layout(design).hull[0];
   const at = freeSpot(design, fin.id, start + Math.round((z - start) / step) * step);
   if (at === null) return null;
@@ -286,7 +293,7 @@ function restack(design: Design, spot: Spot, change: (stack: readonly Section[])
 export function stackAt(design: Design, arm: Spot, chunk: readonly Section[], index = Infinity): Placed | null {
   const fin = design[arm.section]?.fins[arm.fin ?? -1];
   // Flossen haben an der Seite keinen Platz und dürfen nicht still verschwinden
-  if (!fin || !isArm(fin) || !chunk.length || chunk.some((s) => kindOf(s) === 'split' || sectionPart(s.id).space || s.fins.length)) return null;
+  if (!fin || !isArm(fin) || !chunk.length || chunk.some((s) => !isAside(s) || s.fins.length)) return null;
   const old = stackOf(fin);
   const tip = kindOf(chunk[0]) === 'nose';
   const capped = kindOf(old[0]) === 'nose';
@@ -299,7 +306,7 @@ export function stackAt(design: Design, arm: Spot, chunk: readonly Section[], in
 /** Nähte an allen Seitenstapeln, in Metern ab der Spitze; ein leerer Träger hat genau eine */
 export interface SideSlot { arm: Spot; index: number; z: number; angle: number; n: number }
 export function sideSlots(design: Design, chunk: readonly Section[]): SideSlot[] {
-  if (!chunk.length || chunk.some((s) => kindOf(s) === 'split' || sectionPart(s.id).space)) return [];
+  if (!chunk.length || !chunk.every(isAside)) return [];
   const tip = kindOf(chunk[0]) === 'nose';
   return layout(design).fins.flatMap(({ item, spot, z }) => {
     if (!isArm(item)) return [];
@@ -385,9 +392,15 @@ export function addAt(design: Design, id: PartId, stage?: number): Placed | null
     }
     // neuer Trennring: hinter die gewählte Stufe, dort beginnt die nächste
     if (kind === 'split') return insertAt(design, [plain(id)], to + 1);
+    // Halter gehören vor den Antrieb; ein neuer löst den alten ab
+    if (kind === 'mount') {
+      const old = design.findIndex((s, i) => own(i) && kindOf(s) === kind);
+      return old >= 0 ? swapAt(design, id, { section: old }) : insertAt(design, [plain(id)], kindOf(design[to]) === 'engine' ? to : to + 1);
+    }
+    if (kind === 'tail') return insertAt(design, [plain(id)], to + 1);
     // Ladung und Elektronik nach vorn, Tanks nach hinten: so bleibt das Gewicht vorn
     let index: number;
-    if (kind !== 'tank') index = design.findIndex((s, i) => kindOf(s) === 'tank' && (stage === undefined || own(i)));
+    if (kind !== 'tank' && kind !== 'shield') index = design.findIndex((s, i) => kindOf(s) === 'tank' && (stage === undefined || own(i)));
     // Ruder hinten bleiben hinten: der Tank kommt vor das Stück, an dem sie sitzen
     else index = layout(design).fins.findLast((f) => own(f.spot.section) && finPart(f.id).kind !== 'boost' && finPart(f.id).kind !== 'pod')?.spot.section ?? -1;
     return insertAt(design, [plain(id)], index >= 0 ? index : kindOf(design[to]) === 'engine' ? to : to + 1);
@@ -404,7 +417,7 @@ export function addAt(design: Design, id: PartId, stage?: number): Placed | null
 export function attach(design: Design, id: PartId, spot: Spot | null): Placed | null {
   const now = spot && itemAt(design, spot);
   const arm = armAt(design, spot);
-  if (id === 'line-1') return pipe(design, arm);
+  if (isLink(id)) return pipe(design, arm, id);
   if (isFin(id)) {
     if (!design.length) return null;
     if (now && spot!.sub === undefined && spot!.fin !== undefined && finPart((now as Fin).id).kind === finPart(id).kind) {
@@ -423,21 +436,35 @@ export function attach(design: Design, id: PartId, spot: Spot | null): Placed | 
     return stackAt(design, arm, [plain(id)], sub === undefined ? Infinity : sub + 1);
   }
   if (kind === 'nose') return insertAt(design, [plain(id, heir(design, id))], 0, true);
-  if (now && spot!.fin === undefined && kindOf(now as Section) === kind && kind === 'engine') {
-    const next = plain(id, { ...now, size: undefined, limit: undefined });
-    const out = design.map((s, i) => (i === spot!.section ? next : s));
-    return lengthOf(out) > MAX_LENGTH + 1e-6 ? null : { design: tidy(out), spot: { section: spot!.section } };
+  if (now && spot!.fin === undefined && kindOf(now as Section) === kind && (kind === 'engine' || kind === 'mount')) return swapAt(design, id, spot!);
+  if (kind === 'mount' && spot?.fin === undefined) {
+    // ein Halter gehört vor den Antrieb, auch wenn der gewählt oder das letzte Teil ist
+    const at = spot?.section ?? design.length - 1;
+    const old = [at, at - 1].find((i) => kindOf(design[i]) === 'mount');
+    if (old !== undefined && (old === at || kindOf(design[at]) === 'engine')) return swapAt(design, id, { section: old });
+    if (kindOf(design[at]) === 'engine') return insertAt(design, [plain(id)], at, true);
   }
   return insertAt(design, [plain(id)], spot ? spot.section + 1 : Infinity, true);
 }
+/** Rumpfteil gegen ein gleichartiges tauschen; Lack und Material bleiben */
+function swapAt(design: Design, id: SectionId, { section }: Spot): Placed | null {
+  const next = plain(id, { ...design[section]!, size: undefined, limit: undefined });
+  const out = design.map((s, i) => (i === section ? next : s));
+  return lengthOf(out) > MAX_LENGTH + 1e-6 ? null : { design: tidy(out), spot: { section } };
+}
 export const add = (design: Design, id: PartId, stage?: number): Design | null => addAt(design, id, stage)?.design ?? null;
 
-/** Treibstoffleitung an einen Seitenträger legen; ohne Angabe an den ersten, der noch keine hat */
-export function pipe(design: Design, arm: Spot | null): Placed | null {
-  const at = arm ?? layout(design).fins.find((f) => isArm(f.item) && !f.item.feed)?.spot ?? null;
+/** Leitung und Strebe sind keine eigenen Teile am Rumpf, sondern gehören zu einem Seitenträger */
+export type LinkId = 'line-1' | 'strut-1';
+export const LINKS: Record<LinkId, 'feed' | 'brace'> = { 'line-1': 'feed', 'strut-1': 'brace' };
+export const isLink = (id: PartId): id is LinkId => id in LINKS;
+/** Leitung oder Strebe an einen Seitenträger legen; ohne Angabe an den ersten, der noch keine hat */
+export function pipe(design: Design, arm: Spot | null, id: LinkId = 'line-1'): Placed | null {
+  const key = LINKS[id];
+  const at = arm ?? layout(design).fins.find((f) => isArm(f.item) && !f.item[key])?.spot ?? null;
   const item = at && itemAt(design, at);
-  if (!item || (item as Fin).feed) return null;
-  return { design: trimAt(design, at, { feed: 1 })!, spot: at };
+  if (!item || (item as Fin)[key]) return null;
+  return { design: trimAt(design, at, { [key]: 1 })!, spot: at };
 }
 
 /** Schrittweise verschieben: Rumpfteil um einen Platz, Flosse um 10 cm. way = -1 nach vorn, 1 nach hinten */
@@ -479,7 +506,7 @@ export function report(design: Design): Issue[] {
   const stages = stagesOf(design);
   const many = stages.length > 1;
   const stop = (text: string, stage?: number) => out.push({ level: 'stop', stage, text: many && stage !== undefined ? `Stage ${stages.length - stage}: ${text[0]!.toLowerCase()}${text.slice(1)}` : text });
-  const within = (stage: number, kind: string) => design.slice(stages[stage]!.from, stages[stage]!.to + 1).some((s) => kindOf(s) === kind);
+  const within = (stage: number, kind: string) => design.slice(stages[stage]!.from, stages[stage]!.to + 1).some((s) => kindOf(s) === kind || (kind === 'tank' && sectionPart(s.id).solid));
   if (!design.some((s) => kindOf(s) === 'nose')) stop('No warhead');
   if (!inOrder(design)) stop('Parts in the wrong order');
   // auch ein Seitenstapel kann die Stufe schieben
@@ -507,8 +534,18 @@ export function report(design: Design): Issue[] {
     else if (has('tank') && !lit.length && !item.feed) out.push({ level: 'warn', spot, text: 'Side tanks need a fuel line' });
     if (ringOf(item) === 1 && stack.length) out.push({ level: 'warn', spot, text: 'Side stack pulls to one side' });
   }
-  // Pannen an der Seite sieht man dem Stapel nicht an
-  const bad = racks.length ? verdict(design) : null;
+  design.forEach((s, section) => {
+    if (kindOf(s) === 'mount' && kindOf(design[section + 1]) !== 'engine') out.push({ level: 'warn', spot: { section }, text: `${sectionPart(s.id).name} holds no motor` });
+  });
+  // was in harten Kurven nachgibt, je Stelle einmal
+  const loose = new Set<string>();
+  for (const { snap, speed, agility } of legsOf(design)) {
+    if (!snap || snap.limit >= speed * agility * RAD || loose.has(JSON.stringify(snap.spot))) continue;
+    loose.add(JSON.stringify(snap.spot));
+    out.push({ level: 'warn', spot: snap.spot, text: snap.fault.cause === 'snap' ? 'Side stack tears off in hard turns' : `${sectionPart(design[snap.spot.section]!.id).name} snaps in hard turns` });
+  }
+  // Pannen an der Seite und hinter Gittern sieht man dem Stapel nicht an
+  const bad = racks.length || design.some((s) => kindOf(s) === 'frame') ? verdict(design) : null;
   if (bad) out.push({ level: 'stop', spot: { section: bad.section }, text: TITLES[bad.cause] });
   design.forEach((s, section) => {
     if (section <= stages[0]!.to) return;
@@ -545,7 +582,9 @@ export function balanceOf(design: Design): Balance {
   design.forEach((s, i) => {
     const p = sectionOf(s);
     const mid = starts[i]! + p.length / 2;
-    weigh(p.mass + (p.fuel ?? 0), mid);
+    // auch der Treibstoff einer Feststoffdose kommt mehrfach
+    const n = clusterOf(design, i);
+    weigh(p.mass * n + (p.fuel ?? 0) * (p.solid ? n : 1), mid);
     if (p.kind === 'nose') push(2.4, mid);
     // ohne Spitze drückt die Luft auf die flache Stirn
     else if (i === 0) push(2.4, 0);
@@ -584,7 +623,29 @@ const AGILE = 60;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** was beim Fliegen schiefgeht: Panne, Zug zur Seite in Grad je Sekunde, Sinken in m/s */
-export interface Trouble { fault?: Fault; tilt?: { x: number; y: number }; sag?: number }
+export interface Trouble { fault?: Fault; tilt?: { x: number; y: number }; sag?: number; snap?: Snap }
+/** Was zuerst nachgibt: ab limit m/s² quer zum Flug, spot = Seitenträger oder Gitterstück */
+export interface Snap { readonly limit: number; readonly spot: Spot; readonly fault: Fault }
+const RAD = Math.PI / 180;
+/** mitten in der Rakete steht ein Heckkegel nur im Weg */
+const STUMP = 0.12;
+const wake = (p: { kind: string; drag: number }, last: boolean) => (p.kind === 'tail' && !last ? STUMP : p.drag);
+/** Die schwächste Stelle von allem, was noch zusammenhängt */
+function weakest(design: Design, racks: readonly Rack[]): Snap | null {
+  const out: Snap[] = racks.map((r) => ({
+    limit: r.hold, spot: r.spot,
+    fault: { cause: 'snap', after: 0, section: r.spot.section, text: `The turn was too hard for the ${finPart(r.fin.id).name}. ${r.fin.brace ? 'The side stack is too heavy.' : 'A strut would help.'}` }
+  }));
+  design.forEach((s, section) => {
+    const { hold } = sectionOf(s);
+    if (!hold) return;
+    // es zählt die leichtere Hälfte: Sie hängt an der schwereren
+    const load = [design.slice(0, section), design.slice(section + 1)].map((half) => (half.length ? balanceOf(half).mass * (1 + lengthOf(half) / 4) : 0));
+    const least = Math.min(...load);
+    if (least) out.push({ limit: hold / least, spot: { section }, fault: { cause: 'break', after: 0, section, text: `The ${sectionPart(s.id).name} snapped in the turn. Too much weight on it.` } });
+  });
+  return out.sort((a, b) => a.limit - b.limit)[0] ?? null;
+}
 /** Widerstand einer flachen Stirn */
 const BLUNT = 0.9;
 /** Was mit Seitenstapeln gerade brennt: span wie in Phase, core = Antriebe im Rumpf, lit = brennende Stapel */
@@ -592,6 +653,9 @@ interface Burn { span: number; core: readonly number[]; lit: readonly Rack[] }
 /** Widerstand der Seitenstapel: Sie fliegen teils im Windschatten; eine flache Stirn kostet mehr */
 const BESIDE = 0.7;
 const FLAT = 0.35;
+/** Schub eines ganzen Bündels: über diesem Wert zählt nur noch ein Teil */
+const PLENTY = 300;
+const tame = (power: number): number => (power > PLENTY ? PLENTY + (power - PLENTY) * 0.45 : power);
 /** design = was noch dranhängt, ab from brennt es; side = zusätzlich diese Kränze */
 function measure(design: Design, from: number, side?: 'boost' | 'pod', burn?: Burn): Stats & Trouble {
   const { mass, weight, margin } = balanceOf(design);
@@ -607,6 +671,9 @@ function measure(design: Design, from: number, side?: 'boost' | 'pod', burn?: Bu
   let lift = 0;
   let smart = false;
   let thrift = 1;
+  // mehrere Antriebe an einem Halter: mehr Schub, aber sie trinken alle
+  let crowd = 1;
+  const cores: number[] = [];
   let glide = 0;
   let open = 1;
   // Ruder wirken über den Hebel zum Schwerpunkt; ein zweiter Kranz hilft nur noch wenig
@@ -627,8 +694,9 @@ function measure(design: Design, from: number, side?: 'boost' | 'pod', burn?: Bu
   design.forEach((s, i) => {
     const p = sectionOf(s);
     damage += p.damage ?? 0;
-    drag += p.drag;
+    drag += wake(p, i === design.length - 1);
     smart ||= p.kind === 'brain';
+    if (p.kind === 'gyro') turn = Math.hypot(turn, p.turn!);
     if (p.seek && p.seek > (eye?.seek ?? 0)) {
       eye = p;
       look = s.aim ?? 0;
@@ -636,7 +704,13 @@ function measure(design: Design, from: number, side?: 'boost' | 'pod', burn?: Bu
     if (p.jam) quiet *= 1 - p.jam;
     if (pipes.fed.has(i) && !side) range += p.range ?? 0;
     if (pipes.lit.includes(i)) {
-      power += p.power ?? 0;
+      const all = Array.from({ length: clusterOf(design, i) }, () => p.power ?? 0);
+      const { power: sum, gain } = team(all);
+      // viele starke Antriebe auf einmal: irgendwann schiebt mehr Schub kaum noch
+      power += all.length > 1 ? tame(sum) : sum;
+      // Feststoffdosen bringen ihren Treibstoff mit, alle anderen teilen sich die Tanks
+      crowd *= p.solid ? gain : gain / all.length;
+      cores.push(...all);
       thrift *= p.thrift ?? 1;
       if (p.turn) steer(p.turn, starts[i]! + p.length);
     }
@@ -655,8 +729,9 @@ function measure(design: Design, from: number, side?: 'boost' | 'pod', burn?: Bu
       for (const s of stack) {
         const q = sectionOf(s);
         damage += (q.damage ?? 0) * n;
-        drag += q.drag * n * BESIDE;
+        drag += wake(q, s === stack.at(-1)) * n * BESIDE;
         smart ||= q.kind === 'brain';
+        if (q.kind === 'gyro') turn = Math.hypot(turn, q.turn! * Math.sqrt(n));
         if (q.jam) quiet *= 1 - q.jam;
         if (q.seek && q.seek > (eye?.seek ?? 0)) {
           eye = q;
@@ -673,12 +748,13 @@ function measure(design: Design, from: number, side?: 'boost' | 'pod', burn?: Bu
     skin(f.item.metal, 0.3);
   }
   if (!mass) return { speed: 0, range: 0, damage: 0, agility: 0, wobble: 0, soft: 1 };
-  let work = range * thrift;
+  let work = range * thrift * (side === 'boost' ? 1 : crowd);
   if (burn) {
-    const all = [...(power ? [power] : []), ...burn.lit.flatMap((r) => Array.from({ length: r.n * r.motors.length }, () => r.power / r.motors.length))];
+    const all = [...cores.filter(Boolean), ...burn.lit.flatMap((r) => Array.from({ length: r.n * r.motors.length }, () => r.power / r.motors.length))];
     const { power: sum, gain } = team(all);
-    power = sum;
-    work = burn.span * gain;
+    // Zusatzraketen schieben obendrauf und bestimmen, wie lange der Abschnitt dauert
+    power = side ? tame(power + sum - team(cores.filter(Boolean)).power) : sum;
+    if (!side) work = burn.span * gain;
     for (const r of burn.lit) for (const i of r.motors) {
       const { turn: swing } = sectionPart(r.stack[i]!.id);
       if (swing) steer(swing, r.front + r.length);
@@ -700,7 +776,8 @@ function measure(design: Design, from: number, side?: 'boost' | 'pod', burn?: Bu
   const nimble = Math.round(AGILE * Math.tanh(agility / AGILE));
   const fault = faultOf(design, { from, side, pipes, power, mass, margin, smart, agility: nimble, tilt,
     ...(burn && { racks: burn.lit.map((q) => ({ stack: q.stack, section: q.spot.section, motors: q.motors, tail: q.front + q.length, angles: spread(q),
-      behind: beside.filter((o) => o.front > q.front + q.length - 0.05).map((o) => ({ id: o.stack[0]!.id, angles: spread(o) })) })) }), z: (section, at) => starts[section]! + at });
+      behind: beside.filter((o) => o.front > q.front + q.length - 0.05).map((o) => ({ id: o.stack[0]!.id, z: o.front, angles: spread(o) })) })) }), z: (section, at) => starts[section]! + at });
+  const snap = weakest(design, beside);
   return {
     speed: Math.round(speed),
     range: Math.round((work * (1 + glide) * slim ** 0.1 * light ** 0.03) / 10) * 10,
@@ -716,6 +793,8 @@ function measure(design: Design, from: number, side?: 'boost' | 'pod', burn?: Bu
     ...(fault && { fault }),
     ...(tilt && { tilt }),
     ...(fault?.cause === 'weak' && { sag: Math.round((1 - power / mass / WEAK) * 60 + 28) }),
+    // was jede Kurve aushält, muss niemand wissen
+    ...(snap && snap.limit < speed * nimble * RAD * 1.6 && { snap: { ...snap, limit: Math.round(snap.limit * 10) / 10 } }),
     ...(open < 1 && { brake: Math.min(0.68, Math.round((1 - open) * 100) / 100) })
   };
 }
@@ -735,12 +814,13 @@ export interface Leg extends Stats, Trouble {
   balance: Balance;
 }
 /** Tanks und Antriebe im Rumpf dieser Stufe */
-function corePool(design: Design, from: number): { fuel: number; motors: number[]; thrift: number } {
+function corePool(design: Design, from: number): { fuel: number; motors: number[]; engines: number; thrift: number } {
   const { lit, fed } = plumbing(design, from);
   // ohne eigenen Tank kann ihn immer noch eine Leitung füttern
   const motors = lit.length ? lit : design.flatMap((s, i) => (i >= from && kindOf(s) === 'engine' ? [i] : []));
   return {
-    fuel: [...fed].reduce((n, i) => n + (sectionOf(design[i]!).range ?? 0), 0), motors,
+    fuel: [...fed].reduce((n, i) => n + (sectionOf(design[i]!).range ?? 0) * (sectionPart(design[i]!.id).solid ? clusterOf(design, i) : 1), 0), motors,
+    engines: motors.reduce((n, i) => n + clusterOf(design, i), 0),
     thrift: motors.reduce((n, i) => n * (sectionOf(design[i]!).thrift ?? 1), 1)
   };
 }
@@ -756,22 +836,35 @@ export function legsOf(design: Design): Leg[] {
     const whole = design.slice(0, to + 1);
     const has = (kind: string) => whole.slice(from).some((s) => s.fins.some((f) => finPart(f.id).kind === kind));
     const drop = DROPS[(stage && design[from]!.drop) || 0]!;
-    const leg = (now: Design, side?: 'boost' | 'pod', burn?: Burn) => {
-      return out[out.push({ ...measure(now, from, side, burn), stage, ...(side && { side }), ...(drop && { drop }), lit: burn ? burn.core : plumbing(now, from).lit, balance: balanceOf(now) }) - 1]!;
-    };
-    if (has('boost')) leg(whole, 'boost');
-    if (has('pod')) leg(strip(whole, from, ['boost']), 'pod');
     const bare = strip(whole, from, ['boost', 'pod']);
     // brennt an der Seite etwas mit oder hängt Treibstoff daran, zählt jeder Seitentank einzeln
     const racks = racksOf(whole, layout(whole).starts, from);
+    const arms = racks.map((r) => r.fin);
+    const leg = (now: Design, side?: 'boost' | 'pod', burn?: Burn) => {
+      const l: Leg = { ...measure(now, from, side, burn), stage, ...(side && { side }), ...(drop && { drop }), lit: burn ? burn.core : plumbing(now, from).lit, balance: balanceOf(now) };
+      // gezählt wird im ganzen Bauplan: Abgeworfenes hat die Plätze verschoben
+      const weak = l.snap?.spot;
+      const at = weak?.fin === undefined ? -1 : arms.indexOf(now[weak.section]!.fins[weak.fin]!);
+      if (at >= 0) l.snap = { ...l.snap!, spot: racks[at]!.spot };
+      out.push(l);
+      return l;
+    };
     const pool = corePool(bare, from);
-    const work = phasesOf({ ...pool, engines: pool.motors.length }, racks);
-    if (!racks.some((r) => r.motors.length || (r.line && r.fuel))) {
+    const work = phasesOf(pool, racks);
+    const aside = racks.some((r) => r.motors.length || (r.line && r.fuel));
+    // Zusatzraketen und Abwurftanks zuerst; was an der Seite steckt, zündet gleich mit
+    for (const side of ['boost', 'pod'] as const) {
+      if (!has(side)) continue;
+      const now = side === 'pod' ? strip(whole, from, ['boost']) : whole;
+      const [first] = work;
+      if (!aside || !first) leg(now, side);
+      else leg(now, side, { span: first.span, core: first.core ? pool.motors : [], lit: first.lit.map((i) => racks[i]!) }).racks = { lit: first.lit.map((i) => racks[i]!.spot), gone: [], last: false };
+    }
+    if (!aside) {
       leg(bare);
       continue;
     }
     let now = bare;
-    const arms = racks.map((r) => r.fin);
     work.forEach((phase, k) => {
       const l = leg(now, undefined, { span: phase.span, core: phase.core ? pool.motors : [], lit: phase.lit.map((i) => racks[i]!) });
       const gone = phase.empty.filter((i) => racks[i]!.drops);
@@ -800,7 +893,7 @@ export function verdict(design: Design): Fault | null {
 /** Werte der ganzen Rakete: Reichweite aller Stufen, Schaden und Wendigkeit am Ziel */
 export function statsOf(design: Design): Stats {
   const legs = legsOf(design);
-  const { stage: _, balance: __, side: ___, drop: ____, fault: _____, tilt: ______, sag: _______, lit: ________, racks: _________, ...last } = legs.at(-1)!;
+  const { stage: _, balance: __, side: ___, drop: ____, fault: _____, tilt: ______, sag: _______, lit: ________, racks: _________, snap: __________, ...last } = legs.at(-1)!;
   if (legs.length === 1) return last;
   const range = legs.reduce((n, l) => n + l.range, 0);
   const time = legs.reduce((n, l) => n + (l.speed ? l.range / l.speed : 0), 0);
@@ -830,7 +923,7 @@ export const STARTER: Design = fromCode('1111');
 
 /** Alle Teile im Bauplan, jedes einmal */
 export const piecesIn = (design: Design): (Section | Fin)[] => design.flatMap((s) => [s, ...s.fins.flatMap((f): (Section | Fin)[] => [f, ...stackOf(f)])]);
-export const partsIn = (design: Design): PartId[] => [...new Set(piecesIn(design).flatMap((x): PartId[] => (x.feed ? [x.id, 'line-1'] : [x.id])))];
+export const partsIn = (design: Design): PartId[] => [...new Set(piecesIn(design).flatMap((x): PartId[] => [x.id, ...(Object.keys(LINKS) as LinkId[]).filter((id) => x[LINKS[id]])]))];
 
 /** Gespeicherten Bauplan lesen; owned und metals = was montiert sein darf, part = Baugruppe. null = unbrauchbar */
 export function parseDesign(raw: unknown, owned: readonly PartId[], metals: readonly Metal[] = [], space = false, part = false): Design | null {
@@ -844,7 +937,7 @@ export function parseDesign(raw: unknown, owned: readonly PartId[], metals: read
     for (const x of Array.isArray(list) ? list.slice(0, RACK_PARTS) : []) {
       const { id } = (x ?? {}) as { id?: unknown };
       const p = typeof id === 'string' ? partById(id) : undefined;
-      if (!p || !('length' in p) || !owned.includes(p.id) || p.space || p.kind === 'split' || (p.kind === 'nose' && stack.length)) break;
+      if (!p || !('length' in p) || !owned.includes(p.id) || !isAside({ id: p.id as SectionId }) || (p.kind === 'nose' && stack.length)) break;
       stack.push(plain(p.id, cleanTrim(p.id, x as Trim, metals)));
       if (rackLength(stack) > RACK_LENGTH + 1e-6) stack.pop();
     }
@@ -860,10 +953,10 @@ export function parseDesign(raw: unknown, owned: readonly PartId[], metals: read
       const { id: fid, at } = (f ?? {}) as { id?: unknown; at?: unknown };
       const fin = typeof fid === 'string' ? partById(fid) : undefined;
       if (fin && 'reach' in fin && owned.includes(fin.id) && !!fin.space === space && typeof at === 'number' && at >= 0 && at <= length + ROUND) {
-        if (fin.kind === 'line') continue;
+        if (isLink(fin.id)) continue;
         const stack = fin.kind === 'arm' ? beside((f as { stack?: unknown }).stack) : [];
-        const { feed, ...trim } = cleanTrim(fin.id, f as Trim, metals);
-        fins.push({ item: { id: fin.id, ...trim, ...(feed && owned.includes('line-1') && { feed }), ...(stack.length && { stack }) }, host: i, at });
+        const { feed, brace, ...trim } = cleanTrim(fin.id, f as Trim, metals);
+        fins.push({ item: { id: fin.id, ...trim, ...(feed && owned.includes('line-1') && { feed }), ...(brace && owned.includes('strut-1') && { brace }), ...(stack.length && { stack }) }, host: i, at });
       }
     }
     out.push(section);

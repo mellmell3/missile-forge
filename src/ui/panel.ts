@@ -3,7 +3,7 @@ import type { Workshop } from '../contracts.ts';
 import { cleanName, type Craft, design as planOf, kitName, lacking, wareName, NAME_MAX, ROCKETS, silhouette, STOCK } from '../core/blueprint.ts';
 import { regionById, type RegionId } from '../core/regions.ts';
 import { readShared, shareText } from '../core/share.ts';
-import { balanceOf, grounded, itemAt, legsOf, lengthOf, missing, partsIn, piecesIn, report, stagesOf, statsOf, STARTER, verdict, type Design, type Issue, type Leg } from '../core/design.ts';
+import { balanceOf, grounded, itemAt, legsOf, lengthOf, LINKS, missing, partsIn, piecesIn, report, stagesOf, statsOf, STARTER, verdict, type Design, type Issue, type Leg, type LinkId } from '../core/design.ts';
 import { ARMOR, punch } from '../core/damage.ts';
 import { hitsFor } from '../core/mission.ts';
 import {
@@ -295,11 +295,16 @@ export function createPanel(hooks: Hooks): Panel {
       if (id === 'moon-1') return 'the moon';
       return part.kind === 'brain' ? 'flies itself' : part.kind === 'fin' ? 'steadies' : 'separates';
     }
-    if (isFin(id)) return part.kind === 'fin' ? 'steers' : part.kind === 'brake' ? 'slows down' : part.kind === 'boost' ? `+${knots((part as { power?: number }).power!)} kn` : part.kind === 'pod' ? `${range((part as { range?: number }).range!)} yd` : id === 'arm-1' ? 'holds a stack' : id === 'arm-2' ? 'drops a stack' : id === 'line-1' ? 'feeds the core' : 'lifts';
+    if (isFin(id)) return part.kind === 'fin' ? 'steers' : part.kind === 'brake' ? 'slows down' : part.kind === 'boost' ? `+${knots((part as { power?: number }).power!)} kn` : part.kind === 'pod' ? `${range((part as { range?: number }).range!)} yd` : id === 'arm-1' ? 'holds a stack' : id === 'arm-2' ? 'drops a stack' : id === 'line-1' ? 'feeds the core' : id === 'strut-1' ? 'stiffens' : part.kind === 'rcs' ? 'turns' : 'lifts';
     const p = sectionPart(id);
     if (p.effect) return p.effect === 'pierce' ? `Piercing ${p.damage}` : p.effect === 'torpedo' ? `Torpedo ${p.damage}` : EFFECT_NAMES[p.effect];
     if (p.range) return `${range(p.range)} yd`;
     if (p.kind === 'split') return 'separates';
+    if (p.kind === 'frame') return `holds ${coins(Math.round(pounds(p.hold! / 90) / 50) * 50)} lb`;
+    if (p.kind === 'mount') return `${p.count} motors`;
+    if (p.kind === 'tail') return 'less drag';
+    if (p.kind === 'shield') return 'stops exhaust';
+    if (p.kind === 'gyro') return 'turns';
     if (p.seek) return `${range(p.lock!)} yd`;
     if (p.jam) return 'jams flak';
     // was die beiden besonderen Antriebe ausmacht
@@ -355,6 +360,9 @@ export function createPanel(hooks: Hooks): Panel {
     if (p.thrift) out.push(['Economy', `×${p.thrift.toFixed(2)}`]);
     if (p.turn) out.push(['Steering', String(p.turn)]);
     if (p.seek) out.push(['Homing', `${Math.round(p.seek * 100)} %`], ['Locks at', `${range(p.lock!)} yd`]);
+    if (p.count) out.push(['Motors', `${p.count} ×`], ['Fuel use', `${p.count} ×`]);
+    if (p.hold) out.push(['Holds', `${coins(Math.round(pounds(p.hold / 90) / 50) * 50)} lb`]);
+    if (p.solid) out.push(['Fuel', 'built in']);
     if (p.jam) out.push(['Flak', `−${Math.round(p.jam * 100)} %`]);
     if (p.drag) out.push(['Drag', p.drag.toFixed(2)]);
     return out;
@@ -500,8 +508,14 @@ export function createPanel(hooks: Hooks): Panel {
     if (part.kind === 'tank') rows.push(scale('Fuel', 'fill', [3, 2, 1, 0], item.fill ?? 0, (v) => `${100 - v * 25} %`, (fill) => ({ fill })));
     if (isSat(id)) rows.push(scale('Solar', 'cells', [0, 1, 2], item.cells ?? 0, (v) => (v ? `+${v * 2} watches` : 'small'), (cells) => ({ cells })));
     if (part.kind === 'engine') rows.push(scale('Thrust', 'limit', [4, 3, 2, 1, 0], item.limit ?? 0, (v) => `${100 - v * 10} %`, (limit) => ({ limit })));
-    if (part.kind === 'arm' && save.owned.includes('line-1')) rows.push(line('Fuel line', item.feed ? 'to the core' : 'none',
-      ...[0, 1].map((v) => h('button.chip', { type: 'button', 'data-option': `feed-${v}`, 'data-on': (item.feed ?? 0) === v ? '' : undefined, onclick: set({ feed: v }) }, v ? 'On' : 'Off'))));
+    /** was man an einen Seitenträger legt: an oder aus */
+    const link = (name: string, id: LinkId, on: string) => {
+      const key = LINKS[id];
+      if (part.kind === 'arm' && save.owned.includes(id)) rows.push(line(name, item[key] ? on : 'none',
+        ...[0, 1].map((v) => h('button.chip', { type: 'button', 'data-option': `${key}-${v}`, 'data-on': (item[key] ?? 0) === v ? '' : undefined, onclick: set({ [key]: v }) }, v ? 'On' : 'Off'))));
+    };
+    link('Fuel line', 'line-1', 'to the core');
+    link('Strut', 'strut-1', 'braced');
     if (isFin(id) && id !== 'wing-4') {
       const ring = item as Piece & { id: FinId };
       rows.push(line('Symmetry', `${ringOf(ring)} ×`, ...RINGS.map((n) => h('button.chip', { type: 'button', 'data-option': `count-${n}`, 'data-on': ringOf(ring) === n ? '' : undefined, onclick: set({ count: n, turn: undefined }) }, String(n)))));

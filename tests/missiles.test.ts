@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COLORS, finPart, isFin, METALS, PARTS, sectionOf, type Metal, type SectionId, type Trim } from '../src/core/parts.ts';
+import { COLORS, finPart, hasMetal, isFin, METALS, PARTS, sectionOf, type Metal, type SectionId, type Trim } from '../src/core/parts.ts';
 import { hasFlame, partShapes, RADIUS } from '../src/models/missiles.ts';
 
 const sizes = (id: string): number[] => {
@@ -24,6 +24,8 @@ test('jedes Teil hat in jeder Grösse eine saubere Form', () => {
       for (const i of g.getIndex()!.array) assert.ok(i < at.count);
     }
     const box = body!.boundingBox!;
+    // eine Strebe ist nie allein am Rumpf und reicht über ihren Träger hinaus
+    if (kind === 'strut') continue;
     if (isFin(id)) {
       const [a, b] = finPart(id).reach;
       assert.ok(box.min.z >= -a - 0.03 && box.max.z <= b + 0.03, `${id} ${size}: ${box.min.z} ${box.max.z}`);
@@ -41,8 +43,8 @@ test('jedes Teil hat in jeder Grösse eine saubere Form', () => {
 test('Lack: Werk bleibt gleich, Farbe und Muster landen auf der Hülle, Schrauben bleiben Metall', () => {
   for (const { id, kind } of PARTS) {
     // die Leitung ist nie ein eigenes Teil an der Rakete; an einem Pylon ist wenig Blech
-    if (kind === 'line') continue;
-    const least = kind === 'arm' ? 80 : 250;
+    if (kind === 'line' || kind === 'strut' || !hasMetal(id)) continue;
+    const least = kind === 'arm' || kind === 'rcs' ? 80 : 250;
     const sum = (trim: Trim) => {
       let painted = 0;
       let wrapped = 0;
@@ -53,7 +55,7 @@ test('Lack: Werk bleibt gleich, Farbe und Muster landen auf der Hülle, Schraube
         assert.equal(c.count, old.count, id);
         for (let i = 0; i < c.count; i++) {
           const moved = Math.abs(c.getX(i) - old.getX(i)) + Math.abs(c.getY(i) - old.getY(i)) + Math.abs(c.getZ(i) - old.getZ(i)) > 1e-4;
-          if (moved && !['brain-1', 'ballast-1', 'fin-3', 'split-2', 'tank-3'].includes(id)) assert.equal(pbr.getX(i), 0, `${id}: Metall umgefärbt`);
+          if (moved && !['brain-1', 'ballast-1', 'fin-3', 'split-2', 'tank-3', 'truss-1', 'truss-2'].includes(id)) assert.equal(pbr.getX(i), 0, `${id}: Metall umgefärbt`);
           painted += Number(moved);
           wrapped += Number(dye.getW(i) > 0);
         }

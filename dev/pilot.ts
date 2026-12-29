@@ -13,6 +13,7 @@ import { FLAK_STOP, GUN_TYPES } from '../src/core/flak.ts';
 import { PARTS, partById } from '../src/core/parts.ts';
 import { isLand, SHIPS, shipById, type ShipDef, type TargetId } from '../src/core/ships.ts';
 import { DUTIES, levelOf, type DutyId } from '../src/core/duties.ts';
+import { easeOff } from '../src/core/flight.ts';
 import { waveHeight } from '../src/core/waves.ts';
 import { design } from './design.ts';
 
@@ -21,7 +22,7 @@ interface Game { central: Central; resize?(): void; toCentral(): void; panel: { 
 export function attach(game: Game) {
   const human = game.input.read;
   let waved = 0;
-  const pilot = { on: false, /** im tiefen Anflug schlängeln 0…1 */ weave: 1, /** Zielfehler in Metern */ missX: 0, missY: 0, /** Schlangenlinie 0…1, solange geschossen wird */ dodge: 0, /** Höhe in m bis kurz vor dem Ziel, 0 = direkter Weg */ low: 0, /** Begleitschiff statt Ziel ansteuern, -1 = keines */ guard: -1 };
+  const pilot = { on: false, /** im tiefen Anflug schlängeln 0…1 */ weave: 1, /** Zielfehler in Metern */ missX: 0, missY: 0, /** Schlangenlinie 0…1, solange geschossen wird */ dodge: 0, /** Höhe in m bis kurz vor dem Ziel, 0 = direkter Weg */ low: 0, /** zieht so hart wie ein Anfänger, auch wenn etwas abreisst */ rough: false, /** Begleitschiff statt Ziel ansteuern, -1 = keines */ guard: -1 };
   game.input.read = (dt) => {
     const s = game.battle.state();
     if (!pilot.on || !s) return human(dt);
@@ -44,7 +45,8 @@ export function attach(game: Game) {
     const pitch = aim - f.pitch;
     const max = (stats.agility * Math.PI) / 180;
     const c = (v: number) => Math.max(-1, Math.min(1, v));
-    return { x: c((-yaw * 2.2) / max), y: c((pitch * 2.2) / max) };
+    const steer = { x: c((-yaw * 2.2) / max), y: c((pitch * 2.2) / max) };
+    return pilot.rough ? steer : easeOff(steer, { x: 0, y: 0 }, f, stats);
   };
   let clock = 0;
   /** Rakete samt Forschung und Flugzeug, aber ohne bessere Ausrüstung im CIC */

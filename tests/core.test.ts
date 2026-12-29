@@ -70,7 +70,7 @@ test('Spielstand von 1.2: Coins, Teile und Rakete bleiben, dazu eine Kopie', () 
   const save = loadSave(store);
   assert.equal(save.coins, 4504); assert.deepEqual(save.sunk, JSON.parse(text).sunk); assert.equal(save.target, 'dinghy');
   assert.deepEqual(save.design, fromCode('4333'));
-  assert.deepEqual([...save.owned].sort(), ['arm-1', 'body-1', 'body-2', 'body-3', 'body-6', 'engine-1', 'engine-2', 'engine-3', 'fin-1', 'fin-2', 'fin-3', 'nose-1', 'nose-14', 'nose-2', 'nose-4', 'wing-2', 'wing-3']);
+  assert.deepEqual([...save.owned].sort(), ['arm-1', 'body-1', 'body-2', 'body-3', 'body-6', 'engine-1', 'engine-2', 'engine-3', 'fin-1', 'fin-2', 'fin-3', 'nose-1', 'nose-14', 'nose-2', 'nose-4', 'strut-1', 'truss-1', 'wing-2', 'wing-3']);
   assert.equal(box.get(BACKUP), text);
   save.coins = 1; storeSave(store, save);
   assert.deepEqual(loadSave(store), save); assert.equal(box.get(BACKUP), text, 'Kopie bleibt');

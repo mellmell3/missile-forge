@@ -50,6 +50,8 @@ export interface Flight {
   brake?: number;
   /** Sekunden, die der laufende Abschnitt schon brennt */
   lit?: number;
+  /** wie überlastet die schwächste Stelle ist: 0 = gar nicht … 1 = sie gibt nach */
+  strain?: number;
   /** ausser Kontrolle: warum und seit wie vielen Sekunden */
   loose?: { fault: Fault; since: number };
   /** Rakete zerstört sich hier selbst */
@@ -108,7 +110,7 @@ export function stepFlight(f: Flight, legs: LegStats | readonly LegStats[], stee
   const burning = f.phase === 'burn';
   const dry = burning && (f.coast ?? 0) > 0;
   if (dry) f.coast! -= dt;
-  if (burning && !dry) trouble(f, stats, dt);
+  trouble(f, stats, dt, burning && !dry);
   const loose = f.loose;
   const control = loose ? 0 : f.phase === 'drop' ? 0.25 : f.phase === 'boost' ? 0 : burning ? 1 : 0.45;
   const max = (stats.agility * Math.PI) / 180;
@@ -130,6 +132,8 @@ export function stepFlight(f: Flight, legs: LegStats | readonly LegStats[], stee
   const bank = max ? clamp((f.yawRate / max) * 0.95, -1, 1) : 0;
   f.roll += (bank - f.roll) * (1 - Math.exp(-dt / 0.2));
 
+  load(f, stats, dt);
+
   // Klappen fahren in einer Viertelsekunde aus und bremsen: gleiche Drehung bei weniger Tempo = engere Kurve
   let drag = 0;
   if (stats.brake && (steer.brake || f.brake)) {
@@ -139,7 +143,7 @@ export function stepFlight(f: Flight, legs: LegStats | readonly LegStats[], stee
 
   if (f.phase === 'drop') f.fall += 9.81 * dt;
   else if (f.phase === 'boost') f.speed += BOOST * dt;
-  else if (dry) f.speed = Math.max(55, f.speed - (9 + 60 * drag) * dt);
+  else if (dry && !loose) f.speed = Math.max(55, f.speed - (9 + 60 * drag) * dt);
   else if (loose) {
     // quer zum Fahrtwind: bremst hart und sackt weg
     f.speed = Math.max(38, f.speed - 62 * dt);
@@ -162,6 +166,8 @@ export function stepFlight(f: Flight, legs: LegStats | readonly LegStats[], stee
   f.pos.z += d.z * f.speed * dt;
   if (f.phase === 'burn') {
     f.flown += f.speed * dt;
+    // was taumelt, zündet nichts mehr
+    if (f.loose) return;
     if (f.flown - (f.since ?? 0) < stats.range && togo > (stats.drop ?? 0)) return;
     if ((f.leg ?? 0) + 1 >= list.length) f.phase = 'empty';
     else {
@@ -174,17 +180,45 @@ export function stepFlight(f: Flight, legs: LegStats | readonly LegStats[], stee
 }
 
 /** Panne dieses Abschnitts: kommt immer gleich lange nach dem Zünden */
-function trouble(f: Flight, { fault }: LegStats, dt: number): void {
+function trouble(f: Flight, { fault }: LegStats, dt: number, lit: boolean): void {
   if (f.loose) {
     f.loose.since += dt;
     if (f.loose.since >= TUMBLE) f.fail = f.loose.fault;
     return;
   }
-  if (!fault || FALLS.includes(fault.cause)) return;
+  if (!lit || !fault || FALLS.includes(fault.cause)) return;
   f.lit = (f.lit ?? 0) + dt;
   if (f.lit < fault.after) return;
   if (EXPLODES.includes(fault.cause)) f.fail = fault;
   else f.loose = { fault, since: 0 };
+}
+
+/** So schnell gibt die schwächste Stelle nach, wenn sie doppelt überlastet ist, und so schnell erholt sie sich */
+const YIELD = 3;
+const RELAX = 0.8;
+/** Querkraft in dieser Kurve, gemessen an dem, was die schwächste Stelle aushält; 1 = gerade noch */
+export const loadOf = (f: Pick<Flight, 'yawRate' | 'pitchRate' | 'speed'>, stats: Pick<LegStats, 'snap'>): number =>
+  (stats.snap ? (Math.hypot(f.yawRate, f.pitchRate) * f.speed) / stats.snap.limit : 0);
+/** Harte Kurven zerren an Trägern und Gittern; wer rechtzeitig nachlässt, dem passiert nichts */
+function load(f: Flight, stats: LegStats, dt: number): void {
+  if (!stats.snap || f.loose || f.fail || !isFree(f)) {
+    if (f.strain) f.strain = Math.max(0, f.strain - RELAX * dt);
+    return;
+  }
+  const over = loadOf(f, stats) - 1;
+  f.strain = clamp((f.strain ?? 0) + (over > 0 ? over * YIELD : -RELAX) * dt, 0, 1);
+  if (f.strain < 1) return;
+  const { fault } = stats.snap;
+  if (EXPLODES.includes(fault.cause)) f.fail = fault;
+  else f.loose = { fault, since: 0 };
+}
+/** Suchkopf und Autopilot kennen die schwächste Stelle und ziehen nur so hart, wie sie es aushält; hand = was der Spieler selbst verlangt */
+export function easeOff<T extends { x: number; y: number }>(steer: T, hand: { x: number; y: number }, f: Flight, stats: LegStats): T {
+  const full = ((stats.agility * Math.PI) / 180) * f.speed;
+  if (!stats.snap || !full) return steer;
+  const most = Math.max((stats.snap.limit * 0.85) / full, Math.hypot(hand.x, hand.y));
+  const now = Math.hypot(steer.x, steer.y);
+  return now > most ? { ...steer, x: (steer.x * most) / now, y: (steer.y * most) / now } : steer;
 }
 
 /** Kleine Boote verzeihen mehr. */

@@ -9,7 +9,7 @@ export const NAME_MAX = 22;
 export const cleanName = (text: unknown): string => (typeof text === 'string' ? text.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX) : '');
 
 /** Buchstaben für die Anpassungen */
-export const SHORT: Record<string, keyof Trim> = { s: 'size', c: 'color', w: 'wrap', f: 'fill', l: 'limit', n: 'count', t: 'turn', e: 'cells', d: 'drop', z: 'fuze', a: 'aim', i: 'tint', m: 'decal', o: 'serial', p: 'feed' };
+export const SHORT: Record<string, keyof Trim> = { s: 'size', c: 'color', w: 'wrap', f: 'fill', l: 'limit', n: 'count', t: 'turn', e: 'cells', d: 'drop', z: 'fuze', a: 'aim', i: 'tint', m: 'decal', o: 'serial', p: 'feed', b: 'brace' };
 /** «body-3[s2,c4,w1,steel]» → Teil mit Länge, Farbe, Muster, Material */
 function trimmed<T extends PartId>(text: string): { id: T } & Trim {
   const [id, list = ''] = text.replace(']', '').split('[') as [T, string?];
@@ -101,6 +101,10 @@ export function silhouette(d: Design): { body: string; fins: string; length: num
     const [up, low, mid] = [y0 - R, y0 + R, y0];
     if (kind === 'nose') return `M${n(a)} ${mid}Q${n(a + (b - a) * 0.45)} ${up} ${n(b)} ${up}V${low}Q${n(a + (b - a) * 0.45)} ${low} ${n(a)} ${mid}Z`;
     if (kind === 'engine') return `M${n(a)} ${up}H${n(a + (b - a) * 0.35)}L${n(a + (b - a) * 0.55)} ${mid - 12}L${n(b)} ${mid - 19}V${mid + 19}L${n(a + (b - a) * 0.55)} ${mid + 12}L${n(a + (b - a) * 0.35)} ${low}H${n(a)}Z`;
+    if (kind === 'tail') return `M${n(a)} ${up}Q${n(a + (b - a) * 0.7)} ${up + 4} ${n(b)} ${mid - 5}V${mid + 5}Q${n(a + (b - a) * 0.7)} ${low - 4} ${n(a)} ${low}Z`;
+    if (kind === 'mount') return `M${n(a)} ${up}L${n(b)} ${up - 9}V${low + 9}L${n(a)} ${low}Z`;
+    if (kind === 'shield') return `M${n(a)} ${up}L${n(a + (b - a) * 0.5)} ${up - 14}V${low + 14}L${n(a)} ${low}Z`;
+    if (kind === 'frame') return [up, low - 7].map((y) => `M${n(a)} ${y}H${n(b)}V${y + 7}H${n(a)}Z`).join('') + `M${n(a)} ${up + 7}L${n(b)} ${low - 11}V${low - 7}L${n(a)} ${up + 11}Z`;
     if (kind === 'split') return `M${n(a + 0.02)} ${up - 3}H${n(b - 0.02)}V${low + 3}H${n(a + 0.02)}Z`;
     return `M${n(a + 0.012)} ${up}H${n(b - 0.012)}V${low}H${n(a + 0.012)}Z`;
   };
@@ -118,9 +122,10 @@ export function silhouette(d: Design): { body: string; fins: string; length: num
     for (const s of [-1, 1]) {
       const y = (v: number) => (s * (R + v * span)).toFixed(1);
       if (f.id.startsWith('boost') || f.id.startsWith('strap') || f.id === 'pod-1') {
-        const half = f.id === 'strap-2' ? 0.92 : f.id === 'strap-1' ? 0.38 : f.id === 'boost-2' ? 0.66 : 0.45;
+        const half = f.id === 'boost-3' ? 0.27 : f.id === 'strap-2' ? 0.92 : f.id === 'strap-1' ? 0.38 : f.id === 'boost-2' ? 0.66 : 0.45;
         out += `M${n(f.z - half)} ${y(16)}Q${n(f.z - half * 0.6)} ${y(3)} ${n(f.z - half * 0.4)} ${y(3)}H${n(f.z + half)}V${y(28)}H${n(f.z - half * 0.4)}Q${n(f.z - half * 0.6)} ${y(28)} ${n(f.z - half)} ${y(16)}Z`;
-      } else if (f.id === 'wing-4') out += `M${n(f.z - 0.18)} ${y(33)}H${n(f.z + 0.18)}V${y(37)}H${n(f.z - 0.18)}Z`;
+      } else if (f.id === 'rcs-1') out += `M${n(f.z - 0.07)} ${y(0)}H${n(f.z + 0.07)}V${y(9)}H${n(f.z - 0.07)}Z`;
+      else if (f.id === 'wing-4') out += `M${n(f.z - 0.18)} ${y(33)}H${n(f.z + 0.18)}V${y(37)}H${n(f.z - 0.18)}Z`;
       else {
         const long = f.id === 'wing-1' ? 0.6 : f.id === 'wing-2' ? 0.72 : f.id === 'wing-3' ? 0.4 : f.id === 'wing-5' ? 0.1 : 0.18;
         const tall = f.id === 'wing-1' ? 13 : f.id === 'wing-3' ? 56 : f.id === 'wing-5' ? 56 : f.id === 'wing-2' ? 37 : 28;

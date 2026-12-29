@@ -5,7 +5,8 @@
 import type { Workshop } from '../contracts.ts';
 import {
   addAt, armAt, attach, chunkAt, heir, insertAt, itemAt, layout, lengthOf, mountAt, pipe, remove, sameSpot, shift, sideSlots, slots, stackAt, stageAt, stagesOf, trimAll, trimAt,
-  type Design, type Fin, type Loose, type Placed, type Section, type Spot
+  type Design, type Fin, type Loose, type Placed, type Section, type Spot,
+  isLink, LINKS, type LinkId
 } from '../core/design.ts';
 import { angleOf, cleanTrim, finPart, isFin, METALS, partById, ringOf, RINGS, TURN_STEP, type FinId, type Metal, type PartId, type Trim } from '../core/parts.ts';
 import { isArm, rackLength, stackOf } from '../core/racks.ts';
@@ -95,6 +96,8 @@ interface Hooks {
 
 /** Was in der Hand ist: ein Stück Rakete samt Flossen, oder ein Kranz */
 type Item = readonly Section[] | Loose;
+/** was Leitung und Strebe brauchen */
+const NEEDS: Record<LinkId, string> = { 'line-1': 'Needs a side stack without a line', 'strut-1': 'Needs a side stack without a strut' };
 const isChunk = (item: Item): item is readonly Section[] => Array.isArray(item);
 interface Hold {
   item: Item;
@@ -153,7 +156,7 @@ export function createBuilder(hooks: Hooks): Builder {
   const fresh = (id: PartId): Placed | null => {
     const placed = free ? attach(desk.design, id, spot) : addAt(desk.design, id, site());
     // eine Leitung hat keine eigene Symmetrie, sonst würde sie den ganzen Seitenstapel umverteilen
-    if (!placed || !isFin(id) || id === 'line-1' || !ring) return placed;
+    if (!placed || !isFin(id) || isLink(id) || !ring) return placed;
     const design = trimAt(placed.design, placed.spot, { count: ring });
     return design && { design, spot: placed.spot };
   };
@@ -187,7 +190,7 @@ export function createBuilder(hooks: Hooks): Builder {
     grab(isFin(id) ? { id, ...(ring && cleanTrim(id, { count: ring })) } : [{ id, ...(free ? {} : heir(desk.design, id)), fins: [] }], desk.design, { pointerId: -1, clientX: e.clientX, clientY: e.clientY, pointerType: 'mouse' });
     hold!.stuck = { since: performance.now(), id, spot: was };
   };
-  const refuse = (id: PartId, why?: string) => hooks.note(why ?? (id === 'line-1' ? 'Needs a side stack without a line' : isFin(id) ? 'No room on the airframe' : armAt(desk.design, spot) ? 'No room on the side stack' : 'Too long: take a part off first'));
+  const refuse = (id: PartId, why?: string) => hooks.note(why ?? (isLink(id) ? NEEDS[id] : isFin(id) ? 'No room on the airframe' : armAt(desk.design, spot) ? 'No room on the side stack' : 'Too long: take a part off first'));
 
   // ───────────── Teil in der Hand ─────────────
 
@@ -196,7 +199,7 @@ export function createBuilder(hooks: Hooks): Builder {
   const ports = (h: Hold, fit: Placed | null): Port[] => {
     const { item, base } = h;
     const around = (angle: number, n: number) => Array.from({ length: n }, (_, i) => angle + (i / n) * 2 * Math.PI);
-    if (!isChunk(item)) return item.id !== 'line-1' ? [] : layout(base).fins.filter((f) => isArm(f.item) && !f.item.feed).map((f) => ({ arm: f.spot, index: 0, angles: around(angleOf(f.item), ringOf(f.item)), z0: f.z, z1: f.z }));
+    if (!isChunk(item)) return !isLink(item.id) ? [] : layout(base).fins.filter((f) => isArm(f.item) && !f.item[LINKS[item.id as LinkId]]).map((f) => ({ arm: f.spot, index: 0, angles: around(angleOf(f.item), ringOf(f.item)), z0: f.z, z1: f.z }));
     const side = fit?.spot.sub === undefined ? null : fit.spot;
     // im Rumpf eingesetzt: Alles dahinter ist weitergerückt
     const from = fit && !side ? fit.spot.section : Infinity;
@@ -263,13 +266,13 @@ export function createBuilder(hooks: Hooks): Builder {
     delete h.why;
     const list = free && !back ? ports(h, h.fit) : [];
     const side = list.map((port) => ({ port, d: apartFrom(h.x, y, port) })).reduce<{ port: Port; d: number } | null>((a, b) => (a && a.d <= b.d ? a : b), null);
-    const held = h.fit?.spot.sub !== undefined || (!isChunk(h.item) && h.item.id === 'line-1' && !!h.fit);
+    const held = h.fit?.spot.sub !== undefined || (!isChunk(h.item) && isLink(h.item.id) && !!h.fit);
     const reach = Math.max(46, Math.min(96, 0.4 * scale)) + (held ? 36 : 0);
     /** an die Seite statt in den Rumpf */
     const beside = (other: number): boolean => {
       if (!side || side.d > reach || side.d > other) return false;
       const { arm, index } = side.port;
-      fit = isChunk(h.item) ? stackAt(h.base, arm, h.item, index) : pipe(h.base, arm);
+      fit = isChunk(h.item) ? stackAt(h.base, arm, h.item, index) : pipe(h.base, arm, h.item.id as LinkId);
       if (fit) key = `side ${arm.section}.${arm.fin}.${index}`;
       else {
         h.full = true;
@@ -277,10 +280,10 @@ export function createBuilder(hooks: Hooks): Builder {
       }
       return true;
     };
-    if (!isChunk(h.item) && h.item.id === 'line-1') {
+    if (!isChunk(h.item) && isLink(h.item.id)) {
       if (!beside(Infinity) && near) {
         h.full = true;
-        h.why = 'Needs a side stack without a line';
+        h.why = NEEDS[h.item.id];
       }
     } else if (near && !isChunk(h.item)) {
       fit = mountAt(h.base, h.item, z, step());

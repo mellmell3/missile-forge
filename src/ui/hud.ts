@@ -79,6 +79,7 @@ export function createHud(hooks: { camera(): void; photo(): void; quit(): void; 
   const hullBar = h('b');
   const hull = h('div.hull', null, h('span.bar', null, hullBar), h('small', null, 'Airframe'));
   const hullText = hull.lastElementChild as HTMLElement;
+  let wasStrained = false;
   /** was ein Abwurf aus dieser Nähe je Treffer einbringt */
   const bonus = h('p.bonus');
   const height = h('b');
@@ -234,7 +235,13 @@ export function createHud(hooks: { camera(): void; photo(): void; quit(): void; 
       }
       // in der Zentrale verrät die Anzeige nicht, wer schiessen kann
       const shield = data.armed || root.hasAttribute('data-post');
-      if (hull.hidden === shield) hull.hidden = !shield;
+      const strained = data.strain > 0.04;
+      if (strained !== wasStrained) {
+        wasStrained = strained;
+        hull.toggleAttribute('data-strain', strained);
+        hullText.textContent = strained ? 'Ease off!' : data.run ? 'Aircraft' : 'Airframe';
+      }
+      if (hull.hidden === (shield || strained)) hull.hidden = !(shield || strained);
       if (data.hull !== lastHull) {
         if (data.hull < lastHull) {
           hurt.classList.remove('on');
@@ -243,7 +250,7 @@ export function createHud(hooks: { camera(): void; photo(): void; quit(): void; 
         }
         lastHull = data.hull;
       }
-      hullBar.style.transform = `scaleX(${data.hull.toFixed(3)})`;
+      hullBar.style.transform = `scaleX(${(strained ? 1 - data.strain : data.hull).toFixed(3)})`;
       hull.toggleAttribute('data-low', data.hull < 0.45);
       root.toggleAttribute('data-nose', data.nose);
       root.toggleAttribute('data-lock', data.lock);
@@ -257,7 +264,7 @@ export function createHud(hooks: { camera(): void; photo(): void; quit(): void; 
         setTimeout(() => { if (hint.textContent?.startsWith('Fin')) hint.hidden = true; }, 3200);
       }
       root.toggleAttribute('data-fooled', data.fooled);
-      const warn = data.swim ? 'Torpedo running' : data.wall ? 'Big guns! Climb or turn' : data.sam ? 'Missile inbound! Dive or break' : data.silent ? 'Radar silent! Steer by hand' : data.fooled ? 'Decoys! Steer by hand' : data.smoke ? 'Smoke! Steer by hand' : '';
+      const warn = data.strain > 0.25 ? 'Ease off! It will tear apart' : data.swim ? 'Torpedo running' : data.wall ? 'Big guns! Climb or turn' : data.sam ? 'Missile inbound! Dive or break' : data.silent ? 'Radar silent! Steer by hand' : data.fooled ? 'Decoys! Steer by hand' : data.smoke ? 'Smoke! Steer by hand' : '';
       if (warn !== warned) {
         warned = warn;
         if (warn) hint.textContent = warn;
@@ -329,6 +336,8 @@ export function createHud(hooks: { camera(): void; photo(): void; quit(): void; 
       banner.className = `banner on ${outcome}`;
     },
     coach(text) {
+      // eine Warnung geht vor
+      if (warned) return;
       hinting = false;
       if (hint.textContent !== text || hint.hidden) hint.textContent = text;
       hint.hidden = !text;

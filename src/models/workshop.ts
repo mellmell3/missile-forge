@@ -1139,7 +1139,8 @@ void main() {
       let view = kept.get(place);
       const { item, angle } = place;
       const [x, y, roll] = angle === undefined ? [0, 0, 0] : [Math.cos(angle) * RACK_AXIS, Math.sin(angle) * RACK_AXIS, angle - PI / 2];
-      const behind = skirtOf(place.behind) && partById(item.id)!.kind === 'split' ? place.behind : undefined;
+      const { kind: role } = partById(item.id)!;
+      const behind = (role === 'split' && skirtOf(place.behind)) || (role === 'engine' && place.behind && partById(place.behind)!.kind === 'mount') ? place.behind : undefined;
       const look = `${trimKey(item)}${behind ?? ''}/${item.decal ?? 0}.${item.serial ?? 0}`;
       if (view && view.look !== look) {
         // angepasst: neues Modell am gleichen Ort

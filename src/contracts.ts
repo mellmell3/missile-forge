@@ -144,6 +144,8 @@ export interface Missile {
   brake(amount: number): void;
   /** Nächstes Stück abtrennen; hängt noch in der Rakete, bis es jemand in die Szene holt. null = nichts mehr übrig */
   shed(): Shed | null;
+  /** Ein Seitenstapel reisst ab, ausser der Reihe */
+  tear(spot: Spot): Shed | null;
   /** Zerlegt sich: jedes Rumpfteil mit seinen Flossen einzeln; danach ist die Rakete leer */
   burst(): Shed[];
   /** Rest rückt langsam in die Mitte */

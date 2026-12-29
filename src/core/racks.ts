@@ -2,7 +2,7 @@
  * Seitenstapel: Pylone und Seitentrenner sitzen wie Booster aussen am Rumpf und tragen einen eigenen Stapel aus Rumpfteilen.
  * Hier steht, wer wann brennt und aus welchem Tank. Eine Ebene tief, alle Kopien rundherum sind gleich.
  */
-import { angleOf, finPart, ringOf, sectionOf, sectionPart, type FinId, type Trim } from './parts.ts';
+import { angleOf, finOf, finPart, ringOf, sectionOf, sectionPart, type FinId, type Trim } from './parts.ts';
 import { plumbing } from './faults.ts';
 import type { Design, Fin, Section, Spot } from './design.ts';
 
@@ -14,6 +14,8 @@ const TEAM = 0.4;
 const EPS = 1e-6;
 
 export const isArm = (f: { readonly id: FinId }): boolean => finPart(f.id).kind === 'arm';
+/** Was an der Seite keinen Platz hat: Trennringe und Halter für mehrere Antriebe */
+export const isAside = (s: { readonly id: Section['id'] }): boolean => !['split', 'mount'].includes(sectionPart(s.id).kind) && !sectionPart(s.id).space;
 export const stackOf = (f: Partial<Pick<Fin, 'stack'>>): readonly Section[] => f.stack ?? [];
 export const rackLength = (stack: readonly Section[]): number => stack.reduce((n, s) => n + sectionOf(s).length, 0);
 
@@ -32,6 +34,9 @@ export interface Rack {
   drops: boolean;
   /** Treibstoffleitung zum Rumpf */
   line: boolean;
+  /** Gewicht einer Kopie, und so viel Querbeschleunigung in m/s² hält ihr Träger aus */
+  mass: number;
+  hold: number;
   /** Antriebe im Stapel, die Treibstoff bekommen könnten */
   motors: number[];
   power: number;
@@ -39,20 +44,32 @@ export interface Rack {
   /** nutzbarer Treibstoff einer Kopie, in Metern Reichweite */
   fuel: number;
 }
+/** mit Streben hält ein Träger so viel mehr */
+export const BRACE = 2.6;
+/** Der Antrieb dieser Stufe hat seinen Treibstoff selbst */
+export function solidCore(design: Design, section: number): boolean {
+  const end = design.findIndex((s, i) => i > section && sectionPart(s.id).kind === 'split');
+  const start = design.findLastIndex((s, i) => i <= section && sectionPart(s.id).kind === 'split');
+  const motors = design.slice(Math.max(0, start), end < 0 ? undefined : end).map((s) => sectionPart(s.id)).filter((p) => p.kind === 'engine');
+  return motors.length > 0 && motors.every((p) => p.solid);
+}
 /** alle Seitenstapel ab Teil from; leere Pylone zählen nicht */
 export function racksOf(design: Design, starts: readonly number[], from = 0): Rack[] {
   return design.flatMap((s, section) => s.fins.flatMap((fin, k): Rack[] => {
     const stack = stackOf(fin);
     if (section < from || !stack.length) return [];
     const { lit, fed } = plumbing(stack);
-    const line = !!fin.feed;
+    // ein Feststoffantrieb im Rumpf kann nichts trinken, einer an der Seite nichts abgeben
+    const line = !!fin.feed && !solidCore(design, section) && !stack.some((x) => sectionPart(x.id).solid);
+    const mass = stack.reduce((n, x) => n + sectionOf(x).mass + (fin.spent ? 0 : sectionOf(x).fuel ?? 0), 0);
     // mit Leitung bekommt auch ein Antrieb ohne eigenen Tank etwas ab
     const motors = lit.length ? lit : line ? stack.flatMap((x, i) => (sectionPart(x.id).kind === 'engine' ? [i] : [])) : [];
     const engines = motors.map((i) => sectionOf(stack[i]!));
     const length = rackLength(stack);
     return [{
       spot: { section, fin: k }, fin, n: ringOf(fin), angle: angleOf(fin), front: starts[section]! + fin.at - length / 2, length, stack,
-      drops: !!finPart(fin.id).drops, line, motors,
+      drops: !!finPart(fin.id).drops, line, motors, mass,
+      hold: (finOf(fin).hold! * (fin.brace ? BRACE : 1)) / (mass * (1 + length / 4)),
       power: engines.reduce((n, e) => n + (e.power ?? 0), 0), thrift: engines.reduce((n, e) => n * (e.thrift ?? 1), 1),
       fuel: stack.reduce((n, x, i) => n + (!fin.spent && (lit.length ? fed.has(i) : line) ? sectionOf(x).range ?? 0 : 0), 0)
     }];
@@ -117,6 +134,10 @@ export function team(powers: readonly number[]): { power: number; gain: number }
   const gain = (powers.reduce((a, b) => a + b, 0) / top) ** TEAM;
   return { power: top * gain, gain };
 }
+
+/** So viele Antriebe sitzen an dieser Stelle: ein Halter davor vervielfacht sie */
+export const clusterOf = (stack: readonly Section[], i: number): number =>
+  (sectionPart(stack[i]!.id).kind === 'engine' && stack[i - 1] && sectionPart(stack[i - 1]!.id).kind === 'mount' ? sectionPart(stack[i - 1]!.id).count! : 1);
 
 /** Wie oft sich Seitenstapel mit anderen, mit Boostern oder Zusatztanks in die Quere kommen; ohne Seitenträger immer 0 */
 export function clashes(design: Design, starts: readonly number[]): number {

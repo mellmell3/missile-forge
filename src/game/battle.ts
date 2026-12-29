@@ -1,6 +1,6 @@
 import { Color, Matrix4, PerspectiveCamera, Quaternion, Scene, Vector3, type WebGLRenderer } from 'three';
 import type { Emitter, Environment, Fx, Missile, Ship } from '../contracts.ts';
-import { BOOST_TIME, DROP_TIME, RAMP, STEP, direction, hitMargin, isFree, launch, launchFromRamp, snapToBoxes, stepFlight, sweepBoxes, toShip, type Flight, flipOf } from '../core/flight.ts';
+import { BOOST_TIME, DROP_TIME, RAMP, STEP, direction, hitMargin, isFree, launch, launchFromRamp, snapToBoxes, easeOff, stepFlight, sweepBoxes, toShip, type Flight, flipOf } from '../core/flight.ts';
 import { FALLS, TITLES, type Fault } from '../core/faults.ts';
 import { JETS, type JetDef, type JetTier } from '../core/jets.ts';
 import type { JetLook } from '../core/livery.ts';
@@ -15,7 +15,7 @@ import { applyHit, award, fire, newMission, seep, SKIM, skimPay, type Mission, t
 import { dropOf, LOW, PAY, runFor, runIn, salvoFor, TRAIL, weave, type RunId, type Salvo } from '../core/attack.ts';
 import { aimPoint, BURST_GAP, copyDamage, lowOf, record, stepDamage, zoneName, type Blow, type Damage, type Zone } from '../core/damage.ts';
 import { closeTape, mark, newTape, tapeStep, type Tape } from '../core/recorder.ts';
-import { balanceOf, legsOf, statsOf, STARTER, type Design, type Leg } from '../core/design.ts';
+import { balanceOf, legsOf, statsOf, STARTER, type Design, type Leg, type Spot } from '../core/design.ts';
 import type { Telemetry } from '../core/research.ts';
 import { fooledBy, newLures, stepLures, type Lure, type Lures } from '../core/lures.ts';
 import { homing } from '../core/seeker.ts';
@@ -101,6 +101,8 @@ export interface Readout {
   /** Zustand der Rakete 0…1; armed = das Schiff kann schiessen */
   hull: number;
   armed: boolean;
+  /** wie nah ein Träger oder Gitterstück am Abreissen ist, 0…1 */
+  strain: number;
   /** Suchkopf hat das Ziel */
   lock: boolean;
   /** er folgt einem Täuschkörper statt dem Schiff */
@@ -308,6 +310,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
   let view: 'auto' | 'nose' | 'chase' = 'auto';
   let blend = 0;
   let shake = 0;
+  let creaked = false;
   /** Kamera steigt über die Blasenspur, 0…1 */
   let dip = 0;
   /** 1 = Blick auf Flugzeug und Rakete, 0 = dicht hinter der Rakete */
@@ -332,7 +335,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
   const from = new Vector3();
   const readout: Readout = {
     target: { x: 0, y: 0, behind: false, size: 0 }, aim: { x: 0, y: 0 },
-    distance: 0, fuel: 1, empty: false, nose: false, carried: false, run: false, wing: 0, hull: 1, armed: false, lock: false, fooled: false, smoke: false, silent: false, wall: false, swim: false, torn: 0, brake: null, height: 0, hidden: 0, sam: null
+    distance: 0, fuel: 1, empty: false, nose: false, carried: false, run: false, wing: 0, hull: 1, strain: 0, armed: false, lock: false, fooled: false, smoke: false, silent: false, wall: false, swim: false, torn: 0, brake: null, height: 0, hidden: 0, sam: null
   };
   /** Messwerte des laufenden oder letzten Flugs */
   const telemetry: Telemetry = { speed: 0, flown: 0, stages: 0, boosts: 0, hit: false, damage: 0, sunk: false, homing: false };
@@ -1029,6 +1032,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
     if (carry > 0) return carryOn(f);
     if (swim) return swimOn(f, swim);
     let steer = input.read(STEP);
+    const hand = steer;
     const radar = stats.hunts ? radarOf(def.id) : null;
     if (stats.hunts) {
       const [c, s] = [Math.cos(track.heading), Math.sin(track.heading)];
@@ -1052,6 +1056,8 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
       readout.fooled = led.lock && !!lure;
       readout.smoke = blind;
     }
+    // der Suchkopf zieht nie härter, als die Rakete aushält; der Spieler darf
+    steer = easeOff(steer, hand, f, legs[f.leg ?? 0]!);
     if (torn.x || torn.y) steer = { x: Math.max(-1, Math.min(1, steer.x + torn.x)), y: Math.max(-1, Math.min(1, steer.y + torn.y)) };
     const ax = f.pos.x;
     const ay = f.pos.y;
@@ -1069,7 +1075,14 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
     if (f.loose && steady) {
       noise('flaps', v.set(f.pos.x, f.pos.y, f.pos.z));
       shake = Math.min(1, shake + 0.4);
+      if (f.loose.fault.cause === 'snap') tearOff(f, legs[f.leg ?? 0]!.snap!.spot);
     }
+    // kurz bevor etwas nachgibt, zittert und knarrt sie
+    if ((f.strain ?? 0) > 0.3) {
+      shake = Math.max(shake, 0.16 + 0.3 * f.strain!);
+      if (!creaked) noise('flaps', v.set(f.pos.x, f.pos.y, f.pos.z), 0.6);
+      creaked = true;
+    } else if (!f.strain) creaked = false;
     if (shut && f.brake) noise('flaps', v.set(f.pos.x, f.pos.y, f.pos.z));
     if (tape) {
       const { samples } = tape;
@@ -1077,7 +1090,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
       tapeStep(tape, f, { x: track.x, y: marked.y + def.length * 0.03 + 1.5, z: track.z });
       if (lit) mark(tape, legs[f.leg ?? 0]!.speed ? 'Ignition' : 'No ignition');
       if (f.phase === 'empty' && fuelled && !lit) mark(tape, 'Burnout');
-      if (f.loose && !f.loose.since) mark(tape, 'Out of control');
+      if (f.loose && !f.loose.since) mark(tape, f.loose.fault.cause === 'snap' ? 'Side stack tore off' : 'Out of control');
       if (readout.lock && !tape.notes.some((n) => n.text === 'Lock-on')) mark(tape, 'Lock-on');
       if ((f.leg ?? 0) !== was && samples.length) mark(tape, partingOf(legs[was]!));
     }
@@ -1129,6 +1142,21 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
   };
 
   /** Leere Stufe oder leere Zusätze fallen ab */
+  /** Ein Seitenstapel reisst mitten in der Kurve ab */
+  const tearOff = (f: Flight, spot: Spot) => {
+    if (!missile) return;
+    readPose(f, 0);
+    missile.group.position.copy(pos);
+    missile.group.quaternion.copy(quat).multiply(roll.setFromAxisAngle(v.set(0, 0, 1), f.roll));
+    missile.group.updateMatrixWorld(true);
+    const piece = missile.tear(spot);
+    if (!piece) return;
+    const at = piece.group.getWorldPosition(new Vector3());
+    falling.add(piece, w.copy(dir).multiplyScalar(f.speed).setY(dir.y * f.speed - f.fall), v.copy(dir).negate());
+    fx.sparks(at, 30, 22);
+    fx.debris(at, 12, 0.5, 16);
+    noise('release', at);
+  };
   const separate = (f: Flight) => {
     stats = legs[f.leg!]!;
     if (!missile) return;
@@ -1624,6 +1652,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
         readout.run = run === 'low' && !post && carry > 0;
         readout.wing = wing;
         readout.hull = flak ? flak.hull / HULL : 1;
+        readout.strain = flight.loose ? 0 : flight.strain ?? 0;
         readout.height = Math.max(0, pos.y);
         readout.hidden = isFree(flight) && carry <= 0 ? hiddenAt(pos.y) : 0;
         flyCamera(dt);
