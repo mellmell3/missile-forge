@@ -13,10 +13,10 @@ export function startTrack(def: ShipDef, side: number, base: number): Track {
   return { x: 0, z: 0, heading: course, course, time: 0, speed: def.speed };
 }
 
-export function stepTrack(t: Track, def: ShipDef, dt: number, sinking = false): void {
-  t.time += dt;
+export function stepTrack(t: Track, def: ShipDef, dt: number, sinking = false, way = 1, steer = true): void {
+  if (steer || sinking) t.time += dt;
   if (sinking) t.speed *= Math.exp(-dt / 1.6);
-  else t.heading = t.course + def.weave * Math.sin(0.35 * t.time);
-  t.x += Math.cos(t.heading) * t.speed * dt;
-  t.z -= Math.sin(t.heading) * t.speed * dt;
+  else if (steer) t.heading = t.course + def.weave * Math.sin(0.35 * t.time);
+  t.x += Math.cos(t.heading) * t.speed * way * dt;
+  t.z -= Math.sin(t.heading) * t.speed * way * dt;
 }

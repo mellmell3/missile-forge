@@ -1,3 +1,4 @@
+import { newDamage, type Damage } from './damage.ts';
 import type { ShipDef } from './ships.ts';
 
 export interface Mission {
@@ -6,10 +7,12 @@ export interface Mission {
   left: number;
   hits: number;
   dealt: number;
+  /** wo es getroffen ist und was ausgefallen ist */
+  damage: Damage;
 }
 export interface Payout { ship: number; hits: number; spare: number; total: number }
 
-export const newMission = (ship: ShipDef): Mission => ({ ship, hp: ship.hp, left: ship.missiles, hits: 0, dealt: 0 });
+export const newMission = (ship: ShipDef): Mission => ({ ship, hp: ship.hp, left: ship.missiles, hits: 0, dealt: 0, damage: newDamage() });
 
 export function fire(m: Mission): boolean {
   if (m.left <= 0 || m.hp <= 0) return false;
@@ -23,6 +26,15 @@ export function applyHit(m: Mission, damage: number): boolean {
   m.hp -= dealt;
   m.dealt += dealt;
   m.hits++;
+  return m.hp <= 0;
+}
+
+/** Wassereinbruch: Schaden ohne neuen Treffer. Gibt true zurück, wenn das Schiff daran sinkt. */
+export function seep(m: Mission, lost: number): boolean {
+  if (m.hp <= 0) return false;
+  const dealt = Math.min(m.hp, Math.max(0, lost));
+  m.hp -= dealt;
+  m.dealt += dealt;
   return m.hp <= 0;
 }
 

@@ -1,6 +1,10 @@
 import { Box3, DirectionalLight, HemisphereLight, OrthographicCamera, Scene, SRGBColorSpace, WebGLRenderTarget, type Texture, type WebGLRenderer } from 'three';
-import { SHIPS, type ShipId } from '../core/ships.ts';
+import { SHIPS, TRAFFIC, type ShipId } from '../core/ships.ts';
 import { createShip } from '../models/ships.ts';
+
+/** Ausschnitt eines Bilds in Metern: linke Kante, Breite, untere Kante, Höhe */
+export interface Frame { x: number; w: number; y: number; h: number }
+export const frames: Partial<Record<ShipId, Frame>> = {};
 
 /** Seitenansichten der Schiffe für die Zielwahl, durchsichtiger Grund */
 export function shipThumbs(renderer: WebGLRenderer, envMap: Texture): Partial<Record<ShipId, string>> {
@@ -23,7 +27,7 @@ export function shipThumbs(renderer: WebGLRenderer, envMap: Texture): Partial<Re
   const box = new Box3();
   const clear = renderer.getClearAlpha();
   const result: Partial<Record<ShipId, string>> = {};
-  for (const def of SHIPS) {
+  for (const def of [...SHIPS, ...TRAFFIC]) {
     const ship = createShip(def.id);
     box.setFromObject(ship.group);
     const width = (box.max.x - box.min.x) * 1.03;
@@ -40,6 +44,7 @@ export function shipThumbs(renderer: WebGLRenderer, envMap: Texture): Partial<Re
       camera.left *= span / height;
       camera.right *= span / height;
     }
+    frames[def.id] = { x: mid + camera.left, w: camera.right - camera.left, y: low, h: span };
     camera.position.set(mid, low, 400);
     camera.updateProjectionMatrix();
     scene.add(ship.group);

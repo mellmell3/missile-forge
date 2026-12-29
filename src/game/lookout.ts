@@ -18,6 +18,8 @@ export interface Sight {
   way: number;
   time: number;
   mood: Mood;
+  /** Einschläge früherer Raketen */
+  hits: readonly { x: number; y: number; z: number }[];
   /** Lampe drüben an */
   lamp: boolean;
 }
@@ -71,6 +73,7 @@ export function createLookout(renderer: WebGLRenderer, stage: Battle['stage'], i
       if (key !== sight.key) {
         clear();
         boat = createShip(sight.ship, sight.dress);
+        for (const h of sight.hits) boat.hit(at.set(h.x, h.y, h.z), 0.4, quiet);
         lamp = createSignal(sight.ship, boat);
         scene.add(boat.group);
         key = sight.key;

@@ -60,6 +60,8 @@ export interface GunState {
   lift: number;
   wait: number;
   shots: number;
+  /** ausgefallen */
+  dead?: boolean;
 }
 export interface Shell { pos: Vec3; vel: Vec3; kind: GunKind; age: number; fuse: number }
 export interface Flak {
@@ -111,6 +113,7 @@ export function stepFlak(f: Flak, ship: ShipPose, target: { pos: Vec3; vel: Vec3
   const gauss = () => Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd());
 
   for (const g of f.guns) {
+    if (g.dead) continue;
     const type = GUN_TYPES[g.def.kind];
     g.wait -= dt;
     const from = { x: ship.x + c * g.def.x + s * g.def.z, y: g.def.y, z: ship.z - s * g.def.x + c * g.def.z };

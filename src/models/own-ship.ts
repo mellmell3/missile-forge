@@ -3,7 +3,7 @@
  * Weltursprung = Startgerät auf Meereshöhe. Das Schiff liegt auf seinem Kurs, nur über den Bug wird nie geschossen:
  * So steht der Aufbau nie in der Schusslinie. Erfundener Entwurf ohne Kennungen.
  */
-import { Group, Mesh, PointLight, Vector3 } from 'three';
+import { CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PointLight, SphereGeometry, SpotLight, Vector3 } from 'three';
 import { RAMP } from '../core/flight.ts';
 import type { Refits } from '../core/refit.ts';
 import { Builder, mix, smooth, type P2, type Paint, type V3 } from './ship-build.ts';
@@ -19,6 +19,8 @@ export interface OwnShip {
   group: Group;
   /** Startgerät in diese Richtung schwenken; side = Winkel vom Bug zum Ziel, Steuerbord positiv. Ohne Angabe liegt es querab */
   aim(yaw: number, side?: number): void;
+  /** Warnlicht am Startgerät: dreht sich, bis die Rakete weg ist */
+  warn(on: boolean): void;
   /** Feuerschein beim Zünden */
   ignite(): void;
   /** Standort der Kamera beim Start; t = 0…1 bis zum Zünden */
@@ -427,6 +429,20 @@ export function createOwnShip(fit: Refits = {}): OwnShip {
   fire.position.set(0, DECK + 1.9, 4.6);
   mount.add(fire);
 
+  // Rundumleuchte auf einem Rohr neben dem Startgerät
+  const beacon = new Group();
+  beacon.position.set(2.5, DECK, 2.1);
+  const post = new Mesh(new CylinderGeometry(0.05, 0.07, 1.5, 10), new MeshStandardMaterial({ color: 0x5a656a, roughness: 0.6, metalness: 0.3 }));
+  post.position.y = 0.75;
+  const glass = new Mesh(new SphereGeometry(0.15, 18, 12), new MeshBasicMaterial({ color: 0x3a1c06 }));
+  glass.position.y = 1.62;
+  glass.scale.y = 1.25;
+  const sweep = new SpotLight(0xffa030, 0, 26, 0.62, 0.7, 1.3);
+  sweep.position.y = 1.62;
+  beacon.add(post, glass, sweep, sweep.target);
+  mount.add(beacon);
+  let warning = false;
+
   let facing = 0;
   let hand = 1;
   let heat = 0;
@@ -439,9 +455,12 @@ export function createOwnShip(fit: Refits = {}): OwnShip {
       // Kamera auf der Seite des Hecks, der Aufbau steht hinter der Rakete
       hand = side < 0 ? -1 : 1;
     },
+    warn(on) { warning = on; },
     ignite() { heat = 1; },
     dispose() {
       group.traverse((o) => (o as Mesh).geometry?.dispose());
+      post.material.dispose();
+      glass.material.dispose();
       material.dispose();
     },
     lookout(aspect, t, out) {
@@ -453,6 +472,10 @@ export function createOwnShip(fit: Refits = {}): OwnShip {
     update(time, dt) {
       sway.rotation.set(0.02 * Math.sin(time * 0.72) + 0.007 * Math.sin(time * 1.13 + 2), 0, 0.005 * Math.sin(time * 0.87 + 1));
       for (const r of radars) r.mesh.rotation.y = -time * r.speed;
+      const spin = time * 7.5;
+      sweep.intensity = warning ? 160 : 0;
+      sweep.target.position.set(Math.sin(spin) * 5, 0.9, Math.cos(spin) * 5);
+      glass.material.color.setHex(warning ? 0xffa844 : 0x3a1c06).multiplyScalar(warning ? 1.6 + 1.6 * Math.sin(spin) : 1);
       heat = Math.max(0, heat - dt / 1.1);
       fire.intensity = heat ? 900 * heat * heat * (0.8 + 0.2 * Math.sin(time * 70)) : 0;
     }

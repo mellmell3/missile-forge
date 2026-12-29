@@ -131,6 +131,17 @@ button:disabled { cursor: default; }
   width: min(360px, calc(100vw - 28px)); gap: 12px; padding: 18px 18px 18px; border-radius: 8px; background: rgb(12 16 19 / 0.86);
   -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); pointer-events: auto; justify-items: stretch;
 }
+.sheet.mapped { width: min(330px, calc(100vw - 28px)); gap: 10px; padding: 12px; border-radius: 6px; background: rgb(12 16 19 / 0.82); pointer-events: auto; }
+/* Trefferkarte: Seitenansicht auf Millimeterpapier */
+.hits { margin: 0; }
+.hits div { position: relative; padding: 0; border-radius: 3px; overflow: hidden; background: linear-gradient(rgb(170 190 180 / 0.13) 1px, transparent 1px) 0 0 / 12px 12px, linear-gradient(90deg, rgb(170 190 180 / 0.13) 1px, transparent 1px) 0 0 / 12px 12px, #171d1d; }
+.hits img { display: block; width: 100%; filter: grayscale(1) brightness(1.15); }
+.hits i { position: absolute; width: 13px; height: 13px; margin: -6.500px; border-radius: 50%; border: 2px solid rgb(240 138 106 / 0.6); }
+.hits i::after { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: rgb(240 138 106 / 0.6); }
+.hits [data-last] { border-color: #ff7a52; box-shadow: 0 0 10px rgb(255 122 82 / 0.8); }
+.hits [data-last]::after { background: #ffb08f; }
+.hits figcaption { margin-top: 7px; font: 400 17px/1 var(--label); color: var(--dim); }
+.banner small { display: block; margin-top: 4px; font: 400 25px/1 var(--label); color: var(--text); }
 .sheet h2 { font: 400 30px/1 var(--label); }
 .sheet ul { list-style: none; padding: 0; display: grid; gap: 4px; }
 .sheet ul:empty { display: none; }

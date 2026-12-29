@@ -39,6 +39,8 @@ const VOICES: Record<Noise, (power: number) => Voice> = {
   pointBurst: () => ({ clip: 'pointBurst', gain: 0.4, pitch: 1, near: 30, gap: 0.06 }),
   hurt: (p) => ({ clip: 'hurt', gain: Math.min(0.9, 0.5 + p / 60), pitch: 1, near: 1e4, gap: 0.08 }),
   lure: () => ({ clip: 'pointGun', gain: 0.5, pitch: 0.62, near: 60, gap: 0.05 }),
+  // Warnhupe am Startgerät
+  horn: () => ({ clip: 'alarm', gain: 0.34, pitch: 0.7, near: 60, gap: 0.5 }),
   // Suchkopf hat das Ziel: hoher Ton im Kopfhörer
   lock: () => ({ clip: 'ping', gain: 0.14, pitch: 1.7, near: 1e4, gap: 0.6 })
 };

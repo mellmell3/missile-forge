@@ -7,6 +7,7 @@ import { shipById, type ShipId } from './ships.ts';
 import type { Act, CraftId, Duty, Side } from './duties.ts';
 import { airChance, angels, DECK, isPlane, NAVY_ISSUE, PLANES, type Interceptor, type PlaneId } from './planes.ts';
 import { BATTERIES, type Battery } from './refit.ts';
+import { disarmed, stepDamage, ZONE_NAMES, type Damage } from './damage.ts';
 import { stepLamp } from './signal.ts';
 import { bearing, course, knots, range, skunk } from './units.ts';
 
@@ -162,6 +163,8 @@ export interface Contact extends Spot {
   muted: boolean;
   /** schon mit der Lampe angerufen */
   flashed: boolean;
+  /** Schäden aus Treffern von Hand: Maschine, Wassereinbruch, Geschütze */
+  hurt: Damage | null;
   /** Raketen im Magazin des Gegners und wann die nächste kommt */
   shots: number;
   nextShot: number;
@@ -351,7 +354,7 @@ export function newWatch(duty: Duty, seed: number, gear: Gear = BASIC_GEAR, sam:
       // die Langsamen teilen sich den Anfang, der Rest kommt gleichmässig verteilt
       born: e.act === 'charge' ? i * 0.1 : e.late !== undefined ? e.late + between(0, 8) : i < slow ? Math.max(0, i - watch.convoy) * between(5, 9) : 7 + ((i - slow) + between(0, 0.6)) * ((duty.length - 50) / Math.max(1, order.length - slow)),
       squawk: false, answer: '', claim: '', tell: '', emits: 'none', slip: 0, esm: null, asked: {}, shown: null, sighted: '', tag: 'unknown', mark: null, held: 0,
-      turned: false, halt: 0, inZone: false, struck: 0, warnedFirst: false, attacked: false, gunned: false, prey: e.prey, wounds: 0, muted: false, flashed: false, shots: 0, nextShot: 0, fate: null
+      turned: false, halt: 0, inZone: false, struck: 0, warnedFirst: false, attacked: false, gunned: false, prey: e.prey, wounds: 0, muted: false, flashed: false, hurt: null, shots: 0, nextShot: 0, fate: null
     };
     const from = e.flank === undefined ? between(-0.72, 0.72) : e.flank * between(0.5, 0.85);
     const start = polar(from, REACH - 60);
@@ -789,7 +792,7 @@ function sweep(s: Watch, before: number): void {
     if (c.alt && c.alt < DECK && away(c) > s.gear.low + s.gear.mast) continue;
     if (!held && (!s.radiating || noise.some((n) => Math.abs(wrap(n.angle - at)) < STROBE))) continue;
     const { x, z, heading, alt } = c;
-    const speed = c.halt > 0 ? 0 : c.speed;
+    const speed = c.halt > 0 ? 0 : c.speed * (c.hurt?.way ?? 1);
     if (!c.mark) {
       c.mark = { x, z, heading, speed, alt, at: s.time, trail: [] };
       if (c.act === 'charge') {
@@ -872,8 +875,18 @@ function fly(s: Watch, b: Bird, dt: number): void {
     say(s, c.id, 'cic', 'info', `${title(c)}: her guns are out. Finish her!`, 'good');
   }
 }
+/** Wassereinbruch: sinkt sie daran? */
+function founder(s: Watch, c: Contact, lost: number): boolean {
+  if (!lost) return false;
+  c.struck += Math.min(c.hp, lost);
+  c.hp = Math.max(0, c.hp - lost);
+  if (c.hp > 0) return false;
+  c.fate = 'sunk';
+  say(s, c.id, 'cic', 'sunk', `${title(c)} is foundering. She is gone.`, 'good');
+  return true;
+}
 /** Treffer verbuchen */
-function strike(s: Watch, c: Contact, damage: number): void {
+function strike(s: Watch, c: Contact, damage: number, where = ''): void {
   c.struck += Math.min(c.hp, damage);
   c.hp = Math.max(0, c.hp - damage);
   if (c.hp <= 0) {
@@ -881,7 +894,7 @@ function strike(s: Watch, c: Contact, damage: number): void {
     if (inAir(c)) return say(s, c.id, 'cic', 'sunk', `Splash one! ${title(c)} is down.`, 'good');
     return say(s, c.id, 'cic', 'sunk', c.act === 'decoy' ? `SKUNK ${skunk(c.id)} gone. No secondary explosions.` : `${title(c)} is gone from the scope. Target sunk.`, c.act === 'decoy' ? undefined : 'good');
   }
-  say(s, c.id, 'cic', 'hit', `Hit on ${title(c)}. Still afloat.`, 'good');
+  say(s, c.id, 'cic', 'hit', `Hit on ${title(c)}${where && `, ${where.toLowerCase()}`}. Still afloat.`, 'good');
   // Unschuldige fliehen, Gegner greifen an
   if (c.side !== 'hostile') turnAway(c);
 }
@@ -960,6 +973,7 @@ function hunt(s: Watch, c: Contact): void {
 }
 
 function move(s: Watch, c: Contact, dt: number): void {
+  if (c.hurt && founder(s, c, stepDamage(c.hurt, c.ship as ShipId, dt))) return;
   if (c.halt > 0) {
     c.halt = Math.max(0, c.halt - dt);
     return;
@@ -968,7 +982,7 @@ function move(s: Watch, c: Contact, dt: number): void {
   const goal = c.goals[0]!;
   const want = wrap(headingTo(c, goal) - c.heading);
   c.heading = wrap(c.heading + Math.sign(want) * Math.min(Math.abs(want), 1.1 * dt));
-  const way = c.speed * PACE * dt;
+  const way = c.speed * (c.hurt?.way ?? 1) * PACE * dt;
   c.x += Math.cos(c.heading) * way;
   // die Küste liegt im Süden, Flugzeuge stört sie nicht
   c.z = c.z - Math.sin(c.heading) * way;
@@ -993,6 +1007,10 @@ function move(s: Watch, c: Contact, dt: number): void {
       if (!c.shots && air) turnAway(c);
       else if (!c.shots) c.goals = [{ x: 0, z: -80 }];
     }
+  }
+  if (c.muted && c.side === 'hostile' && !c.turned && d < attackOf(c.ship).at) {
+    say(s, c.id, 'cic', 'flees', `${title(c)} has no guns left and is turning away.`, 'good');
+    return turnAway(c);
   }
   if (c.side === 'hostile' && c.act !== 'decoy' && !c.turned && d < attackOf(c.ship).at) {
     c.attacked = true;
@@ -1124,12 +1142,21 @@ export function callStrike(s: Watch, c: Contact): boolean {
   return true;
 }
 /** Nach dem Flug von Hand: was vom Schiff übrig ist und wohin es inzwischen gefahren ist. Im CIC stand die Zeit still. */
-export function settle(s: Watch, c: Contact, hp: number, at: Spot): void {
+export function settle(s: Watch, c: Contact, hp: number, at: Spot, hurt?: Damage): void {
   c.x = at.x;
   c.z = at.z;
   if (c.mark) Object.assign(c.mark, { x: at.x, z: at.z, at: s.time });
-  if (hp < c.hp) strike(s, c, c.hp - Math.max(0, hp));
-  else say(s, c.id, 'cic', 'miss', 'Bird missed.');
+  const fresh = hurt && hurt.hits.length > (c.hurt?.hits.length ?? 0) ? hurt.hits.at(-1)! : null;
+  if (hurt?.hits.length) c.hurt = hurt;
+  if (hp >= c.hp) return say(s, c.id, 'cic', 'miss', 'Bird missed.');
+  strike(s, c, c.hp - Math.max(0, hp), fresh ? ZONE_NAMES[fresh.zone] : '');
+  if (c.fate || !hurt) return;
+  if (hurt.way < 0.6 && fresh?.zone === 'engine') say(s, c.id, 'cic', 'info', `${title(c)} is losing way.`, 'good');
+  if (hurt.flood > 0) say(s, c.id, 'cic', 'info', `${title(c)} is listing, taking on water.`, 'good');
+  if (!c.muted && disarmed(hurt, c.ship as ShipId)) {
+    c.muted = true;
+    say(s, c.id, 'cic', 'info', `${title(c)}: her guns are out.`, 'good');
+  }
 }
 
 export interface Entry {

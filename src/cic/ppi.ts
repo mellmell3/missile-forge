@@ -31,14 +31,14 @@ export function createPpi(radius: number): Ppi {
   const blips = Array.from({ length: MAX }, () => new Vector4(0, 0, 0, -99));
   const jams = Array.from({ length: 3 }, () => new Vector4(0, 0, 0, 0));
   const screen = new ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uOn: { value: 1 }, uFade: { value: 0 }, uBlips: { value: blips }, uCount: { value: 0 }, uJams: { value: jams }, uZone: { value: ZONE * SCALE }, uCloud: { value: 0 }, uHead: { value: -1 } },
+    uniforms: { uTime: { value: 0 }, uOn: { value: 1 }, uFade: { value: 0 }, uBlips: { value: blips }, uCount: { value: 0 }, uJams: { value: jams }, uZone: { value: ZONE * SCALE }, uCloud: { value: 0 }, uRain: { value: 0 }, uHead: { value: -1 } },
     vertexShader: 'varying vec2 vP; void main() { vP = position.xy / ' + radius.toFixed(4) + '; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `
 #define MAX ${MAX}
 #define SWEEP ${SWEEP.toFixed(3)}
 #define BLIND ${BLIND.toFixed(4)}
 varying vec2 vP;
-uniform float uTime, uOn, uFade, uZone, uCloud, uHead; uniform int uCount; uniform vec4 uBlips[MAX]; uniform vec4 uJams[3];
+uniform float uTime, uOn, uFade, uZone, uCloud, uRain, uHead; uniform int uCount; uniform vec4 uBlips[MAX]; uniform vec4 uJams[3];
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float soft(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 void main() {
@@ -64,6 +64,12 @@ void main() {
   float hills = soft(vP * vec2(9.0, 22.0) + 3.0) * soft(vP * vec2(23.0, 51.0) + 8.0);
   float land = smoothstep(0.0, 0.01, depth) * (exp(-depth * 30.0) * 0.75 + smoothstep(0.2, 0.62, hills) * exp(-depth * 3.2) * 0.9) * (0.45 + 0.75 * hash(cell + turn));
   glow += (speck + sea + land) * decay;
+  // Regenböen ziehen mit dem Wind: fleckige Schleier, in denen kleine Echos untergehen
+  if (uRain > 0.0) {
+    vec2 q = vP * 2.3 + vec2(-0.011, 0.006) * uTime;
+    float squall = smoothstep(0.56, 0.82, 0.62 * soft(q) + 0.38 * soft(q * 2.7 + 5.0));
+    glow += uRain * squall * (0.12 + 0.62 * pow(hash(cell * vec2(0.6, 1.0) + turn * 3.0), 2.2)) * decay * step(shore, vP.y);
+  }
   // Düppelwolke
   if (uCloud > 0.0) glow += uCloud * exp(-r * r * 260.0) * (0.4 + 0.8 * hash(cell + turn)) * decay * 2.0;
   // Echos: kurze Bögen quer zum Strahl
@@ -220,6 +226,7 @@ void main() {
       u.uFade!.value = off;
       u.uHead!.value = watch ? ((watch.course % TAU) + TAU) % TAU : -1;
       u.uCloud!.value = watch && watch.cloud > watch.time ? 1 : 0;
+      u.uRain!.value = watch?.duty.rough ? 1 : watch?.duty.night ? 0.34 : 0.16;
       let n = 0;
       const add = (x: number, z: number, size: number, at: number) => {
         if (n < MAX) blips[n++]!.set(x * SCALE, -z * SCALE, size, at);

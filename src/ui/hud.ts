@@ -1,6 +1,9 @@
 import type { Outcome, Readout } from '../game/battle.ts';
 import type { Input } from '../game/input.ts';
+import type { Frame } from '../game/ship-thumbs.ts';
+import type { ShipId } from '../core/ships.ts';
 import type { First } from '../core/research.ts';
+import { ZONE_NAMES, type Zone } from '../core/damage.ts';
 import { payout, type Mission } from '../core/mission.ts';
 import { range as far } from '../core/units.ts';
 import { coins, h, icons, money } from './dom.ts';
@@ -10,11 +13,11 @@ export interface Hud {
   /** post = Schuss aus der Zentrale: Kontakt statt Schiffsname, Raketen auf Vorrat */
   begin(mission: Mission, hint: string, post?: { name: string; left: number }): void;
   frame(data: Readout, input: Input, flying: boolean): void;
-  impact(outcome: Outcome, damage: number, mission: Mission): void;
+  impact(outcome: Outcome, damage: number, mission: Mission, zone: Zone | null): void;
   /** «Nächste Rakete» anbieten */
   offerNext(left: number, go: () => void): void;
   /** zurück ans Radar, statt zu warten */
-  offerBack(go: () => void): void;
+  offerBack(go: () => void, mission: Mission): void;
   /** science = Forschungspunkte samt Bestmarken, news = was neu frei ist */
   result(mission: Mission, gain: { science: number; firsts: readonly First[]; news: string }, again: { label: string; go: () => void }, workshop: () => void): void;
   pause(resume: () => void): void;
@@ -37,7 +40,7 @@ const alsoSecond = (button: HTMLButtonElement, go: () => void): HTMLButtonElemen
   return button;
 };
 
-export function createHud(hooks: { camera(): void; quit(): void }): Hud {
+export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansicht mit Ausschnitt in Metern */ picture(id: ShipId): { src: string; frame: Frame } | null }): Hud {
   const ammo = h('div.ammo', { 'aria-label': 'Missiles' });
   const name = h('strong');
   const life = h('b');
@@ -64,6 +67,7 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
   const root = h('div.hud', { hidden: true }, flash, hurt, mark, arrow, aim, ring, h('header.top', null, ammo, head, h('div.tools', null, camera, quit)), gauges, hint, banner, sheet);
 
   let hinting = false;
+  let torn = false;
   let lastRange = -1;
   let wasEmpty: boolean | null = null;
   let lastHull = 1;
@@ -83,6 +87,18 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
     banner.textContent = '';
   };
 
+  /** Trefferkarte: Seitenansicht mit den Einschlägen, der letzte ist hell */
+  const hitMap = (mission: Mission): HTMLElement | false => {
+    const { hits } = mission.damage;
+    const p = hits.length > 0 && hooks.picture(mission.ship.id);
+    if (!p) return false;
+    const { src, frame: f } = p;
+    const zones = [...new Set(hits.map((x) => x.zone))].filter((z) => z !== 'hull');
+    return h('figure.hits', null,
+      h('div', null, h('img', { src, alt: '' }), ...hits.map((x, i) => h('i', { 'data-last': i === hits.length - 1, style: `left:${(((x.x - f.x) / f.w) * 100).toFixed(1)}%;top:${((1 - (x.y - f.y) / f.h) * 100).toFixed(1)}%` }))),
+      zones.length > 0 && h('figcaption', null, zones.map((z) => ZONE_NAMES[z]).join(' · ')));
+  };
+
   return {
     root,
     begin(mission, text, post) {
@@ -97,6 +113,7 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
       quit.setAttribute('aria-label', post ? 'Self-destruct' : 'End mission');
       life.style.width = `${(mission.hp / mission.ship.hp) * 100}%`;
       hinting = !!text;
+      torn = false;
       hint.textContent = text;
       hint.hidden = !text;
       flash.classList.remove('on');
@@ -159,6 +176,12 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
       hull.toggleAttribute('data-low', data.hull < 0.45);
       root.toggleAttribute('data-nose', data.nose);
       root.toggleAttribute('data-lock', data.lock);
+      if (data.torn && !torn) {
+        torn = true;
+        hint.textContent = 'Fin torn off! Hold against it';
+        hint.hidden = hinting = false;
+        setTimeout(() => { if (hint.textContent?.startsWith('Fin')) hint.hidden = true; }, 3200);
+      }
       if (data.fooled !== root.hasAttribute('data-fooled')) {
         root.toggleAttribute('data-fooled', data.fooled);
         hint.textContent = 'Decoys! Steer by hand';
@@ -178,7 +201,7 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
         hint.hidden = true;
       }
     },
-    impact(outcome, damage, mission) {
+    impact(outcome, damage, mission, zone) {
       // Abbruch aus der Pause: «Weiter» weg
       calm();
       delete root.dataset.flying;
@@ -190,15 +213,17 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
       if (outcome === 'hit' || outcome === 'sunk') flash.classList.add('on');
       life.style.width = `${(mission.hp / mission.ship.hp) * 100}%`;
       banner.textContent = outcome === 'miss' ? 'Miss' : outcome === 'shot' ? 'Shot down' : outcome === 'abort' ? 'Destroyed' : outcome === 'sunk' ? 'Target sunk' : `Hit −${coins(damage)}`;
+      if (zone && zone !== 'hull') banner.append(h('small', null, ZONE_NAMES[zone]));
       banner.className = `banner on ${outcome}`;
     },
     offerNext(left, go) {
       sheet.className = 'sheet on';
       sheet.replaceChildren(primary(left === 1 ? 'Last missile' : 'Next missile', go));
     },
-    offerBack(go) {
-      sheet.className = 'sheet on';
-      sheet.replaceChildren(primary('Back to CIC', go));
+    offerBack(go, mission) {
+      const map = hitMap(mission);
+      sheet.className = `sheet on${map ? ' mapped' : ''}`;
+      sheet.replaceChildren(...(map ? [map] : []), primary('Back to CIC', go));
     },
     result(mission, { science, firsts, news }, again, workshop) {
       const pay = payout(mission);
@@ -212,6 +237,7 @@ export function createHud(hooks: { camera(): void; quit(): void }): Hud {
       sheet.className = 'sheet on card';
       sheet.replaceChildren(
         h('h2', null, sunk ? `${mission.ship.name} sunk` : `${mission.ship.name} escaped`),
+        hitMap(mission) || '',
         h('ul', null, line('Ship', pay.ship), line('Hits', pay.hits), line('Missiles left', pay.spare), ...firsts.map((f) => h('li.first', null, h('span', null, f.name), h('b', null, `+${f.science}`, icons.flask())))),
         h('p.sum', null, money(pay.total), science > 0 && h('span.gain', { title: 'Research points' }, `+${science}`, icons.flask())),
         news && h('p.news', null, news),

@@ -23,7 +23,7 @@ import { createLauncher } from './game/launch.ts';
 import { createPost, type Film } from './game/post.ts';
 import { createRenderer } from './game/renderer.ts';
 import { shipLines } from './game/ship-lines.ts';
-import { shipThumbs } from './game/ship-thumbs.ts';
+import { frames, shipThumbs } from './game/ship-thumbs.ts';
 import { createWorkshop } from './models/workshop.ts';
 import { createSound } from './sound/sound.ts';
 import { createCentral } from './ui/central.ts';
@@ -199,9 +199,12 @@ const refit = createRefit({
   closed: () => central.plan(),
   heard: (kind) => sound.tap(kind)
 });
-const hud = createHud({ camera: () => battle.toggleCamera(), quit: () => finish() });
-/** Seitenbilder der Schiffe, für Zielwahl und Feindbilder */
+/** Seitenbilder der Schiffe, für Zielwahl, Feindbilder und Trefferkarte */
 let pictures: ReturnType<typeof shipThumbs> = {};
+const hud = createHud({
+  camera: () => battle.toggleCamera(), quit: () => finish(),
+  picture: (id) => (pictures[id] && frames[id] ? { src: pictures[id], frame: frames[id] } : null)
+});
 const central = createCentral({
   save, renderer, canvas,
   open: () => screen === 'central',
@@ -304,7 +307,7 @@ async function shootAt(target: Contact): Promise<void> {
   fireAt(watch, target);
   const { x, z, heading, hp } = target;
   lookout.clear();
-  battle.begin(def, save.design, carrier(), { x, z, heading, hp, speed: target.halt > 0 ? 0 : target.speed, armed: target.side === 'hostile' && target.act !== 'decoy' && !target.muted, dress: dressOf(target), course: watch.course, refits: save.refits }, moodAt(watch.duty.start, watch.duty.rough));
+  battle.begin(def, save.design, carrier(), { x, z, heading, hp, speed: target.halt > 0 ? 0 : target.speed, armed: target.side === 'hostile' && target.act !== 'decoy' && !target.muted, dress: dressOf(target), hurt: target.hurt, course: watch.course, refits: save.refits }, moodAt(watch.duty.start, watch.duty.rough));
   hud.begin(battle.mission!, Object.keys(save.sunk).length || Object.keys(save.marks).length ? '' : hint(), { name: title(target), left: watch.missiles });
 }
 // ───────────── Raketenstart ─────────────
@@ -353,7 +356,7 @@ function backToRadar(): void {
   if (!contact) return;
   const { watch } = central;
   const at = battle.where();
-  if (watch && contact && battle.mission && at) settle(watch, contact, battle.mission.hp, at);
+  if (watch && contact && battle.mission && at) settle(watch, contact, battle.mission.hp, at, battle.mission.damage);
   contact = null;
   cancel();
   sound.hush();
@@ -436,9 +439,12 @@ function finish(): void {
   hud.result(mission, { science: gain, firsts: marks, news }, { label: 'Fly again', go: () => void startMission(mission.ship) }, toWorkshop);
 }
 
-battle.onImpact = (outcome, damage) => {
+battle.onImpact = (outcome, damage, zone) => {
   const mission = battle.mission!;
-  hud.impact(outcome, damage, mission);
+  // sinkt das Schiff am Wassereinbruch, kommt die Meldung ein zweites Mal
+  timers.forEach(clearTimeout);
+  timers = [];
+  hud.impact(outcome, damage, mission, zone);
   const fresh = outcome === 'abort' ? [] : newFirsts(save.firsts, battle.telemetry);
   for (const f of fresh) {
     save.science += f.science;
@@ -447,7 +453,7 @@ battle.onImpact = (outcome, damage) => {
   marks.push(...fresh);
   if (fresh.length) persist();
   if (contact) {
-    later(900, () => hud.offerBack(backToRadar));
+    later(900, () => hud.offerBack(backToRadar, mission));
     return void later(outcome === 'sunk' ? 6500 : 4500, backToRadar);
   }
   if (isOver(mission)) {
@@ -492,7 +498,7 @@ window.addEventListener('keydown', (e) => {
   if ((e.code === 'Space' || e.code === 'Enter') && !(document.activeElement instanceof HTMLButtonElement)) {
     const button = hud.root.querySelector<HTMLButtonElement>('[data-primary]');
     if (button) button.click();
-    else if (!paused && !contact) battle.dropNow();
+    else if (!paused) battle.dropNow();
   }
 });
 window.addEventListener('keyup', (e) => {
@@ -629,7 +635,7 @@ function draw(now: number, dt: number): void {
   }
   if (!paused) {
     adapt(dt);
-    battle.update(dt);
+    battle.update(dt * battle.tempo);
     hud.frame(battle.readout, input, battle.phase === 'fly');
   }
   post.render(battle.scene, battle.camera, battle.film(), now / 1000);

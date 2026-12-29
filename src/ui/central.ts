@@ -387,8 +387,8 @@ export function createCentral(hooks: Hooks): Central {
     const wait = room.at === 'tv' ? 0.03 : room.at === 'room' ? 0.16 : Infinity;
     if (tvRest >= wait && hooks.look) {
       const got = hooks.look(room.tv.target, s && c && sea ? {
-        key: `${seed}-${c.id}`, ship: hullOf(c), dress: dressOf(c), x: c.x, z: c.z, heading: c.heading,
-        way: c.halt > 0 ? 0 : Math.min(1, c.speed / shipById(c.ship as ShipId).speed), time: 40 + s.time, mood: moodAt(s.duty.start, s.duty.rough), lamp: lit(s, c.id)
+        key: `${seed}-${c.id}-${c.hurt?.hits.length ?? 0}`, hits: c.hurt?.hits ?? [], ship: hullOf(c), dress: dressOf(c), x: c.x, z: c.z, heading: c.heading,
+        way: c.halt > 0 ? 0 : Math.min(1, (c.speed * (c.hurt?.way ?? 1)) / shipById(c.ship as ShipId).speed), time: 40 + s.time, mood: moodAt(s.duty.start, s.duty.rough), lamp: lit(s, c.id)
       } : null, tvRest);
       tvRest = 0;
       if (got) tvGain = got.gain;
