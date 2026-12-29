@@ -27,6 +27,7 @@ import { defended } from './core/sam.ts';
 import { isLand, LAND, SHIPS, shipById, type ShipDef } from './core/ships.ts';
 import { domain, fireAt, settle, title, type Contact } from './core/watch.ts';
 import { createBattle, type Outcome } from './game/battle.ts';
+import { createReel } from './game/film.ts';
 import type { Escort } from './game/guards.ts';
 import { salvoFor } from './core/attack.ts';
 import { bank, newPatrol, PATROL, patrolOpen, waveShip, type Patrol } from './core/patrol.ts';
@@ -46,6 +47,7 @@ import type { Desk } from './ui/builder.ts';
 import { coins, h, typing } from './ui/dom.ts';
 import { dressOf, hullOf } from './core/dress.ts';
 import { createLookout } from './game/lookout.ts';
+import { createProjector } from './ui/film.ts';
 import { createHangarSheet } from './ui/hangar.ts';
 import { createHud, type Shot } from './ui/hud.ts';
 import { createLaunchHud } from './ui/launch.ts';
@@ -347,6 +349,13 @@ const central = createCentral({
     return { science: points, orders: carried.map((c) => ({ label: carriedText(c), coins: c.coins })), news };
   }
 });
+/** Bordkamera und Vorführung des besten Treffers */
+const reel = createReel();
+const projector = createProjector({ closed: () => (last = performance.now()), heard: (kind) => sound.tap(kind) });
+const filmed = (): (() => void) | null => {
+  const film = reel.take();
+  return film && (() => projector.show(film));
+};
 /** Halle erst bauen, wenn man hingeht */
 let hall: Hangar | null = null;
 const hangarSheet = createHangarSheet({
@@ -374,7 +383,7 @@ const lookout = createLookout(renderer, battle.stage, () => battle.phase === 'id
 const recon = createRecon(battle, { heard: (kind) => sound.tap(kind), chosen: () => { if (battle.phase === 'fly') hud.begin(battle.mission!, hint()); } });
 const launcher = createLauncher(renderer, battle);
 const launchHud = createLaunchHud(launcher, { quit: () => launcher.stop() });
-ui.append(panel.root, hangarSheet.root, recon.root, hud.root, launchHud.root, central.root, research.root, refit.root, ready.root, chart.root);
+ui.append(panel.root, hangarSheet.root, recon.root, hud.root, launchHud.root, central.root, research.root, refit.root, ready.root, chart.root, projector.root);
 panel.refresh();
 battle.onNoise = (kind, distance, pan, power) => sound.noise(kind, distance, pan, power);
 document.addEventListener('click', (e) => {
@@ -438,6 +447,8 @@ function enterBattle(): void {
   panel.root.hidden = true;
   recon.clear();
   central.hide();
+  // eine Endlosfahrt ist ein einziger Film
+  if (!patrol?.wave) reel.begin();
 }
 
 /** Übungsziele: jedes bei anderem Wetter */
@@ -510,7 +521,7 @@ function endPatrol(): void {
   save.patrol = Math.max(best, run.sunk.length);
   persist();
   if (run.earned) later(100, () => sound.tap('coins'));
-  hud.patrol(run, best, gain, () => void startPatrol(), toWorkshop);
+  hud.patrol(run, best, gain, () => void startPatrol(), toWorkshop, filmed());
 }
 
 async function startTest(design: Design, ship: ShipDef): Promise<void> {
@@ -712,7 +723,7 @@ function finish(): void {
     battle.makeRoom();
     cardAt = performance.now();
     sound.tap('type');
-    return hud.report(mission, tape, lastTape, () => void startTest(design, ship), toWorkshop);
+    return hud.report(mission, tape, lastTape, () => void startTest(design, ship), toWorkshop, filmed());
   }
   cancel();
   paused = false;
@@ -723,7 +734,7 @@ function finish(): void {
   cardAt = performance.now();
   if (mission.hp <= 0) sound.tap('win');
   if (payout(mission).total) later(mission.hp <= 0 ? 700 : 100, () => sound.tap('coins'));
-  hud.result(mission, { science: gain, firsts: marks, news: newsLines(news, up) }, { label: 'Fly again', go: () => void startMission(mission.ship) }, toWorkshop);
+  hud.result(mission, { science: gain, firsts: marks, news: newsLines(news, up) }, { label: 'Fly again', go: () => void startMission(mission.ship) }, toWorkshop, filmed());
 }
 
 /** Regal am Flugzeug: was der Jet tragen kann und bezahlt ist, die Rakete dieses Einsatzes zuerst */
@@ -753,12 +764,20 @@ function tallyShot(outcome: Outcome, guard?: Escort): void {
   marks.push(...fresh);
   if (fresh.length) persist();
 }
+/** Treffer für die Bordkamera: versenkt zählt mehr als jeder Schaden */
+const onFilm = (outcome: Outcome, damage: number, guard?: Escort): void => {
+  if (contact || !['hit', 'sunk', 'guard'].includes(outcome)) return;
+  const sunk = outcome === 'sunk' || !!guard?.sunk;
+  reel.hit(damage * (guard ? 0.5 : 1) + (sunk ? (guard ? 500 : 1000) : 0), guard?.def.name ?? battle.mission!.ship.name, sunk);
+};
 battle.onNext = (outcome, damage, zone, guard) => {
+  onFilm(outcome, damage, guard);
   hud.next(outcome, damage, battle.mission!, zone, guard);
   tallyShot(outcome, guard);
 };
 battle.onImpact = (outcome, damage, zone, guard) => {
   const mission = battle.mission!;
+  onFilm(outcome, damage, guard);
   // sinkt das Schiff am Wassereinbruch, kommt die Meldung ein zweites Mal
   timers.forEach(clearTimeout);
   timers = [];
@@ -796,6 +815,10 @@ window.addEventListener('keydown', (e) => {
   if (typing(e)) return;
   if (research.open) {
     if (!e.metaKey && !e.ctrlKey && !e.altKey && research.key(e)) e.preventDefault();
+    return;
+  }
+  if (projector.open) {
+    if (!e.metaKey && !e.ctrlKey && !e.altKey && projector.key(codeOf(e))) e.preventDefault();
     return;
   }
   if (refit.open) {
@@ -988,6 +1011,8 @@ function draw(now: number, dt: number): void {
     post.render(workshop.scene, workshop.camera, SHOP, now / 1000);
     return;
   }
+  // während der Vorführung steht die Welt dahinter still
+  if (projector.open) return;
   if (!paused) {
     adapt(dt);
     battle.update(dt * battle.tempo);
@@ -1001,6 +1026,7 @@ function draw(now: number, dt: number): void {
     recon.capture(canvas);
   }
   post.render(battle.scene, battle.camera, battle.film(), now / 1000);
+  if (!paused && !contact) reel.shoot(canvas, now / 1000);
 }
 
 resize();
@@ -1018,6 +1044,6 @@ setTimeout(() => loading.remove(), 700);
 
 if (import.meta.env.DEV) {
   const { attach } = await import('../dev/pilot.ts');
-  const game = { get hall() { return hall; }, toHangar, save, research, refit, ready, chart, launcher, launchHud, battle, central, shootAt, toCentral, workshop, panel, hud, input, renderer, sound, startMission, startPatrol, startLaunch, startTest, swapBench, toWorkshop, finish, draw, post };
+  const game = { reel, projector, get hall() { return hall; }, toHangar, save, research, refit, ready, chart, launcher, launchHud, battle, central, shootAt, toCentral, workshop, panel, hud, input, renderer, sound, startMission, startPatrol, startLaunch, startTest, swapBench, toWorkshop, finish, draw, post };
   Object.assign(window, { game: Object.assign(game, attach(game)) });
 }

@@ -1,4 +1,4 @@
-/** Baupläne teilen, Beute, Hangar, Wiederholung: TEIL=teilen,beute,hangar node tools/check-hangar.mjs */
+/** Baupläne teilen, Beute, Hangar, Wiederholung: TEIL=teilen,beute,hangar,film node tools/check-hangar.mjs */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 const only = process.env.TEIL?.split(',');
@@ -175,6 +175,43 @@ const PARTS = {
     assert.equal(new Set(count).size, 1, count.join(' | '));
     await close();
     return `Farbe, Nummer, Drehen, Wechsel, Forschung, Einsatz; Speicher ${count[0]}`;
+  },
+  /** Film: Treffer wird aufgenommen, Karte zeigt ihn, Tasten steuern die Vorführung, ohne Treffer kein Knopf */
+  async film() {
+    const { p, close } = await open();
+    await p.evaluate("game.build('nose-7 body-1 body-4 body-4 engine-4 | fin-2@4.6'); game.battle.peace = true; game.pilot.on = true; game.go('trawler')");
+    await p.waitForFunction("game.battle.phase === 'fly'");
+    // in festen Schritten zeichnen, sonst hängt der Film vom Tempo des Rechners ab
+    await p.evaluate(`(() => { game.renderer.setAnimationLoop(null); window.clock = 1000; window.go = (until, most = 900) => { let n = 0; while (n < most && !until()) { clock += 1000 / 30; game.draw(clock, 1 / 30); n++; } return n; }; })()`);
+    await p.evaluate("game.battle.mission.hp = 5");
+    const flown = await p.evaluate("go(() => game.battle.phase !== 'fly')");
+    await p.evaluate("go(() => false, 75)");
+    await p.waitForSelector('.hud .sheet.card', { timeout: 9000 });
+    const film = await p.evaluate("(() => { const f = game.reel.take(); return { n: f.frames.length, from: f.frames[0].t, to: f.frames.at(-1).t, target: f.target, sunk: f.sunk }; })()");
+    assert.equal(film.target, 'Trawler');
+    assert.ok(film.sunk && film.n > 60 && film.from < -2.2 && film.to > 1.6, JSON.stringify(film));
+    await p.screenshot({ path: '.shots/z/film-karte.png' });
+    await p.getByRole('button', { name: 'Film' }).click();
+    assert.ok(await p.locator('.movie').isVisible());
+    await p.waitForTimeout(700);
+    await p.screenshot({ path: '.shots/z/film-3.png' });
+    await p.keyboard.press('Space');
+    assert.equal(await p.locator('.movie .quiet').first().innerText(), 'Play');
+    const bar = await p.locator('.reel').boundingBox();
+    const at = async (k, name) => { await p.mouse.click(bar.x + bar.width * k, bar.y + 14); await p.screenshot({ path: `.shots/z/film-${name}.png` }); };
+    await at(0.36, 'a'); await at(0.55, 'b'); await at(0.7, 'c');
+    await p.keyboard.press('Escape');
+    assert.ok(!(await p.locator('.movie').isVisible()));
+    assert.ok(await p.locator('.hud .sheet.card').isVisible());
+    // nächster Einsatz ohne Treffer: kein Film
+    await p.evaluate("game.pilot.on = false; game.go('trawler')");
+    await p.waitForFunction("game.battle.phase === 'fly'");
+    await p.evaluate("go(() => false, 40)");
+    assert.equal(await p.evaluate('game.reel.take()'), null);
+    // was kostet die Aufnahme?
+    const cost = await p.evaluate(`(() => { const gl = game.renderer.getContext(); const px = new Uint8Array(4); const c = game.renderer.domElement; const run = (f) => { const t = performance.now(); for (let i = 0; i < 30; i++) { clock += 100; f(); } gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return (performance.now() - t) / 30; }; const film = game.battle.film(); return run(() => game.reel.shoot(c, clock / 1000)).toFixed(2); })()`);
+    await close();
+    return `${flown} Schritte, ${film.n} Bilder von ${film.from.toFixed(1)} bis ${film.to.toFixed(1)} s, Aufnahme ${cost} ms je Bild`;
   }
 };
 const run = Object.keys(PARTS).filter((k) => !only || only.includes(k));

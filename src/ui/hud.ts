@@ -32,11 +32,11 @@ export interface Hud {
   /** zurück ans Radar, statt zu warten */
   offerBack(go: () => void, mission: Mission): void;
   /** science = Forschungspunkte samt Bestmarken, news = was neu frei ist */
-  result(mission: Mission, gain: { science: number; firsts: readonly First[]; news: readonly HTMLElement[] }, again: { label: string; go: () => void }, workshop: () => void): void;
+  result(mission: Mission, gain: { science: number; firsts: readonly First[]; news: readonly HTMLElement[] }, again: { label: string; go: () => void }, workshop: () => void, film?: (() => void) | null): void;
   /** Testflug: Streifen des Flugschreibers, before = der vorige */
   /** Endlosfahrt vorbei; best = bisher meiste Schiffe */
-  patrol(p: Patrol, best: number, science: number, again: () => void, workshop: () => void): void;
-  report(mission: Mission, tape: Tape, before: Tape | null, again: () => void, workshop: () => void): void;
+  patrol(p: Patrol, best: number, science: number, again: () => void, workshop: () => void, film?: (() => void) | null): void;
+  report(mission: Mission, tape: Tape, before: Tape | null, again: () => void, workshop: () => void, film?: (() => void) | null): void;
   /** Übungsschiessen: nächster Handgriff */
   coach(text: string): void;
   pause(resume: () => void): void;
@@ -111,6 +111,8 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
     return icon;
   }));
   const move = (node: HTMLElement, x: number, y: number) => (node.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`);
+  /** bester Treffer als Film der Bordkamera */
+  const filmButton = (go?: (() => void) | null) => !!go && h('button.quiet', { type: 'button', title: 'Gun camera film of the best hit', onclick: go }, 'Film');
   const primary = (label: string, go: () => void) => h('button.go', { type: 'button', 'data-primary': '', onclick: go }, label);
   const calm = () => {
     sheet.replaceChildren();
@@ -361,7 +363,7 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
       sheet.className = `sheet on${map ? ' mapped' : ''}`;
       sheet.replaceChildren(...(map ? [map] : []), primary('Back to CIC', go));
     },
-    result(mission, { science, firsts, news }, again, workshop) {
+    result(mission, { science, firsts, news }, again, workshop, film) {
       const pay = payout(mission);
       const sunk = mission.hp <= 0;
       delete root.dataset.flying;
@@ -382,9 +384,9 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
           bundle(firsts, 'records', (f) => f.name, (list) => [`+${list.reduce((n, f) => n + f.science, 0)}`, icons.flask()], 'first')),
         h('p.sum', null, money(pay.total), science > 0 && h('span.gain', { title: 'Research points' }, `+${science}`, icons.flask())),
         ...news,
-        h('div.row', null, h('button.quiet', { type: 'button', onclick: workshop }, 'Workshop'), primary(again.label, again.go)));
+        h('div.row', null, h('button.quiet', { type: 'button', onclick: workshop }, 'Workshop'), filmButton(film), primary(again.label, again.go)));
     },
-    patrol({ sunk, earned }, best, science, again, workshop) {
+    patrol({ sunk, earned }, best, science, again, workshop, film) {
       delete root.dataset.flying;
       root.removeAttribute('data-nose');
       hint.hidden = ring.hidden = true;
@@ -399,9 +401,9 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
           ...sunk.slice(early.length).map((s, i) => h('li', null, h('span', null, `${early.length + i + 1}. ${s.name}`), h('b', null, `+${money(s.coins)}`)))),
         h('p.sum', null, money(earned), science > 0 && h('span.gain', { title: 'Research points' }, `+${science}`, icons.flask())),
         h('p.news', null, sunk.length > best ? 'Longest patrol yet' : `Longest patrol: ${best}`),
-        h('div.row', null, h('button.quiet', { type: 'button', onclick: workshop }, 'Workshop'), primary('Go again', again)));
+        h('div.row', null, h('button.quiet', { type: 'button', onclick: workshop }, 'Workshop'), filmButton(film), primary('Go again', again)));
     },
-    report(mission, tape, before, again, workshop) {
+    report(mission, tape, before, again, workshop, film) {
       const { ship, hp, damage } = mission;
       const { hits } = damage;
       const { speed, g, seconds, flown } = summary(tape);
@@ -420,7 +422,7 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
           fact('Top speed', `${coins(knots(speed))} kn`), fact('Hardest turn', `${g.toFixed(1)} g`),
           fact('Flight', `${seconds.toFixed(0)} s, ${far(flown)} yd`),
           hits.length > 0 ? fact('Damage', hp <= 0 ? `${isLand(ship.id) ? 'destroys' : 'sinks'} a ${ship.name}` : `${coins(loss)} of ${coins(ship.hp)}`) : ''),
-        h('div.row', null, h('button.quiet', { type: 'button', onclick: workshop }, 'Workshop'), primary('Fly again', again)));
+        h('div.row', null, h('button.quiet', { type: 'button', onclick: workshop }, 'Workshop'), filmButton(film), primary('Fly again', again)));
     },
     pause(resume) {
       sheet.className = 'sheet on';
