@@ -15,7 +15,7 @@ import {
 import { dropOf, LOW, RUN_IDS, runFor, RUNS, SALVOS, salvoFor } from '../core/attack.ts';
 import { JETS, tooMuch, type JetDef } from '../core/jets.ts';
 import type { PadId } from '../core/pads.ts';
-import { jetsOf, knows, techOf, techOfMetal } from '../core/research.ts';
+import { inTime, jetsOf, knows, techOf, techOfMetal } from '../core/research.ts';
 import { aimOf, buySite, isUnlocked, keep, newContract, takeAim, type Bill, type Save } from '../core/save.ts';
 import { DAILY, parseOrder, reward, RULES, type Order } from '../core/orders.ts';
 import { checked, parseContract, specText, wildCraft, wildName } from '../core/contracts.ts';
@@ -726,7 +726,9 @@ export function createPanel(hooks: Hooks): Panel {
       } }, icons.remove())));
     const used = partsIn(builder.shown);
     const { preview } = builder;
-    const list = wanted ? PARTS.filter((p) => onBench(p, space) && `${p.name} ${names[p.shelf]}`.toLowerCase().includes(wanted)) : shelf === 'kits' ? [] : partsOf(shelf, space);
+    // was es zu dieser Zeit noch nicht gibt, liegt auch nicht im Regal
+    const list = (wanted ? PARTS.filter((p) => onBench(p, space) && `${p.name} ${names[p.shelf]}`.toLowerCase().includes(wanted)) : shelf === 'kits' ? [] : partsOf(shelf, space))
+      .filter((p) => save.owned.includes(p.id) || inTime(save, techOf(p.id)));
     cards.toggleAttribute('data-kits', !wanted && shelf === 'kits');
     cards.replaceChildren(...kitCards, ...list.map((part) => {
       const owned = save.owned.includes(part.id);
@@ -813,7 +815,7 @@ export function createPanel(hooks: Hooks): Panel {
       h('div.trade', null, code, h('button', { type: 'button', 'data-open': '', onclick: () => take(code.value) }, 'Open'),
         h('button', { type: 'button', 'data-copy': '', title: 'Copies this design as one line of text', disabled: !desk.design.length, onclick: () => void give({ name: desk.craft, design: desk.design }) }, icons.copy(), 'Copy mine')),
       ...(save[folder].length ? [h('h3', null, space ? 'My rockets' : 'My missiles'), h('ul.plans', null, ...save[folder].map((c) => plan(c.name, c.design, '', true)))] : []),
-      h('h3', null, space ? 'From the launch team' : 'From the Navy yard'), h('ul.plans', null, ...(space ? ROCKETS : STOCK).map((c) => plan(c.name, c.text === '1111' ? STARTER : planOf(c.text), c.note, false))));
+      h('h3', null, space ? 'From the launch team' : 'From the Navy yard'), h('ul.plans', null, ...(space ? ROCKETS : STOCK).filter((c) => c.text === '1111' || partsIn(planOf(c.text)).every((id) => inTime(save, techOf(id)))).map((c) => plan(c.name, c.text === '1111' ? STARTER : planOf(c.text), c.note, false))));
   };
 
   const drawDock = () => {

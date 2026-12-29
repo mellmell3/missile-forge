@@ -2,7 +2,8 @@
 import { COLUMNS, placeOf, PLACES, WIDTH, WIRES } from '../core/chart.ts';
 import { jetByTier, type JetTier } from '../core/jets.ts';
 import { EFFECT_NAMES, finPart, isFin, METALS, partById, sectionPart, type PartId } from '../core/parts.ts';
-import { ERA_NEEDS, eraOf, eraOpen, ERAS, knows, LANES, stateOf, study, techById, TECHS, yearOf, type Tech } from '../core/research.ts';
+import { tasksOf } from '../core/campaign.ts';
+import { eraOf, eraOpen, ERAS, knows, LANES, stateOf, study, techById, TECHS, yearOf, type Tech } from '../core/research.ts';
 import type { Save } from '../core/save.ts';
 import { feet, knots, pounds, range } from '../core/units.ts';
 import { coins, h, icons, typing } from './dom.ts';
@@ -132,11 +133,9 @@ export function createResearch(hooks: Hooks): Research {
     eras.replaceChildren(...ERAS.map((e, i) => {
       const { from, count } = COLUMNS[i]!;
       const open = eraOpen(save, i);
-      const before = TECHS.filter((t) => t.cost && eraOf(t.year) === i - 1);
-      const got = before.filter((t) => knows(save, t)).length;
       return h('div.era', { 'data-open': open ? '' : undefined, style: `left:${from * PITCH}px;width:${count * PITCH}px` },
         h('b', null, String(e.from)), h('span', null, e.name),
-        open ? null : h('small', null, icons.lock(), eraOpen(save, i - 1) ? `${got} of ${Math.min(ERA_NEEDS, before.length)} projects from ${ERAS[i - 1]!.name}` : ''));
+        open ? null : h('small', null, icons.lock(), eraOpen(save, i - 1) ? `${save.missions.length} of ${tasksOf(save).length} missions of ${ERAS[i - 1]!.from}` : ''));
     }));
     cards.replaceChildren(wires, ...ERAS.map((_, i) => h('i.band', { 'data-open': eraOpen(save, i) ? '' : undefined, style: `left:${COLUMNS[i]!.from * PITCH}px;width:${COLUMNS[i]!.count * PITCH}px` })), ...PLACES.map(({ tech }) => {
       const { x, y } = at(tech.id);
@@ -198,11 +197,10 @@ export function createResearch(hooks: Hooks): Research {
       h('ul.gives', null, ...gives),
       ...(state !== 'done' && needs.some((n) => n.cost) ? [h('h3', null, 'Requires'), h('ul.needs', null, ...needs.filter((n) => n.cost).map((n) => h('li', { 'data-ok': knows(save, n) ? '' : undefined }, h('button', { type: 'button', onclick: () => api.pick(n.id) }, `${n.name}, ${n.year}`))))] : []),
       ...(next.length ? [h('h3', null, 'Leads to'), h('ul.needs.next', null, ...next.map((n) => h('li', { 'data-ok': knows(save, n) ? '' : undefined }, h('button', { type: 'button', onclick: () => api.pick(n.id) }, `${n.name}, ${n.year}`))))] : []),
-      ...(early && state !== 'done' ? [h('p.early', null, `${ERAS[era]!.name} opens after ${ERA_NEEDS} projects from ${ERAS[era - 1]!.name}.`)] : []),
+      ...(early && state !== 'done' ? [h('p.early', null, `Opens with the missions of ${ERAS[era - 1]!.from}.`)] : []),
       state === 'done' ? h('div.stamp', null, tech.cost ? 'Approved' : 'In service') : go);
   };
   const approve = (tech: Tech) => {
-    const before = ERAS.map((_, i) => eraOpen(save, i));
     if (!study(save, tech.id)) return;
     hooks.heard('stamp');
     hooks.changed();
@@ -210,8 +208,6 @@ export function createResearch(hooks: Hooks): Research {
     file.classList.remove('fresh');
     void file.offsetWidth;
     file.classList.add('fresh');
-    const opened = ERAS.findIndex((_, i) => !before[i] && eraOpen(save, i));
-    if (opened > 0) eras.children[opened]!.classList.add('fresh');
   };
   const draw = () => {
     drawHead();

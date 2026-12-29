@@ -142,17 +142,21 @@ export const techOf = (id: PartId): Tech => PART_TECH.get(id) ?? SPOILS;
 export const techOfMetal = (metal: Metal): Tech => METAL_TECH.get(metal)!;
 export const techOfJet = (tier: JetTier): Tech => TECHS.find((x) => x.jet === tier)!;
 
-/** So viele Projekte eines Abschnitts braucht es, bevor der nächste beginnt */
-export const ERA_NEEDS = 3;
-export interface Progress { tech: string[]; science: number }
+/** era = laufender Zeitabschnitt; der nächste beginnt mit den Missionen, siehe campaign.ts */
+export interface Progress { tech: string[]; science: number; era: number }
 /** von Anfang an da */
 export const BASICS: readonly string[] = TECHS.filter((x) => !x.cost).map((x) => x.id);
 export const knows = (p: Progress, tech: Tech): boolean => !tech.cost || p.tech.includes(tech.id);
 /** Zeitabschnitt ist offen */
-export function eraOpen(p: Progress, era: number): boolean {
-  if (era <= 1) return true;
-  const before = TECHS.filter((x) => x.cost && eraOf(x.year) === era - 1);
-  return before.filter((x) => p.tech.includes(x.id)).length >= Math.min(ERA_NEEDS, before.length) && eraOpen(p, era - 1);
+export const eraOpen = (p: Pick<Progress, 'era'>, era: number): boolean => era <= p.era;
+/** Teil oder Material stammt aus einer Zeit, die schon begonnen hat */
+export const inTime = (p: Pick<Progress, 'era'>, tech: Tech): boolean => eraOpen(p, eraOf(tech.year));
+/** Spielstand ohne Missionen: so weit, wie er nach der alten Regel war (drei Projekte öffnen die nächste Zeit) */
+export function eraBefore(tech: readonly string[], begun: boolean): number {
+  if (!begun && !tech.length) return 0;
+  let era = 1;
+  while (era + 1 < ERAS.length && TECHS.filter((x) => x.cost && eraOf(x.year) === era && tech.includes(x.id)).length >= 3) era++;
+  return Math.max(era, ...TECHS.filter((x) => tech.includes(x.id)).map((x) => eraOf(x.year)));
 }
 export type State = 'done' | 'ready' | 'poor' | 'locked';
 /** poor = nur die Punkte fehlen */

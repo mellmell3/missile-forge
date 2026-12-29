@@ -28,6 +28,8 @@ const home = async (p) => {
   await p.waitForSelector('.baseview:not([hidden])');
 };
 
+/** der eigene Spielstand wurde nie angelegt */
+const untouched = (text) => text === null;
 const tests = {
   /** das Spiel beginnt auf der Basis; alle Schilder liegen im Bild und verdecken einander nicht */
   async start() {
@@ -98,6 +100,40 @@ const tests = {
     assert.ok(await over());
     await p.keyboard.press('-');
     assert.deepEqual(await p.evaluate(() => [Object.keys(localStorage).sort(), JSON.parse(localStorage.getItem('missile-forge')).coins]), [['missile-forge', 'test:missile-forge'], 777]);
+  },
+  /** frischer Anfang 1944: Mission anklicken, fliegen, abhaken; die letzte Mission öffnet die nächste Zeit */
+  async aufstieg() {
+    const p = await open();
+    await p.goto(`${process.env.MF ?? 'http://localhost:5183/'}?base&career`);
+    await p.waitForSelector('#loading', { state: 'detached' });
+    assert.equal(await p.textContent('.mission b'), '1944 · World War II');
+    assert.equal(await p.textContent('.mission small'), 'Sink one skiff');
+    assert.equal(await p.evaluate(() => game.base.group.getObjectByName('cape').visible), false, 'noch kein Startplatz');
+    // Ready Room zeigt alle vier, Regal und Forschung nur, was es 1944 gibt
+    await enter(p, 'hq', 'orders');
+    assert.deepEqual(await p.$$eval('.missions .task strong', (all) => all.map((e) => e.textContent)), ['Coast Patrol', 'Night Raiders', 'Radar Picket', 'Blockade']);
+    assert.equal(await p.evaluate(() => [...document.querySelectorAll('.slips > *')].filter((e) => e.scrollHeight > e.clientHeight + 1 || e.getBoundingClientRect().bottom > innerHeight).length), 0, 'nichts abgeschnitten');
+    await p.keyboard.press('Escape');
+    await p.evaluate(() => game.toBench('protos'));
+    assert.deepEqual(await p.$$eval('.workshop:not([hidden]) .card', (all) => all.map((e) => e.dataset.part)), ['nose-1', 'nose-14']);
+    await p.evaluate(() => { game.toBase(); game.save.missions = ['Night Raiders', 'Radar Picket', 'Blockade']; game.toBase(); });
+    assert.equal(await p.locator('.done-of i[data-on]').count(), 3);
+    await p.click('.mission');
+    assert.deepEqual(await p.evaluate(() => [game.screen, game.bench, game.save.target]), ['workshop', 'missiles', 'dinghy']);
+    await p.evaluate(() => { game.pilot.on = true; game.battle.peace = true; });
+    await p.locator('.workshop:not([hidden]) .go').click();
+    await p.waitForFunction(() => game.battle.phase === 'fly', null, { timeout: 9000 });
+    await p.evaluate(() => game.run(() => game.battle.phase !== 'fly', 90));
+    await p.waitForSelector('.hud [data-primary]');
+    await p.waitForTimeout(500);
+    await p.screenshot({ path: '.shots/z/aufstieg.png' });
+    const card = await p.textContent('.hud');
+    assert.match(card, /Mission: Coast Patrol/);
+    assert.match(card, /1948: Early Jet Age/);
+    const s = await p.evaluate(() => JSON.parse(localStorage.getItem('career:missile-forge')));
+    assert.deepEqual([s.era, s.missions, untouched(await p.evaluate(() => localStorage.getItem('missile-forge')))], [1, [], true]);
+    await p.evaluate(() => game.toBase());
+    assert.equal(await p.textContent('.mission small'), 'Sink one patrol boat');
   },
   /** jede Tür führt an ihren Ort, und von dort geht es zurück auf die Basis */
   async tueren() {

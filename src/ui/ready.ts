@@ -2,7 +2,9 @@
 import { merit, RANKS, RIBBONS } from '../core/career.ts';
 import { planOf, zoneName } from '../core/damage.ts';
 import { GUNS } from '../core/flak.ts';
-import { DAILY, parseOrder, reward, wording, type Order } from '../core/orders.ts';
+import { taskDone, taskPay, tasksOf } from '../core/campaign.ts';
+import { DAILY, parseOrder, reward, RULES, wording, type Order } from '../core/orders.ts';
+import { ERAS } from '../core/research.ts';
 import { DEEPS, isDeep } from '../core/sonar.ts';
 import { isPlane, PLANES } from '../core/planes.ts';
 import { REGIONS } from '../core/regions.ts';
@@ -78,16 +80,32 @@ export function createReady(hooks: Hooks): ReadyRoom {
       } }, icons.redo()),
       over && h('i.carried', null, 'Carried out'));
   };
+  /** Missionen des Zeitabschnitts: eine Karte über den Befehlen */
+  const campaign = (): HTMLElement[] => {
+    const era = ERAS[save.era];
+    if (!era) return [];
+    const { coins, science } = taskPay(save.era);
+    return [h('div.missions', { 'aria-label': 'Missions' },
+      h('header', null, h('b', null, `${era.from} · ${era.name}`), h('span', null, `+${money(coins)} · +${science}`, icons.flask())),
+      ...tasksOf(save).map((t) => {
+        const done = taskDone(save, t);
+        const { task, rule } = wording(t.order);
+        return h('button.task', { type: 'button', disabled: done, 'data-done': done ? '' : undefined, title: `${task} ${rule}`, onclick: () => hooks.pursue(t.order) },
+          h('i', null, done && icons.done()), h('strong', null, t.name), h('span', null, `${task.replace(/\.$/, '')}${t.order.kind === 'ship' && t.order.rule !== 'any' ? `: ${RULES[t.order.rule].short(t.order.n)}` : ''}`));
+      }))];
+  };
   const drawOrders = (fresh = -1) => {
     const [, m = '1', d = '1'] = save.daily.day.split('-');
     const today = parseOrder(save.daily.id);
+    const own = campaign();
     orders.replaceChildren(
+      ...own,
       ...(today ? [slip(today, `${d} ${MONTHS[Number(m) - 1]} · DAILY`, null)] : []),
       ...save.orders.flatMap((id, slot) => {
         const o = parseOrder(id);
         return o ? [slip(o, `NO. ${serial(id)}`, slot)] : [];
       }));
-    if (fresh >= 0) orders.children[fresh + (today ? 1 : 0)]?.classList.add('fresh');
+    if (fresh >= 0) orders.children[fresh + (today ? 1 : 0) + own.length]?.classList.add('fresh');
   };
 
   const drawRecord = () => {

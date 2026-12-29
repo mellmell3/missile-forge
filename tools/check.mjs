@@ -38,7 +38,7 @@ const aim = (p) => p.evaluate(() => {
 
 /** Neues Spiel mit so viel Geld und Forschungspunkten */
 const rich = async (p, coins, science = 0) => {
-  await p.evaluate(([c, science]) => localStorage.setItem('missile-forge', JSON.stringify({ version: 1, coins: c, science, tech: [], sunk: { dinghy: 1 }, target: 'speedboat' })), [coins, science]);
+  await p.evaluate(([c, science]) => localStorage.setItem('missile-forge', JSON.stringify({ version: 1, era: 2, coins: c, science, tech: [], sunk: { dinghy: 1 }, target: 'speedboat' })), [coins, science]);
   await p.reload();
   await p.waitForSelector('#loading', { state: 'detached' });
   await toBench(p);

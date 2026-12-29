@@ -14,7 +14,7 @@ import { TECHS } from '../src/core/research.ts';
 import { carryOut, countKill, honors, isUnlocked, newSave, openings, parseSave, postOrders, swapOrder } from '../src/core/save.ts';
 import { gapTo, LAND, shipById, SHIPS, TARGETS, type ShipId } from '../src/core/ships.ts';
 
-const ALL: Reach = { tech: TECHS.map((x) => x.id), science: 0, ships: SHIPS.map((s) => s.id), land: LAND.map((s) => s.id), duties: DUTIES.map((d) => d.id) };
+const ALL: Reach = { tech: TECHS.map((x) => x.id), science: 0, era: 8, ships: SHIPS.map((s) => s.id), land: LAND.map((s) => s.id), duties: DUTIES.map((d) => d.id) };
 const shot = (more: Partial<Shot> = {}): Shot => ({ outcome: 'hit', zone: 'hull', near: 0, mass: 400, seeker: false, low: false, silenced: false, ...more });
 function sunk(ship: ShipId, shots: Partial<Shot>[]): Mission {
   const m = newMission(shipById(ship));

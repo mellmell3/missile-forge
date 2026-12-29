@@ -30,7 +30,7 @@ import { createChart } from './ui/chart.ts';
 import { createReady } from './ui/ready.ts';
 import { createRecon } from './ui/recon.ts';
 import { createResearch } from './ui/research.ts';
-import { carriedText, newsLines } from './ui/honors.ts';
+import { carriedText, eraNews, newsLines } from './ui/honors.ts';
 import { aimOf, bookShift, capture, carryOut, deliver, countKill, freeName, grantFree, honors, postOrders, type Honors, isUnlocked, keep, loadSave, newSave, orderFor, placeOrder, shiftScience, storeSave, takeAim, testbed } from './core/save.ts';
 import { award, bonuses, isOver, payout, streakOver, type Mission } from './core/mission.ts';
 import { lookOf } from './core/livery.ts';
@@ -317,8 +317,9 @@ const ready = createReady({
 function pursue(o: Order): void {
   ready.hide();
   if (o.kind === 'watch') return toCentral(o.duty);
-  if (o.kind === 'space') return toBench('rockets');
-  takeAim(save, { id: o.ship });
+  if (o.kind === 'space') return knows(save, techOf(o.sat)) ? toBench('rockets') : (toBase(), research.show(techOf(o.sat).id));
+  // noch nicht frei: erst das grösste Schiff, das es ist
+  if (!takeAim(save, { id: o.ship })) takeAim(save, { id: SHIPS.filter((s) => isUnlocked(save, s.id)).at(-1)!.id });
   persist();
   toBench('missiles');
   panel.refresh();
@@ -390,7 +391,7 @@ const central = createCentral({
       save.coins += c.coins;
       points += c.science;
     }
-    const news = newsLines('', honors(save));
+    const news = newsLines(eraNews(carried), honors(save));
     persist();
     if (result.coins || carried.length) later(500, () => sound.tap('coins'));
     return { film: save.film, science: points, orders: carried.map((c) => ({ label: carriedText(c), coins: c.coins })), news };
@@ -431,6 +432,8 @@ const base = createBase();
 const baseSheet = createBaseSheet({
   base,
   slot: SLOT_NAMES[slot],
+  campaign: save,
+  pursue: (o) => pursue(o),
   funds: () => ({ coins: save.coins, science: save.science, ready: affordable(save) > 0 }),
   volume,
   badge: (id) => badgeOf(id),
@@ -765,7 +768,7 @@ function landed(raw: Flown, orbit: Orbit, moon?: MoonResult): void {
   const load = sat?.id ?? (moon ? 'moon-1' : flown.crew?.way === 'home' && flown.crew.from === 'orbit' ? 'cap-2' : null);
   const carried = load ? carryOut(save, (o) => meetsSpace(o, load)) : [];
   for (const c of carried) save.coins += c.coins;
-  const news = newsLines('', honors(save));
+  const news = newsLines(eraNews(carried), honors(save));
   persist();
   sound.tap(sat || moon || flown.crew?.way === 'home' ? 'win' : 'type');
   launchHud.result({ moon, flown, orbit, sat, run, firsts, science: science + carried.reduce((n, c) => n + c.science, 0), orders: carried.map((c) => ({ label: carriedText(c), coins: c.coins })), news, again: () => startLaunch(), workshop: toWorkshop, central: () => { closeLaunch(); toCentral(); } });
@@ -951,7 +954,8 @@ function book(mission: Mission): void {
   const row = streakOver(mission.shots, save.streak);
   save.streak = row.now;
   save.best = Math.max(save.best, row.best);
-  for (const c of carryOut(save, (o) => meets(o, mission))) {
+  const carried = carryOut(save, (o) => meets(o, mission));
+  for (const c of carried) {
     award(mission, carriedText(c), c.coins, true);
     gain += c.science;
   }
@@ -981,6 +985,7 @@ function book(mission: Mission): void {
     const area = regionOf(mission.ship);
     if (save.sunk[id] === 1 && !isLand(id) && flagOpen(area.id, save.sunk)) news = [news, `Flagship on the chart: ${area.boss.name}`].filter(Boolean).join('. ');
   }
+  news = [eraNews(carried), news].filter(Boolean).join('. ');
   up = honors(save, mission);
   persist();
 }
@@ -1101,7 +1106,7 @@ const codeOf = (e: KeyboardEvent): string => (/^[a-z]$/i.test(e.key) ? `Key${e.k
 window.addEventListener('keydown', (e) => {
   // wer einen Namen tippt, bedient nicht das Spiel
   if (typing(e)) return;
-  if ('+=-'.includes(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) {
+  if (['+', '=', '-'].includes(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) {
     setVolume(Math.min(1, Math.max(0, Math.round(((save.sound ? save.volume : 0) + (e.key === '-' ? -0.1 : 0.1)) * 20) / 20)));
     loudness.show(save.sound, save.volume);
     return e.preventDefault();

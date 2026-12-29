@@ -447,7 +447,6 @@ function works(b: Builder, lamps: Lamp[]): void {
   lab(b, lamps);
   range(b);
   battery(b);
-  complex(b, lamps);
   camp(b, lamps);
 }
 
@@ -472,6 +471,11 @@ export function createBase(): Base {
   const b = new Builder(97);
   works(b, lamps);
   b.bakeShade((_x, y) => Math.max(0, y - G), 3);
+  // der Startplatz wird erst mit der Raumfahrt gebaut
+  const cape = new Builder(98);
+  const beacons: Lamp[] = [];
+  complex(cape, beacons);
+  cape.bakeShade((_x, y) => Math.max(0, y - G), 3);
   const mats = createShipMaterials({ bottom: 0x6b675d, bootTop: -60, frame: 6, tear: 1 });
   const { material } = mats.halves[0];
   const solid = (from: Builder): Mesh => {
@@ -483,9 +487,13 @@ export function createBase(): Base {
   group.name = 'base';
   const land = terrain();
   const main = solid(b);
-  const rocket = solid(booster());
+  const rocket = new Group();
+  rocket.add(solid(cape), solid(booster()));
+  rocket.name = 'cape';
   rocket.visible = false;
   const flood = createLamps(lamps, mats.uniforms.uPower);
+  const beams = createLamps(beacons, mats.uniforms.uPower);
+  rocket.add(beams);
   // drehendes Radar auf dem Turm
   const dish = new Builder(3);
   radarBar(dish, 7);
@@ -642,7 +650,7 @@ export function createBase(): Base {
     },
     dispose() {
       group.removeFromParent();
-      for (const mesh of [main, rocket, radar, wagon, land, ring]) mesh.geometry.dispose();
+      for (const mesh of [main, radar, wagon, land, ring, ...rocket.children as Mesh[]]) mesh.geometry.dispose();
       (land.material as MeshStandardMaterial).dispose();
       (ring.material as MeshBasicMaterial).dispose();
       flood.geometry.dispose();

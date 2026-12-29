@@ -51,7 +51,7 @@ test('Spielstand: speichern, laden, Kaputtes abfangen', () => {
   const save = newSave();
   save.coins = 500; save.sunk.dinghy = 2; save.kills.dinghy = 2; save.target = 'speedboat';
   assert.equal(buy(save, 'nose-2'), false, 'erst forschen');
-  save.tech = ['w2', 'p1'];
+  save.tech = ['w2', 'p1']; save.era = 1;
   assert.ok(buy(save, 'nose-2')); assert.equal(save.coins, 250);
   assert.equal(buy(save, 'nose-2'), false); assert.equal(buy(save, 'nose-4'), false);
   save.design = add(save.design, 'nose-2')!;
@@ -145,7 +145,7 @@ test('Wachen: Noten nach Namen, ältere Spielstände der Reihe nach übernommen'
   const added = DUTIES.findIndex((d) => !(FIRST_TWELVE as readonly string[]).includes(d.id));
   if (added >= 0) assert.equal(nextUp(all), added, 'die neue Wache kommt zuerst dran');
   // eine Lücke mitten drin überlebt Speichern und Laden
-  const gap = { ...newSave(), marks: { first: 5, vampire: 4 } };
+  const gap = { ...newSave(), era: 2, marks: { first: 5, vampire: 4 } };
   assert.deepEqual(parseSave(JSON.stringify(gap)).marks, gap.marks);
   assert.equal(nextUp(gap), 1);
   assert.equal(openTo(gap), levelOf('vampire') + 1);

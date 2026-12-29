@@ -29,6 +29,7 @@ test('Beute gibt es weder am Anfang noch gegen Geld oder Forschung', () => {
   assert.equal(placeOrder(save, plan), false);
   assert.equal(save.coins, 1e9);
   assert.equal(orderFor(save, design('1111')).loot, null);
+  save.era = 1;
   assert.ok(testbed(save).owned.includes('nose-13'), 'im Versuchsbau zum Ausprobieren');
 });
 test('Versenkt heisst erbeutet, genau einmal; auch wer es schon in Stand 2.16 versenkt hat, bekommt es', () => {

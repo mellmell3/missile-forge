@@ -9,7 +9,7 @@ import { findShip, isLand, shipById, type TargetId } from './ships.ts';
 import { mark } from './units.ts';
 import { isSat, satName, type LoadId, type SatId } from './satellites.ts';
 
-export type RuleId = 'few' | 'clean' | 'bridge' | 'engine' | 'gun' | 'low' | 'light' | 'hand' | 'escort' | 'blind';
+export type RuleId = 'any' | 'few' | 'clean' | 'bridge' | 'engine' | 'gun' | 'low' | 'light' | 'hand' | 'escort' | 'blind';
 /** ship = Schiff versenken, watch = Wache mit Note, space = Satellit in die Bahn, Sonde auf den Mond oder Mensch hin und zurück */
 export type Order =
   | { kind: 'ship'; ship: TargetId; rule: RuleId; n: number }
@@ -36,6 +36,8 @@ interface Rule {
 const yes = (ok: boolean): number | null => (ok ? 0 : null);
 const some = (n: number, one: string, many: string): string => (n === 1 ? one : many.replace('#', ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'][n] ?? String(n)));
 export const RULES: Record<RuleId, Rule> = {
+  /** nur in Missionen: Hauptsache versenkt */
+  any: { fits: () => null, pay: 0.3, text: () => 'Any way you can.', short: () => 'any way you can', done: () => true },
   few: {
     fits: (ship) => FEW[ship] ?? null, pay: 0.5,
     text: (n) => some(n, 'One missile only.', '# missiles or fewer.'), short: (n) => some(n, 'one missile only', '# missiles or fewer').toLowerCase(),

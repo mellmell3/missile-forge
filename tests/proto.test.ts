@@ -9,11 +9,16 @@ const wild = design('nose-3 seek-2 charge-2 body-3 engine-3[steel] | fin-3@4.8')
 
 test('Versuchsbau: alle Teile sind da, aber der Spielstand bekommt keins davon', () => {
   const save = newSave();
+  save.era = 7;
   const before = JSON.stringify(save);
   const bed = testbed(save);
   assert.equal(bed.owned.length, PARTS.filter((p) => !p.space).length);
   assert.equal(bed.metals.length, Object.keys(METALS).length);
   assert.equal(JSON.stringify(save), before);
+  // 1944 liegt noch kein Teil aus späterer Zeit im Regal
+  save.era = 0;
+  assert.ok(bed.owned.length > 8 && bed.owned.every((id) => techOf(id).year < 1948) && !bed.metals.length);
+  save.era = 7;
   bed.proto = wild;
   assert.equal(save.proto, wild);
   const again = parseSave(JSON.stringify(save));

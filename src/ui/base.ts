@@ -5,6 +5,9 @@
 import './base.css';
 import { PLACES, type Base, type PlaceId } from '../models/base.ts';
 import { coins, h, icons, money } from './dom.ts';
+import { nextTask, taskDone, tasksOf, type Campaign } from '../core/campaign.ts';
+import { wording, type Order } from '../core/orders.ts';
+import { ERAS } from '../core/research.ts';
 import { createVolume, type VolumeHooks } from './volume.ts';
 
 export type DoorId = 'bench' | 'jet' | 'cic' | 'yard' | 'orders' | 'chart' | 'lab' | 'protos' | 'rockets';
@@ -23,6 +26,10 @@ interface Hooks {
   base: Base;
   /** Name des Spielstands, leer = der eigene */
   slot: string;
+  /** laufender Zeitabschnitt mit seinen Missionen */
+  campaign: Campaign;
+  /** dorthin, wo die Mission zu erfüllen ist */
+  pursue(o: Order): void;
   funds(): { coins: number; science: number; ready: boolean };
   volume: VolumeHooks;
   /** kurzer Hinweis am Schild, etwa «2 orders»; null = keiner */
@@ -56,7 +63,8 @@ export function createBaseSheet(hooks: Hooks): BaseSheet {
   const purse = h('div.funds', { 'aria-label': 'Funds' });
   const science = h('div.science', { 'aria-label': 'Research points' });
   const volume = createVolume(hooks.volume);
-  const top = h('header.top', null, h('div.wallet', null, purse, science, hooks.slot && h('div.slot', null, hooks.slot)), h('div.tools', null, volume.root));
+  const mission = h('button.mission', { type: 'button', onclick: () => { const next = nextTask(hooks.campaign); if (next) { hooks.heard('click'); hooks.pursue(next.order); } } });
+  const top = h('header.top', null, h('div.wallet', null, purse, science, hooks.slot && h('div.slot', null, hooks.slot)), mission, h('div.tools', null, volume.root));
   const tags = Object.fromEntries(PLACES.map((id) => [id, h('button.place', {
     type: 'button', 'data-place': id,
     onclick: () => pick(id),
@@ -105,12 +113,25 @@ export function createBaseSheet(hooks: Hooks): BaseSheet {
     tags[from].focus({ preventScroll: true });
     tags[from].blur();
   }
+  /** eine Zeile: das Jahr, wie weit, was als Nächstes */
+  function drawMission(): void {
+    const c = hooks.campaign;
+    const next = nextTask(c);
+    mission.disabled = !next;
+    mission.title = next ? `${next.name}: go there` : '';
+    const era = ERAS[c.era];
+    mission.replaceChildren(
+      h('b', null, era ? `${era.from} · ${era.name}` : 'Campaign complete'),
+      ...(next ? [h('span.done-of', { role: 'img', 'aria-label': `${c.missions.length} of ${tasksOf(c).length} missions` }, ...tasksOf(c).map((t) => h('i', { 'data-on': taskDone(c, t) ? '' : undefined }))), h('small', null, wording(next.order).task.replace(/\.$/, ''))] : [])
+    );
+  }
   function draw(): void {
     const { coins: c, science: s, ready } = hooks.funds();
     purse.replaceChildren(money(c));
     science.replaceChildren(icons.flask(), coins(s));
     science.toggleAttribute('data-ready', ready);
     volume.draw();
+    drawMission();
     for (const id of PLACES) {
       const { name, doors } = SITES[id];
       const shut = doors.length === 1 ? hooks.locked(doors[0]!.id) : null;

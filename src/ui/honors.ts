@@ -1,4 +1,5 @@
 /** Ärmelstreifen, Ordensbänder und die Zeilen, die davon berichten */
+import { ERAS } from '../core/research.ts';
 import type { Rank, Ribbon } from '../core/career.ts';
 import type { Carried, Honors } from '../core/save.ts';
 import { wording } from '../core/orders.ts';
@@ -42,7 +43,7 @@ export function sleeve(rank: Rank): HTMLElement {
 }
 
 /** Zeile für einen erfüllten Befehl */
-export const carriedText = (c: Carried): string => (c.daily ? 'Daily order' : c.order.kind === 'ship' ? `Order: ${wording(c.order).rule.replace(/\.$/, '').toLowerCase()}` : 'Order carried out');
+export const carriedText = (c: Carried): string => (c.task ? `Mission: ${c.task.name}` : c.daily ? 'Daily order' : c.order.kind === 'ship' ? `Order: ${wording(c.order).rule.replace(/\.$/, '').toLowerCase()}` : 'Order carried out');
 
 /** Neuigkeiten für die Abrechnung: Ziel frei, Beförderung, Bänder. Höchstens drei Zeilen. */
 export function newsLines(target: string, { rank, ribbons }: Honors): HTMLElement[] {
@@ -54,3 +55,9 @@ export function newsLines(target: string, { rank, ribbons }: Honors): HTMLElemen
   ];
 }
 export const carriedRow = (label: string, amount: string): HTMLElement => h('li.order', null, h('span', null, icons.done(), label), h('b', null, amount));
+
+/** Neuigkeit, wenn mit dieser Mission eine neue Zeit beginnt */
+export function eraNews(carried: readonly Carried[]): string {
+  const { opened } = carried.find((c) => c.opened !== undefined) ?? {};
+  return opened === undefined ? '' : ERAS[opened] ? `${ERAS[opened].from}: ${ERAS[opened].name}. New research is open` : 'Campaign complete';
+}

@@ -2,6 +2,7 @@
  * Getrennte Spielstände über die Adresse: ohne Zusatz der eigene, ?test mit allem offen, ?career ein frischer Anfang.
  * Jeder liegt unter eigenem Namen im Speicher; keiner fasst einen anderen an.
  */
+import { CAMPAIGN } from './campaign.ts';
 import { DUTIES } from './duties.ts';
 import { newRibbons, rankOf } from './career.ts';
 import { METALS, PARTS, type Metal } from './parts.ts';
@@ -30,6 +31,8 @@ const FULL = 900_000;
 export function unlockAll(save: Save): Save {
   save.coins = Math.max(save.coins, FULL);
   save.science = Math.max(save.science, 9999);
+  save.era = CAMPAIGN.length;
+  save.missions = [];
   save.tech = TECHS.filter((t) => t.cost).map((t) => t.id);
   for (const { id } of TARGETS) save.sunk[id] ||= 1;
   for (const { id } of REGIONS) save.flags[id] ||= 1;

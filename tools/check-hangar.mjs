@@ -78,6 +78,8 @@ const PARTS = {
   /** Beute: im Regal gesperrt, führt zur Karte, kommt mit dem Flaggschiff */
   async beute() {
     const { p, close } = await open();
+    // Beute gibt es erst ab 1948
+    await p.evaluate('game.save.era = 1; game.panel.refresh()');
     const sunk = '{ dinghy: 3, speedboat: 2, trawler: 1, patrol: 1, corvette: 1 }';
     await p.evaluate(`game.save.sunk = ${sunk}; game.save.coins = 90000; game.pilot.on = true; game.battle.peace = true; game.panel.refresh()`);
     await p.locator('.card[data-part="nose-13"]:visible').scrollIntoViewIfNeeded();

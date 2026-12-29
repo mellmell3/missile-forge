@@ -11,10 +11,11 @@ import { isPad, type PadId } from './pads.ts';
 import { reachOf } from './watch.ts';
 import { METALS, onBench, PARTS, partById, type Metal, type Part, type PartId } from './parts.ts';
 import { newRibbons, RANKS, rankOf, RIBBONS, type Rank, type Ribbon } from './career.ts';
+import { advance, CAMPAIGN, taskPay, tasksOf, watchEra, watchFrom, watchTo, type Task } from './campaign.ts';
 import { DUTIES, FIRST_TWELVE, type CraftId, type DutyId } from './duties.ts';
 import type { Mission } from './mission.ts';
 import { DAILY, daily, draft, idOf, parseOrder, reward, SLOTS, type Order, type Reach } from './orders.ts';
-import { earned, FIRSTS, implied, jetsOf, knows, paidFor, techOf, techOfMetal, watchScience, withNeeds, type Progress } from './research.ts';
+import { earned, eraBefore, eraOf, FIRSTS, implied, inTime, jetsOf, knows, paidFor, techById, techOf, techOfMetal, watchScience, withNeeds, type Progress } from './research.ts';
 import { ageAll, dropFilm, parseSats, SPACE_FIRSTS, type Sat } from './satellites.ts';
 import { nextCost, parseRefits, type RefitId, type Refits } from './refit.ts';
 import { isSite, SITES, siteById, type SiteId } from './sites.ts';
@@ -25,6 +26,8 @@ export type Steering = 'finger' | 'tilt';
 export interface Save extends Progress {
   version: 1;
   coins: number;
+  /** Aufstieg: erfüllte Missionen des laufenden Zeitabschnitts, siehe campaign.ts */
+  missions: string[];
   owned: PartId[];
   /** gekaufte Materialien, für alle Teile */
   metals: Metal[];
@@ -118,7 +121,7 @@ type Store = Pick<Storage, 'getItem' | 'setItem'>;
 /** Erste Trägerrakete; ihre Teile gibt es mit dem Raumfahrtprogramm */
 export const FIRST_ROCKET: Design = planOf(ROCKETS[0]!.text);
 export const newSave = (): Save => ({
-  version: 1, coins: 0, owned: PARTS.filter((p) => p.price === 0 && !p.space).map((p) => p.id),
+  version: 1, era: 0, missions: [], coins: 0, owned: PARTS.filter((p) => p.price === 0 && !p.space).map((p) => p.id),
   metals: [], design: STARTER, sam: '', fish: '', craft: 'Trainer', crafts: [], proto: STARTER, protoName: 'Prototype', rocket: FIRST_ROCKET, rocketName: ROCKETS[0]!.name, rockets: [], kits: [], rocketKits: [], sats: [], sites: ['cape'], site: 'cape', refits: {}, sunk: {}, target: 'dinghy', science: 0, tech: [], firsts: [], marks: {},
   orders: [], orderNo: 0, film: false, grudges: [], contract: '', contractNo: 0, contracts: 0, daily: { day: '', id: '', done: false }, ordersDone: 0, dailies: 0, streak: 0, best: 0, ribbons: [], rank: 0, kills: {}, flags: {}, steering: 'finger', sound: true, volume: 1, run: 'level', salvo: 1
 });
@@ -145,7 +148,17 @@ const MISSILE_PARTS: readonly PartId[] = PARTS.filter((p) => !p.space).map((p) =
 const ROCKET_PARTS: readonly PartId[] = PARTS.filter((p) => onBench(p, true)).map((p) => p.id);
 const EVERY_METAL = Object.keys(METALS) as Metal[];
 /** Spielstand, wie ihn der Versuchsbau sieht: alles gehört uns */
-export const testbed = (save: Save): Save => new Proxy(save, { get: (s, key) => (key === 'owned' ? MISSILE_PARTS : key === 'metals' ? EVERY_METAL : Reflect.get(s, key)) });
+export const testbed = (save: Save): Save => {
+  // nur, was es zu dieser Zeit schon gibt
+  let [era, parts, metals]: [number, readonly PartId[], readonly Metal[]] = [-1, [], []];
+  const now = () => {
+    if (era === save.era) return;
+    era = save.era;
+    parts = MISSILE_PARTS.filter((id) => inTime(save, techOf(id)));
+    metals = EVERY_METAL.filter((m) => inTime(save, techOfMetal(m)));
+  };
+  return new Proxy(save, { get: (s, key) => (key === 'owned' ? (now(), parts) : key === 'metals' ? (now(), metals) : Reflect.get(s, key)) });
+};
 
 /** Nimmt nur, was gültig ist; Kaputtes fällt auf den Anfang zurück. */
 export function parseSave(text: string | null): Save {
@@ -214,6 +227,10 @@ export function parseSave(text: string | null): Save {
   // Gekauftes bleibt immer benutzbar: es gilt als erforscht, samt allem davor
   save.tech = Array.isArray(raw.tech) ? withNeeds([...raw.tech.map(String), ...paidFor(save.owned, save.metals)]) : implied(save.owned, save.metals, [save.design, ...save.crafts.map((c) => c.design)].filter((d) => !lacking(d, save).length));
   save.science = Array.isArray(raw.tech) ? count(raw.science) : earned(save.sunk, save.marks);
+  // ohne Missionen gespeichert: Was schon offen war, bleibt offen, und alle Zeiten davor gelten als geschafft
+  save.era = raw.era === undefined ? Math.max(eraBefore(save.tech, Object.keys(save.sunk).length + Object.keys(save.marks).length > 0), watchEra(DUTIES.findLastIndex((d) => save.marks[d.id]) + 1))
+    : Math.max(Math.min(CAMPAIGN.length, count(raw.era)), ...save.tech.map((id) => eraOf(techById(id)!.year)));
+  if (Array.isArray(raw.missions) && count(raw.era) === save.era) save.missions = tasksOf(save).filter((t) => (raw.missions as unknown[]).includes(t.name)).map((t) => t.name);
   grantFree(save);
   if (raw.rocket !== undefined) {
     save.rocket = parseDesign(raw.rocket, save.owned, save.metals, true) ?? FIRST_ROCKET;
@@ -302,7 +319,7 @@ export function countKill(save: Pick<Save, 'kills'>, id: Trophy): void {
 
 /** Woraus Befehle entstehen dürfen */
 export const openings = (save: Save): Reach => ({
-  tech: save.tech, science: save.science, ships: SHIPS.filter((s) => isUnlocked(save, s.id)).map((s) => s.id), land: LAND.filter((s) => isUnlocked(save, s.id)).map((s) => s.id), duties: DUTIES.slice(0, openTo(save) + 1).map((d) => d.id)
+  tech: save.tech, science: save.science, era: save.era, ships: SHIPS.filter((s) => isUnlocked(save, s.id)).map((s) => s.id), land: LAND.filter((s) => isUnlocked(save, s.id)).map((s) => s.id), duties: DUTIES.slice(0, openTo(save) + 1).map((d) => d.id)
 });
 /** Was ausser diesem Platz noch am Brett hängt, samt Tagesbefehl */
 const others = (save: Save, slot: number): Order[] => [...save.orders.filter((_, i) => i !== slot), save.daily.done ? '' : save.daily.id].flatMap((x) => parseOrder(x) ?? []);
@@ -337,7 +354,7 @@ export function swapOrder(save: Save, slot: number): void {
   // nie gleich wieder derselbe
   for (let i = 0; i < 6 && save.orders[slot] === old; i++) save.orders[slot] = idOf(draft(slot, ++save.orderNo, openings(save), others(save, slot)));
 }
-export interface Carried { order: Order; daily: boolean; coins: number; science: number }
+export interface Carried { order: Order; daily: boolean; coins: number; science: number; /** Mission des Aufstiegs */ task?: Task; /** letzte Mission ihrer Zeit: Dieser Abschnitt beginnt jetzt */ opened?: number }
 /** Erfüllte Befehle abhaken und die Forschungspunkte gutschreiben; die Coins verbucht, wer abrechnet */
 export function carryOut(save: Save, met: (o: Order) => boolean): Carried[] {
   const out: Carried[] = [];
@@ -355,6 +372,9 @@ export function carryOut(save: Save, met: (o: Order) => boolean): Carried[] {
     const { coins, science } = reward(order);
     out.push({ order, daily: true, coins: coins * DAILY, science: science * DAILY });
   }
+  const { done, era, opened } = advance(save, met);
+  for (const task of done) out.push({ order: task.order, daily: false, task, ...taskPay(era) });
+  if (opened !== null) out.at(-1)!.opened = opened;
   for (const c of out) save.science += c.science;
   return out;
 }
@@ -497,7 +517,11 @@ const PASS = 4;
 /** beste Note, 0 = noch nicht bestanden */
 export const markOf = (save: Pick<Save, 'marks'>, level: number): number => save.marks[DUTIES[level]!.id] ?? 0;
 /** Bis zu dieser Wache darf man wählen: eine nach der letzten bestandenen. Später eingefügte Wachen davor sind offen. */
-export const openTo = (save: Pick<Save, 'marks'>): number => Math.min(DUTIES.length - 1, DUTIES.findLastIndex((d) => save.marks[d.id]) + 1);
+export function openTo(save: Pick<Save, 'marks' | 'era'>): number {
+  const last = DUTIES.findLastIndex((d) => save.marks[d.id]);
+  // die Zeit bestimmt, was es schon gibt; einmal bestanden bleibt offen, und die Wache der Mission ist es immer
+  return Math.min(DUTIES.length - 1, Math.max(last, watchFrom(save.era), Math.min(last + 1, watchTo(save.era))));
+}
 /** die nächste Aufgabe: die erste noch nicht bestandene */
 export const nextUp = (save: Pick<Save, 'marks'>): number => {
   const i = DUTIES.findIndex((d) => !save.marks[d.id]);

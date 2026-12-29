@@ -8,10 +8,11 @@ import { partsIn, statsOf, type Design } from '../src/core/design.ts';
 import { jetNeeded } from '../src/core/jets.ts';
 import { flagship, regionById, type RegionId } from '../src/core/regions.ts';
 import { rankOf } from '../src/core/career.ts';
-import { techOf, techOfJet, TECHS, withNeeds } from '../src/core/research.ts';
+import { ERAS, techOf, techOfJet, TECHS, withNeeds } from '../src/core/research.ts';
 import { FLAK_STOP, GUN_TYPES } from '../src/core/flak.ts';
 import { PARTS, partById } from '../src/core/parts.ts';
 import { isLand, SHIPS, shipById, type ShipDef, type TargetId } from '../src/core/ships.ts';
+import { watchEra } from '../src/core/campaign.ts';
 import { DUTIES, levelOf, type DutyId } from '../src/core/duties.ts';
 import { easeOff } from '../src/core/flight.ts';
 import { resetBreaker } from '../src/core/watch.ts';
@@ -105,17 +106,21 @@ export function attach(game: Game) {
       game.swapBench('rockets');
       game.panel.refresh();
     },
-    everything: () => TECHS.map((x) => x.id),
+    everything: () => {
+      // auch die Zeit dafür öffnen
+      game.save.era = ERAS.length;
+      return TECHS.map((x) => x.id);
+    },
     plan: design, guns: GUN_TYPES, flakStop: FLAK_STOP, part: partById,
     stats: () => statsOf(game.save.design),
     ship: shipById,
     /** Schicht i öffnen und beginnen; alle davor gelten als bestanden */
     watch(at: number | DutyId = 0) {
       const level = typeof at === 'number' ? at : levelOf(at);
+      game.save.era = Math.max(game.save.era, watchEra(level));
       game.save.marks = Object.fromEntries(DUTIES.slice(0, level).map((d) => [d.id, 5]));
       game.toCentral();
-      const next = () => game.central.root.querySelector<HTMLButtonElement>('[data-step="next"]')!;
-      while (!next().disabled) next().click();
+      game.central.plan(level);
     },
     mend,
     /** Radaruhr von Hand weiterdrehen, bis until() stimmt */
