@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { altitude, arrived, autopilot, circle, circular, cut, drop, dry, EARTH, guide, ignite, impactOf, massOf, onPad, orbitOf, reserve, spent, STEP, stepAscent, type Ascent, type Orbit, type Vehicle } from '../src/core/ascent.ts';
 import { design, ROCKETS } from '../src/core/blueprint.ts';
 import { insert, partsIn, stagesOf } from '../src/core/design.ts';
-import { PARTS, partById, SHELVES, partsOf } from '../src/core/parts.ts';
+import { onBench, PARTS, partById, SHELVES, partsOf } from '../src/core/parts.ts';
 import { courseOf, figuresOf, goalOf, needFor, payloadOf, rocketMissing, rocketReport, vehicleOf } from '../src/core/rocket.ts';
 import { ageAll, deploy, isSat, LIFE_MAX, parseSats, passOf, placed, SERVICE, withSats, type Sat } from '../src/core/satellites.ts';
 import { groundOf, SITES, siteById, spinOf, type Site } from '../src/core/sites.ts';
@@ -65,7 +65,7 @@ test('Mitgelieferte Raketen: gültig, ohne Mängel, in der Umlaufbahn von Hand u
     assert.equal(d.length, text.split('|')[0]!.trim().split(/\s+/).length, name);
     if (text.includes('|')) assert.ok(d.some((s) => s.fins.length), `${name}: Booster sitzt`);
     assert.deepEqual(rocketReport(d, site), [], name);
-    assert.ok(partsIn(d).every((id) => partById(id)!.space), name);
+    assert.ok(partsIn(d).every((id) => onBench(partById(id)!, true)), name);
     for (const hand of [false, true]) {
       const { a, v } = climbOut(text, hand, site);
       const label = `${name} ${hand ? 'von Hand' : 'automatisch'}`;
@@ -94,7 +94,7 @@ test('Startplätze: jeder Satellit kommt von seinem besten Platz hoch, der Pol k
   near(polar.need - east.need, SPIN_CAPE, 12);
   const ferret = design(ROCKETS.find((r) => r.name === 'Nightjar')!.text);
   assert.equal(rocketMissing(ferret), 'Only from Point Ardent');
-  assert.equal(rocketMissing(design('sat-3 tank-2 bell-5 ring-1 tank-2 tank-2 bell-3 | strap-2[n4]@5')), 'Too heavy for Cape Marlin');
+  assert.equal(rocketMissing(design('sat-3 tank-2 bell-5 ring-1 tank-2 tank-2 bell-3 | strap-2[n4]@5')), 'Too heavy for the site');
   // jeder Satellit hat einen Entwurf im Ordner
   for (const p of PARTS) if (isSat(p.id) || p.id === 'cap-1' || p.id === 'moon-1') assert.ok(ROCKETS.some((r) => r.text.startsWith(p.id)), p.id);
   for (const { best, only } of Object.values(SERVICE)) assert.ok(!best || !only);
@@ -217,9 +217,10 @@ test('Bericht nennt, was fehlt', () => {
 test('Regale: Kampf- und Raumteile sind getrennt', () => {
   for (const shelf of SHELVES) {
     assert.ok(partsOf(shelf).every((p) => !p.space));
-    assert.ok(partsOf(shelf, true).length && partsOf(shelf, true).every((p) => p.space), shelf);
+    assert.ok(partsOf(shelf, true).length && partsOf(shelf, true).every((p) => p.space || p.both), shelf);
   }
-  assert.equal(SHELVES.flatMap((s) => [...partsOf(s), ...partsOf(s, true)]).length, PARTS.length);
+  assert.equal(new Set(SHELVES.flatMap((s) => [...partsOf(s), ...partsOf(s, true)])).size, PARTS.length);
+  assert.deepEqual(PARTS.filter((p) => p.both).map((p) => p.id), ['line-1', 'strut-1']);
   assert.ok(insert(design(ROCKETS[0]!.text), 'tank-1'));
 });
 

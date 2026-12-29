@@ -293,7 +293,7 @@ function restack(design: Design, spot: Spot, change: (stack: readonly Section[])
 export function stackAt(design: Design, arm: Spot, chunk: readonly Section[], index = Infinity): Placed | null {
   const fin = design[arm.section]?.fins[arm.fin ?? -1];
   // Flossen haben an der Seite keinen Platz und dürfen nicht still verschwinden
-  if (!fin || !isArm(fin) || !chunk.length || chunk.some((s) => !isAside(s) || s.fins.length)) return null;
+  if (!fin || !isArm(fin) || !chunk.length || chunk.some((s) => !isAside(s, fin) || s.fins.length)) return null;
   const old = stackOf(fin);
   const tip = kindOf(chunk[0]) === 'nose';
   const capped = kindOf(old[0]) === 'nose';
@@ -306,10 +306,10 @@ export function stackAt(design: Design, arm: Spot, chunk: readonly Section[], in
 /** Nähte an allen Seitenstapeln, in Metern ab der Spitze; ein leerer Träger hat genau eine */
 export interface SideSlot { arm: Spot; index: number; z: number; angle: number; n: number }
 export function sideSlots(design: Design, chunk: readonly Section[]): SideSlot[] {
-  if (!chunk.length || !chunk.every(isAside)) return [];
+  if (!chunk.length) return [];
   const tip = kindOf(chunk[0]) === 'nose';
   return layout(design).fins.flatMap(({ item, spot, z }) => {
-    if (!isArm(item)) return [];
+    if (!isArm(item) || !chunk.every((s) => isAside(s, item))) return [];
     const stack = stackOf(item);
     const base = { arm: spot, angle: angleOf(item), n: ringOf(item) };
     let at = z - rackLength(stack) / 2;
@@ -838,7 +838,8 @@ export function legsOf(design: Design): Leg[] {
     const drop = DROPS[(stage && design[from]!.drop) || 0]!;
     const bare = strip(whole, from, ['boost', 'pod']);
     // brennt an der Seite etwas mit oder hängt Treibstoff daran, zählt jeder Seitentank einzeln
-    const racks = racksOf(whole, layout(whole).starts, from);
+    // Grossraketen rechnen anders, siehe rocket.ts
+    const racks = design[0] && sectionPart(design[0].id).space ? [] : racksOf(whole, layout(whole).starts, from);
     const arms = racks.map((r) => r.fin);
     const leg = (now: Design, side?: 'boost' | 'pod', burn?: Burn) => {
       const l: Leg = { ...measure(now, from, side, burn), stage, ...(side && { side }), ...(drop && { drop }), lit: burn ? burn.core : plumbing(now, from).lit, balance: balanceOf(now) };
@@ -932,12 +933,12 @@ export function parseDesign(raw: unknown, owned: readonly PartId[], metals: read
   const fins: { item: Loose; host: number; at: number }[] = [];
   let z = 0;
   /** Teile an einem Seitenträger; was nicht passt, fällt samt allem dahinter weg */
-  const beside = (list: unknown): Section[] => {
+  const beside = (list: unknown, arm: FinId): Section[] => {
     const stack: Section[] = [];
     for (const x of Array.isArray(list) ? list.slice(0, RACK_PARTS) : []) {
       const { id } = (x ?? {}) as { id?: unknown };
       const p = typeof id === 'string' ? partById(id) : undefined;
-      if (!p || !('length' in p) || !owned.includes(p.id) || !isAside({ id: p.id as SectionId }) || (p.kind === 'nose' && stack.length)) break;
+      if (!p || !('length' in p) || !owned.includes(p.id) || !isAside({ id: p.id }, { id: arm }) || (p.kind === 'nose' && stack.length)) break;
       stack.push(plain(p.id, cleanTrim(p.id, x as Trim, metals)));
       if (rackLength(stack) > RACK_LENGTH + 1e-6) stack.pop();
     }
@@ -954,7 +955,7 @@ export function parseDesign(raw: unknown, owned: readonly PartId[], metals: read
       const fin = typeof fid === 'string' ? partById(fid) : undefined;
       if (fin && 'reach' in fin && owned.includes(fin.id) && !!fin.space === space && typeof at === 'number' && at >= 0 && at <= length + ROUND) {
         if (isLink(fin.id)) continue;
-        const stack = fin.kind === 'arm' ? beside((f as { stack?: unknown }).stack) : [];
+        const stack = fin.kind === 'arm' ? beside((f as { stack?: unknown }).stack, fin.id) : [];
         const { feed, brace, ...trim } = cleanTrim(fin.id, f as Trim, metals);
         fins.push({ item: { id: fin.id, ...trim, ...(feed && owned.includes('line-1') && { feed }), ...(brace && owned.includes('strut-1') && { brace }), ...(stack.length && { stack }) }, host: i, at });
       }

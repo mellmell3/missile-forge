@@ -24,7 +24,7 @@ export type Effect = 'pierce' | 'cluster' | 'hunt' | 'pulse' | 'torpedo';
 export const EFFECT_NAMES: Record<Effect, string> = { pierce: 'Armor piercing', cluster: 'Bomblets', hunt: 'Radar hunter', pulse: 'Blackout', torpedo: 'Torpedo' };
 /** Teile, die im Kreis aussen am Rumpf sitzen: fin = bewegliche Ruder, wing = feste Flügel, boost = Zusatzraketen, pod = Abwurftanks,
  * arm = trägt einen eigenen Stapel, line und strut = Leitung und Strebe, die man an einen solchen Träger legt, rcs = kleine Lenkdüsen */
-export type FinId = 'fin-1' | 'fin-2' | 'fin-3' | 'fin-4' | 'wing-1' | 'wing-2' | 'wing-3' | 'wing-4' | 'wing-5' | 'wing-6' | 'boost-1' | 'boost-2' | 'pod-1' | 'strap-1' | 'strap-2' | 'vane-1' | 'brake-1' | 'arm-1' | 'arm-2' | 'line-1' | 'strut-1' | 'rcs-1' | 'boost-3' | 'vane-2' | 'strap-3';
+export type FinId = 'fin-1' | 'fin-2' | 'fin-3' | 'fin-4' | 'wing-1' | 'wing-2' | 'wing-3' | 'wing-4' | 'wing-5' | 'wing-6' | 'boost-1' | 'boost-2' | 'pod-1' | 'strap-1' | 'strap-2' | 'vane-1' | 'brake-1' | 'arm-1' | 'arm-2' | 'line-1' | 'strut-1' | 'rcs-1' | 'boost-3' | 'vane-2' | 'strap-3' | 'arm-3' | 'arm-4';
 export type PartId = SectionId | FinId;
 
 /** Material: Alu ist normal, Stahl hält mehr Flak aus, Carbon ist leicht und heikel, Titan beides ein wenig, Tarnhaut sieht das Radar spät */
@@ -105,6 +105,8 @@ interface Common {
   loot?: RegionId;
   /** Teil einer Trägerrakete: Modell 1:10, Gewicht, Schub und Treibstoff in echten Kilogramm und Newton; drag = cw · Fläche in m² */
   space?: true;
+  /** liegt in beiden Regalen */
+  both?: true;
   fuel?: number;
   thrust?: Thrust;
 }
@@ -255,8 +257,8 @@ export const PARTS: readonly Part[] = [
   { id: 'body-6', shelf: 'body', kind: 'tank', name: 'Tank XS', extra: true, price: 0, mass: 10, drag: 0.02, length: 0.4, fuel: 16, range: 220, steps: [0, 4] },
   { id: 'arm-1', shelf: 'stage', kind: 'arm', name: 'Pylon', price: 0, mass: 8, drag: 0.03, reach: [0.17, 0.17], lift: 1, turn: 0, count: 2, hold: 42_000 },
   { id: 'arm-2', shelf: 'stage', kind: 'arm', name: 'Drop Pylon', price: 260, mass: 13, drag: 0.03, reach: [0.17, 0.17], lift: 1, turn: 0, count: 2, drops: true, hold: 36_000 },
-  { id: 'line-1', shelf: 'stage', kind: 'line', name: 'Fuel Line', price: 160, mass: 4, drag: 0.02, reach: [0.12, 0.12], lift: 0, turn: 0, count: 2 },
-  { id: 'strut-1', shelf: 'stage', kind: 'strut', name: 'Strut', price: 0, mass: 6, drag: 0.02, reach: [0.12, 0.12], lift: 0, turn: 0, count: 2 },
+  { id: 'line-1', shelf: 'stage', kind: 'line', name: 'Fuel Line', both: true, price: 160, mass: 4, drag: 0.02, reach: [0.12, 0.12], lift: 0, turn: 0, count: 2 },
+  { id: 'strut-1', shelf: 'stage', kind: 'strut', name: 'Strut', both: true, price: 0, mass: 6, drag: 0.02, reach: [0.12, 0.12], lift: 0, turn: 0, count: 2 },
   { id: 'truss-1', shelf: 'body', kind: 'frame', name: 'Girder', extra: true, price: 0, mass: 7, drag: 0.05, length: 0.5, hold: 46_000, steps: [0, 5] },
   { id: 'truss-2', shelf: 'body', kind: 'frame', name: 'Box Beam', extra: true, price: 260, mass: 24, drag: 0.03, length: 0.5, hold: 170_000, steps: [0, 5] },
   { id: 'tail-1', shelf: 'body', kind: 'tail', name: 'Tail Cone', extra: true, price: 60, mass: 6, drag: -0.05, length: 0.4 },
@@ -278,7 +280,9 @@ export const PARTS: readonly Part[] = [
   { id: 'bell-6', space: true, shelf: 'engine', kind: 'engine', name: 'Twin Bell', price: 1200, mass: 4600, drag: 0.4, length: 0.54, thrust: { sea: 3.1e6, vac: 3.45e6, isp: 290 } },
   { id: 'bell-7', space: true, shelf: 'engine', kind: 'engine', name: 'Pip', price: 300, mass: 210, drag: 0.1, length: 0.34, thrust: { sea: 1.5e4, vac: 1.2e5, isp: 318 } },
   { id: 'ring-2', space: true, shelf: 'stage', kind: 'split', name: 'Hot Ring', price: 600, mass: 460, drag: 0.4, length: 0.2, hot: true },
-  { id: 'strap-3', space: true, shelf: 'stage', kind: 'boost', name: 'Strap-On XS', price: 300, mass: 2100, drag: 0.7, reach: [0.24, 0.24], lift: 2, turn: 0, count: 3, fuel: 13_000, thrust: { sea: 4.8e5, vac: 5.4e5, isp: 254 } }
+  { id: 'strap-3', space: true, shelf: 'stage', kind: 'boost', name: 'Strap-On XS', price: 300, mass: 2100, drag: 0.7, reach: [0.24, 0.24], lift: 2, turn: 0, count: 3, fuel: 13_000, thrust: { sea: 4.8e5, vac: 5.4e5, isp: 254 } },
+  { id: 'arm-3', space: true, shelf: 'stage', kind: 'arm', name: 'Side Mount', price: 0, mass: 500, drag: 0.3, reach: [0.17, 0.17], lift: 1, turn: 0, count: 2, hold: 2.6e6 },
+  { id: 'arm-4', space: true, shelf: 'stage', kind: 'arm', name: 'Drop Mount', price: 500, mass: 760, drag: 0.3, reach: [0.17, 0.17], lift: 1, turn: 0, count: 2, drops: true, hold: 2.2e6 }
 ];
 
 /** Baujahr (für die Forschung) und ein Satz für das Regal */
@@ -386,7 +390,9 @@ export const LORE: Record<PartId, readonly [year: number, about: string]> = {
   'truss-3': [1957, 'Red steel from the launch tower. Fuel does not pass, and it folds.'],
   'gyro-2': [1962, 'Heavy wheels turn the whole rocket, even without air.'],
   'vane-2': [1964, 'Big steel fins. At the tail they steady, at the nose they kill.'],
-  'strap-3': [1958, 'Small solids, three at a time.']
+  'strap-3': [1958, 'Small solids, three at a time.'],
+  'arm-3': [1958, 'Bolts a whole stack to the side. It stays there to the end.'],
+  'arm-4': [1964, 'Holds a side stack until you let it go.']
 };
 
 const BY_ID = new Map<string, Part>(PARTS.map((p) => [p.id, p]));
@@ -493,8 +499,10 @@ export const hasDecal = (id: PartId): boolean => id === 'charge-1' || BY_ID.get(
 /** Kürzel für das Aussehen: gleiches Kürzel, gleiche Form */
 export const trimKey = (t: Trim): string => `${t.size ?? 0}${t.metal ?? ''}/${t.color ?? 0}${t.wrap ?? 0}${t.tint ? `.${t.tint}` : ''}${t.decal ? 'd' : ''}${t.count || t.turn ? `/${t.count ?? 0}/${t.turn ?? 0}` : ''}${t.feed ? 'p' : ''}${t.brace ? 'b' : ''}`;
 
+/** gehört auf diese Werkbank */
+export const onBench = (p: Part, space: boolean): boolean => !!p.both || !!p.space === space;
 /** space = Teile für Trägerraketen, sonst für Kampfraketen */
-export const partsOf = (shelf: Shelf, space = false): Part[] => PARTS.filter((p) => p.shelf === shelf && !!p.space === space);
+export const partsOf = (shelf: Shelf, space = false): Part[] => PARTS.filter((p) => p.shelf === shelf && onBench(p, space));
 
 /** speed m/s · range m · damage Punkte · agility Grad/s */
 export interface Stats {

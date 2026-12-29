@@ -13,18 +13,39 @@ export const MAX_G = 6;
 /** ab hier zählt es als Weltraum */
 export const SPACE = 100_000;
 
-/** Was eine Stufe mitbringt; side = Seitenbooster, die mit ihr brennen und einzeln abfallen */
-export interface Tank { dry: number; fuel: number; /** Schub in N am Meer und im Vakuum */ sea: number; vac: number; /** Ausströmtempo im Vakuum in m/s */ flow: number }
-export interface Stage extends Tank {
-  side?: Tank;
+/** Was eine Stufe mitbringt */
+export interface Tank { dry: number; fuel: number; /** Schub in N am Meer und im Vakuum */ sea: number; vac: number; /** Ausströmtempo im Vakuum in m/s */ flow: number;
   /** Feststoff: nicht drosselbar, einmal aus ist aus */
   solid?: true;
+}
+/** Was seitlich an einer Stufe hängt und mit ihr zündet: alle Kopien zusammen gerechnet */
+export interface Side extends Tank {
+  name: string;
+  /** so viele rundherum */
+  copies: number;
+  /** fällt auf Befehl ab; sonst fest verschraubt */
+  drops: boolean;
+  /** hat einen Antrieb */
+  motor: boolean;
+  /** Leitung: Der Rumpf trinkt zuerst von hier, und ein Antrieb ohne eigenen Tank trinkt aus dem Rumpf */
+  line?: true;
+  /** hebt sich rundherum nicht auf: So schnell drückt es die Nase weg, in rad/s nach zwei Seiten. Was gegenübersteht, zählt dagegen */
+  lean?: { readonly x: number; readonly y: number };
+  /** so viel Kraft hält der Träger einer Kopie aus, in N; fehlt = reisst nie ab */
+  hold?: number;
+  braced?: true;
+  blast?: string;
+  /** Platz im Bauplan; fehlt bei Zusatzraketen */
+  spot?: { readonly section: number; readonly fin: number };
+}
+/** Zustand davon im Flug */
+export interface Pack { left: number; on: boolean; /** kam mit eigenem Treibstoff */ readonly had: boolean; readonly drops: boolean; readonly motor: boolean; readonly line: boolean }
+export interface Stage extends Tank {
+  sides?: readonly Side[];
   /** zündet nicht sauber: Der Strahl trifft das Teil dahinter, text sagt welches */
   blast?: string;
   /** warum diese Stufe nie schiebt */
   dead?: string;
-  /** Seitenbooster stehen nur auf einer Seite: So schnell drückt es die Nase weg, in rad/s */
-  lean?: number;
   /** schwächstes Gitterstück: trägt above kg und hält hold N aus */
   weak?: { above: number; hold: number; name: string };
   /** ohne Verzögerung zünden: offener Trennring */
@@ -44,11 +65,9 @@ export interface Ascent {
   /** Erddrehung in der Bahnebene in rad/s */
   spin: number;
   stage: number;
-  /** Rest je Stufe, und in den Seitenboostern der laufenden */
+  /** Rest je Stufe, und was seitlich an der laufenden hängt */
   fuel: number[];
-  side: number;
-  /** Seitenbooster hängen noch dran */
-  strapped: boolean;
+  packs: Pack[];
   /** hält am Boden, bis der Schub reicht */
   held: boolean;
   throttle: number;
@@ -62,6 +81,8 @@ export interface Ascent {
   end: End | null;
   /** Sekunden, die der Strahl schon auf den Starttisch brennt oder nichts zündet */
   wait?: number;
+  /** woran sie zerbrach, in einem Satz */
+  cause?: string;
 }
 
 export const altitude = (a: Pick<Ascent, 'x' | 'y'>): number => Math.hypot(a.x, a.y) - EARTH;
@@ -86,12 +107,22 @@ export const throwFor = (range: number): { speed: number; angle: number } => {
   return { speed: Math.sqrt((MU / EARTH) * ((2 * s) / (1 + s))), angle: (Math.PI - range) / 4 };
 };
 
+/** frisch gezündete Stufe: alles hängt noch dran und ist voll */
+export const packsOf = (s: Stage | undefined): Pack[] => (s?.sides ?? []).map((x) => ({ left: x.fuel, on: true, had: x.fuel > 0, drops: x.drops, motor: x.motor, line: !!x.line }));
+/** hängt noch dran und nützt etwas: brennt, füttert den Rumpf oder trinkt von ihm. Was leer ist und abfallen kann, trinkt nicht mehr mit */
+const useful = (p: Pack, own: number): boolean => p.on && (p.left > 0 ? p.motor || p.line : p.motor && p.line && own > 0 && !(p.drops && p.had));
+/** Wer brennt und wer den Rumpf füttert */
+interface Team { main: boolean; lit: boolean[]; feeders: number }
+function teamOf(s: Stage, own: number, packs: readonly Pack[]): Team {
+  const feeders = packs.reduce((n, p) => n + Number(p.on && p.line && p.left > 0), 0);
+  return { main: s.vac > 0 && (own > 0 || feeders > 0), lit: packs.map((p) => p.motor && useful(p, own)), feeders };
+}
 /** spin = Tempo der Erddrehung in Flugrichtung, m/s */
 export function onPad(v: Vehicle, ground: number): Ascent {
   const spin = ground / EARTH;
   return {
-    t: 0, x: 0, y: EARTH, vx: spin * EARTH, vy: 0, pitch: Math.PI / 2, spin, stage: 0, fuel: v.stages.map((s) => s.fuel), side: v.stages[0]!.side?.fuel ?? 0,
-    strapped: !!v.stages[0]!.side, held: true, throttle: 1, burning: false, coast: 0, q: 0, maxQ: 0, slip: 0, g: 0, end: null
+    t: 0, x: 0, y: EARTH, vx: spin * EARTH, vy: 0, pitch: Math.PI / 2, spin, stage: 0, fuel: v.stages.map((s) => s.fuel), packs: packsOf(v.stages[0]),
+    held: true, throttle: 1, burning: false, coast: 0, q: 0, maxQ: 0, slip: 0, g: 0, end: null
   };
 }
 export function massOf(v: Vehicle, a: Ascent): number {
@@ -99,35 +130,46 @@ export function massOf(v: Vehicle, a: Ascent): number {
   for (let i = a.stage; i < v.stages.length; i++) {
     const s = v.stages[i]!;
     m += s.dry + a.fuel[i]!;
-    if (s.side && (i > a.stage || a.strapped)) m += s.side.dry + (i > a.stage ? s.side.fuel : a.side);
+    s.sides?.forEach((x, k) => {
+      const p = i > a.stage ? null : a.packs[k]!;
+      if (!p || p.on) m += x.dry + (p ? p.left : x.fuel);
+    });
   }
   return m;
 }
-/** Schub der laufenden Stufe in dieser Höhe */
-export function thrustOf(v: Vehicle, a: Ascent, h = altitude(a)): { main: number; side: number } {
+/** Schub der laufenden Stufe in dieser Höhe: Rumpf, alles Seitliche zusammen, und je Gruppe */
+export function thrustOf(v: Vehicle, a: Ascent, h = altitude(a)): { main: number; side: number; each: readonly number[] } {
   const s = v.stages[a.stage];
-  if (!s || !a.burning) return { main: 0, side: 0 };
+  if (!s || !a.burning) return { main: 0, side: 0, each: [] };
   const p = Math.exp(-Math.max(0, h) / 7_600);
   const at = (t: Tank) => Math.max(0, t.vac + (t.sea - t.vac) * p);
-  const side = s.side && a.strapped && a.side > 0 ? at(s.side) : 0;
-  if (a.fuel[a.stage]! <= 0) return { main: 0, side };
-  if (s.solid) return { main: at(s), side };
-  return { main: Math.min(at(s) * a.throttle, Math.max(at(s) * 0.15, MAX_G * G0 * massOf(v, a) - side)), side };
+  const team = teamOf(s, a.fuel[a.stage]!, a.packs);
+  // Seitliche mit flüssigem Treibstoff drosseln mit
+  const each = (s.sides ?? []).map((x, i) => (team.lit[i] ? at(x) * (x.solid ? 1 : a.throttle) : 0));
+  const side = each.reduce((n, x) => n + x, 0);
+  if (!team.main) return { main: 0, side, each };
+  if (s.solid) return { main: at(s), side, each };
+  return { main: Math.min(at(s) * a.throttle, Math.max(at(s) * 0.15, MAX_G * G0 * massOf(v, a) - side)), side, each };
 }
 export const ignite = (a: Ascent): void => { a.burning = true; };
 export const cut = (a: Ascent): void => { a.burning = false; };
-/** Nächstes abwerfen: zuerst die Seitenbooster, dann die Stufe. Gibt zurück, was fällt; null = nichts mehr */
+/** hängt seitlich noch etwas, das man abwerfen kann */
+export const droppable = (a: Ascent): boolean => a.packs.some((p) => p.on && p.drops);
+/** Nächstes abwerfen: zuerst, was seitlich nichts mehr nützt, dann der Rest an der Seite, dann die Stufe. Gibt zurück, was fällt; null = nichts mehr */
 export function drop(v: Vehicle, a: Ascent): 'side' | 'stage' | null {
   if (a.end || a.held) return null;
-  if (a.strapped) {
-    a.strapped = false;
-    a.side = 0;
+  const loose = a.packs.filter((p) => p.on && p.drops);
+  const idle = loose.filter((p) => !useful(p, a.fuel[a.stage]!));
+  if (loose.length) {
+    for (const p of idle.length ? idle : loose) {
+      p.on = false;
+      p.left = 0;
+    }
     return 'side';
   }
   if (a.stage >= v.stages.length - 1) return null;
   a.stage++;
-  a.strapped = !!v.stages[a.stage]!.side;
-  a.side = v.stages[a.stage]!.side?.fuel ?? 0;
+  a.packs = packsOf(v.stages[a.stage]);
   a.coast = v.stages[a.stage]!.hot ? 0.25 : 1.6;
   return 'stage';
 }
@@ -190,16 +232,29 @@ export function stepAscent(a: Ascent, v: Vehicle, steer: number, dt = STEP): voi
   const h = r - EARTH;
   const [ux, uy] = [a.x / r, a.y / r];
   const mass = massOf(v, a);
-  const { main, side } = a.coast > 0 ? { main: 0, side: 0 } : thrustOf(v, a, h);
   const s = v.stages[a.stage]!;
+  // wer trinkt woraus: vor dem Verbrauch festgehalten
+  const team = teamOf(s, a.fuel[a.stage]!, a.packs);
+  const { main, side, each } = a.coast > 0 ? { main: 0, side: 0, each: [] } : thrustOf(v, a, h);
   // eine Feststoffstufe lässt sich ausblasen, aber nicht wieder anzünden
   if (s.solid && !a.burning && a.fuel[a.stage]! < s.fuel) a.fuel[a.stage] = 0;
-  if (s.blast && main) {
+  const blast = (main && s.blast) || s.sides?.find((x, i) => each[i] && x.blast)?.blast;
+  if (blast) {
     a.end = 'blast';
+    a.cause = blast;
     return;
   }
-  if (main) a.fuel[a.stage] = Math.max(0, a.fuel[a.stage]! - (s.vac / s.flow) * (main / Math.max(1, s.vac + (s.sea - s.vac) * Math.exp(-Math.max(0, h) / 7_600))) * dt);
-  if (side) a.side = Math.max(0, a.side - (s.side!.vac / s.side!.flow) * dt);
+  const thin = Math.exp(-Math.max(0, h) / 7_600);
+  const rate = (t: Tank, push: number) => (t.vac / t.flow) * (push / Math.max(1, t.vac + (t.sea - t.vac) * thin));
+  // mit Leitung trinkt der Rumpf zuerst aus den Seitentanks und spart seinen eigenen
+  let own = main && !team.feeders ? rate(s, main) : 0;
+  s.sides?.forEach((x, i) => {
+    const p = a.packs[i]!;
+    const use = each[i] ? rate(x, each[i]!) : 0;
+    if (each[i] && p.left <= 0) own += use;
+    else if (p.left > 0) p.left = Math.max(0, p.left - (main && p.on && p.line ? use + rate(s, main) / team.feeders : use) * dt);
+  });
+  if (own) a.fuel[a.stage] = Math.max(0, a.fuel[a.stage]! - own * dt);
   a.g = (main + side) / mass / G0;
   if (a.held) {
     if (main + side < mass * G0) {
@@ -217,11 +272,21 @@ export function stepAscent(a: Ascent, v: Vehicle, steer: number, dt = STEP): voi
     const { weak } = v.stages[i]!;
     if (weak && weak.above * a.g * G0 > weak.hold) {
       a.end = 'snap';
+      a.cause = `The ${weak.name} folded under the weight above it.`;
       return;
     }
   }
+  // jeder Seitenträger überträgt, was sein Stapel mehr oder weniger schiebt als der Rest
+  for (let i = a.stage; i < v.stages.length; i++) {
+    // weiter oben hängen sie noch voll und schieben nicht
+    const torn = v.stages[i]!.sides?.find((x, k) => x.hold && (i > a.stage ? loadOf(x, x.fuel, 0, a.g * G0) : a.packs[k]!.on ? loadOf(x, a.packs[k]!.left, each[k] ?? 0, a.g * G0) : 0) > x.hold);
+    if (!torn) continue;
+    a.end = 'snap';
+    a.cause = `The ${torn.name} tore off under the load.${torn.braced ? '' : ' It had no strut.'}`;
+    return;
+  }
   const w = airspeed(a);
-  let kick = side && s.lean ? s.lean : 0;
+  let kick = main || side ? leanOf(s.sides, (x, i) => a.packs[i]!.on && (!!each[i] || !x.motor)) : 0;
   if (v.upset && w.speed > 30) {
     const path = Math.atan2(w.vx * ux + w.vy * uy, w.vx * uy - w.vy * ux);
     // eine Böe genügt für den Anfang
@@ -250,6 +315,55 @@ export function stepAscent(a: Ascent, v: Vehicle, steer: number, dt = STEP): voi
   if (Math.hypot(a.x, a.y) < EARTH - 1) a.end = h > 0 && a.maxQ > 40_000 && a.t > 120 ? 'reentry' : 'crash';
 }
 
+/** So schnell drückt alles zusammen, was gerade seitlich hängt und schiebt oder zieht, die Nase weg, in rad/s; das Vorzeichen sagt, wohin */
+export function leanOf(sides: readonly Side[] | undefined, active: (x: Side, i: number) => boolean): number {
+  let [x, y] = [0, 0];
+  sides?.forEach((s, i) => {
+    if (!s.lean || !active(s, i)) return;
+    x += s.lean.x;
+    y += s.lean.y;
+  });
+  const size = Math.hypot(x, y);
+  return size < 1e-6 ? 0 : (x < -1e-6 ? -1 : 1) * size;
+}
+/** Kraft auf den Träger einer Kopie in N: Schub der Kopie gegen das, was ihr Gewicht beim Beschleunigen braucht */
+export const loadOf = (x: Side, left: number, push: number, pull: number): number => Math.abs(push - (x.dry + left) * pull) / x.copies;
+
+/** Ein Abschnitt, in dem dieselben Antriebe brennen, im Vakuum mit vollem Schub */
+export interface Span { time: number; dv: number; push: number; /** kg/s */ rate: number; /** Masse am Anfang und am Ende, samt allem darüber */ from: number; to: number; packs: readonly Pack[]; each: readonly number[] }
+/** So läuft eine Stufe ab, wenn Leeres gleich abfällt; above = Masse darüber */
+export function spansOf(s: Stage, fuel: number, packs: readonly Pack[], above: number): Span[] {
+  const out: Span[] = [];
+  const now = packs.map((p) => ({ ...p }));
+  const sides = s.sides ?? [];
+  let own = fuel;
+  for (let k = 0; k < 2 * sides.length + 3; k++) {
+    for (const p of now) if (p.on && p.drops && !useful(p, own)) Object.assign(p, { on: false, left: 0 });
+    const team = teamOf(s, own, now);
+    if (!team.main && !team.lit.some(Boolean)) break;
+    const main = team.main ? s.vac / s.flow : 0;
+    let ownDrain = team.main && !team.feeders ? main : 0;
+    const drain = sides.map((x, i) => {
+      const p = now[i]!;
+      const use = team.lit[i] ? x.vac / x.flow : 0;
+      if (use && p.left <= 0) { ownDrain += use; return 0; }
+      return use + (team.main && p.on && p.line && p.left > 0 ? main / team.feeders : 0);
+    });
+    const time = Math.min(ownDrain ? own / ownDrain : Infinity, ...drain.map((d, i) => (d ? now[i]!.left / d : Infinity)));
+    const each = sides.map((x, i) => (team.lit[i] ? x.vac : 0));
+    const push = each.reduce((n, x) => n + x, team.main ? s.vac : 0);
+    const rate = ownDrain + drain.reduce((n, d) => n + d, 0);
+    const from = above + s.dry + own + sides.reduce((n, x, i) => n + (now[i]!.on ? x.dry + now[i]!.left : 0), 0);
+    const to = from - rate * time;
+    out.push({ time, dv: (push / rate) * Math.log(from / to), push, rate, from, to, packs: now.map((p) => ({ ...p })), each });
+    own = own - ownDrain * time < 1e-3 ? 0 : own - ownDrain * time;
+    drain.forEach((d, i) => { if (d) now[i]!.left = now[i]!.left - d * time < 1e-3 ? 0 : now[i]!.left - d * time; });
+  }
+  return out;
+}
+/** Seitenstapel statt nur Zusatzraketen: dann zählt jeder Abschnitt einzeln */
+export const flanked = (s: Stage): boolean => !!s.sides?.some((x) => x.spot);
+
 /** Brennzeit für so viel Δv ab hier, mit allen Stufen; reicht der Treibstoff nicht, zählt der Rest wie die letzte Stufe */
 export function timeFor(v: Vehicle, a: Ascent, dv: number): number {
   let time = a.coast;
@@ -260,6 +374,20 @@ export function timeFor(v: Vehicle, a: Ascent, dv: number): number {
     const rate = s.vac / s.flow;
     const fuel = a.fuel[i]!;
     const last = i === v.stages.length - 1;
+    if (flanked(s)) {
+      const packs = i > a.stage ? packsOf(s) : a.packs;
+      const all = s.dry + fuel + s.sides!.reduce((n, x, k) => n + (packs[k]!.on ? x.dry + packs[k]!.left : 0), 0);
+      const spans = spansOf(s, fuel, packs, mass - all);
+      for (const [k, span] of spans.entries()) {
+        if (need <= span.dv || (last && k === spans.length - 1)) return time + (span.from * (1 - Math.exp((-need * span.rate) / span.push))) / span.rate;
+        need -= span.dv;
+        time += span.time;
+      }
+      if (last) return time + 30;
+      time += 1.6;
+      mass -= all;
+      continue;
+    }
     // tote Stufe: nur Ballast
     if (!rate) {
       if (last) return time + 30;
@@ -329,9 +457,10 @@ export function reserve(v: Vehicle, a: Ascent): number {
   let dv = 0;
   for (let i = v.stages.length - 1; i >= a.stage; i--) {
     const s = v.stages[i]!;
-    const side = s.side && (i > a.stage || a.strapped) ? { ...s.side, left: i > a.stage ? s.side.fuel : a.side } : null;
-    dv += burn(s, a.fuel[i]!, above, side);
-    above += s.dry + a.fuel[i]! + (side ? side.dry + side.left : 0);
+    const packs = i > a.stage ? packsOf(s) : a.packs;
+    const [x] = s.sides ?? [];
+    dv += flanked(s) ? spansOf(s, a.fuel[i]!, packs, above).reduce((n, p) => n + p.dv, 0) : burn(s, a.fuel[i]!, above, x && packs[0]!.on ? { ...x, left: packs[0]!.left } : null);
+    above += s.dry + a.fuel[i]! + (s.sides ?? []).reduce((n, y, k) => n + (packs[k]!.on ? y.dry + packs[k]!.left : 0), 0);
   }
   return dv;
 }
@@ -358,7 +487,9 @@ export function autopilot(a: Ascent, v: Vehicle, goal: Goal): number {
   if (!a.held && a.burning && arrived(a, goal)) cut(a);
   return Math.min(1, Math.max(-1, ((guide(a, v, goal) - a.pitch) / v.turn) * 2));
 }
+/** In der laufenden Stufe kann nichts mehr brennen */
+export const burnt = (a: Ascent): boolean => a.fuel[a.stage]! <= 0 && !a.packs.some((p) => useful(p, 0));
 /** Das unterste Stück ist leer und kann weg */
-export const spent = (a: Ascent): boolean => (a.strapped && a.side <= 0) || (!a.strapped && a.fuel[a.stage]! <= 0 && a.stage < a.fuel.length - 1);
+export const spent = (a: Ascent): boolean => a.packs.some((p) => p.on && p.drops && !useful(p, a.fuel[a.stage]!)) || (burnt(a) && !droppable(a) && a.stage < a.fuel.length - 1);
 /** kein Treibstoff mehr, in keiner Stufe */
-export const dry = (a: Ascent): boolean => a.stage === a.fuel.length - 1 && a.fuel[a.stage]! <= 0 && (!a.strapped || a.side <= 0);
+export const dry = (a: Ascent): boolean => a.stage === a.fuel.length - 1 && burnt(a);

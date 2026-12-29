@@ -9,7 +9,7 @@ import {
   isLink, LINKS, type LinkId
 } from '../core/design.ts';
 import { angleOf, cleanTrim, finPart, isFin, METALS, partById, ringOf, RINGS, TURN_STEP, type FinId, type Metal, type PartId, type Trim } from '../core/parts.ts';
-import { isArm, rackLength, stackOf } from '../core/racks.ts';
+import { isArm, isAside, rackLength, stackOf } from '../core/racks.ts';
 import { knows, techOf } from '../core/research.ts';
 import { buy, buyMetal, type Save } from '../core/save.ts';
 
@@ -190,7 +190,7 @@ export function createBuilder(hooks: Hooks): Builder {
     grab(isFin(id) ? { id, ...(ring && cleanTrim(id, { count: ring })) } : [{ id, ...(free ? {} : heir(desk.design, id)), fins: [] }], desk.design, { pointerId: -1, clientX: e.clientX, clientY: e.clientY, pointerType: 'mouse' });
     hold!.stuck = { since: performance.now(), id, spot: was };
   };
-  const refuse = (id: PartId, why?: string) => hooks.note(why ?? (isLink(id) ? NEEDS[id] : isFin(id) ? 'No room on the airframe' : armAt(desk.design, spot) ? 'No room on the side stack' : 'Too long: take a part off first'));
+  const refuse = (id: PartId, why?: string) => hooks.note(why ?? (isLink(id) ? NEEDS[id] : isFin(id) ? 'No room on the airframe' : armAt(desk.design, spot) ? (isAside({ id }, itemAt(desk.design, armAt(desk.design, spot)!) as Fin) ? 'No room on the side stack' : 'Only fits the main stack') : 'Too long: take a part off first'));
 
   // ───────────── Teil in der Hand ─────────────
 

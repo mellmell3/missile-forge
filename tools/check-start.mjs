@@ -1,5 +1,5 @@
 /**
- * Prüft den Raketenstart in einem eigenen, leeren Browser: TEIL=auto,hand,abbruch,bank,meer,platz,pannen,leer,fest node tools/check-start.mjs [breite x höhe]
+ * Prüft den Raketenstart in einem eigenen, leeren Browser: TEIL=auto,hand,abbruch,bank,meer,platz,pannen,leer,fest,seite node tools/check-start.mjs [breite x höhe]
  */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
@@ -220,6 +220,30 @@ const tests = {
     assert.equal(await p.locator('.ascent .sheet .why').count(), 0);
     assert.deepEqual(await p.evaluate(() => game.save.sats), []);
     return 'leer in der Bahn';
+  },
+  // drei nebeneinander: leere Seitenstapel fallen von Hand ab, der Rumpf ist dann noch voll; falsch herum fliegt sie in die Luft
+  async seite() {
+    const p = await open();
+    const core = 'sat-1 tank-1[s-3] bell-4 ring-1 tank-2 bell-2 | arm-4';
+    await p.evaluate((t) => game.rocket(t, 'Test'), `${core}[b1,p1](cone-1+tank-2+bell-1)@2.3`);
+    await p.click('.workshop:not([hidden]) .launch .go');
+    const r = await p.evaluate(() => {
+      const jets = () => { let n = 0; game.launcher.state().v && game.battle.scene.traverse((o) => { if (o.isMesh && o.visible && o.renderOrder === 4 && o.scale.x < 0.5) n++; }); return n; };
+      game.launcher.act(); until("s.a.t > 3"); const lit = jets(); const label = game.launcher.readout.next.label;
+      until("r.next?.hot && r.phase === 'climb'"); const hot = game.launcher.readout.next.label;
+      game.launcher.act(); until('false', 0.5);
+      const { a } = game.launcher.state(); const { stage, packs, fuel, burning } = a;
+      return { lit, label, hot, stage, on: packs[0].on, fuel: fuel[0], burning, side: game.launcher.readout.stages[0].side, next: game.launcher.readout.next.label };
+    });
+    assert.equal(r.lit, 2, 'zwei Strahlen an der Seite'); assert.equal(r.label, 'Drop side stacks'); assert.equal(r.hot, 'Drop side stacks');
+    assert.deepEqual([r.stage, r.on, r.burning, r.side, r.next], [0, false, true, null, 'Stage 2']); assert.ok(r.fuel > 155_000, `Rumpf noch voll: ${r.fuel}`);
+    await p.evaluate(() => { game.toWorkshop?.(); });
+    const bad = await open();
+    await bad.evaluate((t) => game.rocket(t, 'Test'), `${core}[b1](cone-1+bell-1+tank-2)@2.3`);
+    await bad.click('.workshop:not([hidden]) .launch .go');
+    await bad.evaluate(() => { game.launcher.act(); until("r.phase === 'over'", 60); });
+    assert.equal(await bad.textContent('.ascent .sheet h2'), 'Blew up'); assert.match(await bad.textContent('.ascent .sheet .why'), /on the side fired straight into Tank B/);
+    return 'abgeworfen mit vollem Rumpf';
   },
   // Feststoff: kein Drosseln, einmal abschalten, trotzdem ins Ziel
   async fest() {

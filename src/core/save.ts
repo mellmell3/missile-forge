@@ -9,7 +9,7 @@ import { cleanNumber, cleanTail, PAINTS, type Livery, type PaintId, type Paints 
 import { NAVY_ISSUE, type Interceptor } from './planes.ts';
 import { isPad, type PadId } from './pads.ts';
 import { reachOf } from './watch.ts';
-import { METALS, PARTS, partById, type Metal, type Part, type PartId } from './parts.ts';
+import { METALS, onBench, PARTS, partById, type Metal, type Part, type PartId } from './parts.ts';
 import { newRibbons, RANKS, rankOf, RIBBONS, type Rank, type Ribbon } from './career.ts';
 import { DUTIES, FIRST_TWELVE, type CraftId, type DutyId } from './duties.ts';
 import type { Mission } from './mission.ts';
@@ -140,7 +140,7 @@ function oldDesign(raw: Record<string, unknown>, owned: PartId[]): Design {
 
 /** Für Mappe und Versuchsbau: alles, was es gibt */
 const MISSILE_PARTS: readonly PartId[] = PARTS.filter((p) => !p.space).map((p) => p.id);
-const ROCKET_PARTS: readonly PartId[] = PARTS.filter((p) => p.space).map((p) => p.id);
+const ROCKET_PARTS: readonly PartId[] = PARTS.filter((p) => onBench(p, true)).map((p) => p.id);
 const EVERY_METAL = Object.keys(METALS) as Metal[];
 /** Spielstand, wie ihn der Versuchsbau sieht: alles gehört uns */
 export const testbed = (save: Save): Save => new Proxy(save, { get: (s, key) => (key === 'owned' ? MISSILE_PARTS : key === 'metals' ? EVERY_METAL : Reflect.get(s, key)) });

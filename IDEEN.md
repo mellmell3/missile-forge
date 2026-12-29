@@ -295,7 +295,7 @@ Lassen wir weg: Besatzung, Andocken, Landebeine, Fallschirme, Treibstoffleitunge
 | 2.25 | Startort in der Zentrale: Hangar, Schiff oder Küste (fertig) | 198 |
 | 2.26 | Streben, brechende Verbindungen, zwölf neue Teile (fertig) | 196, 197 |
 | 2.27 | Grossraketen frei bauen, auch schlecht, mit eigenen Pannen, elf neue Teile (fertig) | – |
-| 2.28 | Seitenstapel, Leitungen und Streben für Grossraketen | 199 |
+| 2.28 | Seitenstapel, Leitungen und Streben für Grossraketen (fertig) | 199 |
 
 Noch nicht eingeplant: 6, 26, 27, 101, 121, 141, 169, 191, 192.
 Schon enthalten: 17 (Antriebe seit 1.3), 50 (Flugzeuge über die Forschung), 128 (Rakete vor jedem Schuss wählen, seit 2.11), 140 (Zentrale in 3D, seit 2.0).

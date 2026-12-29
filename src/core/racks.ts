@@ -14,8 +14,11 @@ const TEAM = 0.4;
 const EPS = 1e-6;
 
 export const isArm = (f: { readonly id: FinId }): boolean => finPart(f.id).kind === 'arm';
-/** Was an der Seite keinen Platz hat: Trennringe und Halter für mehrere Antriebe */
-export const isAside = (s: { readonly id: Section['id'] }): boolean => !['split', 'mount'].includes(sectionPart(s.id).kind) && !sectionPart(s.id).space;
+/** Passt an diesen Seitenträger: keine Trennringe und Halter, keine Nutzlast, und nur Teile von der gleichen Werkbank */
+export const isAside = (s: { readonly id: Section['id'] }, arm: { readonly id: FinId }): boolean => {
+  const p = sectionPart(s.id);
+  return !['split', 'mount'].includes(p.kind) && !!p.space === !!finPart(arm.id).space && !(p.space && p.kind === 'nose' && (p.orbit || p.range));
+};
 export const stackOf = (f: Partial<Pick<Fin, 'stack'>>): readonly Section[] => f.stack ?? [];
 export const rackLength = (stack: readonly Section[]): number => stack.reduce((n, s) => n + sectionOf(s).length, 0);
 

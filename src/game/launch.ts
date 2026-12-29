@@ -6,16 +6,17 @@
 import { Color, DoubleSide, Group, LatheGeometry, Mesh, MeshStandardMaterial, PerspectiveCamera, Quaternion, Matrix4, Vector2, Vector3, type Scene, type WebGLRenderer } from 'three';
 import type { Emitter, Missile, Shed } from '../contracts.ts';
 import {
-  airspeed, altitude, arrived, autopilot, circle, climb, cut, drop, dry, EARTH, guide, ignite, impactOf, LOW_ORBIT, onPad, orbitOf, SPACE, spent, STEP, stepAscent, throwFor, type Ascent, type End, type Goal, type Orbit, type Vehicle
+  airspeed, altitude, arrived, autopilot, burnt, circle, climb, cut, drop, droppable, dry, EARTH, flanked, guide, ignite, impactOf, LOW_ORBIT, onPad, orbitOf, packsOf, SPACE, spansOf, spent, STEP, stepAscent, throwFor, thrustOf, type Ascent, type End, type Goal, type Orbit, type Vehicle
 } from '../core/ascent.ts';
-import { lengthOf, stagesOf, type Design } from '../core/design.ts';
+import { layout, lengthOf, stagesOf, type Design, type Spot } from '../core/design.ts';
+import { racksOf, stackOf } from '../core/racks.ts';
 import { partById, sectionOf, sectionPart } from '../core/parts.ts';
 import { courseOf, goalOf, hasAutopilot, payloadOf, SCALE, vehicleOf, whyOf } from '../core/rocket.ts';
 import { placed, type Launch as Flown, type LoadId } from '../core/satellites.ts';
 import { frameOf, groundOf, siteById, spinOf, type Course, type Site } from '../core/sites.ts';
 import { waveHeight } from '../core/waves.ts';
 import { createDescent, type Descent } from '../models/chutes.ts';
-import { createMissile, createSatellite } from '../models/missiles.ts';
+import { createMissile, createSatellite, RACK_AXIS } from '../models/missiles.ts';
 import { createPad, liftOf, PAD_TOP, type Pad } from '../models/pad.ts';
 import type { Scene as Ear } from '../sound/mix.ts';
 import { createFx, type LitFx } from '../world/fx.ts';
@@ -155,6 +156,16 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
   const body = new Group();
   body.scale.setScalar(SCALE);
   const plume: Plume = createPlume();
+  /** ein Strahl je Seitenstapel mit Antrieb; sie hängen an der Rakete */
+  interface Jet { plume: Plume; spot: Spot; behind: number; x: number; y: number }
+  let jets: Jet[] = [];
+  const jetsOff = () => {
+    for (const j of jets) {
+      j.plume.mesh.removeFromParent();
+      j.plume.dispose();
+    }
+    jets = [];
+  };
   let sat: { group: Group; dispose(): void } | null = null;
   let loose: Loose[] = [];
   /** beim Verlassen freigeben */
@@ -166,6 +177,8 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
   let countdown = 0;
   let facing = 0;
   let full = 40;
+  /** so weit hängen Seitenstapel unten über, in m */
+  let under = 0;
   let auto = false;
   let byHand = true;
   let pace: 'auto' | number = 'auto';
@@ -234,6 +247,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     pad = null;
     body.removeFromParent();
     plume.mesh.removeFromParent();
+    jetsOff();
     yard.removeFromParent();
     keys.clear();
     lowFx.clear();
@@ -269,7 +283,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     if (high) at.copy(float);
     else {
       const along = Math.atan2(a!.x, a!.y) - a!.spin * a!.t;
-      at.set(along * EARTH, Math.max(0, altitude(a!)) + PAD_TOP + lift() + full / 2, 0);
+      at.set(along * EARTH, Math.max(0, altitude(a!)) + PAD_TOP + lift() + under + full / 2, 0);
       out(at);
       quat.premultiply(TURN.setFromAxisAngle(Y, facing));
       out(nose);
@@ -283,8 +297,31 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     scene().attach(group);
     loose.push({ group, rel: group.position.clone().sub(at), vel, spin, age: 0, heavy, done, ...(shed && { shed }) });
   };
-  const separate = (what: 'side' | 'stage') => {
+  /** gone = welche Seitengruppen abfallen */
+  const separate = (what: 'side' | 'stage', gone: readonly number[] = []) => {
     if (!rocket) return;
+    const sides = what === 'side' ? v!.stages[a!.stage]!.sides! : [];
+    const racks = gone.flatMap((i) => sides[i]!.spot ?? []);
+    if (racks.length) {
+      body.updateMatrixWorld(true);
+      for (const spot of racks) {
+        const piece = rocket.tear(spot);
+        if (!piece) continue;
+        const joint = piece.group.getWorldPosition(new Vector3());
+        cast(piece.group, nose.clone().multiplyScalar(-2), new Vector3(), 1.6, () => piece.dispose(), piece);
+        if (high) {
+          highFx!.sparks(joint, 26, 16);
+          if (altitude(a!) < 60_000) highFx!.flak(joint, false);
+        } else lowFx.sparks(joint, 40, 18);
+      }
+      noise('release');
+      shake = Math.min(1, shake + 0.4);
+      calm = 5;
+      if (racks.length === gone.length) {
+        launcher.onCall('Side stacks away');
+        return;
+      }
+    }
     body.updateMatrixWorld(true);
     const joint = rocket.nozzle.clone();
     const piece = rocket.shed();
@@ -400,7 +437,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     seat.holder.add(sat.group);
   };
   /** die laufende Stufe kann überhaupt schieben */
-  const able = (): boolean => !!a && !!v && (a.fuel[a.stage]! > 0 || (a.strapped && a.side > 0));
+  const able = (): boolean => !!a && !!v && !burnt(a);
   const finish = (wait: number) => {
     if (over) return;
     over = wait;
@@ -414,8 +451,8 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     if (phase === 'orbit' && !load) return null;
     if (phase === 'orbit') return { label: goal.range ? 'Release capsule' : load === 'moon-1' ? 'Release probe' : 'Deploy satellite', hot: !a.burning };
     if (phase !== 'climb' || a.held) return null;
-    if (!a.burning && a.fuel[a.stage]! > 0) return { label: 'Ignite', hot: arrived(a, goal) === false && altitude(a) > SPACE && climb(a).up < 60 };
-    if (a.strapped) return { label: 'Drop boosters', hot: spent(a) };
+    if (!a.burning && !burnt(a)) return { label: 'Ignite', hot: arrived(a, goal) === false && altitude(a) > SPACE && climb(a).up < 60 };
+    if (droppable(a)) return { label: a.packs.some((p, i) => p.on && p.drops && !v!.stages[a!.stage]!.sides![i]!.spot) ? 'Drop boosters' : 'Drop side stacks', hot: spent(a) };
     if (a.stage < v.stages.length - 1) return { label: `Stage ${a.stage + 2}`, hot: spent(a) };
     return null;
   };
@@ -425,11 +462,12 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     const want = guide(a, v, goal);
     let turn: number;
     if (auto) {
-      const [stage, tied] = [a.stage, a.strapped];
+      const { stage, packs } = a;
+      const tied = packs.map((p) => p.on);
       const burning = a.burning;
       turn = autopilot(a, v, goal);
-      if (tied && !a.strapped && a.stage === stage) separate('side');
-      else if (a.stage !== stage) separate('stage');
+      if (a.stage !== stage) separate('stage');
+      else if (packs.some((p, i) => tied[i] && !p.on)) separate('side', packs.flatMap((p, i) => (tied[i] && !p.on ? [i] : [])));
       if (burning && !a.burning) say('cut', 'Engine cutoff');
     } else {
       // im Zeitraffer feiner lenken, sonst übersteuert man
@@ -442,9 +480,11 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     }
     readout.want = want;
     const before = a.fuel[a.stage]!;
-    const sideBefore = a.side;
+    const full = a.packs.map((p) => p.left > 0);
+    const { stage } = a;
     stepAscent(a, v, turn, dt);
-    if (sideBefore > 0 && a.side <= 0 && a.strapped) { calm = 5; if (!auto) launcher.onCall('Boosters empty'); }
+    const out = a.stage === stage ? a.packs.findIndex((p, i) => p.on && full[i] && p.left <= 0) : -1;
+    if (out >= 0) { calm = 5; if (!auto) launcher.onCall(v.stages[stage]!.sides![out]!.spot ? 'Side stacks empty' : 'Boosters empty'); }
     if (before > 0 && a.fuel[a.stage]! <= 0 && a.stage < v.stages.length - 1) { calm = 5; if (!auto) launcher.onCall('Stage empty'); }
     top = Math.max(top, altitude(a));
     peak = Math.max(peak, a.g);
@@ -500,8 +540,13 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     readout.stages.forEach((s, i) => {
       const tank = v!.stages[i]!;
       s.left = tank.fuel ? a!.fuel[i]! / tank.fuel : 0;
-      s.side = tank.side && (i > a!.stage || (i === a!.stage && a!.strapped)) ? (i > a!.stage ? 1 : a!.side / tank.side.fuel) : null;
-      s.seconds = tank.vac ? a!.fuel[i]! / (tank.vac / tank.flow) / (i === a!.stage && !tank.solid ? Math.max(0.2, a!.throttle) : 1) : 0;
+      const packs = i > a!.stage ? packsOf(tank) : i === a!.stage ? a!.packs : [];
+      // alles, was seitlich noch hängt, in einem Balken
+      const room = packs.reduce((n, p, k) => n + (p.on ? tank.sides![k]!.fuel : 0), 0);
+      s.side = room ? packs.reduce((n, p) => n + (p.on ? p.left : 0), 0) / room : null;
+      // mit Seitenstapeln zählt, bis alles leer ist, sonst nur der eigene Tank
+      const lasts = flanked(tank) && packs.length ? spansOf(tank, a!.fuel[i]!, packs, 1).reduce((n, p) => n + p.time, 0) : tank.vac ? a!.fuel[i]! / (tank.vac / tank.flow) : 0;
+      s.seconds = lasts / (i === a!.stage && !tank.solid ? Math.max(0.2, a!.throttle) : 1);
       s.state = i < a!.stage ? 'gone' : i === a!.stage && phase !== 'pad' && phase !== 'count' ? 'burn' : 'wait';
     });
   };
@@ -720,6 +765,8 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
       v = craft;
       a = onPad(craft, spinOf(place, course));
       full = lengthOf(plan) * SCALE;
+      const beside = racksOf(plan, layout(plan).starts);
+      under = Math.max(0, ...beside.map((r) => (r.front + r.length) * SCALE - full));
       // Startplatz so drehen, dass die Sonne von links hinten kommt
       const { sunDirection: sun } = env;
       facing = Math.atan2(sun.x, sun.z) + 1.12;
@@ -730,13 +777,22 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
       plan.forEach((s, i) => {
         const part = sectionOf(s);
         z += part.length;
-        if (i === 0 || partById(s.id)!.kind === 'split') joints.push(PAD_TOP + (total - z) * SCALE - 1);
+        if (i === 0 || partById(s.id)!.kind === 'split') joints.push(PAD_TOP + under + (total - z) * SCALE - 1);
       });
-      pad = createPad(full, joints, place.id);
+      pad = createPad(full + under + Math.max(0, ...beside.map((r) => -r.front * SCALE)), joints, place.id);
       yard.add(pad.group);
       yard.visible = true;
       battle.scene.add(yard);
       rocket = createMissile(plan);
+      jetsOff();
+      jets = beside.filter((r) => r.stack.some((s) => sectionPart(s.id).kind === 'engine')).flatMap((r) => Array.from({ length: r.n }, (_, i): Jet => {
+        const angle = r.angle + (i / r.n) * 2 * Math.PI;
+        const own = createPlume();
+        // der Strahl ist in echten Metern gezeichnet, die Rakete im Massstab
+        own.mesh.scale.setScalar(0.85 / SCALE);
+        body.add(own.mesh);
+        return { plume: own, spot: r.spot, behind: r.front + r.length, x: Math.cos(angle) * RACK_AXIS, y: Math.sin(angle) * RACK_AXIS };
+      }));
       body.add(rocket.group);
       body.visible = true;
       high = true;
@@ -796,7 +852,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
         return;
       }
       if (phase !== 'climb') return;
-      if (!a.burning && a.fuel[a.stage]! > 0) {
+      if (!a.burning && !burnt(a)) {
         ignite(a);
         told.delete('cut');
         noise('ignite');
@@ -804,14 +860,20 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
       }
       if (!nextStep()) return;
       // volle Tanks wirft man nicht aus Versehen weg
-      const left = a.strapped ? a.side / v.stages[a.stage]!.side!.fuel : a.fuel[a.stage]! / v.stages[a.stage]!.fuel;
+      const here = v.stages[a.stage]!;
+      const own = a.fuel[a.stage]!;
+      const hung = a.packs.filter((p) => p.on && p.drops);
+      // Leeres fällt zuerst und allein
+      const left = hung.length ? (spent(a) ? 0 : Math.max(...a.packs.map((p, i) => (hung.includes(p) ? p.left / Math.max(1, here.sides![i]!.fuel) : 0)))) : burnt(a) ? 0 : Math.max(own / Math.max(1, here.fuel), ...a.packs.map((p, i) => (p.on ? p.left / Math.max(1, here.sides![i]!.fuel) : 0)));
       if (left > 0.02 && time - sure > 1.6) {
         sure = time;
         return launcher.onCall('Fuel left! Press again');
       }
       sure = 0;
+      const { packs } = a;
+      const tied = packs.map((p) => p.on);
       const what = drop(v, a);
-      if (what) separate(what);
+      if (what) separate(what, packs.flatMap((p, i) => (what === 'side' && tied[i] && !p.on ? [i] : [])));
     },
     key(code, down) {
       if (phase === 'idle') return false;
@@ -933,7 +995,8 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
           noise('ignite');
         }
         // der Strahl trifft die eigene Rakete: Sie kommt gar nicht zum Abheben
-        if (countdown <= 1.5 && v.stages[0]!.blast && v.stages[0]!.fuel) {
+        const { blast, fuel, sides } = v.stages[0]!;
+        if (countdown <= 1.5 && ((blast && fuel) || sides?.some((x) => x.blast && x.motor))) {
           countdown = 0;
           a.burning = true;
           stepAscent(a, v, 0);
@@ -977,18 +1040,31 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
       rocket.settle(dt);
 
       // Schub, Strahl, Rauch
-      const push = !a.end && a.burning && a.coast <= 0 && a.fuel[a.stage]! > 0 ? 1 : 0;
-      const lit = phase === 'count' ? (v.stages[0]!.fuel ? ease((2.4 - countdown) / 0.7) : 0) : push ? 0.55 + 0.45 * a.throttle : 0;
-      const sideLit = !a.end && a.strapped && a.side > 0 && (a.burning || (phase === 'count' && countdown < 1.6));
+      const firing = thrustOf(v, { ...a, burning: true, throttle: 1 });
+      const push = !a.end && a.burning && a.coast <= 0 && firing.main > 0 ? 1 : 0;
+      const lit = phase === 'count' ? (firing.main ? ease((2.4 - countdown) / 0.7) : 0) : push ? 0.55 + 0.45 * a.throttle : 0;
+      const sideLit = !a.end && a.coast <= 0 && firing.side > 0 && (a.burning || (phase === 'count' && countdown < 1.6));
+      if (v.stages[a.stage]!.sides) rocket.light({ core: firing.main > 0, racks: v.stages[a.stage]!.sides!.flatMap((x, i) => (x.spot && firing.each[i] ? [x.spot] : [])), boost: v.stages[a.stage]!.sides!.some((x, i) => !x.spot && !!firing.each[i]) });
+      else rocket.light(null);
+      // Zusatzraketen haben keinen eigenen Strahl, Seitenstapel schon
+      const boosting = sideLit && v.stages[a.stage]!.sides!.some((x, i) => !x.spot && !!firing.each[i]);
       rocket.setThrust(sideLit && !push ? 1 : lit, time);
       if (a.end) rocket.setThrust(0, time);
       const thin = Math.min(1, 1 - Math.exp(-h / 24_000));
       const cold = design.some((s) => s.id === 'bell-5') && readout.stages[a.stage]?.name === partById('bell-5')!.name;
-      plume.set(high || h > 30 ? Math.max(lit, sideLit ? 1 : 0) : lit * 0.7, thin, cold, time);
+      plume.set(high || h > 30 ? Math.max(lit, boosting ? 1 : 0) : lit * 0.7, thin, cold, time);
+      for (const j of jets) {
+        const k = v.stages[a.stage]!.sides?.findIndex((x) => x.spot && x.spot.section === j.spot.section && x.spot.fin === j.spot.fin) ?? -1;
+        const on = k >= 0 && !!firing.each[k] && (sideLit || (phase === 'count' && lit > 0));
+        j.plume.set(on ? (high || h > 30 ? 1 : 0.7) * (phase === 'count' ? ease((2.4 - countdown) / 0.7) : v.stages[a.stage]!.sides![k]!.solid ? 1 : 0.55 + 0.45 * a.throttle) : 0, thin, cold, time);
+        j.plume.mesh.position.set(j.x, j.y, rocket.nozzle.z - rocket.length + j.behind);
+      }
       plume.mesh.position.copy(rocket.nozzle).multiplyScalar(SCALE).applyQuaternion(quat).add(at);
       plume.mesh.quaternion.copy(quat);
       const solid = !!v.stages[a.stage]!.solid;
-      const smoky = lit * (1 - ease((h - 12_000) / 16_000)) * (cold ? 0.25 : solid ? 1.5 : 1);
+      // auch wenn nur die Seite schiebt, raucht es
+      const fire = Math.max(lit, sideLit ? 1 : 0);
+      const smoky = fire * (1 - ease((h - 12_000) / 16_000)) * (cold ? 0.25 : solid ? 1.5 : 1);
       if (smoky > 0.02 && !a.end) {
         trail ??= fx().emitter('trail', high ? 6.5 : 6);
         trail.position.copy(plume.mesh.position).addScaledVector(nose, -9 - 14 * Math.min(1, h / 200));
@@ -999,7 +1075,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
         trail = null;
       }
       if (!high && pad) {
-        const near = lit * (1 - ease((h - 60) / 260));
+        const near = fire * (1 - ease((h - 60) / 260));
         if (near > 0.02 && !steam.length) steam = pad.vents.map((_, i) => lowFx.emitter('steam', i < 2 ? 15 : 9));
         steam.forEach((s, i) => {
           s.position.copy(pad!.vents[i]!).applyAxisAngle(Y, facing);
@@ -1012,7 +1088,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
         }
         pad.update(phase === 'pad' ? 0 : phase === 'count' ? ease((COUNT - countdown) / 3.4) : 1, near, time);
       }
-      shake = Math.max(0, shake - dt * 0.8, lit * 0.5 * (1 - ease(h / 1400)) + (a.q / 60_000) * 0.35 * lit);
+      shake = Math.max(0, shake - dt * 0.8, fire * 0.5 * (1 - ease(h / 1400)) + (a.q / 60_000) * 0.35 * fire);
 
       // abgeworfene Stücke bleiben zurück
       const span = dt * (flying ? readout.rate : 1);
@@ -1025,7 +1101,8 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
         l.group.position.copy(at).add(l.rel);
         const turn = l.spin.length();
         if (turn > 0) l.group.quaternion.multiply(TURN.setFromAxisAngle(q.copy(l.spin).normalize(), turn * span * Math.min(1, l.age / 0.8)));
-        l.shed?.fling(Math.min(3, l.age));
+        // so grosse Stücke kippen langsam weg
+        l.shed?.fling(Math.min(3, l.age * 0.45));
         // am Boden aufgeschlagen
         if (l.falls && !high && l.group.position.y < PAD_TOP + lift() - 2 && l.vel.y < 0) {
           if (l.age > 0.5 && lowFx) lowFx.sparks(l.group.position, 6, 8);
@@ -1108,6 +1185,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
 /** Name für die Stufenliste */
 const engineOf = (stage: Design): string => {
   const motor = stage.findLast((s) => sectionPart(s.id).kind === 'engine') ?? stage.flatMap((s) => s.fins).find((f) => partById(f.id)!.kind === 'boost');
+  if (!motor && stage.some((s) => s.fins.some((f) => stackOf(f).some((x) => sectionPart(x.id).kind === 'engine')))) return 'Side stacks';
   return motor ? partById(motor.id)!.name : 'No engine';
 };
 /** übliche Flugzeit bis zum Einschlag in s, für das Kreuz auf der Karte */

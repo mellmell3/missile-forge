@@ -126,6 +126,8 @@ export interface Shed {
 }
 
 /** src/models/missiles.ts → createMissile(design), createPart(id) */
+/** Was gerade brennt: Antrieb im Rumpf, Zusatzraketen, Seitenstapel */
+export interface Glow { core: boolean; boost: boolean; racks: readonly Spot[] }
 export interface Missile {
   group: Group;
   /** Länge von dem, was noch dranhängt */
@@ -136,6 +138,8 @@ export interface Missile {
   noseCamera: Vector3;
   /** Flamme 0…1; time für das Flackern */
   setThrust(amount: number, time: number): void;
+  /** Von aussen bestimmen, welche Antriebe brennen; null = wie im Bauplan */
+  light(now: Glow | null): void;
   /** Ruder ausschlagen lassen, je -1…1 */
   steer(x: number, y: number): void;
   /** Klappflügel: 0 = angelegt … 1 = offen (so wird die Rakete gebaut) */

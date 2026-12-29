@@ -11,7 +11,7 @@ import {
   MeshStandardMaterial, OneFactor, Quaternion, RepeatWrapping, RGBAFormat, ShaderMaterial, Sphere, UniformsLib, UniformsUtils,
   Vector3, Vector4, ZeroFactor, type Object3D
 } from 'three';
-import type { CreateMissile, CreateModule, CreatePart, Module, Shed } from '../contracts.ts';
+import type { CreateMissile, CreateModule, CreatePart, Glow, Module, Shed } from '../contracts.ts';
 import { layout, legsOf, sameSpot, stagesOf, type Design, type Fin, type Spot } from '../core/design.ts';
 import { rackLength, racksOf, stackOf } from '../core/racks.ts';
 import { createDecal, type Ink } from './decals.ts';
@@ -1990,6 +1990,17 @@ const FINS: Record<Exclude<FinId, 'strap-1' | 'strap-2' | 'strap-3' | 'vane-1' |
       for (const x of [-0.05, 0.05]) for (const z of [-0.1, 0.1]) b.box(x, R + 0.036, z, 0.034, 0.04, 0.07, IRON, 0.006);
     }
   },
+  // für Trägerraketen: gleicher Holm, heller, der Trenner mit rotem Band
+  'arm-3': { pod: [RACK_AXIS, 0], fixed: (b, _y, ring) => ring(() => foot(b, IRON)), blade: (b) => pylon(b, paint(0x8d918c, 0.6, 0.35)) },
+  'arm-4': {
+    pod: [RACK_AXIS, 0],
+    fixed: (b, _y, ring) => ring(() => { foot(b, DARK_IRON); for (const z of [-0.13, 0.13]) b.box(0, R + 0.012, z, 0.15, 0.018, 0.035, paint(0x7a2f26, 0.6, 0.2), 0.004); }),
+    blade: (b) => {
+      pylon(b, paint(0x5b605e, 0.55, 0.4));
+      b.box(0, R + 0.036, 0, 0.082, 0.024, 0.342, paint(0x7a2f26, 0.6, 0.2), 0.004);
+      for (const x of [-0.05, 0.05]) for (const z of [-0.1, 0.1]) b.box(x, R + 0.036, z, 0.034, 0.04, 0.07, IRON, 0.006);
+    }
+  },
   'line-1': { fixed: (b, _y, ring) => ring(() => hose(b)) },
   'strut-1': { fixed: (b, _y, ring) => ring(() => brace(b)) },
   // Lenkdüsen: vier kleine Blöcke mit je vier Düsen
@@ -2877,7 +2888,13 @@ export const createMissile: CreateMissile = (design) => {
   const nozzle = new Vector3(0, 0, length / 2);
   const noseCamera = new Vector3(0, 0, front - 0.12);
   /** brennt gerade: nur die hinterste Stufe, Zusatzraketen und Seitenstapel nur in ihrem Abschnitt */
+  let glow: Glow | null = null;
   const burns = (p: Piece) => {
+    if (glow) {
+      if (p.rack) return glow.racks.some((s) => sameSpot(s, p.rack));
+      if (p.section < stagesOf(design)[legs[leg]!.stage]!.from) return false;
+      return (glow.core && p.kind === 'engine') || (glow.boost && p.kind === 'boost');
+    }
     const { stage, side, racks: sides, lit } = legs[leg]!;
     if (p.rack) return !!sides?.lit.some((s) => sameSpot(s, p.rack));
     if (sides && p.kind === 'engine') return lit.includes(p.section);
@@ -2909,6 +2926,7 @@ export const createMissile: CreateMissile = (design) => {
     get length() { return tail; },
     nozzle,
     noseCamera,
+    light: (now) => { glow = now; },
     setThrust: (amount, time) => pieces.forEach((p) => p.module?.setThrust(burns(p) ? amount : 0, time)),
     steer: (x, y) => pieces.forEach((p) => p.module?.steer(x * p.way, y * p.way)),
     unfold: (amount) => pieces.forEach((p) => p.module?.unfold(amount)),

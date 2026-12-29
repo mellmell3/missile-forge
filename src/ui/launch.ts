@@ -12,7 +12,7 @@ import { h, icons, money } from './dom.ts';
 import { carriedRow } from './honors.ts';
 
 /** Überschrift nach einem verlorenen Flug */
-const ENDS: Record<End, string> = { orbit: '', broke: 'Vehicle lost', crash: 'Crashed', reentry: 'Burned up', blast: 'Blew up', pad: 'Burned on the pad', dud: 'Nothing lit', snap: 'Folded up' };
+const ENDS: Record<End, string> = { orbit: '', broke: 'Vehicle lost', crash: 'Crashed', reentry: 'Burned up', blast: 'Blew up', pad: 'Burned on the pad', dud: 'Nothing lit', snap: 'Came apart' };
 
 export interface LaunchHud {
   root: HTMLElement;
@@ -198,7 +198,7 @@ export function createLaunchHud(launcher: Launcher, hooks: { quit(): void; photo
         const main = h('b');
         const side = h('b');
         const time = h('span.left');
-        const li = h('li', null, h('i.number', null, String(i + 1)), h('strong', null, s.name), time, h('span.bar', null, main), h('span.bar.strap', { hidden: s.side === null && !launcher.state()?.v.stages[i]?.side }, side));
+        const li = h('li', null, h('i.number', null, String(i + 1)), h('strong', null, s.name), time, h('span.bar', null, main), h('span.bar.strap', { hidden: s.side === null && !launcher.state()?.v.stages[i]?.sides }, side));
         return { li, main, side, time };
       });
       stack.replaceChildren(...rows.map((x) => x.li).reverse());

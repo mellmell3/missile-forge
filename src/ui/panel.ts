@@ -21,7 +21,8 @@ import { checked, parseContract, specText, wildCraft, wildName } from '../core/c
 import { reachOf } from '../core/watch.ts';
 import { SITES, siteById, spinOf } from '../core/sites.ts';
 import { TITLES } from '../core/faults.ts';
-import { isArm, stackOf } from '../core/racks.ts';
+import { onBench } from '../core/parts.ts';
+import { BRACE, isArm, stackOf } from '../core/racks.ts';
 import { courseOf, figuresOf, goalOf, needFor, payloadOf, rocketMissing, rocketReport, SCALE, type Burn } from '../core/rocket.ts';
 import { circle } from '../core/ascent.ts';
 import { BONUS, isSat, SERVICE } from '../core/satellites.ts';
@@ -294,7 +295,8 @@ export function createPanel(hooks: Hooks): Panel {
       if (id === 'cap-1') return 'ocean test';
       if (id === 'moon-1') return 'the moon';
       if (part.kind === 'frame') return `${coins(Math.round(pounds((part as { hold?: number }).hold! / 90) / 500) * 500)} lb`;
-      return part.kind === 'nose' ? 'carries nothing' : part.kind === 'gyro' ? 'turns' : part.kind === 'brain' ? 'flies itself' : part.kind === 'fin' ? 'steadies' : id === 'ring-2' ? 'lights early' : 'separates';
+      if (part.kind === 'arm') return id === 'arm-4' ? 'drops a stack' : 'holds a stack';
+      return part.kind === 'nose' ? 'empty' : part.kind === 'gyro' ? 'turns' : part.kind === 'brain' ? 'flies itself' : part.kind === 'fin' ? 'steadies' : id === 'ring-2' ? 'lights early' : 'separates';
     }
     if (isFin(id)) return part.kind === 'fin' ? 'steers' : part.kind === 'brake' ? 'slows down' : part.kind === 'boost' ? `+${knots((part as { power?: number }).power!)} kn` : part.kind === 'pod' ? `${range((part as { range?: number }).range!)} yd` : id === 'arm-1' ? 'holds a stack' : id === 'arm-2' ? 'drops a stack' : id === 'line-1' ? 'feeds the core' : id === 'strut-1' ? 'stiffens' : part.kind === 'rcs' ? 'turns' : 'lifts';
     const p = sectionPart(id);
@@ -329,6 +331,11 @@ export function createPanel(hooks: Hooks): Panel {
       if (p.thrust?.thin) out.push(['Fuel', 'hydrogen, 40 % weight']);
       if ('solid' in p) out.push(['Fuel', 'built in'], ['Throttle', 'none'], ['Relight', 'no']);
       if ('hold' in p && p.hold) out.push(['Holds', `${coins(Math.round(pounds(p.hold / 90) / 500) * 500)} lb`]);
+      if (p.kind === 'arm') {
+        const { brace, stack } = item as Piece & { brace?: number; stack?: Design };
+        out.push(['Each side', stackOf({ stack }).map((s) => sectionPart(s.id).name).join(' + ') || 'empty']);
+        if (brace) out.push(['With strut', `×${BRACE}`]);
+      }
       if (p.kind === 'gyro') out.push(['Steering', String(Math.round(p.turn! / 2))]);
       if ('orbit' in p && (p.orbit || p.range)) {
         const from = isSat(id) && SERVICE[id].only ? siteById(SERVICE[id].only) : site();
@@ -467,7 +474,10 @@ export function createPanel(hooks: Hooks): Panel {
         extra.push(h('span.leg', null, icon(burner.id), h('em', null, `Side stacks ×${ringOf(arm)}`), figures(l)));
       }
       const burn = burns.find((b) => b.stage === stage);
-      if (space) extra.push(...sides.map((f) => h('span.leg', null, icon(f.id), h('em', null, `${partById(f.id)!.name} ×${ringOf(f)}`))));
+      if (space) extra.push(...beside.filter((f) => stackOf(f).length).map((f) => {
+        const burner = stackOf(f).find((s) => ['engine', 'tank'].includes(sectionPart(s.id).kind)) ?? f;
+        return h('span.leg', null, icon((stackOf(f).find((s) => sectionPart(s.id).kind === 'engine') ?? burner).id), h('em', null, `Side stacks ×${ringOf(f)}`));
+      }), ...sides.map((f) => h('span.leg', null, icon(f.id), h('em', null, `${partById(f.id)!.name} ×${ringOf(f)}`))));
       const lbs = space ? pounds(burn?.mass ?? 0) : own[0] ? pounds(own[0].balance.mass) : 0;
       return h('li', { 'data-on': builder.stage === stage && many ? '' : undefined },
         h('button.stage', {
@@ -656,7 +666,7 @@ export function createPanel(hooks: Hooks): Panel {
       } }, icons.remove())));
     const used = partsIn(builder.shown);
     const { preview } = builder;
-    const list = wanted ? PARTS.filter((p) => !!p.space === space && `${p.name} ${names[p.shelf]}`.toLowerCase().includes(wanted)) : shelf === 'kits' ? [] : partsOf(shelf, space);
+    const list = wanted ? PARTS.filter((p) => onBench(p, space) && `${p.name} ${names[p.shelf]}`.toLowerCase().includes(wanted)) : shelf === 'kits' ? [] : partsOf(shelf, space);
     cards.toggleAttribute('data-kits', !wanted && shelf === 'kits');
     cards.replaceChildren(...kitCards, ...list.map((part) => {
       const owned = save.owned.includes(part.id);

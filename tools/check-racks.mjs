@@ -1,4 +1,4 @@
-/** Seitenstapel im Spiel: mit der Maus stecken und lösen, fliegen, speichern und teilen: TEIL=stecken,loesen,flug,salve,ablage,streben,bruch node tools/check-racks.mjs */
+/** Seitenstapel im Spiel: mit der Maus stecken und lösen, fliegen, speichern und teilen: TEIL=stecken,loesen,flug,salve,ablage,streben,bruch,gross node tools/check-racks.mjs */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 const only = process.env.TEIL?.split(',');
@@ -170,6 +170,33 @@ const PARTS = {
     assert.equal(girder.fail, 'Broke in two');
     await close();
     return `abgerissen nach ${plain.t.toFixed(1)} s, mit Strebe heil`;
+  },
+  /** auf der Werkbank der Trägerraketen: gleiche Handgriffe, eigene Teile */
+  async gross() {
+    const { p, tab, put, close } = await open();
+    const plan = () => p.evaluate(() => game.save.rocket.map((s) => s.id + s.fins.map((f) => `{${f.id}${f.feed ? '+line' : ''}${f.brace ? '+strut' : ''}${f.stack ? ` ${f.stack.map((x) => x.id).join('+')}` : ''}}`).join('')).join(' '));
+    await p.evaluate("game.save.coins = 50000; game.everything(); game.rocket('sat-1 tank-1[s-3] bell-4 ring-1 tank-2 bell-2', 'Test')"); await p.waitForTimeout(500);
+    // Naht 2.3 m hinter der Spitze, mitten im grossen Tank
+    await tab('Staging'); await put('arm-4', 2.3); assert.match(await plan(), /tank-2\{arm-4\} bell-2$/);
+    await tab('Tanks'); await put('tank-2', 2.3, 0);
+    await tab('Engines'); await put('bell-2', 2.9, 0);
+    await tab('Payload'); await put('cone-1', 1.45, 0);
+    assert.match(await plan(), /tank-2\{arm-4 cone-1\+tank-2\+bell-2\} bell-2$/);
+    // eine Nutzlast hat an der Seite nichts verloren
+    await p.evaluate('game.panel.builder.pick({ section: 4, fin: 0, sub: 1 })'); await p.dblclick('[data-part="sat-2"]:visible'); await p.waitForTimeout(250);
+    assert.match(await plan(), /^sat-1 .*arm-4 cone-1\+tank-2\+bell-2/); assert.ok((await p.locator('body').innerText()).includes('Only fits the main stack'));
+    const warned = () => p.evaluate(() => document.querySelector('.workshop:not([hidden])').innerText.includes('needs a strut'));
+    await p.evaluate('game.panel.builder.pick(null)');
+    if (!(await warned())) { await p.click('.workshop:not([hidden]) button:has-text("Advice")'); await p.waitForTimeout(150); }
+    assert.equal(await warned(), true, 'Rat nennt die fehlende Strebe');
+    await tab('Staging'); await put('strut-1', 2.3, 0); await put('line-1', 2.3, 0);
+    assert.match(await plan(), /arm-4\+line\+strut cone-1\+tank-2\+bell-2/); assert.equal(await warned(), false);
+    assert.match(await p.locator('.workshop:not([hidden]) .stages').innerText(), /Side stacks ×2/);
+    const whole = await plan();
+    await p.reload(); await p.waitForFunction('window.game'); await p.waitForSelector('#loading', { state: 'detached' });
+    assert.equal(await plan(), whole, 'neu geladen');
+    await close();
+    return 'Trenner, Tank, Triebwerk, Kegel, Strebe, Leitung';
   },
   /** speichern, neu laden, teilen, als Baugruppe ablegen, auseinanderziehen */
   async ablage() {
