@@ -31,6 +31,7 @@ import { tracked } from '../cic/glass.ts';
 import { drawCard, drawChart, drawIntel, drawOrder, headline, skyText } from '../cic/papers.ts';
 import { createBridge } from './bridge.ts';
 import { h, icons, money } from './dom.ts';
+import { createVolume, type VolumeHooks } from './volume.ts';
 import type { DutyBrief } from './panel.ts';
 import { ring, script, sketch, tick } from './pencil.ts';
 import './cic.css';
@@ -99,7 +100,7 @@ interface Hooks {
   changed?(): void;
   /** Geräusch an Bord */
   aboard(cue: Cue): void;
-  sound(): void;
+  volume: VolumeHooks;
   /** Wache verbuchen: Forschungspunkte, erfüllte Befehle, Beförderung und Bänder */
   booked(level: number, result: Review): Booked;
 }
@@ -193,14 +194,14 @@ export function createCentral(hooks: Hooks): Central {
   const word = h('b');
   const lives = h('div.lives');
   const stock = h('span.stock');
-  const mute = h('button.round', { type: 'button', onclick: () => { hooks.sound(); drawHead(); } });
+  const volume = createVolume(hooks.volume);
   const back = h('button.round', { type: 'button', 'data-back': '', 'aria-label': 'Back', onclick: () => retreat() }, icons.left());
   const sams = h('span.stock');
   /** fremder Satellit: Zeit bis er kommt oder geht */
   const pass = h('span.stock.pass');
   const facts = h('div.facts', null, hour, h('small', null, 'Reply ', word), lives, stock, sams, pass);
   const tabs = new Map(STATIONS.map(([id, name, key]) => [id, h('button', { type: 'button', 'data-station': id, onclick: () => go(id === room.at ? 'room' : id) }, h('kbd', null, key), name)]));
-  const head = h('header.top', null, back, facts, h('nav.stations', null, ...tabs.values()), mute);
+  const head = h('header.top', null, back, facts, h('nav.stations', null, ...tabs.values()), volume.root);
   const captions = h('ol.captions', { 'aria-live': 'polite' });
   const label = h('div.tip', { hidden: true });
   const bridge = createBridge({
@@ -476,11 +477,7 @@ export function createCentral(hooks: Hooks): Central {
     pass.toggleAttribute('data-hot', near && seeing(watch));
     lives.setAttribute('aria-label', `Ship ${watch.life} of ${watch.hull}`);
     [...lives.children].forEach((icon, i) => icon.toggleAttribute('data-used', i >= watch!.life));
-    if (mute.dataset.on !== String(save.sound)) {
-      mute.dataset.on = String(save.sound);
-      mute.setAttribute('aria-label', save.sound ? 'Sound off' : 'Sound on');
-      mute.replaceChildren(save.sound ? icons.sound() : icons.mute());
-    }
+    volume.draw();
   };
   const leave = () => {
     leaving = true;

@@ -5,6 +5,7 @@
 import './base.css';
 import { PLACES, type Base, type PlaceId } from '../models/base.ts';
 import { coins, h, icons, money } from './dom.ts';
+import { createVolume, type VolumeHooks } from './volume.ts';
 
 export type DoorId = 'bench' | 'jet' | 'cic' | 'yard' | 'orders' | 'chart' | 'lab' | 'protos' | 'rockets';
 interface Door { id: DoorId; name: string; about: string }
@@ -20,13 +21,13 @@ export const placeOf = (door: DoorId): PlaceId => PLACES.find((id) => SITES[id].
 
 interface Hooks {
   base: Base;
-  funds(): { coins: number; science: number; ready: boolean; sound: boolean };
+  funds(): { coins: number; science: number; ready: boolean };
+  volume: VolumeHooks;
   /** kurzer Hinweis am Schild, etwa «2 orders»; null = keiner */
   badge(id: PlaceId): string | null;
   /** verschlossen: warum */
   locked(door: DoorId): string | null;
   enter(door: DoorId): void;
-  sound(): void;
   heard(kind: 'click'): void;
 }
 export interface BaseSheet {
@@ -52,8 +53,8 @@ export function createBaseSheet(hooks: Hooks): BaseSheet {
   let hot: PlaceId | null = null;
   const purse = h('div.funds', { 'aria-label': 'Funds' });
   const science = h('div.science', { 'aria-label': 'Research points' });
-  const soundButton = h('button.round', { type: 'button', onclick: () => { hooks.sound(); draw(); } });
-  const top = h('header.top', null, h('div.wallet', null, purse, science), h('div.tools', null, soundButton));
+  const volume = createVolume(hooks.volume);
+  const top = h('header.top', null, h('div.wallet', null, purse, science), h('div.tools', null, volume.root));
   const tags = Object.fromEntries(PLACES.map((id) => [id, h('button.place', {
     type: 'button', 'data-place': id,
     onclick: () => pick(id),
@@ -103,12 +104,11 @@ export function createBaseSheet(hooks: Hooks): BaseSheet {
     tags[from].blur();
   }
   function draw(): void {
-    const { coins: c, science: s, ready, sound } = hooks.funds();
+    const { coins: c, science: s, ready } = hooks.funds();
     purse.replaceChildren(money(c));
     science.replaceChildren(icons.flask(), coins(s));
     science.toggleAttribute('data-ready', ready);
-    soundButton.replaceChildren(sound ? icons.sound() : icons.mute());
-    soundButton.setAttribute('aria-label', sound ? 'Sound on' : 'Sound off');
+    volume.draw();
     for (const id of PLACES) {
       const { name, doors } = SITES[id];
       const shut = doors.length === 1 ? hooks.locked(doors[0]!.id) : null;

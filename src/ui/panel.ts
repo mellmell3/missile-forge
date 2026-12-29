@@ -37,6 +37,7 @@ import { createTunnelHud, type TunnelHud } from './tunnel.ts';
 import { createBuilder, degrees, type Builder, type Desk } from './builder.ts';
 import { feet, fps, knots, nmi, pounds, range, yards } from '../core/units.ts';
 import { coins, h, icons, money, typing } from './dom.ts';
+import { createVolume, type VolumeHooks } from './volume.ts';
 
 /** Werte in Anzeige-Einheiten */
 const shown = (key: string, v: number): number => (key === 'speed' ? knots(v) : key === 'range' ? yards(v) : v);
@@ -106,7 +107,7 @@ interface Hooks {
   /** doch keine Schicht */
   leaveDuty(): void;
   steering(): void;
-  sound(): void;
+  volume: VolumeHooks;
   heard(kind: 'mount' | 'coins' | 'click' | 'breaker'): void;
 }
 type Piece = { readonly id: PartId } & Trim;
@@ -147,7 +148,7 @@ export function createPanel(hooks: Hooks): Panel {
   const purse = h('div.purse', { 'aria-label': 'Funds' });
   const homeButton = h('button.home', { type: 'button', title: 'Back to the base', onclick: () => hooks.base() }, icons.left(), 'Base');
   const steerButton = h('button.round', { type: 'button', onclick: () => hooks.steering() });
-  const soundButton = h('button.round', { type: 'button', onclick: () => hooks.sound() });
+  const volume = createVolume(hooks.volume);
   const tool = (name: string, icon: HTMLElement, go: () => void, key = '') => h('button.tool', { type: 'button', 'aria-label': name, title: key ? `${name} (${key})` : name, onclick: go }, icon);
   const undoButton = tool('Undo', icons.undo(), () => builder.undo(), '⌘Z');
   const redoButton = tool('Redo', icons.redo(), () => builder.redo(), '⇧⌘Z');
@@ -178,7 +179,7 @@ export function createPanel(hooks: Hooks): Panel {
     builder.load(design, wildName(Math.random));
   });
   const papers = h('div.desk', null, newButton, !space && wildButton, plansButton, storeButton, title, undoButton, redoButton, apartButton);
-  const top = h('header.top', null, homeButton, purse, papers, h('div.tools', null, hooks.touch && steerButton, soundButton));
+  const top = h('header.top', null, homeButton, purse, papers, h('div.tools', null, hooks.touch && steerButton, volume.root));
 
   // ───────────── Regal ─────────────
   const search = h('input.search', { type: 'search', placeholder: 'Search parts', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Search parts' });
@@ -1031,8 +1032,7 @@ export function createPanel(hooks: Hooks): Panel {
     purse.replaceChildren(money(save.coins));
     const tilt = save.steering === 'tilt';
     steerButton.replaceChildren(tilt ? icons.tilt() : icons.finger(), tilt ? 'Tilt' : 'Touch');
-    soundButton.replaceChildren(save.sound ? icons.sound() : icons.mute());
-    soundButton.setAttribute('aria-label', save.sound ? 'Sound off' : 'Sound on');
+    volume.draw();
     steerButton.setAttribute('aria-label', `Steering: ${tilt ? 'Tilt' : 'Touch'}`);
     if (document.activeElement !== title) title.value = desk.craft;
     undoButton.disabled = !builder.canUndo;

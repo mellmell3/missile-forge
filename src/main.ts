@@ -57,6 +57,7 @@ import { createBaseSheet, type DoorId } from './ui/base.ts';
 import { createHangar, type Hangar } from './models/hangar.ts';
 import { createWorkshop } from './models/workshop.ts';
 import { createSound } from './sound/sound.ts';
+import { createLoudness, type VolumeHooks } from './ui/volume.ts';
 import { createCentral } from './ui/central.ts';
 import type { Desk } from './ui/builder.ts';
 import { coins, h, typing } from './ui/dom.ts';
@@ -114,7 +115,9 @@ const input = createInput(canvas);
 input.mode = save.steering;
 const workshop = createWorkshop(renderer);
 
-const sound = createSound(save.sound);
+const sound = createSound(save.sound, save.volume);
+const loudness = createLoudness();
+const volume: VolumeHooks = { state: () => ({ on: save.sound, volume: save.volume }), toggle: () => toggleSound(), set: (v) => setVolume(v) };
 /** Strichliste auf dem Rumpf: ein Schiff je versenktes, das grösste zuletzt */
 const LAST = SHIPS.at(-1)!.length;
 const tally = () => setTally(SHIPS.flatMap((s) => Array<number>(Math.min(10, save.sunk[s.id] ?? 0)).fill((s.length / LAST) ** 0.55)));
@@ -187,7 +190,7 @@ const yard = (own: Bench) => createPanel({
     resize();
   },
   heard: (kind) => sound.tap(kind),
-  sound: () => toggleSound(),
+  volume,
   steering: async () => {
     if (save.steering === 'finger' && !(await allowTilt())) return panel.note('Tilt is not available here');
     save.steering = save.steering === 'finger' ? 'tilt' : 'finger';
@@ -256,6 +259,14 @@ function swapBench(next: Bench): void {
 function toggleSound(): void {
   save.sound = !save.sound;
   sound.on = save.sound;
+  persist();
+  panel.draw();
+  baseSheet.draw();
+}
+/** 0 schaltet stumm; die letzte Lautstärke bleibt für das Wiedereinschalten */
+function setVolume(volume: number): void {
+  if (volume > 0) sound.volume = save.volume = volume;
+  if (save.sound !== volume > 0) return toggleSound();
   persist();
   panel.draw();
   baseSheet.draw();
@@ -362,7 +373,7 @@ const central = createCentral({
   heard: (kind) => sound.tap(kind),
   look: (target, sight, dt) => (lookout.show(target, sight, dt) ? { gain: sight ? lookout.gain(sight.mood) : 1 } : null),
   aboard: (cue) => sound.aboard(cue),
-  sound: () => toggleSound(),
+  volume,
   gear: () => withRefit(withSats(gearOf(save), save.sats), save.refits),
   carrier: () => ({ name: carrier().name, heavy: !!tooMuch(carrier(), save.design) }),
   changed: persist,
@@ -416,11 +427,11 @@ const battle = createBattle(renderer, input, (tier) => lookOf(save, tier));
 const base = createBase();
 const baseSheet = createBaseSheet({
   base,
-  funds: () => ({ coins: save.coins, science: save.science, ready: affordable(save) > 0, sound: save.sound }),
+  funds: () => ({ coins: save.coins, science: save.science, ready: affordable(save) > 0 }),
+  volume,
   badge: (id) => badgeOf(id),
   locked: (door) => (door === 'rockets' && !knows(save, techOf('sat-1')) ? 'Needs the Space Program' : null),
   enter: (door) => enterDoor(door),
-  sound: () => toggleSound(),
   heard: (kind) => sound.tap(kind)
 });
 /** was an einem Gebäude gerade wartet */
@@ -459,7 +470,7 @@ const snatchHud = createSnatchHud(snatch.readout, { skip: () => snatch.skip() })
 ui.append(baseSheet.root, panel.root, hangarSheet.root, recon.root, hud.root, launchHud.root, moonHud.root, snatchHud.root, central.root, research.root, refit.root, ready.root, chart.root, projector.root);
 const photo = createPhoto();
 const photoBar = createPhotoBar(photo, { shoot: () => (snap = true), back: () => togglePhoto() });
-ui.append(photoBar.root);
+ui.append(photoBar.root, loudness.root);
 let snap = false;
 let shots = 0;
 /** Schärfe des Bildes vor dem Fotografieren */
@@ -1086,6 +1097,11 @@ const codeOf = (e: KeyboardEvent): string => (/^[a-z]$/i.test(e.key) ? `Key${e.k
 window.addEventListener('keydown', (e) => {
   // wer einen Namen tippt, bedient nicht das Spiel
   if (typing(e)) return;
+  if ('+=-'.includes(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    setVolume(Math.min(1, Math.max(0, Math.round(((save.sound ? save.volume : 0) + (e.key === '-' ? -0.1 : 0.1)) * 20) / 20)));
+    loudness.show(save.sound, save.volume);
+    return e.preventDefault();
+  }
   if (research.open) {
     if (!e.metaKey && !e.ctrlKey && !e.altKey && research.key(e)) e.preventDefault();
     return;

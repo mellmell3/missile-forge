@@ -11,6 +11,8 @@ export type Tap = 'click' | 'mount' | 'coins' | 'win' | 'ping' | 'radio' | 'alar
 export interface Sound {
   /** ein oder aus */
   on: boolean;
+  /** Lautstärke 0…1 */
+  volume: number;
   /** Spiel angehalten: alles still, geht danach an der gleichen Stelle weiter */
   held: boolean;
   /** jeden Frame */
@@ -59,7 +61,10 @@ const TAPS: Record<Tap, { gain: number; pitch: number }> = {
 const ABOARD: Record<Creak, number> = { seat: 0.2, swivel: 0.12, hull: 0.2, steps: 0.2, rattle: 0.09, voices: 0.08, strike: 0.07 };
 const MAX_VOICES = 20;
 
-export function createSound(on: boolean): Sound {
+/** das Ohr hört im Quadrat: so ist die Mitte des Reglers auch etwa halb so laut */
+const loudness = (volume: number) => 0.9 * volume * volume;
+
+export function createSound(on: boolean, volume = 1): Sound {
   let ctx: AudioContext | null = null;
   let master: GainNode | null = null;
   let meter: AnalyserNode | null = null;
@@ -81,7 +86,7 @@ export function createSound(on: boolean): Sound {
     if (session) session.type = 'ambient';
     ctx = new Context();
     master = ctx.createGain();
-    master.gain.value = 0.9;
+    master.gain.value = loudness(volume);
     const limit = ctx.createDynamicsCompressor();
     Object.assign(limit.threshold, { value: -7 });
     Object.assign(limit.knee, { value: 6 });
@@ -173,6 +178,11 @@ export function createSound(on: boolean): Sound {
       active = value;
       gesture();
       wake();
+    },
+    get volume() { return volume; },
+    set volume(value) {
+      volume = value;
+      if (ctx) master?.gain.setTargetAtTime(loudness(value), ctx.currentTime, 0.02);
     },
     get held() { return held; },
     set held(value) {

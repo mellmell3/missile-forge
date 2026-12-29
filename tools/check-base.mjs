@@ -53,7 +53,29 @@ const tests = {
     // Ton schaltet auch hier
     await p.click('.baseview .round');
     assert.equal(await p.evaluate(() => game.save.sound), false);
-    assert.equal(await p.getAttribute('.baseview .round', 'aria-label'), 'Sound off');
+    assert.equal(await p.getAttribute('.baseview .round', 'aria-label'), 'Sound on');
+    // Regler: klappt beim Zeigen auf, Ziehen stellt wieder laut, ganz links ist stumm
+    await p.setViewportSize({ width: 1440, height: 810 });
+    await p.hover('.baseview .round');
+    const bar = await p.locator('.baseview .level input').boundingBox();
+    await p.mouse.click(bar.x + bar.width / 2, bar.y + bar.height / 2);
+    const loud = () => p.evaluate(() => { const s = JSON.parse(localStorage.getItem('missile-forge')); return [s.sound, s.volume, game.sound.volume]; });
+    assert.deepEqual(await loud(), [true, 0.5, 0.5]);
+    await p.waitForTimeout(200);
+    await p.screenshot({ path: '.shots/z/ton-basis.png' });
+    await p.mouse.click(bar.x + 3, bar.y + bar.height / 2);
+    assert.deepEqual(await loud(), [false, 0.5, 0.5], 'stumm, letzte Lautstärke bleibt');
+    await p.click('.baseview .round');
+    assert.deepEqual(await loud(), [true, 0.5, 0.5]);
+    // Tasten + und -
+    await p.keyboard.press('+'); await p.keyboard.press('+'); await p.keyboard.press('-');
+    assert.deepEqual(await loud(), [true, 0.6, 0.6]);
+    assert.equal(await p.textContent('.loudness b'), '60');
+    for (let i = 0; i < 7; i++) await p.keyboard.press('-');
+    assert.equal((await loud())[0], false);
+    await p.reload();
+    await p.waitForSelector('#loading', { state: 'detached' });
+    assert.equal(await p.textContent('.baseview .level b'), 'Off');
   },
   /** jede Tür führt an ihren Ort, und von dort geht es zurück auf die Basis */
   async tueren() {

@@ -40,6 +40,9 @@ test('Ton: an als Vorgabe, auch bei Spielständen von früher', () => {
   assert.equal(parseSave('{"version":1,"coins":4504,"sunk":{"dinghy":1}}').coins, 4504);
   const quiet = { ...newSave(), sound: false };
   assert.equal(parseSave(JSON.stringify(quiet)).sound, false);
+  assert.equal(parseSave('{"version":1}').volume, 1);
+  assert.equal(parseSave(JSON.stringify({ ...quiet, volume: 0.35 })).volume, 0.35);
+  for (const volume of [7, -1, 'laut', null]) assert.equal(parseSave(JSON.stringify({ ...quiet, volume })).volume, 1);
 });
 
 test('Spielstand: speichern, laden, Kaputtes abfangen', () => {

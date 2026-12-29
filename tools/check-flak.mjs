@@ -69,9 +69,9 @@ async function quitAndPause() {
   await p.keyboard.press('KeyM');
   await p.waitForFunction("game.sound.state().context === 'suspended'", null, { timeout: 3000 });
   assert.equal(await p.evaluate("JSON.parse(localStorage.getItem('missile-forge')).sound"), false);
-  await p.click('[aria-label="Sound on"]');
+  await p.click('[aria-label="Sound on"]:visible');
   await p.waitForFunction("game.sound.state().context === 'running'", null, { timeout: 3000 });
-  assert.ok(await p.isVisible('[aria-label="Sound off"]'));
+  assert.ok(await p.isVisible('[aria-label="Sound off"]:visible'));
   await close();
   return 'Pause, X und Sound on/aus';
 }

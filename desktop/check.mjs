@@ -54,7 +54,7 @@ if (!soft) {
 await app.close();
 // Spielstand bleibt nach dem Schliessen
 ({ app, p } = await start());
-assert.equal(await p.getAttribute('.baseview .round', 'aria-label'), 'Sound off');
+assert.equal(await p.getAttribute('.baseview .round', 'aria-label'), 'Sound on');
 await app.close();
 assert.deepEqual(errors, []);
 console.log('Programm startet, spielt und merkt sich den Stand');
