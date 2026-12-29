@@ -4,7 +4,7 @@ import { MISFIT, misfit } from '../core/boat.ts';
 import { cleanName, type Craft, design as planOf, kitName, lacking, wareName, NAME_MAX, ROCKETS, silhouette, STOCK } from '../core/blueprint.ts';
 import { regionById, type RegionId } from '../core/regions.ts';
 import { readShared, shareText } from '../core/share.ts';
-import { balanceOf, grounded, itemAt, legsOf, lengthOf, LINKS, missing, partsIn, piecesIn, report, stagesOf, statsOf, STARTER, verdict, type Design, type Issue, type Leg, type LinkId } from '../core/design.ts';
+import { balanceOf, grounded, itemAt, legsOf, lengthOf, LINKS, partsIn, piecesIn, report, stagesOf, statsOf, STARTER, verdict, type Design, type Issue, type Leg, type LinkId } from '../core/design.ts';
 import { ARMOR, punch } from '../core/damage.ts';
 import { hitsFor } from '../core/mission.ts';
 import {
@@ -129,7 +129,7 @@ export function createPanel(hooks: Hooks): Panel {
     return v && !list.some((i) => i.level === 'stop') ? [{ level: 'stop', spot: { section: v.section }, text: TITLES[v.cause] }, ...list] : list;
   };
   const check = space ? (d: Design) => rocketReport(d, site()) : advice;
-  const unfit = space ? (d: Design) => rocketMissing(d, site()) : missing;
+  const unfit = space ? (d: Design) => rocketMissing(d, site()) : grounded;
   let shelf: Shelf | 'kits' = 'nose';
   let wanted = '';
   /** Lack, Muster und Material für die ganze Rakete */
