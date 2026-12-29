@@ -3,7 +3,10 @@ import { fromLoadout, missing, parseDesign, STARTER, statsOf, type Design } from
 import { NAVY_ISSUE, type Interceptor } from './planes.ts';
 import { reachOf } from './watch.ts';
 import { METALS, PARTS, partById, type Metal, type PartId } from './parts.ts';
-import { DUTIES, FIRST_TWELVE, type DutyId } from './duties.ts';
+import { newRibbons, RANKS, rankOf, RIBBONS, type Rank, type Ribbon } from './career.ts';
+import { DUTIES, FIRST_TWELVE, type CraftId, type DutyId } from './duties.ts';
+import type { Mission } from './mission.ts';
+import { DAILY, daily, draft, idOf, parseOrder, reward, SLOTS, type Order, type Reach } from './orders.ts';
 import { earned, FIRSTS, implied, knows, paidFor, techOf, techOfMetal, watchScience, withNeeds, type Progress } from './research.ts';
 import { ageAll, parseSats, SPACE_FIRSTS, type Sat } from './satellites.ts';
 import { nextCost, parseRefits, type RefitId, type Refits } from './refit.ts';
@@ -48,6 +51,22 @@ export interface Save extends Progress {
   firsts: string[];
   /** beste Note je bestandener Wache, nach ihrem Namen */
   marks: Partial<Record<DutyId, number>>;
+  /** Befehle am Brett ('' = Platz frei) und wie viele schon ausgegeben wurden */
+  orders: string[];
+  orderNo: number;
+  /** Tagesbefehl: Datum, Befehl, erledigt */
+  daily: { day: string; id: string; done: boolean };
+  /** erfüllte Befehle und Tagesbefehle */
+  ordersDone: number;
+  dailies: number;
+  /** Treffer hintereinander, jetzt und die längste Serie */
+  streak: number;
+  best: number;
+  ribbons: string[];
+  /** Dienstgrad, der schon gefeiert ist */
+  rank: number;
+  /** alles, was wir versenkt oder abgeschossen haben, auch auf Wache */
+  kills: Partial<Record<CraftId, number>>;
   steering: Steering;
   sound: boolean;
 }
@@ -65,7 +84,8 @@ type Store = Pick<Storage, 'getItem' | 'setItem'>;
 export const FIRST_ROCKET: Design = planOf(ROCKETS[0]!.text);
 export const newSave = (): Save => ({
   version: 1, coins: 0, owned: PARTS.filter((p) => p.price === 0 && !p.space).map((p) => p.id),
-  metals: [], design: STARTER, sam: '', craft: 'Trainer', crafts: [], proto: STARTER, protoName: 'Prototype', rocket: FIRST_ROCKET, rocketName: ROCKETS[0]!.name, rockets: [], kits: [], rocketKits: [], sats: [], sites: ['cape'], site: 'cape', refits: {}, sunk: {}, target: 'dinghy', science: 0, tech: [], firsts: [], marks: {}, steering: 'finger', sound: true
+  metals: [], design: STARTER, sam: '', craft: 'Trainer', crafts: [], proto: STARTER, protoName: 'Prototype', rocket: FIRST_ROCKET, rocketName: ROCKETS[0]!.name, rockets: [], kits: [], rocketKits: [], sats: [], sites: ['cape'], site: 'cape', refits: {}, sunk: {}, target: 'dinghy', science: 0, tech: [], firsts: [], marks: {},
+  orders: [], orderNo: 0, daily: { day: '', id: '', done: false }, ordersDone: 0, dailies: 0, streak: 0, best: 0, ribbons: [], rank: 0, kills: {}, steering: 'finger', sound: true
 });
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -172,6 +192,22 @@ export function parseSave(text: string | null): Save {
   if (isSite(raw.site) && save.sites.includes(raw.site)) save.site = raw.site;
   save.refits = parseRefits(raw.refits);
   if (Array.isArray(raw.firsts)) save.firsts = [...FIRSTS, ...SPACE_FIRSTS].filter((f) => (raw.firsts as unknown[]).includes(f.id)).map((f) => f.id);
+  if (Array.isArray(raw.orders)) save.orders = raw.orders.slice(0, SLOTS).map((x) => (parseOrder(x) ? String(x) : ''));
+  for (const key of ['orderNo', 'ordersDone', 'dailies', 'streak', 'best'] as const) save[key] = count(raw[key]);
+  save.best = Math.max(save.best, save.streak);
+  const { day, id, done } = (raw.daily ?? {}) as Record<string, unknown>;
+  if (typeof day === 'string' && /^\d{4}-\d\d-\d\d$/.test(day) && parseOrder(id)) save.daily = { day, id: String(id), done: done === true };
+  const kills = (raw.kills ?? {}) as Record<string, unknown>;
+  for (const id of TROPHIES) {
+    const n = Math.max(count(kills[id]), id in save.sunk ? save.sunk[id as ShipId]! : 0);
+    if (n) save.kills[id] = n;
+  }
+  if (Array.isArray(raw.ribbons)) save.ribbons = RIBBONS.filter((r) => (raw.ribbons as unknown[]).includes(r.id)).map((r) => r.id);
+  // älterer Stand: Dienstgrad und Bänder gelten ohne Feier als schon verliehen
+  if (raw.rank === undefined) {
+    newRibbons(save.ribbons, save);
+    save.rank = rankOf(save);
+  } else save.rank = Math.min(RANKS.length - 1, count(raw.rank));
   if (raw.steering === 'tilt') save.steering = 'tilt';
   // ältere Spielstände kennen das Feld nicht: Ton an
   if (raw.sound === false) save.sound = false;
@@ -197,6 +233,65 @@ export function storeSave(store: Store, save: Save): boolean {
   } catch {
     return false;
   }
+}
+
+/** Was im Erkennungsbuch eine Seite hat: Kriegsschiffe, Frachter der Gegenseite und Angreifer aus der Luft */
+export const TROPHIES: readonly CraftId[] = [...SHIPS.map((s) => s.id), 'freighter', 'attack', 'bomber'];
+export function countKill(save: Pick<Save, 'kills'>, id: CraftId): void {
+  if (TROPHIES.includes(id)) save.kills[id] = (save.kills[id] ?? 0) + 1;
+}
+
+/** Woraus Befehle entstehen dürfen */
+export const openings = (save: Save): Reach => ({
+  tech: save.tech, science: save.science, ships: SHIPS.filter((s) => isUnlocked(save, s.id)).map((s) => s.id), duties: DUTIES.slice(0, openTo(save) + 1).map((d) => d.id)
+});
+/** Leere Plätze am Brett füllen, dazu der Befehl des Tages. Nur zwischen zwei Einsätzen, nie mittendrin. */
+export function postOrders(save: Save, day: string): void {
+  const reach = openings(save);
+  for (let slot = 0; slot < SLOTS; slot++) {
+    if (parseOrder(save.orders[slot])) continue;
+    const others = save.orders.flatMap((x, i) => (i === slot ? [] : parseOrder(x) ?? []));
+    save.orders[slot] = idOf(draft(slot, ++save.orderNo, reach, others));
+  }
+  if (save.daily.day !== day) save.daily = { day, id: idOf(daily(day, reach)), done: false };
+}
+/** anderen Befehl verlangen */
+export function swapOrder(save: Save, slot: number): void {
+  const old = save.orders[slot];
+  const others = save.orders.flatMap((x, i) => (i === slot ? [] : parseOrder(x) ?? []));
+  // nie gleich wieder derselbe
+  for (let i = 0; i < 6 && save.orders[slot] === old; i++) save.orders[slot] = idOf(draft(slot, ++save.orderNo, openings(save), others));
+}
+export interface Carried { order: Order; daily: boolean; coins: number; science: number }
+/** Erfüllte Befehle abhaken und die Forschungspunkte gutschreiben; die Coins verbucht, wer abrechnet */
+export function carryOut(save: Save, met: (o: Order) => boolean): Carried[] {
+  const out: Carried[] = [];
+  for (const [slot, id] of save.orders.entries()) {
+    const order = parseOrder(id);
+    if (!order || !met(order)) continue;
+    save.orders[slot] = '';
+    save.ordersDone++;
+    out.push({ order, daily: false, ...reward(order) });
+  }
+  const order = parseOrder(save.daily.id);
+  if (order && !save.daily.done && met(order)) {
+    save.daily.done = true;
+    save.dailies++;
+    const { coins, science } = reward(order);
+    out.push({ order, daily: true, coins: coins * DAILY, science: science * DAILY });
+  }
+  for (const c of out) save.science += c.science;
+  return out;
+}
+/** Nach dem Verbuchen: neue Bänder und eine Beförderung samt Antrittsgeld */
+export interface Honors { ribbons: Ribbon[]; rank: Rank | null }
+export function honors(save: Save, m?: Mission): Honors {
+  const ribbons = newRibbons(save.ribbons, save, m);
+  const now = rankOf(save);
+  if (now <= save.rank) return { ribbons, rank: null };
+  for (let i = save.rank + 1; i <= now; i++) save.coins += RANKS[i]!.pay;
+  save.rank = now;
+  return { ribbons, rank: RANKS[now]! };
 }
 
 /** Ein Schiff ist frei, sobald das kleinere davor einmal versenkt wurde. */
@@ -236,8 +331,8 @@ export function buyRefit(save: Save, id: RefitId): boolean {
 }
 
 /** Bestellung für einen Entwurf: was noch fehlt, was es kostet und das erste Projekt, das erst erforscht werden muss */
-export interface Order { parts: PartId[]; metals: Metal[]; price: number; tech: string | null }
-export function orderFor(save: Save, design: Design): Order {
+export interface Bill { parts: PartId[]; metals: Metal[]; price: number; tech: string | null }
+export function orderFor(save: Save, design: Design): Bill {
   const need = lacking(design, save);
   const parts = need.filter((id): id is PartId => !(id in METALS));
   const metals = need.filter((id): id is Metal => id in METALS);

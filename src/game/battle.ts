@@ -7,15 +7,15 @@ import { guardPay } from '../core/escort.ts';
 import { newBattery, refill, stepBattery, type Battery, type Sam } from '../core/sam.ts';
 import { newEmcon, radarOf, stepEmcon, type Emcon } from '../core/emcon.ts';
 import { newSmoke, SMOKE, stepSmoke, veiled, type Float, type Smoke } from '../core/smoke.ts';
-import { applyHit, award, fire, newMission, seep, SKIM, skimPay, type Mission } from '../core/mission.ts';
+import { applyHit, award, fire, newMission, seep, SKIM, skimPay, type Mission, type Shot } from '../core/mission.ts';
 import { aimPoint, BURST_GAP, copyDamage, lowOf, record, stepDamage, ZONE_NAMES, type Blow, type Damage, type Zone } from '../core/damage.ts';
 import { closeTape, mark, newTape, tapeStep, type Tape } from '../core/recorder.ts';
-import { legsOf, STARTER, type Design, type Leg } from '../core/design.ts';
+import { balanceOf, legsOf, STARTER, type Design, type Leg } from '../core/design.ts';
 import type { Telemetry } from '../core/research.ts';
 import { fooledBy, newLures, stepLures, type Lure, type Lures } from '../core/lures.ts';
 import { homing } from '../core/seeker.ts';
 import { PROXIMITY, type Stats } from '../core/parts.ts';
-import type { ShipDef } from '../core/ships.ts';
+import { gapTo, type ShipDef } from '../core/ships.ts';
 import type { Dress } from '../core/dress.ts';
 import { startTrack, stepTrack, type Track } from '../core/track.ts';
 import { waveHeight } from '../core/waves.ts';
@@ -353,6 +353,10 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
 
   /** womit und wie steil die Rakete einschlägt */
   const blow = (): Blow => ({ effect: stats.effect, dive: flight ? Math.asin(Math.max(-1, Math.min(1, -direction(flight).y))) : 0 });
+  /** wie nah die Rakete der Bordwand kam */
+  let closest = Infinity;
+  const log = (outcome: Shot['outcome'], zone: Zone | null = null, silenced = false) =>
+    mission?.shots.push({ outcome, zone, near: closest, mass: design ? balanceOf(design).mass : 0, seeker: !!stats.seek, low: skim >= SKIM.meters, silenced });
   const strike = (local: { x: number; y: number; z: number }) => {
     if (!ship || !def || !mission || !track) return;
     const at = new Vector3(local.x, local.y, local.z);
@@ -389,6 +393,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     const wider = across(sun + 0.6) > across(sun - 0.6);
     watch.angle = sun + (wider ? 0.6 : -0.6);
     blast = size;
+    log(down ? 'sunk' : 'hit', hit.zone);
     impact(down ? 'sunk' : 'hit', damage, hit.zone);
     frameWatch();
   };
@@ -414,6 +419,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     watch.angle = track ? Math.atan2(world.x - track.x, world.z - track.z) + 0.5 : 0;
     watch.radius = watchRadius(e.def, size, e.at.heading);
     watch.lift = watch.radius * 0.24 + 3;
+    log('guard', hit.zone, silenced || sunk);
     impact('guard', hit.damage, hit.zone, e);
   };
 
@@ -437,6 +443,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       const gap = Math.max(1, Math.hypot(v.x - track.x, v.z - track.z));
       watch.angle = Math.atan2(v.x - track.x, v.z - track.z) + Math.atan(t) + Math.asin(Math.min(1, (t * watch.radius) / (gap * Math.hypot(1, t))));
     }
+    log('miss');
     impact('miss', 0);
   };
 
@@ -454,6 +461,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     watch.radius = 44 + size * 2;
     watch.lift = at.y + watch.radius * 0.2;
     watch.angle = Math.atan2(at.x - track.x, at.z - track.z) + 0.22 * Math.min(1, halfWidth() * 1.5);
+    log(how);
     impact(how, 0);
   };
   /** Granaten eines Schiffs zeigen; jedes hat seine eigenen Geschütze */
@@ -699,6 +707,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     if (isFree(f)) {
       telemetry.speed = Math.max(telemetry.speed, f.speed);
       telemetry.flown = f.flown;
+      closest = Math.min(closest, gapTo(track, def, f.pos));
       if (f.pos.y < SKIM.height) skim += Math.hypot(f.pos.x - ax, f.pos.z - az);
     }
     if ((f.leg ?? 0) !== was) separate(f);
@@ -990,6 +999,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       broadside.reset();
       readout.silent = readout.wall = false;
       skim = 0;
+      closest = Infinity;
       readout.smoke = false;
       readout.sam = null;
       torn.x = torn.y = readout.torn = 0;

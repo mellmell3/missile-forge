@@ -46,7 +46,7 @@ test('Spielstand: speichern, laden, Kaputtes abfangen', () => {
   const box = new Map<string, string>();
   const store = { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => void box.set(k, v) };
   const save = newSave();
-  save.coins = 500; save.sunk.dinghy = 2; save.target = 'speedboat';
+  save.coins = 500; save.sunk.dinghy = 2; save.kills.dinghy = 2; save.target = 'speedboat';
   assert.equal(buy(save, 'nose-2'), false, 'erst forschen');
   save.tech = ['w2', 'p1'];
   assert.ok(buy(save, 'nose-2')); assert.equal(save.coins, 250);

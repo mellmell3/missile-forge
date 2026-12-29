@@ -47,3 +47,14 @@ export interface ShipPose {
   /** rotation.y; der Bug (lokal +X) zeigt nach (cos h, 0, -sin h) */
   heading: number;
 }
+
+/** Abstand zur Bordwand und zum Deck, grob als Kasten; 0 = berührt */
+export function gapTo(at: ShipPose, ship: Pick<ShipDef, 'length' | 'beam'>, p: { x: number; y: number; z: number }): number {
+  const dx = p.x - at.x;
+  const dz = p.z - at.z;
+  const c = Math.cos(at.heading);
+  const s = Math.sin(at.heading);
+  const along = Math.abs(dx * c - dz * s) - ship.length / 2;
+  const across = Math.abs(dx * s + dz * c) - ship.beam / 2;
+  return Math.hypot(Math.max(0, along), Math.max(0, across), Math.max(0, p.y - ship.length * 0.08 - 1));
+}

@@ -11,7 +11,7 @@ import {
 } from '../core/parts.ts';
 import { tooMuch, type JetDef } from '../core/jets.ts';
 import { affordable, knows, techOf, techOfMetal } from '../core/research.ts';
-import { buySite, isUnlocked, keep, type Order, type Save } from '../core/save.ts';
+import { buySite, isUnlocked, keep, type Bill, type Save } from '../core/save.ts';
 import { reachOf } from '../core/watch.ts';
 import { SITES, siteById, spinOf } from '../core/sites.ts';
 import { courseOf, figuresOf, goalOf, needFor, payloadOf, rocketMissing, rocketReport, SCALE, type Burn } from '../core/rocket.ts';
@@ -54,7 +54,7 @@ interface Hooks {
   /** Testflug mit dem, was gerade zu sehen ist, auf dieses alte Schiff */
   test(design: Design, ship: ShipDef): void;
   /** Versuchsbau: was für die echte Rakete noch fehlt, und Bestellung */
-  order(): Order;
+  order(): Bill;
   build(): void;
   workshop: Workshop;
   canvas: HTMLElement;

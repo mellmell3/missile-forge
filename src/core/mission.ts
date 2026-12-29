@@ -1,5 +1,20 @@
-import { newDamage, type Damage } from './damage.ts';
+import { newDamage, type Damage, type Zone } from './damage.ts';
 import type { ShipDef } from './ships.ts';
+
+/** Was aus einer Rakete geworden ist */
+export interface Shot {
+  outcome: 'hit' | 'sunk' | 'miss' | 'shot' | 'abort' | 'guard';
+  zone: Zone | null;
+  /** so nah kam sie an die Bordwand, in Metern */
+  near: number;
+  /** Startgewicht in kg */
+  mass: number;
+  seeker: boolean;
+  /** lange dicht über den Wellen geflogen */
+  low: boolean;
+  /** Begleitschiff ausser Gefecht gesetzt oder versenkt */
+  silenced: boolean;
+}
 
 export interface Mission {
   ship: ShipDef;
@@ -9,13 +24,15 @@ export interface Mission {
   dealt: number;
   /** wo es getroffen ist und was ausgefallen ist */
   damage: Damage;
+  /** jede Rakete, die am Ziel oder daneben war */
+  shots: Shot[];
   /** Zulagen: Tiefflug, ausgeschaltete Begleitschiffe */
   extra: Extra[];
 }
-export interface Extra { label: string; coins: number }
+export interface Extra { label: string; coins: number; /** erfüllter Befehl, eigene Zeile auf der Abrechnung */ order?: true }
 export interface Payout { ship: number; hits: number; spare: number; extra: readonly Extra[]; total: number }
 
-export const newMission = (ship: ShipDef): Mission => ({ ship, hp: ship.hp, left: ship.missiles, hits: 0, dealt: 0, damage: newDamage(), extra: [] });
+export const newMission = (ship: ShipDef): Mission => ({ ship, hp: ship.hp, left: ship.missiles, hits: 0, dealt: 0, damage: newDamage(), shots: [], extra: [] });
 
 export function fire(m: Mission): boolean {
   if (m.left <= 0 || m.hp <= 0) return false;
@@ -63,4 +80,36 @@ export function payout(m: Mission): Payout {
   const hits = Math.round((m.ship.reward * 0.3 * m.dealt) / m.ship.hp);
   const spare = sunk ? Math.round(m.ship.reward * 0.15 * m.left) : 0;
   return { ship, hits, spare, extra: m.extra, total: ship + hits + spare + m.extra.reduce((n, e) => n + e.coins, 0) };
+}
+
+/** Volltreffer: Räume, die weh tun */
+const VITAL: readonly (Zone | null)[] = ['magazine', 'bridge', 'engine'];
+/** Bis so weit neben der Bordwand gibt ein Fehlschuss noch etwas */
+export const CLOSE = 60;
+/** ab so vielen Treffern hintereinander gibt es eine Zulage */
+export const STREAK = 3;
+const tens = (n: number): number => Math.round(n / 10) * 10;
+/** Treffer hintereinander nach diesem Einsatz, und wie viele davon über der Schwelle lagen */
+export function streakOver(shots: readonly Shot[], before: number): { now: number; best: number; paid: number } {
+  let now = before;
+  let best = before;
+  let paid = 0;
+  for (const { outcome } of shots) {
+    now = outcome === 'hit' || outcome === 'sunk' || outcome === 'guard' ? now + 1 : 0;
+    best = Math.max(best, now);
+    if (now >= STREAK) paid++;
+  }
+  return { now, best, paid };
+}
+/** Zulagen am Ende des Einsatzes: Volltreffer, Serie, knapp daneben */
+export function bonuses(m: Mission, before: number): Extra[] {
+  const { reward } = m.ship;
+  const vital = m.shots.filter((s) => VITAL.includes(s.zone) && s.outcome !== 'guard').length;
+  const { now, best, paid } = streakOver(m.shots, before);
+  const near = m.shots.reduce((n, s) => n + (s.outcome === 'miss' ? Math.max(0, 1 - s.near / CLOSE) : 0), 0);
+  return [
+    { label: vital > 1 ? `${vital} direct hits` : 'Direct hit', coins: tens(vital * reward * 0.03) },
+    { label: `${Math.max(now, best)} hits in a row`, coins: tens(paid * reward * 0.02) },
+    { label: 'Near miss', coins: tens(near * reward * 0.03) }
+  ].filter((e) => e.coins > 0);
 }
