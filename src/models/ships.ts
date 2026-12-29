@@ -16,11 +16,12 @@ import { dinghy, speedboat } from './ship-small.ts';
 import { trawler } from './ship-trawler.ts';
 import { freighter } from './ship-freighter.ts';
 import { carrier, cruiser } from './ship-capital.ts';
+import { battleship } from './ship-battleship.ts';
 import { corvette, frigate, patrol } from './ship-navy.ts';
 import { raft } from './ship-raft.ts';
 import { banner, dressUp } from './ship-dress.ts';
 
-const MODELS: Record<ShipId, () => ShipModel> = { dinghy, speedboat, trawler, patrol, corvette, frigate, cruiser, carrier, freighter, raft };
+const MODELS: Record<ShipId, () => ShipModel> = { dinghy, speedboat, trawler, patrol, corvette, frigate, cruiser, carrier, battleship, freighter, raft };
 
 interface Fire {
   emitter: Emitter;

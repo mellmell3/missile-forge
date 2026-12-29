@@ -44,10 +44,13 @@ export const TECHS: readonly Tech[] = [
   t('w2', 1950, 'Ogive Nose', 16, 'w0 p1', 'Slim noses cut the air instead of pushing it.', { parts: ['nose-2'] }),
   t('w3', 1961, 'Heavy Blast', 34, 'w2 p3', 'For ships that shrug off the small stuff.', { parts: ['nose-3', 'charge-2'] }),
   t('w4', 1965, 'Spike Nose', 40, 'w2', 'Borrowed from supersonic test aircraft.', { parts: ['nose-5'] }),
+  t('w10', 1966, 'Radar Hunter', 46, 'w2', 'Listens for enemy radar and flies straight down the beam.', { parts: ['nose-9'] }),
   t('w5', 1968, 'Wound Casing', 48, 'w3', 'Steel wire around the biggest charge yet.', { parts: ['charge-3'] }),
+  t('w11', 1971, 'Submunitions', 56, 'w3', 'Many small bangs instead of one big one.', { parts: ['nose-10'] }),
   t('w6', 1978, 'Penetrator', 66, 'w3 w4', 'Goes through the hull first, then goes off.', { parts: ['nose-6'] }),
   t('w7', 1985, 'Capital Ship Warhead', 84, 'w5 p4', 'Built for frigates and anything bigger.', { parts: ['nose-4'] }),
   t('w8', 1997, 'Tandem Charge', 100, 'w6', 'Two warheads, a fraction of a second apart.', { parts: ['nose-7'] }),
+  t('w12', 2012, 'Microwave Head', 118, 'w8', 'Burns out circuits, not people.', { parts: ['nose-11'] }),
   t('w9', 2014, 'Faceted Warhead', 130, 'w8', 'Half the weight of the old heads, nearly the same punch.', { parts: ['nose-8'] }),
 
   t('a0', 1944, 'Riveted Airframe', 0, '', 'Aluminum tube, rivets and a fuel tank.', { parts: ['body-1', 'ballast-1'] }),
@@ -192,8 +195,8 @@ export function implied(owned: readonly PartId[], metals: readonly Metal[], desi
 // ───────────── Forschungspunkte ─────────────
 
 /** Erstes Versenken bringt viel, danach noch ein wenig */
-const FIRST: Record<ShipId, number> = { dinghy: 14, speedboat: 20, trawler: 28, patrol: 44, corvette: 66, frigate: 100, cruiser: 150, carrier: 230, freighter: 0, raft: 0 };
-const AGAIN: Record<ShipId, number> = { dinghy: 4, speedboat: 6, trawler: 8, patrol: 15, corvette: 26, frigate: 42, cruiser: 60, carrier: 90, freighter: 0, raft: 0 };
+const FIRST: Record<ShipId, number> = { dinghy: 14, speedboat: 20, trawler: 28, patrol: 44, corvette: 66, frigate: 100, cruiser: 150, carrier: 230, battleship: 320, freighter: 0, raft: 0 };
+const AGAIN: Record<ShipId, number> = { dinghy: 4, speedboat: 6, trawler: 8, patrol: 15, corvette: 26, frigate: 42, cruiser: 60, carrier: 90, battleship: 120, freighter: 0, raft: 0 };
 /** part = Anteil des Schadens; auch ein Fehlschuss lehrt etwas */
 export const sortieScience = (ship: ShipId, sunkBefore: number, part: number, shots: number): number =>
   part >= 1 ? (sunkBefore ? AGAIN[ship] : FIRST[ship]) : Math.round(AGAIN[ship] * 0.6 * part) + Math.min(3, shots);

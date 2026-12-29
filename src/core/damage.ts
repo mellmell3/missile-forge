@@ -3,7 +3,7 @@
  * Brücke und Geschütze fallen aus. Nur Schüsse von Hand treffen Zonen; alles erfundene Spielwerte.
  */
 import { GUNS } from './flak.ts';
-import { DELAY, PROXIMITY } from './parts.ts';
+import { DELAY, PROXIMITY, type Effect } from './parts.ts';
 import { shipById, type ShipId } from './ships.ts';
 
 export type Zone = 'engine' | 'magazine' | 'bridge' | 'gun' | 'waterline' | 'hull';
@@ -24,6 +24,7 @@ const PLANS: Partial<Record<ShipId, Plan>> = {
   frigate: { engine: area(-34, -14, -1, 6.5), magazine: area(38, 47, -1, 8), bridge: area(17, 32, 11, 20) },
   cruiser: { engine: area(-34, -4, -1, 7), magazine: area(56, 66, -1, 9), bridge: area(24, 43, 15.5, 25) },
   carrier: { engine: area(-62, -20, -1, 8), magazine: area(62, 86, -1, 9), bridge: area(-20, 6, 26, 40) },
+  battleship: { engine: area(-46, -4, -1, 10), magazine: area(44, 84, -1, 10), bridge: area(10, 34, 19, 38) },
   freighter: { engine: area(-22.8, 2.6, -1, 12), bridge: area(-10, 3, 15, 30) },
   raft: {}
 };
@@ -34,12 +35,34 @@ const FLOODS = 25;
 /** bis zu dieser Höhe reisst ein Treffer den Rumpf unter Wasser auf */
 export const lowOf = (length: number): number => 1.2 + length * 0.009;
 
+/** Panzerung: Gürtel an der Seite, dünneres Deck, oben kaum etwas. Zahlen = Anteil des Schadens, der durchkommt */
+export const ARMOR: Partial<Record<ShipId, { x0: number; x1: number; top: number; belt: number; deck: number; above: number }>> = {
+  battleship: { x0: -88, x1: 92, top: 11, belt: 0.4, deck: 0.9, above: 0.75 }
+};
+/** so steil von oben (rad) trifft man das Deck statt den Gürtel */
+export const STEEP = 0.5;
+/** wie sie einschlägt: Spitze und Winkel nach unten */
+export interface Blow { effect?: Effect | undefined; dive?: number }
+export function armorForce(id: ShipId, at: { x: number; y: number }, fuze = 0, { effect, dive = 0 }: Blow = {}): number {
+  const a = ARMOR[id];
+  if (!a) return 1;
+  if (effect === 'cluster') return 0.35;
+  if (effect === 'pierce') return 1;
+  if (dive >= STEEP) return a.deck;
+  if (at.y > a.top || at.x < a.x0 || at.x > a.x1) return a.above;
+  return a.belt * (fuze === DELAY ? 1.5 : 1);
+}
+/** Sekunden ohne Strom an Deck nach einem Mikrowellenstoss, ohne Feuerleitung nach Streuladungen */
+export const STUN = 75;
+const DAZED = 40;
+
 /** so viele Meter weiter weg zündet der Abstandszünder */
 export const BURST_GAP = 6;
 /** Stärke je nach Zünder und Schiff */
 export const fuzeForce = (fuze: number | undefined, length: number): number => (fuze === PROXIMITY ? 0.7 : fuze === DELAY ? (length < FLOODS ? 0.6 : 1.15) : 1);
 /** Schaden eines Treffers an diesem Schiff, ohne Zuschlag für die Zone */
-export const punch = (stats: { damage: number; fuze?: number }, ship: { length: number }): number => stats.damage * fuzeForce(stats.fuze, ship.length);
+export const punch = (stats: { damage: number; fuze?: number; effect?: Effect }, ship: { id?: ShipId; length: number }): number =>
+  stats.damage * fuzeForce(stats.fuze, ship.length) * (ship.id ? armorForce(ship.id, { x: 0, y: ship.length * 0.03 + 1.5 }, stats.fuze, stats) : 1);
 /** Stelle am Schiff, auf die ein Suchkopf hält: x nach vorn, y über Wasser */
 export function aimPoint(id: ShipId, aim = 0): { x: number; y: number } {
   const { length } = shipById(id);
@@ -60,8 +83,12 @@ export interface Damage {
   blind: number;
   /** ausgefallene Geschütze, Nummer wie in GUNS */
   dead: number[];
+  /** Radar zerstört: Geschütze zielen von Auge, keine Abfangraketen mehr */
+  dark: boolean;
+  /** Sekunden, in denen an Bord gar nichts geht */
+  stun: number;
 }
-export const newDamage = (): Damage => ({ hits: [], flood: 0, way: 1, blind: 0, dead: [] });
+export const newDamage = (): Damage => ({ hits: [], flood: 0, way: 1, blind: 0, dead: [], dark: false, stun: 0 });
 export const copyDamage = (d: Damage): Damage => ({ ...d, hits: d.hits.map((h) => ({ ...h })), dead: [...d.dead] });
 
 const inside = (a: Area | undefined, x: number, y: number): boolean => !!a && x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1;
@@ -87,15 +114,25 @@ export function zoneAt(id: ShipId, x: number, y: number): Zone {
 }
 
 /** Treffer eintragen; gibt den Schaden samt Zuschlag zurück */
-export function record(d: Damage, id: ShipId, at: { x: number; y: number; z: number }, damage: number, fuze = 0): ZoneHit {
+export function record(d: Damage, id: ShipId, at: { x: number; y: number; z: number }, damage: number, fuze = 0, blow: Blow = {}): ZoneHit {
   const { hp, length } = shipById(id);
   let zone = zoneAt(id, at.x, at.y);
   // durchs Deck in die Räume darunter
   if (fuze === DELAY && zone === 'hull') zone = zoneAt(id, at.x, at.y - 1 - length * 0.04);
+  const thick = armorForce(id, at, fuze, blow);
+  const { effect } = blow;
+  if (effect === 'pulse') d.stun = STUN;
+  if (effect === 'hunt' && GUNS[id]) d.dark = true;
   // Splitter kommen nicht unter Deck
-  if (fuze === PROXIMITY && zone !== 'bridge' && zone !== 'gun') zone = 'hull';
-  const hit: ZoneHit = { x: at.x, y: at.y, z: at.z, zone, damage: damage * FORCE[zone] * fuzeForce(fuze, length) };
+  if ((fuze === PROXIMITY || effect === 'cluster') && zone !== 'bridge' && zone !== 'gun') zone = 'hull';
+  const hit: ZoneHit = { x: at.x, y: at.y, z: at.z, zone, damage: damage * FORCE[zone] * fuzeForce(fuze, length) * thick };
   d.hits.push(hit);
+  if (effect === 'cluster') {
+    // Teppich über das Deck: leichte Geschütze, Antennen und Fenster, aber kaum der Rumpf
+    for (const [i, g] of (GUNS[id] ?? []).entries()) if (Math.abs(g.x - at.x) < 9 + length * 0.17 && !d.dead.includes(i)) d.dead.push(i);
+    d.blind = Math.max(d.blind, DAZED);
+    return hit;
+  }
   if (fuze === PROXIMITY) {
     // was an Deck steht, bekommt es ab: Geschütze in der Nähe und die Leute auf der Brücke
     for (const [i, g] of (GUNS[id] ?? []).entries()) if (Math.abs(g.x - at.x) < 5 + length * 0.06 && !d.dead.includes(i)) d.dead.push(i);
@@ -110,12 +147,13 @@ export function record(d: Damage, id: ShipId, at: { x: number; y: number; z: num
     if (!d.dead.includes(i)) d.dead.push(i);
   }
   // Maschinenraum und Munition liegen tief: dort kommt auch Wasser herein
-  if (length >= FLOODS && at.y < lowOf(length)) d.flood += Math.min(hp * 0.2, damage * 0.4) * (fuze === DELAY ? 1.4 : 1) * (zone === 'waterline' ? 1 : 0.5);
+  if (length >= FLOODS && at.y < lowOf(length)) d.flood += Math.min(hp * 0.2, damage * 0.4) * thick * (fuze === DELAY ? 1.4 : 1) * (zone === 'waterline' ? 1 : 0.5);
   return hit;
 }
 /** Die Zeit läuft: Wasser dringt ein, die Mannschaft flickt. Gibt die verlorenen Lebenspunkte zurück. */
 export function stepDamage(d: Damage, id: ShipId, dt: number): number {
   d.blind = Math.max(0, d.blind - dt);
+  d.stun = Math.max(0, d.stun - dt);
   // die Maschine kommt zum Teil wieder in Gang
   if (d.way < 0.75) d.way = Math.min(0.75, d.way + dt * 0.006);
   if (d.flood <= 0) return 0;

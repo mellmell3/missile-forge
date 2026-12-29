@@ -7,13 +7,13 @@ import {
 } from './ship-kit.ts';
 import { GREEN, RED, WARM, WHITE, type ShipModel } from './ship-types.ts';
 
-const bilge = (mid: number) => (t: number, s: number): number => {
+export const bilge = (mid: number) => (t: number, s: number): number => {
   const n = 1.3 + mid * smooth(0, 0.28, s) * smooth(1, 0.5, s);
   return (1 - (1 - t) ** n) ** (1 / n);
 };
-const range = (from: number, to: number, count: number): number[] => Array.from({ length: count }, (_, i) => mix(from, to, i / Math.max(1, count - 1)));
+export const range = (from: number, to: number, count: number): number[] => Array.from({ length: count }, (_, i) => mix(from, to, i / Math.max(1, count - 1)));
 /** Gitterantenne: gewölbtes Feld aus Stäben, dreht um den Ursprung */
-function sail(b: Builder, wide: number, tall: number): void {
+export function sail(b: Builder, wide: number, tall: number): void {
   b.paint(0x5b6468, STEEL).cyl([0, -1.6, 0], [0, 0, 0], 0.42, 0.36, 16);
   b.soft(-0.2, -0.3, 0, 1.3, 0.7, 1.5, 0.1, 2);
   const at = (u: number, v: number): V3 => [0.9 - 1.5 * u * u, 0.4 + v * tall, (u * wide) / 2];

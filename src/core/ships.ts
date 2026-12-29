@@ -1,5 +1,5 @@
 /** Die Ziele, vom kleinsten zum grössten; dazu Schiffe, die nur auf dem Radar vorkommen. */
-export type ShipId = 'dinghy' | 'speedboat' | 'trawler' | 'patrol' | 'corvette' | 'frigate' | 'cruiser' | 'carrier' | 'freighter' | 'raft';
+export type ShipId = 'dinghy' | 'speedboat' | 'trawler' | 'patrol' | 'corvette' | 'frigate' | 'cruiser' | 'carrier' | 'battleship' | 'freighter' | 'raft';
 
 export interface ShipDef {
   id: ShipId;
@@ -26,7 +26,8 @@ export const SHIPS: readonly ShipDef[] = [
   { id: 'corvette', name: 'Corvette', length: 92, beam: 12.5, hp: 700, distance: 2600, speed: 11, weave: 0.08, reward: 1200, missiles: 4 },
   { id: 'frigate', name: 'Frigate', length: 142, beam: 17, hp: 1200, distance: 3100, speed: 10, weave: 0.05, reward: 2400, missiles: 4 },
   { id: 'cruiser', name: 'Cruiser', length: 186, beam: 20.8, hp: 1700, distance: 3200, speed: 10, weave: 0.04, reward: 4200, missiles: 6 },
-  { id: 'carrier', name: 'Carrier', length: 302, beam: 68, hp: 2500, distance: 3500, speed: 9, weave: 0.02, reward: 8000, missiles: 8 }
+  { id: 'carrier', name: 'Carrier', length: 302, beam: 68, hp: 2500, distance: 3500, speed: 9, weave: 0.02, reward: 8000, missiles: 8 },
+  { id: 'battleship', name: 'Battleship', length: 264, beam: 33, hp: 3200, distance: 3600, speed: 9, weave: 0.03, reward: 14000, missiles: 9 }
 ];
 
 /** Handelsschiffe: kein Ziel in der Werkstatt, aber auf der Fahrstrasse und im Konvoi */
