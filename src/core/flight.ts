@@ -67,10 +67,10 @@ export const flipOf = (f: Flight): number => (f.loose ? 3.4 * f.loose.since ** 1
 /** Eigener Antrieb zündet erst nach dem Abwurf oder der Startstufe; vorher lenkt sie kaum */
 export const isFree = (f: Flight): boolean => f.phase === 'burn' || f.phase === 'empty';
 
-/** Vom Startgerät bei 0/0 in Richtung yaw */
-export function launchFromRamp(yaw: number): Flight {
+/** Vom Startgerät bei 0/0 in Richtung yaw; sink = so viel tiefer als auf dem Zerstörer */
+export function launchFromRamp(yaw: number, sink = 0): Flight {
   return {
-    pos: { x: 0, y: RAMP.height, z: 0 },
+    pos: { x: 0, y: RAMP.height - sink, z: 0 },
     yaw, pitch: RAMP.pitch, roll: 0, yawRate: 0, pitchRate: 0,
     speed: 6, fall: 0, time: 0, flown: 0, phase: 'boost'
   };

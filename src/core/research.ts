@@ -67,6 +67,7 @@ export const TECHS: readonly Tech[] = [
   t('f1', 1949, 'Swept Surfaces', 14, 'f0', 'Delta wings and wider fins from the jet designers.', { parts: ['fin-2', 'wing-2'] }),
   t('f2', 1958, 'Cross Wings', 26, 'f1', 'Big wings for hard turns.', { parts: ['wing-3'] }),
   t('f7', 1954, 'Air Brakes', 20, 'f1', 'Perforated flaps from old dive bombers. Slow down, turn tighter.', { parts: ['brake-1'] }),
+  t('f8', 1955, 'Folding Fins', 18, 'f1', 'Lie flat along the hull. They fit the hangar of a submarine.', { parts: ['fin-5'] }),
   t('f3', 1966, 'Ring Wing', 36, 'f2', 'A wing without tips.', { parts: ['wing-4'] }),
   t('f4', 1972, 'Grid Fins', 52, 'f2', 'Lattice fins bite even at odd angles.', { parts: ['fin-3', 'rcs-1'] }),
   t('f5', 1980, 'Folding Wings', 68, 'f3', 'Wings that open after release.', { parts: ['wing-5'] }),

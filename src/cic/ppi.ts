@@ -162,6 +162,14 @@ void main() {
       ctx.setLineDash([]);
       put({ lines: [[-16, 14, 0, -16, 16, 14, -16, 14], [-22, 22, 22, 22]], length: 999, width: 1, thick: 4.5 }, half + px(pad.at.x), half + px(pad.at.z), 'white');
     }
+    if (s.pad === 'sub' || s.boat.state !== 'deep') {
+      // eigenes Boot: getaucht als Bogen nach unten, aufgetaucht mit Turm
+      ctx.setLineDash([]);
+      const [x, y] = [half + px(s.boat.at.x), half + px(s.boat.at.z)];
+      const hull = Array.from({ length: 13 }, (_, i) => [-22 * Math.cos((i / 12) * Math.PI), 4 + 20 * Math.sin((i / 12) * Math.PI)]).flat();
+      put({ lines: s.boat.state === 'up' ? [[...hull, -22, 4], [-7, 4, -7, -10, 7, -10, 7, 4]] : [hull], length: 999, width: 1, thick: 4.5 }, x, y, 'white');
+      if (s.boat.state !== 'up') put(ring(3, 2, 4, 1), x, y + 5, 'white');
+    }
     const { jet } = s.hangar;
     if (jet) {
       const goal = jet.state === 'home' ? null : s.contacts.find((c) => c.id === jet.id)?.mark;

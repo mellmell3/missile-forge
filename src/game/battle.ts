@@ -29,6 +29,7 @@ import { stepSwim, SWIM, type Swim } from '../core/swim.ts';
 import { createBooster, type Booster } from '../models/booster.ts';
 import { createMissile, jutOf } from '../models/missiles.ts';
 import type { Refits } from '../core/refit.ts';
+import { createOwnBoat } from '../models/own-boat.ts';
 import { createOwnShip, type OwnShip } from '../models/own-ship.ts';
 import { createShoreBattery } from '../models/shore-battery.ts';
 import { dropFrom, type PadId } from '../core/pads.ts';
@@ -301,7 +302,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
   let post: Post | null = null;
   /** eigenes Schiff oder Küstenbatterie: was gerade steht, und das andere bleibt fertig liegen */
   let own: OwnShip | null = null;
-  const bases = new Map<'ship' | 'coast', { site: OwnShip; key: string }>();
+  const bases = new Map<'ship' | 'coast' | 'sub', { site: OwnShip; key: string }>();
   /** Die Rakete startet von einer Schiene, nicht vom Flugzeug */
   let rail = false;
   let booster: Booster | null = null;
@@ -1180,8 +1181,8 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
 
   /** Schiff oder Küste aufstellen; nach einem Umbau in der Werft entsteht das Schiff neu */
   const baseFor = (from: Post): OwnShip => {
-    const kind = from.pad === 'coast' ? 'coast' : 'ship';
-    const key = kind === 'coast' ? '' : JSON.stringify(from.refits ?? {});
+    const kind = from.pad === 'coast' || from.pad === 'sub' ? from.pad : 'ship';
+    const key = kind !== 'ship' ? '' : JSON.stringify(from.refits ?? {});
     let base = bases.get(kind);
     if (base && base.key !== key) {
       scene.remove(base.site.group);
@@ -1189,7 +1190,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
       base = undefined;
     }
     if (!base) {
-      base = { site: kind === 'coast' ? createShoreBattery() : createOwnShip(from.refits), key };
+      base = { site: kind === 'coast' ? createShoreBattery() : kind === 'sub' ? createOwnBoat() : createOwnShip(from.refits), key };
       bases.set(kind, base);
       scene.add(base.site.group);
     }
@@ -1200,12 +1201,12 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
   const shootFromDeck = (parts: Design, site: OwnShip, course: Track): boolean => {
     const eta = LOAD + Math.hypot(course.x, course.z) / Math.max(60, reach / legs.reduce((n, l) => n + l.range / Math.max(1, l.speed), 0));
     bearing = Math.atan2(-(course.x + Math.cos(course.heading) * course.speed * eta), -(course.z - Math.sin(course.heading) * course.speed * eta));
-    flight = launchFromRamp(bearing);
+    flight = launchFromRamp(bearing, site.sink);
     carry = LOAD;
     site.warn(true);
     noise('horn', v.set(0, 5, 0));
     swing = { from: 0, time: carry, hold: 0.25 };
-    releaseAt.set(0, RAMP.height, 0);
+    releaseAt.set(0, RAMP.height - (site.sink ?? 0), 0);
     const rocket = createMissile(parts);
     missile = rocket;
     jut = jutOf(parts);

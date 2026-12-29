@@ -1799,6 +1799,31 @@ const FINS: Record<Exclude<FinId, 'strap-1' | 'strap-2' | 'strap-3' | 'vane-1' |
       b.box(0, R + 0.03, 0.01, 0.04, 0.026, 0.1, IRON, 0.006);
     }
   },
+  // Klappruder: liegen flach nach hinten am Rumpf, bis die Rakete unterwegs ist
+  'fin-5': {
+    hinge: [R + 0.04, 0.0],
+    fixed: (b, y, ring) => {
+      const skin = WING_TONES.klein;
+      const long = y(0.5) - R;
+      hoop(b, skin, R, -0.05, 0.13, 0.009);
+      hoop(b, IRON, R, long + 0.03, 0.03, 0.009);
+      ring(() => {
+        // Mulde, Gelenkbock und Feder
+        b.box(0, R + 0.002, long / 2 + 0.02, 0.075, 0.02, long + 0.03, skin, 0.006);
+        b.box(0, R + 0.0125, long / 2 + 0.04, 0.034, 0.003, long - 0.06, VOID, 0.001);
+        for (const x of [-0.03, 0.03]) {
+          b.box(x, R + 0.032, 0, 0.018, 0.06, 0.13, IRON, 0.006);
+          b.at(new Matrix4().makeRotationZ(x > 0 ? -Math.PI / 2 : Math.PI / 2).setPosition(x + Math.sign(x) * 0.009, R + 0.04, 0), () => b.bolt(0, 0, 0, 0.014));
+        }
+      });
+    },
+    blade: (b, y) => {
+      const y0 = R + 0.04;
+      const top = y(0.5);
+      b.fin([[y0 - 0.022, -0.075, 0.05, 0.028], [y0 + 0.07, -0.11, 0.075, 0.024], [top, -0.06, 0.06, 0.012]], paint(0x4a5256, 0.5, 0.2), 0.04, 0.03);
+      b.box(0, y0 + 0.002, -0.005, 0.036, 0.045, 0.12, IRON, 0.007);
+    }
+  },
   'fin-3': {
     fixed: (b, y, ring) => {
       hoop(b, WING_TONES.kreuz, R, 0, 0.2, 0.01);

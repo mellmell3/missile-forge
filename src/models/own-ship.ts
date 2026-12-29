@@ -17,6 +17,8 @@ import { GREEN, RED, WARM, WHITE } from './ship-types.ts';
 
 export interface OwnShip {
   group: Group;
+  /** So viel tiefer als auf dem Zerstörer liegt das Startgerät */
+  sink?: number;
   /** Startgerät in diese Richtung schwenken; side = Winkel vom Bug zum Ziel, Steuerbord positiv. Ohne Angabe liegt es querab */
   aim(yaw: number, side?: number): void;
   /** Warnlicht am Startgerät: dreht sich, bis die Rakete weg ist */
@@ -32,10 +34,11 @@ export interface OwnShip {
 const LENGTH = 118;
 /** Achterdeck über dem Wasser; das Heck der längsten Rakete kommt bis 4.4 m herunter */
 const DECK = 3.7;
+export const RIG_DECK = DECK;
 /** Ort des Startgeräts im Schiffsraum */
 const AFT = -42;
 /** Winkel zwischen Bug und Ziel: etwas vorlicher als querab */
-const BEAM = 1.45;
+export const BEAM = 1.45;
 
 const GREY = 0x6f7a80;
 const TRIM = { rough: 0.55, wear: 0.7, rust: 0.14 } as const;
@@ -391,7 +394,7 @@ export interface Rig {
   update(time: number, dt: number): void;
   dispose(): void;
 }
-export function createRig(solid: (b: Builder) => Mesh, under?: (b: Builder) => void, paint?: number): Rig {
+export function createRig(solid: (b: Builder) => Mesh, under?: (b: Builder) => void, paint?: number, light: readonly [number, number] = [2.5, 2.1]): Rig {
   const mount = new Group();
   const machine = launcher(paint);
   under?.(machine);
@@ -403,7 +406,7 @@ export function createRig(solid: (b: Builder) => Mesh, under?: (b: Builder) => v
 
   // Rundumleuchte auf einem Rohr neben dem Startgerät
   const beacon = new Group();
-  beacon.position.set(2.5, DECK, 2.1);
+  beacon.position.set(light[0], DECK, light[1]);
   const post = new Mesh(new CylinderGeometry(0.05, 0.07, 1.5, 10), new MeshStandardMaterial({ color: 0x5a656a, roughness: 0.6, metalness: 0.3 }));
   post.position.y = 0.75;
   const glass = new Mesh(new SphereGeometry(0.15, 18, 12), new MeshBasicMaterial({ color: 0x3a1c06 }));

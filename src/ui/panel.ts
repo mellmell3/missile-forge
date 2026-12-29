@@ -1,5 +1,6 @@
 /** Werkstatt am Computer: links das Regal, rechts Werte und Stufen, unten Werkzeuge, dazwischen die Rakete. */
 import type { Workshop } from '../contracts.ts';
+import { MISFIT, misfit } from '../core/boat.ts';
 import { cleanName, type Craft, design as planOf, kitName, lacking, wareName, NAME_MAX, ROCKETS, silhouette, STOCK } from '../core/blueprint.ts';
 import { regionById, type RegionId } from '../core/regions.ts';
 import { readShared, shareText } from '../core/share.ts';
@@ -902,6 +903,7 @@ export function createPanel(hooks: Hooks): Panel {
         h('strong', null, duty.title),
         h('small', null, h('span', { class: reach < duty.range ? 'far' : '' }, `${range(reach)} of ${range(duty.range)} yd`)),
         h('small', null, h('span', { class: hits > duty.hits ? 'far' : '' }, Number.isFinite(hits) ? `${duty.ship.name}: ${hits} hit${hits === 1 ? '' : 's'}, max ${duty.hits}`  : 'No warhead')),
+        duty.pad === 'sub' && !!misfit(builder.shown) && h('small', null, h('span.far', null, MISFIT[misfit(builder.shown)!])),
         duty.pad === 'hangar' && !!tooMuch(hooks.carrier(), builder.shown) && h('small', null, h('span.far', null, `Too much for the ${hooks.carrier().name}`))), h('span'));
       start.disabled = !!lack;
       start.textContent = lack ?? 'Back to CIC';

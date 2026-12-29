@@ -172,7 +172,7 @@ export function drawOrder(s: Sheet, w: Watch, level: number, fit: Fit, sats: rea
   const end = String((d.start + 4) % 24).padStart(2, '0');
   s.type(`WATCH: ${String(d.start).padStart(2, '0')}00-${end}00  "${d.name.toUpperCase()}"`, x, 328, 28, INK, true);
   let y = 400;
-  const load = `${d.missiles} missiles on the rail, ${w.hangar.left ? `${w.hangar.left} in the hangar, ` : ''}${w.coast.left} on the coast, ${d.sams ? `${d.sams} interceptors, ` : ''}${d.torps ? `${d.torps} rocket torpedoes, ` : ''}${d.chaff} ${d.torps ? 'decoys' : 'chaff'}${w.strikes ? `, ${w.strikes} air strike${w.strikes > 1 ? 's' : ''}` : ''}.${sky.pass && ` Overhead: ${sky.pass}.`}${sky.stay && ` On station: ${sky.stay}.`}`;
+  const load = `${d.missiles} missiles on the rail, ${w.hangar.left ? `${w.hangar.left} in the hangar, ` : ''}${w.coast.left} on the coast, ${w.boat.left ? `${w.boat.left} on the boat, ` : ''}${d.sams ? `${d.sams} interceptors, ` : ''}${d.torps ? `${d.torps} rocket torpedoes, ` : ''}${d.chaff} ${d.torps ? 'decoys' : 'chaff'}${w.strikes ? `, ${w.strikes} air strike${w.strikes > 1 ? 's' : ''}` : ''}.${sky.pass && ` Overhead: ${sky.pass}.`}${sky.stay && ` On station: ${sky.stay}.`}`;
   // viel Text: kleiner schreiben, damit unten Platz für die Unterschrift bleibt
   const back = w.guest && ` The ${shipById(w.guest.ship).name.toLowerCase()} from “${w.guest.from}” got away. Expect her.`;
   const texts = [d.brief[0]! + (back ?? ''), d.brief[1]!, d.roe + (w.overhead ? ` Soviet satellite overhead at ${clock(w, w.overhead.rise)}. Radar off until it is gone.` : ''), load];
@@ -197,7 +197,8 @@ export function drawOrder(s: Sheet, w: Watch, level: number, fit: Fit, sats: rea
     s.hand(script(own, 27, y, 230), s.w - x - 210, y - 25, ok ? GREEN : RED);
     y += 58;
   };
-  check(fit.far, `REACH ${range(fit.need)} YD${w.pad === 'coast' ? ' (COAST)' : w.pad === 'hangar' ? ' (JET)' : ''}`, `${range(fit.reach)} YD`);
+  check(fit.far, `REACH ${range(fit.need)} YD${{ ship: '', hangar: ' (JET)', coast: ' (COAST)', sub: ' (SUB)' }[w.pad]}`, `${range(fit.reach)} YD`);
+  if (w.pad === 'sub') check(!w.boat.jam, 'FIT THE BOAT', w.boat.jam ? 'NO' : 'YES');
   const top = shipById(d.toughest).name.toUpperCase();
   check(fit.strong, `SINK A ${top} WITH ${d.hits}`, Number.isFinite(fit.hits) ? `TAKES ${fit.hits}` : 'NO WARHEAD');
   if (d.sams) {
@@ -533,9 +534,9 @@ export function drawChart(s: Sheet, w: Watch, range_: number, sats: readonly Sat
   }
   c.setLineDash([]);
   if (w.pad !== 'ship') {
-    const [px, py] = at(w.pad === 'coast' ? w.coast.at : w.hangar.base);
+    const [px, py] = at({ hangar: w.hangar.base, coast: w.coast.at, sub: w.boat.at }[w.pad]);
     s.hand(ring(17, 3, 4, 1.02), px, py, BLUE);
-    s.hand(script(w.pad === 'coast' ? 'OUR BATTERY' : 'OUR JETS', 30, 8), px + 28, py - 14, BLUE);
+    s.hand(script({ hangar: 'OUR JETS', coast: 'OUR BATTERY', sub: 'OUR BOAT' }[w.pad], 30, 8), px + 28, py - 14, BLUE);
   }
   c.setLineDash([6, 12]);
   s.hand(ring(w.duty.range * k, 9, 3, 1.01), ox, oy, GREEN);

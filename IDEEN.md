@@ -255,6 +255,7 @@ Lassen wir weg: Besatzung, Andocken, Landebeine, Fallschirme, Treibstoffleitunge
 198. Startort in der Zentrale wählen: Hangar, Schiff oder Küste
 199. Auch Interkontinental- und Trägerraketen frei bauen, mit denselben Pannen und Seitenstapeln
 200. Kapsel mit Besatzung: Hitzeschild, Bremsraketen, Fallschirm und Rettungsturm selbst in die richtige Reihenfolge stecken
+201. Vierter Startort: Das eigene U-Boot liegt weit vorn, muss zum Schuss auftauchen und hat einen engen Hangar. Dafür braucht es kurze Raketen und Klappflossen
 
 # Fahrplan: alles, Schritt für Schritt
 
@@ -300,6 +301,7 @@ Lassen wir weg: Besatzung, Andocken, Landebeine, Fallschirme, Treibstoffleitunge
 | 2.29 | Mann im All: Kapsel, Hitzeschild, Bremsraketen, Fallschirm, Rettungsturm (fertig) | 200 |
 | 2.30 | Schalttafel im CIC und sowjetischer Satellit (fertig) | 169, 191 |
 | 2.31 | Windkanal in der Werkstatt (fertig) | 192 |
+| 2.32 | U-Boot als vierter Startort (fertig) | 201 |
 
 Noch nicht eingeplant: 6, 26, 27, 101, 121, 141.
 Schon enthalten: 17 (Antriebe seit 1.3), 50 (Flugzeuge über die Forschung), 128 (Rakete vor jedem Schuss wählen, seit 2.11), 140 (Zentrale in 3D, seit 2.0).

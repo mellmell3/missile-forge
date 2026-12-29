@@ -1,5 +1,5 @@
 /**
- * Prüft die Wahl des Startorts in einem eigenen, leeren Browser: TEIL=wahl,flugzeug,kueste,selbst,pult,sturm node tools/check-pads.mjs
+ * Prüft die Wahl des Startorts in einem eigenen, leeren Browser: TEIL=wahl,flugzeug,kueste,boot,selbst,pult,sturm node tools/check-pads.mjs
  */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
@@ -54,6 +54,8 @@ const tests = {
     assert.match(await p.textContent('.ship.need'), /of 2,\d\d0 yd/);
     await p.evaluate(() => game.toCentral());
     assert.equal(await pressed(p), 'coast', 'bleibt nach dem Bauen');
+    await p.keyboard.press('t');
+    assert.equal(await pressed(p), 'sub');
     await p.keyboard.press('t');
     assert.equal(await pressed(p), 'ship');
     await p.keyboard.press('t');
@@ -139,6 +141,52 @@ const tests = {
     const after = await w(p, '(({ x, z }) => [x, z])(s.contacts.find((c) => c.id === 1))');
     assert.ok(Math.hypot(after[0] - before[2], after[1] - before[3]) < 700, `steht noch dort: ${after} statt ${before.slice(2)}`);
   },
+  async boot() {
+    const p = await open();
+    const FITS = 'nose-2 body-2 body-2 engine-2 | fin-5@4.9';
+    // im Plan steht, ob sie hineinpasst
+    await p.evaluate((d) => { game.build(d); game.watch('first'); }, GOOD);
+    await p.click('.pads [data-pad=sub]');
+    const fits = () => p.getAttribute('.checks li:has-text("Fits the boat")', 'data-ok');
+    assert.equal(await fits(), null);
+    await p.click('[data-build]');
+    await p.waitForSelector('.workshop:not([hidden])', { state: 'attached' });
+    assert.match(await p.textContent('.ship.need'), /Too long for the boat/);
+    await p.evaluate((d) => game.build(d), FITS);
+    assert.doesNotMatch(await p.textContent('.ship.need'), /Too long|No room|too wide/);
+    await p.evaluate(() => game.toCentral());
+    assert.equal(await pressed(p), 'sub');
+    assert.notEqual(await fits(), null);
+    await start(p, 'first', FITS);
+    await p.evaluate(() => { const s = game.central.watch; const c = s.contacts.find((e) => e.mark); Object.assign(c, { x: s.boat.at.x - 200, z: s.boat.at.z - 1500, tag: 'hostile' }); game.central.select(c.id); let n = 0; game.tick(() => n++ > 8, 1); });
+    assert.equal(await fire(p), 'Surface boat');
+    await p.keyboard.press('f');
+    assert.match(await fire(p), /^Surfacing \d s$/);
+    assert.ok(await p.isDisabled('.strip .fire'));
+    await p.evaluate(() => game.tick(() => game.central.watch.boat.state === 'up', 20));
+    assert.equal(await fire(p), 'Fire');
+    const before = await w(p, '[s.missiles, s.boat.left]');
+    await p.click('.strip .fire');
+    await land(p);
+    const names = await p.evaluate(() => game.battle.scene.children.filter((o) => ['own-ship', 'shore-battery', 'own-boat'].includes(o.name) && o.visible).map((o) => o.name));
+    assert.deepEqual(names, ['own-boat']);
+    await p.evaluate(() => { game.pilot.on = true; game.run(() => game.battle.phase !== 'fly', 60); });
+    assert.deepEqual(await w(p, '[s.missiles, s.boat.left, s.boat.state]'), [before[0], before[1] - 1, 'diving']);
+    await p.waitForSelector('.sheet .go', { timeout: 8000 });
+    await p.click('.sheet .go');
+    await p.waitForFunction(() => game.central.root.hidden === false);
+    assert.ok(await w(p, "s.lines.some((l) => ['sunk', 'hit', 'miss'].includes(l.code))"));
+    // selbstlenkend: ein Tastendruck, es schiesst von allein, sobald es oben ist
+    await p.evaluate(() => { const s = game.central.watch; game.tick(() => s.boat.state === 'deep', 20); const c = s.contacts.find((e) => e.mark && !e.fate); Object.assign(c, { x: s.boat.at.x - 200, z: s.boat.at.z - 1500, tag: 'hostile' }); game.central.select(c.id); let n = 0; game.tick(() => n++ > 8, 1); });
+    await p.keyboard.press('g');
+    await p.keyboard.press('f');
+    // beim Auftauchen einen anderen Startort wählen: Es schiesst trotzdem
+    await p.click('.pads [data-pad=ship]');
+    await p.evaluate(() => game.tick(() => game.central.watch.birds.length > 0, 20));
+    await p.click('.pads [data-pad=sub]');
+    assert.deepEqual(await w(p, '[s.birds.length, s.boat.left, s.missiles]'), [1, before[1] - 2, before[0]]);
+    assert.equal(await fire(p), 'Boat is diving');
+  },
   async selbst() {
     const p = await open();
     await start(p);
@@ -171,7 +219,7 @@ const tests = {
     const p = await open();
     await start(p);
     await p.evaluate(() => { game.central.go('weapons', true); game.draw(performance.now(), 0); });
-    for (const id of ['coast', 'hangar', 'ship']) {
+    for (const id of ['coast', 'sub', 'hangar', 'ship']) {
       const at = await p.evaluate((k) => game.central.button(k), id);
       await p.mouse.click(at.x, at.y);
       assert.equal(await pressed(p), id);
@@ -198,6 +246,7 @@ const tests = {
     await start(p, 'storm');
     assert.equal(await pressed(p), 'ship');
     assert.ok(await p.isDisabled('.pads [data-pad=hangar]'));
+    assert.ok(await p.isDisabled('.pads [data-pad=sub]'));
     await p.keyboard.press('t');
     assert.equal(await pressed(p), 'coast');
     await p.keyboard.press('t');

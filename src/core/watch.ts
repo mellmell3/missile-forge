@@ -14,7 +14,9 @@ import { exposedBy, newOverhead, spotted, stepOverhead, type Overhead } from './
 import { hasRadar, mended, press, trip, type Power } from './power.ts';
 import { ALERT, BUBBLES, carry, COLD, DEEPS, exposed, isDeep, NAVY_FISH, SEARCH, TORPEDO, type Fish } from './sonar.ts';
 import { bearing, course, knots, range, skunk } from './units.ts';
-import { COAST_CALL, COAST_RELOAD, DROP, dropFrom, JET_CALL, JET_PACE, LINGER, stockFor, TURNAROUND, type Coastal, type Hangar, type PadId } from './pads.ts';
+import {
+  COAST_CALL, COAST_RELOAD, DIVE, DROP, dropFrom, JET_CALL, JET_PACE, LINGER, RISE, SHY, STAY, stockFor, SUB_CALL, SUB_STOCK, TURNAROUND, type Boat, type Coastal, type Hangar, type PadId
+} from './pads.ts';
 
 export { knots };
 /** So weit sieht das Radar, in m */
@@ -249,6 +251,7 @@ export interface Watch {
   reach: number;
   hangar: Hangar;
   coast: Coastal;
+  boat: Boat;
   chaff: number;
   strikes: number;
   /** Abwehrraketen und welche geladen ist */
@@ -383,6 +386,7 @@ export function newWatch(duty: Duty, seed: number, gear: Gear = BASIC_GEAR, sam:
   const watch: Watch = {
     duty, gear, time: 0, challenge, reply, stale, forces: [], harbour, lane, lamp: null, route: freight.length ? route : null, life: SHIP_LIFE + gear.hull, hull: SHIP_LIFE + gear.hull, convoy: 0, shore: type ? { type, left: type.shots, reload: 0 } : null,
     pad: 'ship', reach: 0, hangar: { left: duty.storm ? 0 : stockFor(duty.missiles), base: { x: -side * 1700, z: 1500 }, jet: null, reload: 0, heavy: false }, coast: { left: stockFor(duty.missiles) + gear.shore, at: { x: -side * 900, z: 900 }, reload: 0 },
+    boat: { left: duty.storm ? 0 : SUB_STOCK, at: { x: side * 600, z: -1900 }, state: 'deep', until: 0, id: 0, auto: false, jam: '' },
     missiles: duty.missiles + gear.rounds, chaff: duty.chaff + gear.tubes, strikes: duty.storm ? 0 : duty.strikes + gear.strikes, sams: duty.sams ? duty.sams + gear.rounds : 0, sam, torps: duty.torps ? duty.torps + gear.rounds / 2 : 0, fish, reload: 0,
     radiating: true, power: null, overhead: newOverhead(duty.bird), cloud: 0, noise: 0, pinged: -99, course: (side * Math.PI) / 2, ordered: (side * Math.PI) / 2, helmAt: 0, quarters: { state: 'off', until: 0, since: 0 }, helo: { state: 'deck', id: 0, x: 0, z: 0 }, cap: { state: 'deck', id: 0, ...STATION },
     across: ACROSS, shell: null, guest: null, waiting: [], contacts: [], vampires: [], runners: [], birds: [], pending: [], lines: [], over: false, random
@@ -1231,6 +1235,7 @@ export function stepWatch(s: Watch, dt: number): void {
   if (s.shore) s.shore.reload = Math.max(0, s.shore.reload - dt);
   s.coast.reload = Math.max(0, s.coast.reload - dt);
   flyJet(s, dt);
+  runBoat(s);
   stepShip(s, dt);
   while (s.waiting.length && s.waiting[0]!.born <= s.time) s.contacts.push(s.waiting.shift()!);
   for (const p of s.pending.filter((q) => q.at <= s.time)) {
@@ -1471,6 +1476,7 @@ export function holdFire(s: Watch, c: Contact, reach: number, mode: Mode = 'manu
     if (!c.mark) return 'No position';
     if (s.time - c.mark.at > COLD) return 'Position is old';
     // der Torpedo nimmt, was am nächsten ist: Wer als Freund erkannt ist, sperrt das Feuer
+    if (s.pad === 'sub' && Math.hypot(s.boat.at.x - c.mark.x, s.boat.at.z - c.mark.z) < SEARCH.most + s.gear.sniff + 200) return 'Friend too close';
     if (live(s).some((o) => o !== c && o.tag === 'friend' && domain(o) === 'deep' && Math.hypot(o.x - c.mark!.x, o.z - c.mark!.z) < SEARCH.most + s.gear.sniff + 200)) return 'Friend too close';
     const d = away(c.mark);
     return d > s.fish.reach ? 'Out of range' : d < TOO_NEAR ? 'Too close' : bears(s, c.mark) ? '' : 'Does not bear';
@@ -1485,6 +1491,7 @@ export function holdFire(s: Watch, c: Contact, reach: number, mode: Mode = 'manu
     return d > s.sam.reach ? 'Out of range' : d < TOO_NEAR_AIR ? 'Too close' : bears(s, c) ? '' : 'Does not bear';
   }
   if (s.pad === 'hangar') return holdJet(s, c, reach, mode);
+  if (s.pad === 'sub') return holdBoat(s, c, reach, mode);
   if (s.pad === 'coast') {
     const b = s.coast;
     if (!b.left) return 'Battery empty';
@@ -1513,10 +1520,20 @@ function holdJet(s: Watch, c: Contact, reach: number, mode: Mode): string {
   return jet || reload > 0 ? 'Jet is landing' : '';
 }
 /** Von wo aus die Entfernung zählt und wie weit es von dort reicht */
-export const padView = (s: Pick<Watch, 'pad' | 'coast'>, reach: number): { at: Spot; reach: number } =>
-  s.pad === 'coast' ? { at: s.coast.at, reach } : { at: { x: 0, z: 0 }, reach: s.pad === 'ship' ? reach : reach < DROP.near ? 0 : REACH };
+export const padView = (s: Pick<Watch, 'pad' | 'coast' | 'boat'>, reach: number): { at: Spot; reach: number } =>
+  ({
+    ship: () => ({ at: { x: 0, z: 0 }, reach }),
+    // das Flugzeug trägt sie überallhin
+    hangar: () => ({ at: { x: 0, z: 0 }, reach: reach < DROP.near ? 0 : REACH }),
+    coast: () => ({ at: s.coast.at, reach }),
+    sub: () => ({ at: s.boat.at, reach })
+  } satisfies Record<PadId, () => { at: Spot; reach: number }>)[s.pad]();
 /** Vorrat am gewählten Startort */
-export const padStock = (s: Watch, pad: PadId = s.pad): number => (pad === 'ship' ? s.missiles : pad === 'coast' ? s.coast.left : s.hangar.left);
+export const padStock = (s: Watch, pad: PadId = s.pad): number => ({ ship: s.missiles, hangar: s.hangar.left, coast: s.coast.left, sub: s.boat.left } satisfies Record<PadId, number>)[pad];
+/** Sekunden, bis der Startort wieder kann */
+export const padWait = (s: Watch, pad: PadId = s.pad): number => ({ ship: s.reload, hangar: s.hangar.reload, coast: s.coast.reload, sub: s.boat.state === 'diving' || s.boat.state === 'rising' ? s.boat.until - s.time : 0 } satisfies Record<PadId, number>)[pad];
+/** Im Sturm bleibt das Flugdeck zu, und das Boot kann seinen Hangar nicht öffnen */
+export const padOpen = (s: Pick<Watch, 'duty'>, pad: PadId): boolean => !((pad === 'hangar' || pad === 'sub') && s.duty.storm);
 /** Sekunden, bis das Flugzeug abwerfen kann */
 export const jetEta = (s: Watch, c: Spot, reach: number): number => {
   const from = s.hangar.jet ?? s.hangar.base;
@@ -1570,12 +1587,65 @@ function flyJet(s: Watch, dt: number): void {
     h.reload = TURNAROUND;
   }
 }
+/** Darf das Boot? Erst auftauchen, dann schiessen */
+export function holdBoat(s: Watch, c: Contact, reach: number, mode: Mode): string {
+  const b = s.boat;
+  if (s.duty.storm) return 'Too rough for the boat';
+  if (b.jam) return b.jam;
+  if (mode === 'auto' && c.tag !== 'hostile') return 'Not hostile';
+  if (b.state === 'rising') return `Surfacing ${Math.max(1, Math.ceil(b.until - s.time))} s`;
+  if (b.state === 'diving') return 'Boat is diving';
+  if (!b.left) return 'Boat is empty';
+  const d = Math.hypot(c.x - b.at.x, c.z - b.at.z);
+  if (d > reach) return 'Out of range';
+  if (d < TOO_NEAR) return 'Too close';
+  // was der Schirm in der Nähe zeigt und kein Freund ist, hält es unten
+  return b.state === 'deep' && live(s).some((o) => o.mark && o.tag !== 'friend' && domain(o) !== 'deep' && Math.hypot(o.mark.x - b.at.x, o.mark.z - b.at.z) < SHY) ? 'Contact near the boat' : '';
+}
+/** Boot nach oben rufen */
+export function callBoat(s: Watch, c: Contact, auto = false): void {
+  Object.assign(s.boat, { state: 'rising', until: s.time + RISE, id: c.id, auto });
+  say(s, c.id, 'us', 'birds', `${SUB_CALL}, surface and stand by. Target ${title(c)}.`);
+}
+/** Auftauchen, auf den Feuerbefehl warten, abtauchen */
+function runBoat(s: Watch): void {
+  const b = s.boat;
+  if (b.state === 'deep') return;
+  const dive = (text: string, tone?: 'bad') => {
+    Object.assign(b, { state: 'diving', until: s.time + DIVE });
+    say(s, b.id, 'cic', 'info', `${SUB_CALL}, ${text}`, tone);
+  };
+  if (b.state === 'up' || b.state === 'rising') {
+    // wer es ist, weiss auch das Boot nicht: Nur vor Freunden bleibt es oben
+    const foe = live(s).find((c) => c.tag !== 'friend' && domain(c) !== 'deep' && Math.hypot(c.x - b.at.x, c.z - b.at.z) < SHY);
+    if (foe) return dive('crash dive! Contact close aboard.', 'bad');
+  }
+  if (s.time < b.until) return;
+  if (b.state === 'rising') {
+    Object.assign(b, { state: 'up', until: s.time + STAY });
+    say(s, b.id, 'cic', 'info', `${SUB_CALL}, surfaced. Missile on the rail.`, 'good');
+  } else if (b.state === 'up') dive('no order. Going deep.');
+  else b.state = 'deep';
+}
+/** Was die Feuertaste gerade tut */
+export type Step = 'launch' | 'redirect' | 'drop' | 'surface' | 'fire';
+export const padStep = (s: Watch, c: Contact | null | undefined): Step => {
+  if (c && domain(c) !== 'sea') return 'fire';
+  if (s.pad === 'hangar') return c ? jetStep(s, c) : 'launch';
+  return s.pad === 'sub' && s.boat.state !== 'up' ? 'surface' : 'fire';
+};
+export const STEP_NAMES: Record<Step, string> = { launch: 'Launch jet', redirect: 'Redirect', drop: 'Drop', surface: 'Surface boat', fire: 'Fire' };
 /** Wo die eigene Rakete losfliegt, und was sie den Startort kostet */
 function spend(s: Watch, count: number, pad: PadId): Spot {
   if (pad === 'coast') {
     s.coast.left -= count;
     s.coast.reload = COAST_RELOAD + count - 1;
     return s.coast.at;
+  }
+  if (pad === 'sub') {
+    s.boat.left -= count;
+    Object.assign(s.boat, { state: 'diving', until: s.time + DIVE });
+    return s.boat.at;
   }
   const { jet } = s.hangar;
   if (pad === 'hangar' && jet) {
@@ -1589,7 +1659,13 @@ function spend(s: Watch, count: number, pad: PadId): Spot {
 /** Anweisung an die Küste, wenn sie statt uns schiesst */
 const fireOrder = (s: Watch, c: Contact, salvo: number, pad: PadId): string => {
   const many = salvo === 1 ? 'one' : 'two';
-  return pad === 'coast' ? `${COAST_CALL}, launch ${many} on ${title(c)}, bearing ${bearing(c.x - s.coast.at.x, c.z - s.coast.at.z)}.` : pad === 'hangar' ? `${JET_CALL}, cleared hot. Drop on ${title(c)}.` : `Birds away, ${many}, tracking ${title(c)}.`;
+  const brg = (from: Spot) => bearing(c.x - from.x, c.z - from.z);
+  return ({
+    ship: `Birds away, ${many}, tracking ${title(c)}.`,
+    hangar: `${JET_CALL}, cleared hot. Drop on ${title(c)}.`,
+    coast: `${COAST_CALL}, launch ${many} on ${title(c)}, bearing ${brg(s.coast.at)}.`,
+    sub: `${SUB_CALL}, shoot. ${title(c)}, bearing ${brg(s.boat.at)}.`
+  } satisfies Record<PadId, string>)[pad];
 };
 /** So weit reicht die Rakete vom Schiff aus sicher, mit Reserve für ein Ziel, das davonfährt */
 export const reachOf = (far: number): number => Math.round((far * 0.88) / 10) * 10;
@@ -1607,6 +1683,8 @@ export function fireAt(s: Watch, c: Contact): Spot {
 }
 /** Flach über den Wellen kommt man an den Geschützen vorbei, steil von oben trifft man härter */
 export type Profile = 'skim' | 'dive';
+/** Mit einem Schuss vom U-Boot rechnet niemand: So viel schwächer ist die Abwehr */
+const SURPRISE = 0.7;
 export const PROFILES: Record<Profile, { speed: number; damage: number; /** Anteil der Abwehr, der danebengeht */ slip: number; /** weniger Treffer bei Sturm */ storm: number }> = {
   skim: { speed: 1, damage: 1, slip: 0.45, storm: 0.15 },
   dive: { speed: 0.8, damage: 1.35, slip: 0, storm: 0 }
@@ -1620,7 +1698,7 @@ export function fireAuto(s: Watch, c: Contact, stats: { speed: number; agility: 
   const chance = Math.max(0.1, hitChance(stats, c.ship, s.gear.aim, c.emits === 'none') - (s.duty.rough ? p.storm : 0));
   const damage = domain(c) !== 'sea' ? stats.damage : punch(stats, shipById(c.ship as ShipId));
   for (let i = 0; i < salvo; i++) {
-    s.birds.push({ target: c.id, x: from.x, z: from.z, at: s.time, speed: stats.speed * 3.2 * p.speed, chance, damage: damage * p.damage, ...(stats.effect && { effect: stats.effect }), salvo: i + 1, done: false, kind: 'bird', slip: 1 - (stats.effect === 'torpedo' ? 0.4 : 1) * (1 - (stats.jam ?? 0)) * (1 - (stats.sneak ?? 0) * 0.45) * (1 - p.slip), ...(flaw && { flaw: { at: s.time + RAIL + flaw.after, text: flaw.text } }) });
+    s.birds.push({ target: c.id, x: from.x, z: from.z, at: s.time, speed: stats.speed * 3.2 * p.speed, chance, damage: damage * p.damage, ...(stats.effect && { effect: stats.effect }), salvo: i + 1, done: false, kind: 'bird', slip: 1 - (stats.effect === 'torpedo' ? 0.4 : 1) * (1 - (stats.jam ?? 0)) * (1 - (stats.sneak ?? 0) * 0.45) * (1 - p.slip) * (pad === 'sub' ? SURPRISE : 1), ...(flaw && { flaw: { at: s.time + RAIL + flaw.after, text: flaw.text } }) });
     s.birds.at(-1)!.speed *= 1 - i * 0.05;
   }
   say(s, c.id, 'us', 'birds', order);

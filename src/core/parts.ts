@@ -27,7 +27,7 @@ export type Effect = 'pierce' | 'cluster' | 'hunt' | 'pulse' | 'torpedo';
 export const EFFECT_NAMES: Record<Effect, string> = { pierce: 'Armor piercing', cluster: 'Bomblets', hunt: 'Radar hunter', pulse: 'Blackout', torpedo: 'Torpedo' };
 /** Teile, die im Kreis aussen am Rumpf sitzen: fin = bewegliche Ruder, wing = feste Flügel, boost = Zusatzraketen, pod = Abwurftanks,
  * arm = trägt einen eigenen Stapel, line und strut = Leitung und Strebe, die man an einen solchen Träger legt, rcs = kleine Lenkdüsen */
-export type FinId = 'fin-1' | 'fin-2' | 'fin-3' | 'fin-4' | 'wing-1' | 'wing-2' | 'wing-3' | 'wing-4' | 'wing-5' | 'wing-6' | 'boost-1' | 'boost-2' | 'pod-1' | 'strap-1' | 'strap-2' | 'vane-1' | 'brake-1' | 'arm-1' | 'arm-2' | 'line-1' | 'strut-1' | 'rcs-1' | 'boost-3' | 'vane-2' | 'strap-3' | 'arm-3' | 'arm-4';
+export type FinId = 'fin-1' | 'fin-2' | 'fin-3' | 'fin-4' | 'fin-5' | 'wing-1' | 'wing-2' | 'wing-3' | 'wing-4' | 'wing-5' | 'wing-6' | 'boost-1' | 'boost-2' | 'pod-1' | 'strap-1' | 'strap-2' | 'vane-1' | 'brake-1' | 'arm-1' | 'arm-2' | 'line-1' | 'strut-1' | 'rcs-1' | 'boost-3' | 'vane-2' | 'strap-3' | 'arm-3' | 'arm-4';
 export type PartId = SectionId | FinId;
 
 /** Material: Alu ist normal, Stahl hält mehr Flak aus, Carbon ist leicht und heikel, Titan beides ein wenig, Tarnhaut sieht das Radar spät */
@@ -218,6 +218,7 @@ export const PARTS: readonly Part[] = [
   { id: 'fin-2', shelf: 'wings', kind: 'fin', name: 'Broad Fins', price: 80, mass: 14, drag: 0.06, reach: [0.13, 0.17], lift: 13, turn: 48, steps: [-2, 3] },
   { id: 'fin-3', shelf: 'wings', kind: 'fin', name: 'Grid Fins', price: 350, mass: 24, drag: 0.13, reach: [0.11, 0.11], lift: 16, turn: 63, steps: [-2, 2] },
   { id: 'fin-4', shelf: 'wings', kind: 'fin', name: 'Canards', price: 1300, mass: 9, drag: 0.04, reach: [0.13, 0.15], lift: 4, turn: 60, steps: [-2, 2] },
+  { id: 'fin-5', shelf: 'wings', kind: 'fin', name: 'Folding Fins', price: 240, mass: 18, drag: 0.05, reach: [0.12, 0.66], lift: 12, turn: 45, steps: [-2, 2] },
   { id: 'wing-1', shelf: 'wings', kind: 'wing', name: 'Strakes', price: 60, mass: 12, drag: 0.03, reach: [0.6, 0.6], lift: 6, turn: 0, steps: [-2, 4] },
   { id: 'wing-2', shelf: 'wings', kind: 'wing', name: 'Delta Wings', price: 120, mass: 22, drag: 0.05, reach: [0.76, 0.76], lift: 16, turn: 0, steps: [-2, 3] },
   { id: 'wing-3', shelf: 'wings', kind: 'wing', name: 'Cross Wings', price: 350, mass: 30, drag: 0.08, reach: [0.43, 0.43], lift: 20, turn: 0, steps: [-3, 0] },
@@ -335,6 +336,7 @@ export const LORE: Record<PartId, readonly [year: number, about: string]> = {
   'fin-2': [1949, 'Wide steering fins with more bite.'],
   'fin-3': [1972, 'Lattice fins. Strong steering, lots of drag.'],
   'fin-4': [1992, 'Small fins up front. Quick on the nose.'],
+  'fin-5': [1955, 'Fold flat for a tight hangar. Open after launch.'],
   'wing-1': [1944, 'Low strips along the hull. Steady the flight.'],
   'wing-2': [1949, 'Swept wings. Pull the center of pressure aft.'],
   'wing-3': [1958, 'Large cross wings for tight turns.'],

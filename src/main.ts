@@ -624,8 +624,8 @@ async function shootAt(target: Contact): Promise<void> {
   enterBattle();
   const { pad } = watch;
   const from = fireAt(watch, target);
-  // die Küste liegt woanders als das Schiff; das Flugzeug sagt, wo es gerade ist
-  shotFrom = pad === 'coast' ? from : { x: 0, z: 0 };
+  // Küste und U-Boot liegen woanders als das Schiff; das Flugzeug sagt, wo es gerade ist
+  shotFrom = pad === 'coast' || pad === 'sub' ? from : { x: 0, z: 0 };
   const { heading, hp } = target;
   const [x, z] = [target.x - shotFrom.x, target.z - shotFrom.z];
   lookout.clear();

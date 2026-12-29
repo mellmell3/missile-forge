@@ -42,3 +42,4 @@
 | 29.12.2026 | 18:10 | 2.29 | ![Stand 2.29](docs/screenshots/stand-2.29.jpg) |
 | 29.12.2026 | 18:28 | 2.30 | ![Stand 2.30](docs/screenshots/stand-2.30.jpg) |
 | 29.12.2026 | 18:42 | 2.31 | ![Stand 2.31](docs/screenshots/stand-2.31.jpg) |
+| 29.12.2026 | 18:58 | 2.32 | ![Stand 2.32](docs/screenshots/stand-2.32.jpg) |

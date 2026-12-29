@@ -1,6 +1,6 @@
 /** Waffenpult: beleuchtete Tasten, Lampen und Anzeigen auf einer Stahlplatte. Jede Taste ist ein Feld, das man anklicken kann. */
-import { COAST_RELOAD, PADS, stockFor, TURNAROUND, type PadId } from '../core/pads.ts';
-import { away, domain, holdFire, hitChance, holdShore, inAir, jetStep, lureFor, padStock, padView, type Mode, type Profile, RELOAD, SAM_RELOAD, seeing, type Watch } from '../core/watch.ts';
+import { COAST_RELOAD, DIVE, PADS, RISE, stockFor, SUB_STOCK, TURNAROUND, type PadId } from '../core/pads.ts';
+import { away, domain, holdFire, hitChance, holdShore, inAir, lureFor, padOpen, padStep, padStock, padView, padWait, STEP_NAMES, type Mode, type Profile, RELOAD, SAM_RELOAD, seeing, type Watch } from '../core/watch.ts';
 import type { Stats } from '../core/parts.ts';
 import { letter, num, range, yards } from '../core/units.ts';
 import { LABEL } from './glass.ts';
@@ -15,7 +15,7 @@ const H = 992;
 const ZONES: readonly Zone[] = [
   { id: 'manual', x: 58, y: 560, w: 184, h: 130 }, { id: 'auto', x: 261, y: 560, w: 184, h: 130 }, { id: 'salvo', x: 464, y: 560, w: 184, h: 130 }, { id: 'profile', x: 667, y: 560, w: 184, h: 130 },
   { id: 'chaff', x: 58, y: 770, w: 184, h: 130 }, { id: 'strike', x: 261, y: 770, w: 184, h: 130 }, { id: 'shore', x: 464, y: 770, w: 184, h: 130 }, { id: 'radar', x: 667, y: 770, w: 184, h: 130 },
-  ...PADS.map((id, i): Zone => ({ id, x: 952 + i * 178, y: 382, w: 170, h: 76 })),
+  ...PADS.map((id, i): Zone => ({ id, x: 950 + i * 134, y: 382, w: 128, h: 76 })),
   { id: 'fire', x: 960, y: 560, w: 510, h: 340 }
 ];
 
@@ -105,14 +105,15 @@ export class Firing {
     // unter Wasser: Raketentorpedo auf den gemeldeten Ort
     const deep = !!c && domain(c) === 'deep';
     const reach = air ? w!.sam.reach : deep ? w!.fish.reach : view.reach;
-    const salvo = air ? b.pair : deep || pad === 'hangar' ? 1 : b.salvo;
+    const salvo = air ? b.pair : deep || pad === 'hangar' || pad === 'sub' ? 1 : b.salvo;
     const auto = air || deep || b.mode === 'auto';
     const lure = w ? lureFor(w) : 'chaff';
     const hold = w && c ? holdFire(w, c, air || deep ? reach : b.reach, b.mode, salvo) : 'No target';
     const shore = w && c ? holdShore(w, c) : 'No target';
-    const step = w && pad === 'hangar' ? (c ? jetStep(w, c) : 'launch') : 'drop';
-    const wait = !w ? 0 : pad === 'coast' ? w.coast.reload : pad === 'hangar' ? w.hangar.reload : w.reload;
-    const state = [pad, w?.hangar.left, w?.coast.left, w?.hangar.jet?.state, step, Math.ceil(wait * 4), deep, w?.torps, lure, w && w.noise > w.time, deep && c.mark && Math.floor(w!.time - c.mark.at), b.profile, w?.shore?.left, shore, air, w?.sams, w?.missiles, w?.chaff, w?.strikes, w && Math.ceil(w.reload * 4), w?.radiating, w && seeing(w), b.mode, salvo, Math.round(reach), c?.id, c?.tag, far && Math.round(far / 40), hold, w?.helo.state, w && w.cloud > w.time].join('|');
+    const step = w ? padStep(w, c) : 'fire';
+    const wait = w ? padWait(w, pad) : 0;
+    const boat = w && pad === 'sub' ? w.boat : null;
+    const state = [pad, w?.hangar.left, w?.coast.left, w?.boat.left, w?.boat.state, w?.hangar.jet?.state, step, Math.ceil(wait * 4), deep, w?.torps, lure, w && w.noise > w.time, deep && c.mark && Math.floor(w!.time - c.mark.at), b.profile, w?.shore?.left, shore, air, w?.sams, w?.missiles, w?.chaff, w?.strikes, w && Math.ceil(w.reload * 4), w?.radiating, w && seeing(w), b.mode, salvo, Math.round(reach), c?.id, c?.tag, far && Math.round(far / 40), hold, w?.helo.state, w && w.cloud > w.time].join('|');
     if (state === this.state) return;
     this.state = state;
     const { c: x } = this.sheet;
@@ -121,7 +122,7 @@ export class Firing {
     // eine Lampe je Rakete
     const total = deep ? (w!.duty.torps ? w!.duty.torps + w!.gear.rounds / 2 : 0) : (air ? w!.duty.sams : w?.duty.missiles) ? (air ? w!.duty.sams! : w!.duty.missiles) + w!.gear.rounds : 0;
     const left = (deep ? w!.torps : air ? w!.sams : w && padStock(w)) ?? 0;
-    for (let i = 0; i < Math.min(16, pad === 'ship' ? total : Math.max(left, stockFor(w!.duty.missiles) + (pad === 'coast' ? w!.gear.shore : 0))); i++) {
+    for (let i = 0; i < Math.min(16, pad === 'ship' ? total : Math.max(left, pad === 'sub' ? SUB_STOCK : stockFor(w!.duty.missiles) + (pad === 'coast' ? w!.gear.shore : 0))); i++) {
       const [px, py] = [96 + i * 50, 132];
       const on = i < left;
       const g = x.createRadialGradient(px, py - 4, 2, px, py, 20);
@@ -143,13 +144,16 @@ export class Firing {
     };
     text(air ? `${left} INTERCEPTORS` : deep ? `${left} TORPEDOES` : pad === 'hangar' ? `${left} JET${left === 1 ? '' : 'S'}` : `${left} LEFT`, 72, 196, 38);
     const up = pad === 'hangar' ? w!.hangar.jet : null;
-    const ready = !!w && wait <= 0 && left > 0 && !up;
-    text(up ? (up.state === 'out' ? 'JET ON ITS WAY' : up.state === 'ready' ? 'JET ON STATION' : 'JET COMING HOME') : !w || !left ? 'EMPTY' : ready ? (pad === 'hangar' ? 'JET READY' : pad === 'coast' ? 'BATTERY READY' : 'LAUNCHER READY') : 'RELOADING', air || deep ? 340 : 300, 196, 38, ready || up?.state === 'ready' ? '#a9dcbb' : '#e4b659');
-    if (w && !ready && !up && left) {
+    const ready = !!w && wait <= 0 && left > 0 && !up && !boat?.jam;
+    const idle = { ship: 'LAUNCHER READY', hangar: 'JET READY', coast: 'BATTERY READY', sub: boat?.state === 'up' ? 'BOAT IS UP' : 'BOAT SUBMERGED' } satisfies Record<PadId, string>;
+    const busy = boat?.jam ? 'DOES NOT FIT' : boat?.state === 'rising' ? 'SURFACING' : boat?.state === 'diving' ? 'DIVING' : 'RELOADING';
+    const span = air ? SAM_RELOAD : { ship: RELOAD, hangar: TURNAROUND, coast: COAST_RELOAD, sub: boat?.state === 'rising' ? RISE : DIVE }[pad];
+    text(up ? (up.state === 'out' ? 'JET ON ITS WAY' : up.state === 'ready' ? 'JET ON STATION' : 'JET COMING HOME') : !w || !left ? 'EMPTY' : ready ? idle[pad] : busy, air || deep ? 340 : 300, 196, 38, ready || up?.state === 'ready' ? '#a9dcbb' : '#e4b659');
+    if (w && !ready && !up && left && !boat?.jam) {
       x.fillStyle = '#1b2020';
       x.fillRect(560, 184, 280, 24);
       x.fillStyle = '#e4b659';
-      x.fillRect(560, 184, 280 * (1 - Math.min(1, wait / (air ? SAM_RELOAD : pad === 'coast' ? COAST_RELOAD : pad === 'hangar' ? TURNAROUND : RELOAD))), 24);
+      x.fillRect(560, 184, 280 * (1 - Math.min(1, wait / span)), 24);
     }
     // Ziel
     if (c) {
@@ -196,8 +200,8 @@ export class Firing {
     this.button(z('strike'), 'AIR STRIKE', `${num(w?.strikes ?? 0)} ON CALL`, c?.tag === 'hostile' && !air && !deep && w?.strikes ? 'ready' : 'off', !w?.strikes || air || deep);
     const dead = !!w && w.radiating && !seeing(w);
     this.button(z('radar'), 'RADAR', dead ? 'NO POWER' : w && !w.radiating ? 'SILENT' : 'RADIATING', dead ? 'red' : w && !w.radiating ? 'off' : 'on');
-    for (const id of PADS) this.button(z(id), id.toUpperCase(), `${w ? padStock(w, id) : 0} ${id !== 'hangar' ? 'LEFT' : w && padStock(w, id) === 1 ? 'JET' : 'JETS'}`, w?.pad === id ? 'on' : 'off', !w || (id === 'hangar' && w.duty.storm));
-    this.button(z('fire'), step === 'launch' ? 'LAUNCH JET' : step === 'redirect' ? 'REDIRECT' : pad === 'hangar' ? 'DROP' : 'FIRE', hold ? hold.toUpperCase() : `${deep ? 'TORPEDO' : auto ? `${salvo} BIRD${salvo > 1 ? 'S' : ''}` : 'BY HAND'}`, hold ? 'off' : 'red', !!hold);
+    for (const id of PADS) this.button(z(id), id.toUpperCase(), `${w ? padStock(w, id) : 0} ${id !== 'hangar' ? 'LEFT' : w && padStock(w, id) === 1 ? 'JET' : 'JETS'}`, w?.pad === id ? 'on' : 'off', !w || !padOpen(w, id));
+    this.button(z('fire'), STEP_NAMES[step].toUpperCase(), hold ? hold.toUpperCase() : `${deep ? 'TORPEDO' : auto ? `${salvo} BIRD${salvo > 1 ? 'S' : ''}` : 'BY HAND'}`, hold ? 'off' : 'red', !!hold);
     this.sheet.done();
   }
   /** Taste unter 0…1 / 0…1 (von oben) */
