@@ -105,6 +105,8 @@ export function createRecon(battle: Battle, hooks: { heard(kind: 'click' | 'type
     key(code) {
       if (root.hidden) return false;
       if (/^Digit[1-3]$/.test(code) && shown) return choose(Number(code[5]) - 1), true;
+      // nur nochmals nachgeschaut: Esc legt die Bilder weg, die Wahl bleibt
+      if (code === 'Escape' && shown && battle.phase !== 'recon' && !battle.sites[battle.marked]?.gone) return choose(battle.marked), true;
       if (shown || (code !== 'Space' && code !== 'Enter')) return false;
       if (code === 'Space') recon.shutter();
       else battle.drone.finish();

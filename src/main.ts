@@ -415,6 +415,7 @@ function startLaunch(): void {
   cancel();
   sound.hush();
   lookout.clear();
+  recon.clear();
   battle.leave();
   launcher.leave();
   if (!launcher.begin(save.rocket, (['dawn', 'day', 'dusk'] as const)[mornings++ % 3]!, site)) return;
@@ -533,6 +534,7 @@ function book(mission: Mission): void {
 function finish(): void {
   const { mission } = battle;
   if (!mission) return;
+  recon.clear();
   if (contact) {
     if (battle.phase !== 'fly') return backToRadar();
     // auch aus der Pause heraus: die Explosion soll man noch sehen
@@ -654,7 +656,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (screen !== 'battle' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.code !== 'Escape' && !(document.activeElement instanceof HTMLButtonElement && ['Space', 'Enter'].includes(e.code)) && recon.key(e.code)) return e.preventDefault();
+  if (!(document.activeElement instanceof HTMLButtonElement && ['Space', 'Enter'].includes(e.code)) && recon.key(e.code)) return e.preventDefault();
   if (recon.open && e.code !== 'Escape') return;
   if (e.code === 'KeyC') battle.toggleCamera();
   if (/^Digit[1-9]$/.test(e.code)) hud.root.querySelectorAll<HTMLButtonElement>('.rack button')[+e.code.slice(5) - 1]?.click();

@@ -224,6 +224,9 @@ function station(L: number, mock: number): Plan {
     core.paint(0x646552, WOOD).box(22, L, 0, 7.6, 3.4, 3);
     core.box(22, L, -5.4, 7.6, 3.4, 3);
     core.addHit([18, L, -7], [26, L + 3.4, 1.6]);
+    // Mast und Antenne wie beim echten
+    core.addHit([-3.6, L + 6.4, -3.6], [1.6, L + 10.7, 1.6]);
+    core.addHit([-7, L + 11, -4], [5, L + 19, 3.5]);
     core.paint(0x85806c, WOOD).cyl([-29, L + 2.1, 0], [-19, L + 2.1, 0], 1.9, 1.9, 12);
     core.addHit([-29, L, -1.9], [-19, L + 4, 1.9]);
     // die eine hat einen Zaun, die andere Lastwagen aus Kisten

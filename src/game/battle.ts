@@ -131,7 +131,7 @@ export interface Battle {
   mark(site: number): void;
   readonly marked: number;
   /** Drohne: Bilder auf dem Film, fertig geflogen, auslösen, früher aufhören */
-  readonly drone: { readonly frames: number; readonly done: boolean; snap(): { site: number | null; off: number } | null; finish(): void };
+  readonly drone: { readonly at: Vector3; readonly frames: number; readonly done: boolean; snap(): { site: number | null; off: number } | null; finish(): void };
   /** Noch am Flugzeug: sofort abwerfen. Danach ohne Wirkung. */
   dropNow(): void;
   toggleCamera(): void;
@@ -410,7 +410,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     if (!ship || !def || !mission || !track) return;
     const at = new Vector3(local.x, local.y, local.z);
     const world = ship.group.localToWorld(at.clone());
-    const hit = record(mission.damage, def.id, local, stats.damage * share, stats.fuze, blow());
+    const hit = record(mission.damage, def.id, local, stats.damage * share, stats.fuze, share < 1 ? {} : blow()); // eine Druckwelle durchschlägt nichts
     const damage = Math.min(hit.damage, mission.hp);
     const down = applyHit(mission, hit.damage);
     if (local.y < lowOf(def.length) || !leak.lengthSq()) leak.copy(at);
