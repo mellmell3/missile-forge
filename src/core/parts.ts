@@ -1,17 +1,18 @@
 /** Raketenteile. Alles erfunden, nur Spielwerte. */
 
 /** Fach im Regal der Werkstatt */
-export type Shelf = 'nose' | 'body' | 'wings' | 'engine';
-export const SHELVES: readonly Shelf[] = ['nose', 'body', 'wings', 'engine'];
-export const SHELF_NAMES: Record<Shelf, string> = { nose: 'Warhead', body: 'Airframe', wings: 'Fins', engine: 'Propulsion' };
+export type Shelf = 'nose' | 'body' | 'wings' | 'engine' | 'stage';
+export const SHELVES: readonly Shelf[] = ['nose', 'body', 'wings', 'engine', 'stage'];
+export const SHELF_NAMES: Record<Shelf, string> = { nose: 'Warhead', body: 'Airframe', wings: 'Fins', engine: 'Propulsion', stage: 'Staging' };
 
 /** Teile, die hintereinander stecken */
 export type SectionId =
   | 'nose-1' | 'nose-2' | 'nose-3' | 'nose-4' | 'nose-5' | 'nose-6'
   | 'body-1' | 'body-2' | 'body-3' | 'charge-1' | 'charge-2' | 'charge-3' | 'brain-1' | 'ballast-1'
-  | 'engine-1' | 'engine-2' | 'engine-3' | 'engine-4' | 'engine-5';
-/** Teile, die zu viert aussen am Rumpf sitzen: fin = bewegliche Ruder, wing = feste Flügel */
-export type FinId = 'fin-1' | 'fin-2' | 'fin-3' | 'wing-1' | 'wing-2' | 'wing-3' | 'wing-4' | 'wing-5';
+  | 'engine-1' | 'engine-2' | 'engine-3' | 'engine-4' | 'engine-5'
+  | 'split-1' | 'split-2';
+/** Teile, die im Kreis aussen am Rumpf sitzen: fin = bewegliche Ruder, wing = feste Flügel, boost = Zusatzraketen, pod = Abwurftanks */
+export type FinId = 'fin-1' | 'fin-2' | 'fin-3' | 'wing-1' | 'wing-2' | 'wing-3' | 'wing-4' | 'wing-5' | 'boost-1' | 'boost-2' | 'pod-1';
 export type PartId = SectionId | FinId;
 
 /** Material: Alu ist normal, Stahl hält mehr Flak aus, Carbon ist leicht und heikel */
@@ -35,7 +36,18 @@ export interface Trim {
   readonly metal?: Metal;
   readonly color?: number;
   readonly wrap?: number;
+  /** Tank: so viele Viertel fehlen */
+  readonly fill?: number;
+  /** Antrieb: so viele Zehntel gedrosselt; brennt dafür länger */
+  readonly limit?: number;
+  /** Kranz: Anzahl rundherum, wenn anders als üblich */
+  readonly count?: number;
+  /** Kranz: weitergedreht, in Grad */
+  readonly turn?: number;
 }
+/** Symmetrie: so viele Teile rundherum */
+export const RINGS: readonly number[] = [2, 3, 4, 6];
+export const TURN_STEP = 15;
 export const SPAN_STEP = 0.12;
 export const LENGTH_STEP = 0.1;
 
@@ -46,7 +58,7 @@ interface Common {
 }
 export interface SectionPart extends Common {
   id: SectionId;
-  kind: 'nose' | 'tank' | 'charge' | 'brain' | 'ballast' | 'engine';
+  kind: 'nose' | 'tank' | 'charge' | 'brain' | 'ballast' | 'engine' | 'split';
   /** Länge in Metern */
   length: number;
   damage?: number;
@@ -64,7 +76,13 @@ export interface SectionPart extends Common {
 }
 export interface FinPart extends Common {
   id: FinId;
-  kind: 'fin' | 'wing';
+  kind: 'fin' | 'wing' | 'boost' | 'pod';
+  /** üblich so viele rundherum */
+  count?: number;
+  /** Zusatzrakete: Tempo dazu, solange sie brennt */
+  power?: number;
+  /** Zusatzrakete oder Abwurftank: so weit, dann fällt sie ab */
+  range?: number;
   /** Platz am Rumpf vor und hinter der Mitte in Metern */
   reach: readonly [number, number];
   /** Auftrieb: zieht den Druckpunkt zu sich */
@@ -103,7 +121,12 @@ export const PARTS: readonly Part[] = [
   { id: 'engine-2', shelf: 'engine', kind: 'engine', name: 'Gale', price: 300, mass: 50, drag: 0, length: 0.78, power: 178 },
   { id: 'engine-3', shelf: 'engine', kind: 'engine', name: 'Bolt', price: 1100, mass: 70, drag: 0.03, length: 0.9, power: 230 },
   { id: 'engine-4', shelf: 'engine', kind: 'engine', name: 'Turbojet', price: 650, mass: 55, drag: 0.05, length: 0.95, power: 136, thrift: 1.4 },
-  { id: 'engine-5', shelf: 'engine', kind: 'engine', name: 'Vector', price: 2600, mass: 85, drag: 0.01, length: 0.86, power: 205, turn: 24 }
+  { id: 'engine-5', shelf: 'engine', kind: 'engine', name: 'Vector', price: 2600, mass: 85, drag: 0.01, length: 0.86, power: 205, turn: 24 },
+  { id: 'split-1', shelf: 'stage', kind: 'split', name: 'Decoupler', price: 150, mass: 14, drag: 0.02, length: 0.14 },
+  { id: 'split-2', shelf: 'stage', kind: 'split', name: 'Lattice Ring', price: 420, mass: 8, drag: 0.05, length: 0.3 },
+  { id: 'boost-1', shelf: 'stage', kind: 'boost', name: 'Booster S', price: 450, mass: 52, drag: 0.09, reach: [0.46, 0.46], lift: 3, turn: 0, count: 2, power: 55, range: 700 },
+  { id: 'boost-2', shelf: 'stage', kind: 'boost', name: 'Booster M', price: 1400, mass: 120, drag: 0.13, reach: [0.7, 0.7], lift: 5, turn: 0, count: 2, power: 90, range: 1200 },
+  { id: 'pod-1', shelf: 'stage', kind: 'pod', name: 'Drop Tanks', price: 380, mass: 70, drag: 0.1, reach: [0.52, 0.52], lift: 3, turn: 0, count: 2, range: 1300 }
 ];
 
 const BY_ID = new Map<string, Part>(PARTS.map((p) => [p.id, p]));
@@ -112,47 +135,76 @@ export const sectionPart = (id: SectionId): SectionPart => BY_ID.get(id) as Sect
 export const finPart = (id: FinId): FinPart => BY_ID.get(id) as FinPart;
 export const isFin = (id: PartId): id is FinId => 'reach' in BY_ID.get(id)!;
 /** Anteil des Gewichts, der Hülle ist und nicht Sprengstoff oder Maschine */
-const SHELL: Record<Part['kind'], number> = { nose: 0.35, tank: 1, charge: 0.35, brain: 0.5, ballast: 0, engine: 0.5, fin: 1, wing: 1 };
+const SHELL: Record<Part['kind'], number> = { nose: 0.35, tank: 1, charge: 0.35, brain: 0.5, ballast: 0, engine: 0.5, fin: 1, wing: 1, split: 0.8, boost: 0.3, pod: 0.6 };
 export const hasMetal = (id: PartId): boolean => SHELL[BY_ID.get(id)!.kind] > 0;
 const metalMass = (p: Part, metal?: Metal) => (metal ? 1 + (METALS[metal].mass - 1) * SHELL[p.kind] : 1);
 
 /** Werte eines Rumpfteils mit seinen Anpassungen */
 export function sectionOf(s: { readonly id: SectionId } & Trim): SectionPart {
   const p = sectionPart(s.id);
-  if (!s.size && !s.metal) return p;
+  if (!s.size && !s.metal && !s.fill && !s.limit) return p;
+  const full = 1 - (s.fill ?? 0) / 4;
+  const open = 1 - (s.limit ?? 0) / 10;
   // doppelt so lang = doppelt so viel drin; nie besser als mehr Teile
   const k = (p.length + (s.size ?? 0) * LENGTH_STEP) / p.length;
   const more = (v: number | undefined) => (v === undefined ? undefined : v * k);
   return {
     ...p, length: Math.round(p.length * k * 100) / 100, drag: p.drag * k, mass: p.mass * k * metalMass(p, s.metal),
-    fuel: more(p.fuel), range: more(p.range), damage: p.damage === undefined ? undefined : Math.round(p.damage * k)
+    fuel: more(p.fuel && p.fuel * full), range: more(p.range && p.range * full), damage: p.damage === undefined ? undefined : Math.round(p.damage * k),
+    ...(s.limit && { power: p.power! * open, thrift: (p.thrift ?? 1) * (1 + (1 - open) * 0.7) })
   };
 }
 /** Werte einer Flosse mit ihren Anpassungen; der Platz am Rumpf bleibt gleich */
 export function finOf(f: { readonly id: FinId } & Trim): FinPart {
   const p = finPart(f.id);
-  if (!f.size && !f.metal) return p;
+  if (!f.size && !f.metal && !f.count) return p;
   const k = spanOf(f.size);
-  return { ...p, mass: p.mass * k * metalMass(p, f.metal), drag: p.drag * k ** 1.4, lift: p.lift * k ** 1.2, turn: p.turn * k ** 0.6, glide: (p.glide ?? 0) * k };
+  const n = ringOf(f) / ringOf({ id: f.id });
+  return {
+    ...p, mass: p.mass * k * metalMass(p, f.metal) * n, drag: p.drag * k ** 1.4 * n, lift: p.lift * k ** 1.2 * n, turn: p.turn * k ** 0.6 * n ** 0.6, glide: (p.glide ?? 0) * k * n ** 0.5,
+    ...(p.power && { power: p.power * n }),
+    // Zusatzraketen brennen alle gleichzeitig, Tanks laufen nacheinander leer
+    ...(p.range && { range: p.kind === 'pod' ? p.range * n : p.range })
+  };
 }
+/** Anzahl rundherum */
+export const ringOf = (f: { readonly id: FinId } & Trim): number => f.count ?? finPart(f.id).count ?? 4;
+/** Winkel des ersten Teils im Kranz in rad: Flossen als X, Zusatzraketen und Tanks seitlich */
+export const angleOf = (f: { readonly id: FinId } & Trim): number => {
+  const { kind } = finPart(f.id);
+  const n = ringOf(f);
+  const base = kind === 'boost' || kind === 'pod' ? 0 : n === 4 ? Math.PI / 4 : Math.PI / 2;
+  return base + ((f.turn ?? 0) * Math.PI) / 180;
+};
 export const spanOf = (size = 0): number => 1 + size * SPAN_STEP;
 
 /** Nur gültige Anpassungen, Normales weggelassen, immer gleiche Reihenfolge */
 export function cleanTrim(id: PartId, t: Trim, metals: readonly Metal[] = ['steel', 'carbon']): Trim {
-  const [lo, hi] = BY_ID.get(id)!.steps ?? [0, 0];
+  const part = BY_ID.get(id)!;
+  const [lo, hi] = part.steps ?? [0, 0];
   const whole = (v: unknown, max: number) => (typeof v === 'number' && Number.isInteger(v) && v > 0 && v < max ? v : 0);
   const size = typeof t.size === 'number' && Number.isInteger(t.size) ? Math.min(hi, Math.max(lo, t.size)) : 0;
   const color = whole(t.color, COLORS.length);
   const wrap = whole(t.wrap, WRAPS.length);
+  const ring = 'reach' in part && part.id !== 'wing-4';
+  const fill = part.kind === 'tank' ? whole(t.fill, 4) : 0;
+  const limit = part.kind === 'engine' ? whole(t.limit, 5) : 0;
+  const count = ring && RINGS.includes(t.count!) && t.count !== (part.count ?? 4) ? t.count : 0;
+  // ein ganzer Schritt weiter sieht gleich aus
+  const turn = ring && typeof t.turn === 'number' && t.turn % TURN_STEP === 0 ? (((t.turn % (360 / (count || (part.count ?? 4)))) + 360) % (360 / (count || (part.count ?? 4)))) : 0;
   return {
     ...(size && { size }),
     ...(t.metal && metals.includes(t.metal) && hasMetal(id) && { metal: t.metal }),
     ...(color && { color }),
-    ...(wrap && { wrap })
+    ...(wrap && { wrap }),
+    ...(fill && { fill }),
+    ...(limit && { limit }),
+    ...(count && { count }),
+    ...(turn && { turn })
   };
 }
-/** Kürzel der Anpassungen, damit Gleiches gleich bleibt */
-export const trimKey = (t: Trim): string => `${t.size ?? 0}${t.metal ?? ''}/${t.color ?? 0}${t.wrap ?? 0}`;
+/** Kürzel für das Aussehen: gleiches Kürzel, gleiche Form */
+export const trimKey = (t: Trim): string => `${t.size ?? 0}${t.metal ?? ''}/${t.color ?? 0}${t.wrap ?? 0}${t.count || t.turn ? `/${t.count ?? 0}/${t.turn ?? 0}` : ''}`;
 
 export const partsOf = (shelf: Shelf): Part[] => PARTS.filter((p) => p.shelf === shelf);
 

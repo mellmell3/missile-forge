@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { add, balanceOf, heir, itemAt, lengthOf, trimAll, trimAt, fromCode, idAt, insert, joints, layout, MAX_LENGTH, missing, mount, parseDesign, partsIn, remove, shift, STARTER, statsOf, type Design } from '../src/core/design.ts';
+import { add, addAt, balanceOf, chunkAt, heir, insertAt, legsOf, report, slots, stagesOf, itemAt, lengthOf, trimAll, trimAt, fromCode, idAt, insert, joints, layout, MAX_LENGTH, missing, mount, parseDesign, partsIn, remove, shift, STARTER, statsOf, type Design } from '../src/core/design.ts';
 import { cleanTrim, COLORS, finPart, isFin, PARTS, partsOf, sectionOf, sectionPart, WRAPS, type PartId, type Trim } from '../src/core/parts.ts';
+import { launch, stepFlight, STEP } from '../src/core/flight.ts';
 import { hitsFor } from '../src/core/mission.ts';
 import { SHIPS } from '../src/core/ships.ts';
 
@@ -16,13 +17,15 @@ function check(d: Design): void {
   d.forEach((s, i) => {
     const { kind } = sectionPart(s.id);
     if (kind === 'nose') assert.equal(i, 0);
-    if (kind === 'engine') assert.equal(i, d.length - 1);
-    if (kind === 'nose' || kind === 'engine') assert.equal(s.fins.length, 0, 'Flossen nur am Rumpf');
+    const next = d[i + 1] && sectionPart(d[i + 1]!.id).kind;
+    if (kind === 'engine') assert.ok(!next || next === 'split', `nach dem Antrieb kommt ${next}`);
+    if (kind === 'split') assert.ok(i > 0 && next !== 'split', ids(d));
+    if (kind === 'nose' || kind === 'engine' || kind === 'split') assert.equal(s.fins.length, 0, 'Flossen nur am Rumpf');
     for (const f of s.fins) assert.ok(f.at >= -0.011 && f.at <= sectionOf(s).length + 0.011);
   });
   l.fins.forEach((f, i) => {
     const [a, b] = finPart(f.id).reach;
-    assert.ok(f.z - a >= l.hull[0] - 0.011 && f.z + b <= l.hull[1] + 0.011, `${f.id} ragt hinaus: ${ids(d)}`);
+    assert.ok(l.zones.some(([lo, hi]) => f.z - a >= lo - 0.011 && f.z + b <= hi + 0.011), `${f.id} ragt hinaus: ${ids(d)}`);
     const next = l.fins[i + 1];
     if (next) assert.ok(f.z + b <= next.z - finPart(next.id).reach[0] + 0.011, `überlappt: ${ids(d)}`);
   });
@@ -145,8 +148,8 @@ test('Zufallsraketen mit Anpassungen: nichts geht beim Umstecken oder Speichern 
       moved++;
     }
     const out = remove(d, { section });
-    const back = insert(out, d[section]!, section);
-    if (back && layout(back).fins.length === layout(d).fins.length) assert.deepEqual(looks(back), looks(d));
+    const back = insertAt(out, chunkAt(d, section), section)?.design;
+    if (back?.length === d.length && layout(back).fins.length === layout(d).fins.length) assert.deepEqual(looks(back), looks(d));
     for (const f of layout(d).fins) {
       const slid = shift(d, f.spot, 1);
       if (!slid) continue;
@@ -202,11 +205,11 @@ test('Neue Teile: Schwenkdüse lenkt allein, Klappflügel und Turbine tragen wei
   assert.ok(balanceOf(add(plain, 'ballast-1')!).margin > balanceOf(plain).margin + 0.3);
 });
 
-test('zehntausend Zufallsraketen: immer gültig, nie übermächtig', () => {
+test('vierzehntausend Zufallsraketen: immer gültig, nie übermächtig', () => {
   const r = dice(11);
   const pick = <T>(l: readonly T[]): T => l[Math.floor(r() * l.length)]!;
   let flying = 0;
-  for (let i = 0; i < 10000; i++) {
+  for (let i = 0; i < 14000; i++) {
     let d: Design = [];
     for (let k = 2 + Math.floor(r() * 12); k--;) {
       const id = pick(ALL);
@@ -249,4 +252,82 @@ test('Tank antippen lässt die Ruder hinten', () => {
   assert.deepEqual(d.map((s) => s.id), ['nose-1', 'body-1', 'body-1', 'body-2', 'body-1', 'engine-1']);
   assert.deepEqual(d.map((s) => s.fins.length), [0, 0, 0, 0, 1, 0]);
   assert.equal(balanceOf(d).mood, 'calm');
+});
+
+/** Zwei Stufen: Turbine für den Weg, vorne eine schnelle kleine Rakete */
+const twoStage = (): Design => {
+  let d: Design = insert(insert(insert([], 'nose-2')!, 'body-1')!, 'engine-3')!;
+  d = mount(d, 'fin-2', 1.85)!;
+  for (const id of ['split-1', 'body-2', 'engine-4', 'fin-1'] as const) d = add(d, id)!;
+  return d;
+};
+test('Stufen: antippen baut von oben nach unten, jede hat ihren Antrieb', () => {
+  const d = twoStage();
+  check(d);
+  assert.equal(ids(d), 'nose-2 body-1 engine-3 split-1 body-2 engine-4');
+  assert.deepEqual(stagesOf(d), [{ from: 0, to: 2 }, { from: 3, to: 5 }]);
+  assert.equal(missing(d), null, JSON.stringify(report(d)));
+  assert.deepEqual(parseDesign(JSON.parse(JSON.stringify(d)), ALL), d);
+  // unfertig: genau gesagt, was wo fehlt
+  assert.equal(missing(remove(d, { section: 5 })), 'Stage 1: no motor');
+  assert.equal(missing(remove(d, { section: 2 })), 'Stage 2: no motor');
+  assert.equal(missing(remove(d, { section: 4 })), 'Stage 1: no fuel tank');
+  assert.equal(missing(remove(d, layout(d).fins[0]!.spot)), 'Stage 2: no control fins');
+  // Antrieb tauschen nur in der gewählten Stufe
+  assert.equal(ids(add(d, 'engine-2')!), 'nose-2 body-1 engine-3 split-1 body-2 engine-2');
+  const front = addAt(d, 'engine-2', 0)!;
+  assert.equal(ids(front.design), 'nose-2 body-1 engine-2 split-1 body-2 engine-4');
+  assert.deepEqual(front.spot, { section: 2 });
+  // Trennring hinter einem Antrieb nimmt die ganze Stufe mit und lässt sie wieder anstecken
+  const stage = chunkAt(d, 3);
+  assert.equal(ids(stage), 'split-1 body-2 engine-4');
+  const rest = remove(d, { section: 3 });
+  assert.equal(ids(rest), 'nose-2 body-1 engine-3');
+  assert.deepEqual(insertAt(rest, stage)!.design, d);
+  // ohne Antrieb davor trennt er nur
+  assert.equal(ids(remove(insert(STARTER, 'split-1', 2)!, { section: 2 })), ids(STARTER));
+  // nach dem Antrieb hält nichts ausser einem Trennring
+  assert.deepEqual(slots(rest, [{ id: 'body-1', fins: [] }]).map((s) => s.index), [1, 2]);
+  assert.deepEqual(slots(rest, [{ id: 'split-1', fins: [] }]).map((s) => s.index), [1, 2, 3]);
+  assert.equal(parseDesign([{ id: 'nose-1' }, { id: 'engine-1' }, { id: 'body-1' }], ALL), null);
+  assert.equal(parseDesign([{ id: 'split-1' }, { id: 'body-1' }], ALL), null);
+});
+test('Stufen im Flug: hinten zuerst, danach leichter und wendiger', () => {
+  const d = mount(twoStage(), 'boost-1', 3.2)!;
+  const legs = legsOf(d);
+  assert.deepEqual(legs.map((l) => [l.stage, l.side]), [[1, 'boost'], [1, undefined], [0, undefined]]);
+  assert.ok(legs[0]!.speed > legs[1]!.speed, 'Zusatzraketen schieben');
+  legs.reduce((a, b) => { assert.ok(b.balance.mass < a.balance.mass); return b; });
+  assert.ok(legs[2]!.speed > legs[1]!.speed * 1.5, 'vorne die schnelle Stufe');
+  const s = statsOf(d);
+  assert.equal(s.range, legs.reduce((n, l) => n + l.range, 0));
+  assert.equal(s.agility, legs[2]!.agility);
+  const f = launch(9000);
+  f.pos.y = 5000;
+  const seen: number[] = [];
+  while (f.phase !== 'empty' && f.time < 200) {
+    stepFlight(f, legs, { x: 0, y: 0.2 }, STEP);
+    if (seen.at(-1) !== (f.leg ?? 0)) seen.push(f.leg ?? 0);
+  }
+  assert.deepEqual(seen, [0, 1, 2]);
+  assert.ok(Math.abs(f.flown - s.range) < 6, `${f.flown} ${s.range}`);
+});
+test('Ladung in einer abgeworfenen Stufe zählt am Ziel nicht', () => {
+  const d = insert(twoStage(), 'charge-1', 4)!;
+  assert.equal(statsOf(d).damage, statsOf(twoStage()).damage);
+  assert.ok(legsOf(d)[0]!.damage > statsOf(d).damage);
+  assert.ok(report(d).some((i) => i.text === 'Charge S drops off before impact' && i.spot?.section === 4));
+});
+test('Symmetrie, Tankfüllung und Schubgrenze', () => {
+  const spot = layout(STARTER).fins[0]!.spot;
+  const six = trimAt(STARTER, spot, { count: 6 })!;
+  assert.ok(statsOf(six).agility > statsOf(STARTER).agility && balanceOf(six).mass > balanceOf(STARTER).mass);
+  assert.deepEqual(trimAt(six, spot, { count: 4 }), STARTER);
+  assert.equal(cleanTrim('fin-1', { turn: 90 }).turn, undefined, 'eine Vierteldrehung sieht gleich aus');
+  assert.equal(cleanTrim('fin-1', { turn: -15 }).turn, 75);
+  const half = trimAt(STARTER, { section: 1 }, { fill: 2 })!;
+  assert.ok(statsOf(half).range < statsOf(STARTER).range && balanceOf(half).mass < balanceOf(STARTER).mass);
+  const slow = trimAt(STARTER, { section: STARTER.length - 1 }, { limit: 3 })!;
+  assert.ok(statsOf(slow).speed < statsOf(STARTER).speed && statsOf(slow).range > statsOf(STARTER).range);
+  assert.deepEqual(cleanTrim('nose-1', { fill: 2, limit: 1, count: 3 }), {});
 });

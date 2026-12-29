@@ -36,6 +36,12 @@ export interface Flight {
   flown: number;
   /** kam vom Startgerät an Deck */
   ramp?: boolean;
+  /** Abschnitt des Flugs: zählt hoch, wenn eine Stufe oder Zusatzraketen abfallen */
+  leg?: number;
+  /** Meter, bei denen dieser Abschnitt begann */
+  since?: number;
+  /** Sekunden ohne Schub nach einer Trennung */
+  coast?: number;
   phase: 'drop' | 'boost' | 'burn' | 'empty';
 }
 /** Eigener Antrieb zündet erst nach dem Abwurf oder der Startstufe; vorher lenkt sie kaum */
@@ -66,8 +72,15 @@ export function direction(f: Flight): Vec3 {
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-/** steer: x rechts, y hoch, je -1…1 */
-export function stepFlight(f: Flight, stats: Stats, steer: { x: number; y: number }, dt: number): void {
+/** Werte eines Abschnitts; side = nur Zusätze fallen ab, der Antrieb läuft weiter */
+export type LegStats = Stats & { readonly side?: string };
+/** So lange fliegt die Rakete nach einer Trennung ohne Schub */
+export const COAST = 0.55;
+
+/** steer: x rechts, y hoch, je -1…1. Mehrere Werte = mehrere Abschnitte der Reihe nach. */
+export function stepFlight(f: Flight, legs: LegStats | readonly LegStats[], steer: { x: number; y: number }, dt: number): void {
+  const list = Array.isArray(legs) ? legs as readonly LegStats[] : [legs as LegStats];
+  const stats = list[f.leg ?? 0]!;
   f.time += dt;
   if ((f.phase === 'drop' && f.time >= DROP_TIME) || (f.phase === 'boost' && f.time >= BOOST_TIME)) {
     f.ramp = f.phase === 'boost';
@@ -75,6 +88,8 @@ export function stepFlight(f: Flight, stats: Stats, steer: { x: number; y: numbe
   }
 
   const burning = f.phase === 'burn';
+  const dry = burning && (f.coast ?? 0) > 0;
+  if (dry) f.coast! -= dt;
   const control = f.phase === 'drop' ? 0.25 : f.phase === 'boost' ? 0 : burning ? 1 : 0.45;
   const max = (stats.agility * Math.PI) / 180;
   const ease = 1 - Math.exp(-dt / 0.14);
@@ -95,6 +110,7 @@ export function stepFlight(f: Flight, stats: Stats, steer: { x: number; y: numbe
 
   if (f.phase === 'drop') f.fall += 9.81 * dt;
   else if (f.phase === 'boost') f.speed += BOOST * dt;
+  else if (dry) f.speed = Math.max(55, f.speed - 9 * dt);
   else if (burning) {
     f.speed += (stats.speed - f.speed) * (1 - Math.exp(-dt / 0.7));
     f.fall += (0 - f.fall) * (1 - Math.exp(-dt / 0.45));
@@ -111,7 +127,13 @@ export function stepFlight(f: Flight, stats: Stats, steer: { x: number; y: numbe
   f.pos.z += d.z * f.speed * dt;
   if (f.phase === 'burn') {
     f.flown += f.speed * dt;
-    if (f.flown >= stats.range) f.phase = 'empty';
+    if (f.flown - (f.since ?? 0) < stats.range) return;
+    if ((f.leg ?? 0) + 1 >= list.length) f.phase = 'empty';
+    else {
+      f.leg = (f.leg ?? 0) + 1;
+      f.since = f.flown;
+      f.coast = stats.side ? 0 : COAST;
+    }
   }
 }
 
