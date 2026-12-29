@@ -5,6 +5,7 @@ import type { Central } from '../src/ui/central.ts';
 import type { Save } from '../src/core/save.ts';
 import { partsIn, statsOf, type Design } from '../src/core/design.ts';
 import { jetNeeded } from '../src/core/jets.ts';
+import { rankOf } from '../src/core/career.ts';
 import { techOf, techOfJet, TECHS, withNeeds } from '../src/core/research.ts';
 import { FLAK_STOP, GUN_TYPES } from '../src/core/flak.ts';
 import { PARTS, partById } from '../src/core/parts.ts';
@@ -102,6 +103,8 @@ export function attach(game: Game) {
     go(id: ShipId, best = false) {
       const i = SHIPS.findIndex((s) => s.id === id);
       for (const s of SHIPS.slice(0, i)) game.save.sunk[s.id] ??= 1;
+      // geschenkte Siege geben keine Beförderung samt Geld
+      game.save.rank = Math.max(game.save.rank, rankOf(game.save));
       if (best) {
         grant(design('4333'));
         game.panel.refresh();
