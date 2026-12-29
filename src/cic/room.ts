@@ -13,6 +13,7 @@ import { LABEL, Plot, Status } from './glass.ts';
 import { FALL, FRONT, GRAM, Listening, type Patch } from './listen.ts';
 import { roomMaterial } from './material.ts';
 import { Sheet, Teletype } from './papers.ts';
+import { createSwingers } from './swing.ts';
 import { createPpi, type Ppi, type View } from './ppi.ts';
 import { Sailor } from './sailor.ts';
 import { Tv } from './tv.ts';
@@ -63,6 +64,8 @@ export function createCicRoom(renderer: WebGLRenderer): CicRoom {
   const solid = new Mesh(furniture(), roomMaterial());
   solid.castShadow = solid.receiveShadow = true;
   scene.add(solid);
+  const swingers = createSwingers();
+  scene.add(swingers.root);
 
   // ————— Licht —————
   const sky = new HemisphereLight(0xb8c8c0, 0x232a28, 0.5);
@@ -439,6 +442,7 @@ export function createCicRoom(renderer: WebGLRenderer): CicRoom {
           camera.position.y -= Math.sin(s.jolt * 31) * 0.03 * quake;
         }
       }
+      if (!calm.matches) swingers.update(dt, s.roll);
       camera.setViewOffset(size.w, size.h, -now.sx, -now.sy, size.w, size.h);
       camera.updateMatrixWorld();
       ppi.update(dt, s.watch, s.view);

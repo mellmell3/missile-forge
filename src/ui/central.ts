@@ -2,14 +2,16 @@
 import type { Film } from '../game/post.ts';
 import { hitsFor } from '../core/mission.ts';
 import { punch } from '../core/damage.ts';
-import { DUTIES } from '../core/duties.ts';
+import { DUTIES, levelOf } from '../core/duties.ts';
 import { parseOrder, reward, wording } from '../core/orders.ts';
 import { missing, statsOf } from '../core/design.ts';
 import {
-  ask, away, BASIC_GEAR, callStrike, canAsk, clock, contactById, cpa, designate, domain, EMITTER_NAMES, fireAuto, fireFish, fireSam, fireShore, headingOf, holdFire, holdShore, inAir, inbound, launchChaff, live, lureFor, menace, newWatch, PASS, reachOf, review,
+  ask, away, BASIC_GEAR, callStrike, canAsk, clock, contactById, cpa, designate, domain, EMITTER_NAMES, fireAuto, fireBow, fireFish, fireSam, fireShore, headingOf, holdBow, holdFire, holdShore, inAir, inbound, launchChaff, live, lureFor, menace, newWatch, PASS, reachOf, review,
   setRadar, soundQuarters, speedOf, stepWatch, title, trend, turnShip, ZONE,
   type Contact, type Gear, type Line, type Mode, type Profile, type Query, type Review, type Tag, type Watch
 } from '../core/watch.ts';
+import { bellsAt, reliefOf, strokes } from '../core/bells.ts';
+import { due } from '../core/grudge.ts';
 import { shipById, type ShipId } from '../core/ships.ts';
 import { dressOf, hullOf } from '../core/dress.ts';
 import { flash, holdLamp, lit } from '../core/signal.ts';
@@ -84,7 +86,7 @@ interface Hooks {
   /** Werft */
   yard?(): void;
   home(): void;
-  heard(kind: 'click' | 'ping' | 'radio' | 'alarm' | 'type' | 'bell' | 'pencil' | 'quarters' | 'hatch' | 'sonar'): void;
+  heard(kind: 'click' | 'ping' | 'radio' | 'alarm' | 'type' | 'bell' | 'pencil' | 'quarters' | 'hatch' | 'sonar' | 'gun'): void;
   /** Spielstand sichern */
   changed?(): void;
   /** Geräusch an Bord */
@@ -126,6 +128,10 @@ export function createCentral(hooks: Hooks): Central {
   const battery = { mode: 'manual' as Mode, salvo: 1, pair: 1, profile: 'skim' as Profile };
   const stats = () => statsOf(save.design);
   const reach = () => reachOf(stats().range);
+  /** Glasen: noch ausstehende Schläge, gezählt ab jetzt */
+  let rung = 0;
+  let toll: number[] = [];
+  const ringBells = (n: number) => { toll = strokes(n).map((t) => t + 0.2); };
 
   // ————— Leiste und Kopf —————
   const card = h('div.track');
@@ -192,12 +198,19 @@ export function createCentral(hooks: Hooks): Central {
 
   // ————— Handeln —————
   const send = (q: Query) => {
-    if (!watch || chosen === null || !ask(watch, chosen, q)) return;
     const c = target();
+    if (!watch || chosen === null) return;
+    // nach der letzten Warnung liegt auf derselben Taste der Schuss vor den Bug
+    if (q === 'warn' && c && across(c)) {
+      if (fireBow(watch, c)) drawDesk();
+      return;
+    }
+    if (!ask(watch, chosen, q)) return;
     hooks.heard(q !== 'iff' ? 'radio' : c && domain(c) === 'deep' ? 'sonar' : 'ping');
     if (q !== 'iff') aboard.hush(1.1);
     drawDesk();
   };
+  const across = (c: Contact) => domain(c) === 'sea' && c.asked.warn !== undefined;
   /** Morselampe: nur an der Kamera, dort sieht man die Antwort */
   const blink = () => {
     const c = target();
@@ -280,7 +293,11 @@ export function createCentral(hooks: Hooks): Central {
   /** again = dieselbe Wache nochmals aufsetzen, damit neue Ausrüstung und Satelliten gleich zählen */
   const fresh = (again = false) => {
     if (!again) seed = (Math.random() * 2 ** 31) | 0;
-    watch = newWatch(DUTIES[level]!, seed, hooks.gear?.() ?? BASIC_GEAR, loadedSam(save), loadedFish(save));
+    const duty = DUTIES[level]!;
+    const guest = due(save.grudges, duty);
+    watch = newWatch(duty, seed, hooks.gear?.() ?? BASIC_GEAR, loadedSam(save), loadedFish(save), guest && { ...guest, from: DUTIES[levelOf(guest.from)]!.name });
+    rung = 0;
+    aboard.sea = duty.storm ? 3 : duty.rough ? 1.6 : 1;
     chosen = null;
     time = heardLines = nextBoard = alarm = 0;
     room.ppi.clear();
@@ -454,7 +471,7 @@ export function createCentral(hooks: Hooks): Central {
     const danger = c ? menace(s, c) : null;
     const lure = lureFor(s);
     const age = deep && m ? Math.floor(s.time - m.at) : 0;
-    const state = [deep && bearing(c.x, c.z), age, lure, s.torps, s.noise > s.time, danger?.ship.id, danger && Math.round(danger.pass / 50), battery.profile, battery.pair, s.sams, s.cap.state, m?.alt, chosen, m?.at, c?.tag, c?.esm, c?.shown, c?.sighted, waiting.join(), hold, s.pending.length, s.helo.state, c && Object.keys(c.asked).length, live(s).length > 0, s.missiles, s.chaff, s.strikes, s.radiating, battery.mode, battery.salvo, s.birds.length, s.cloud > s.time, holdLamp(s, c), !!s.lamp].join('|');
+    const state = [deep && bearing(c.x, c.z), age, lure, s.torps, s.noise > s.time, danger?.ship.id, danger && Math.round(danger.pass / 50), battery.profile, battery.pair, s.sams, s.cap.state, m?.alt, chosen, m?.at, c?.tag, c?.esm, c?.shown, c?.sighted, waiting.join(), hold, s.pending.length, s.helo.state, c && Object.keys(c.asked).length, live(s).length > 0, s.missiles, s.chaff, s.strikes, s.radiating, battery.mode, battery.salvo, s.birds.length, s.cloud > s.time, holdLamp(s, c), !!s.lamp, c && across(c) && holdBow(s, c), s.shell?.id].join('|');
     if (state === drawn) return;
     drawn = state;
     if (!c) card.replaceChildren(h('strong', null, live(s).some((e) => e.mark || e.heard) ? 'Select a contact' : 'Searching …'));
@@ -481,6 +498,16 @@ export function createCentral(hooks: Hooks): Central {
       b.toggleAttribute('data-on', c?.tag === t);
     }
     for (const [q, name] of QUERIES) askButtons.get(q)!.children[1]!.textContent = deep ? BELOW[q] : q === 'helo' && air ? 'Fighter' : name;
+    const warn = askButtons.get('warn')!;
+    const bow = c && across(c) ? holdBow(s, c) : null;
+    warn.title = bow ?? '';
+    if (bow !== null) {
+      warn.children[1]!.textContent = 'Bow shot';
+      warn.disabled = !!bow;
+      warn.toggleAttribute('data-done', !!c!.bow);
+      warn.toggleAttribute('data-wait', s.shell?.id === c!.id);
+    }
+    askButtons.get('helo')!.title = s.duty.storm ? 'Flight deck closed' : '';
     const set = (b: HTMLElement, name: string, small: string, on: boolean, dead = false) => {
       b.children[1]!.textContent = name;
       b.children[2]!.textContent = small;
@@ -529,6 +556,7 @@ export function createCentral(hooks: Hooks): Central {
         aboard.hush(4);
         alarm = 2.4;
       } else if (l.code === 'zebra') hooks.heard('hatch');
+      else if (l.code === 'bow') hooks.heard('gun');
       else if (l.code === 'new' || l.code === 'sonar' || l.code === 'riser') hooks.heard('ping');
       else if (l.from !== 'us') {
         hooks.heard('radio');
@@ -555,7 +583,7 @@ export function createCentral(hooks: Hooks): Central {
     strip.replaceChildren();
     sheet.replaceChildren(h('div.box.log', null,
       h('header', null,
-        h('div', null, h('small', null, `After action report · Watch ${level + 1}`), h('h2', { 'data-tone': r.grade >= PASS ? 'good' : 'bad' }, verdict),
+        h('div', null, h('small', null, `After action report · Watch ${level + 1} · relieved by ${reliefOf(level)}`), h('h2', { 'data-tone': r.grade >= PASS ? 'good' : 'bad' }, verdict),
           h('p', null, `Hostiles stopped ${r.stopped}/${r.hostiles} · Identified ${r.known}/${r.entries.length} · Hits taken ${r.hits}`)),
         h('b.grade', { 'aria-label': `Mark ${gradeText(r.grade)}` }, mark(r.grade))),
       h('ol', null, ...r.entries.map((e) => h('li', { 'data-tone': e.tone },
@@ -714,6 +742,13 @@ export function createCentral(hooks: Hooks): Central {
       }
       const cue = aboard.step(dt);
       if (cue) hooks.aboard(cue);
+      if (toll.length) {
+        toll = toll.map((t) => t - dt);
+        while (toll.length && toll[0]! <= 0) {
+          toll.shift();
+          hooks.aboard({ clip: 'strike', gain: 1, pitch: 1, pan: -0.3 });
+        }
+      }
       alarm = Math.max(0, alarm - dt);
       jolt += dt;
       if (s && mode === 'radar' && !leaving) {
@@ -721,6 +756,10 @@ export function createCentral(hooks: Hooks): Central {
         time += dt;
         stepWatch(s, dt);
         if (Math.floor(s.time) !== second) drawHead();
+        const bell = bellsAt(s.time / s.duty.length);
+        // die achte Glase schlägt erst, wenn wir abgelöst sind
+        if (bell > rung && bell < 8) ringBells(bell);
+        rung = bell;
         const aimed = target();
         bridge.draw(s, aimed ? holdShore(s, aimed) : 'No target');
         listen(s);
@@ -732,6 +771,7 @@ export function createCentral(hooks: Hooks): Central {
         }
         if (s.over) {
           const r = review(s);
+          ringBells(8);
           setMode('log');
           drawLog(r, hooks.booked(level, r));
           go('room');

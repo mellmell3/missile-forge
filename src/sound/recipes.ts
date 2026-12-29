@@ -233,6 +233,13 @@ export const RECIPES = {
     }
     return once(t, 0.7, 0.05);
   },
+  /** Schiffsglocke vom Vorschiff her, durch zwei Schotten gehört: ein Schlag */
+  strike: () => {
+    const t = new Track(RATE, 2.6, 107);
+    t.ring(0, [[590, 0.35, 1.1], [1180, 0.8, 0.9], [1425, 0.5, 0.62], [1790, 0.34, 0.5], [2390, 0.2, 0.3], [3560, 0.1, 0.14]], 0.8);
+    t.add(t.filter(t.noise(), 'band', 2100, 1.2), hit(0.02));
+    return once(t, 0.7, 0.5);
+  },
   /** Zeilenende: kleine Glocke, der Wagen fährt zurück */
   bell: () => {
     const t = new Track(RATE, 0.9, 101);

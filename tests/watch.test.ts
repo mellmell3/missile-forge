@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DUTIES, levelOf, type Duty, type DutyId } from '../src/core/duties.ts';
 import {
-  ask, attackOf, away, bears, courseText, callStrike, canAsk, clock, contactById, cpa, designate, domain, emission, fireAt, fireAuto, fireFish, fireSam, hitChance, holdFire, inAir, inbound, launchChaff, lureFor, live, menace, newWatch, PASS, reachOf, REACH, review, SAM_RELOAD, seeded, setRadar, settle, sideOf, speedOf,
+  ask, attackOf, away, bears, courseText, callStrike, canAsk, clock, contactById, cpa, designate, domain, emission, fireAt, fireAuto, fireBow, fireFish, fireSam, hitChance, holdFire, inAir, inbound, launchChaff, lureFor, live, menace, newWatch, PASS, reachOf, REACH, review, SAM_RELOAD, seeded, setRadar, settle, sideOf, speedOf,
   soundQuarters, stepWatch, SWEEP, trend, turnShip, typeName, WAIT, type Contact, type Query, type Review, type Watch
 } from '../src/core/watch.ts';
 import { isPlane, PLANES } from '../src/core/planes.ts';
@@ -12,8 +12,8 @@ import { mark } from '../src/core/units.ts';
 
 const duty = (id: DutyId): Duty => DUTIES[levelOf(id)]!;
 /** Was man im CIC weiss; Entscheide dürfen nur davon abhängen */
-interface Seen { convoy: boolean; id: number; far: number; to: string; pass: number; shown: Contact['shown']; air: boolean; alt: number; claim: string; esm: Contact['esm']; sighted: string; knots: number; asked: Contact['asked']; since: number; /** nur unter Wasser: Klangbild */ voice: Voice['kind'] | null }
-type Verdict = Query | 'fire' | null;
+interface Seen { /** hat auf die letzte Warnung den Kurs gehalten: vielleicht kein Funk */ holds: boolean; bow: boolean; convoy: boolean; id: number; far: number; to: string; pass: number; shown: Contact['shown']; air: boolean; alt: number; claim: string; esm: Contact['esm']; sighted: string; knots: number; asked: Contact['asked']; since: number; /** nur unter Wasser: Klangbild */ voice: Voice['kind'] | null }
+type Verdict = Query | 'fire' | 'bow' | null;
 type Policy = (c: Seen, s: Watch) => Verdict;
 
 /** Eine Wache nach festem Vorgehen; ein Blick alle 0,8 s, wie ein Mensch */
@@ -39,7 +39,7 @@ function play(duty: Duty, seed: number, policy: Policy, rocket = { damage: 0, ai
       // erkannte eigene Boote markieren, das sperrt den Torpedo
       if (domain(c) === 'deep' && heard && c.claim === `AUTH ${s.reply}`) designate(s, c.id, 'friend');
       const act = policy({
-        convoy: !!menace(s, c), id: c.id, far: away(c.mark ?? c), to: trend(s, c), pass: c.mark ? cpa(c.mark).pass : 0, shown: c.shown, air: inAir(c), alt: c.mark?.alt ?? 0, claim: heard ? c.claim : '', esm: c.esm, sighted: c.sighted, knots: speedOf(c, c.mark?.speed ?? 0), voice: domain(c) === 'deep' ? kindOf(s, c) : null,
+        holds: s.lines.some((l) => l.id === c.id && l.code === 'holds'), bow: !!c.bow, convoy: !!menace(s, c), id: c.id, far: away(c.mark ?? c), to: trend(s, c), pass: c.mark ? cpa(c.mark).pass : 0, shown: c.shown, air: inAir(c), alt: c.mark?.alt ?? 0, claim: heard ? c.claim : '', esm: c.esm, sighted: c.sighted, knots: speedOf(c, c.mark?.speed ?? 0), voice: domain(c) === 'deep' ? kindOf(s, c) : null,
         asked: c.asked, since: s.time - Math.max(0, ...Object.values(c.asked))
       }, s);
       if (!act) continue;
@@ -74,6 +74,10 @@ function play(duty: Duty, seed: number, policy: Policy, rocket = { damage: 0, ai
         const way = (c.halt > 0 ? 0 : shipById(c.ship as ShipId).speed) * (3 + away(c) / rocket.speed);
         settle(s, c, dice() < rocket.aim ? c.hp - damage : c.hp, { x: c.x + Math.cos(c.heading) * way, z: c.z - Math.sin(c.heading) * way });
         break;
+      }
+      if (act === 'bow') {
+        if (fireBow(s, c)) break;
+        continue;
       }
       if (canAsk(s, c.id, act)) {
         ask(s, c.id, act);
@@ -121,6 +125,7 @@ const careful: Policy = (c, s) => {
   if (c.to !== 'inbound' && !c.convoy) return null;
   if (c.asked.advise === undefined && c.far > 2800 && !c.convoy) return 'advise';
   if (c.asked.warn === undefined) return c.since > 1.5 ? 'warn' : null;
+  if (c.holds) return c.bow ? null : 'bow';
   return c.since > 1.6 ? 'fire' : null;
 };
 const none: Policy = () => null;
@@ -202,6 +207,13 @@ test('Antworten: Freunde kennen das Wort, Neutrale drehen ab, alle Rollen kommen
       if (s.over) break;
       if (!contactById(s, c.id)) continue;
       seen.add(c.act);
+      if (c.act === 'deaf') {
+        // ohne Funk: erst der Schuss vor den Bug hilft
+        assert.ok(!c.turned && s.lines.some((l) => l.id === c.id && l.code === 'holds'));
+        for (let k = 0; k < 900 && !fireBow(s, c) && !c.fate; k++) stepWatch(s, 1 / 20);
+        for (let k = 0; k < 60 && s.shell; k++) stepWatch(s, 1 / 20);
+        if (!c.bow || s.shell || c.fate) continue;
+      }
       if (c.side === 'neutral') assert.ok(c.turned, c.act);
       if (c.side === 'friend') assert.ok(s.lines.some((l) => l.id === c.id && l.text.includes(s.reply)));
     }

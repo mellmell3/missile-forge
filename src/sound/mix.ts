@@ -20,6 +20,8 @@ export interface Scene {
   height?: number;
   /** Kopfhörer am Horchgerät: was dort zu hören ist und wie stark 0…1 */
   phones?: { kind: Below['kind']; beat: number; loud: number } | null;
+  /** in der Zentrale: Sturm draussen 0…1, durch den Rumpf gehört */
+  storm?: number;
 }
 export type LoopName = 'jet' | 'prop' | 'engine' | 'wind' | 'sea' | 'room' | 'screw' | 'hum' | 'diesel' | 'whale' | 'music' | 'tension';
 export const LOOPS: readonly LoopName[] = ['jet', 'prop', 'engine', 'wind', 'sea', 'room', 'screw', 'hum', 'diesel', 'whale', 'music', 'tension'];
@@ -52,12 +54,13 @@ export function levels(s: Scene): Record<LoopName, Level> {
       music: { gain: s.thrust ? 0.05 : 0.11, pitch: 1 }
     };
   }
+  const gale = s.place === 'central' && !s.phones ? (s.storm ?? 0) : 0;
   return {
     jet: { gain: air && s.tier > 0 && Number.isFinite(s.jet) ? 0.3 / (1 + (s.jet / 45) ** 1.5) : 0, pitch: 0.72 + 0.1 * s.tier },
     prop: { gain: air && s.tier === 0 && Number.isFinite(s.jet) ? 0.34 / (1 + (s.jet / 45) ** 1.5) : 0, pitch: 1 },
     engine: { gain: air ? 0.21 * s.thrust * (1 - 0.45 * s.nose) : 0, pitch: 0.86 + 0.16 * fast },
-    wind: { gain: air && s.speed > 0 ? 0.11 * fast * (0.35 + 0.9 * s.nose) : 0, pitch: 0.8 + 0.3 * fast },
-    sea: { gain: air ? (s.speed > 0 ? 0.04 : 0.17) : 0, pitch: 1 },
+    wind: { gain: air && s.speed > 0 ? 0.11 * fast * (0.35 + 0.9 * s.nose) : 0.035 * gale, pitch: air ? 0.8 + 0.3 * fast : 0.5 },
+    sea: { gain: air ? (s.speed > 0 ? 0.04 : 0.17) : 0.09 * gale, pitch: air ? 1 : 0.55 },
     // in der Zentrale trägt der Raum, die Musik ist kaum mehr da
     room: { gain: s.place === 'central' ? (s.phones ? 0.02 : 0.05) : 0, pitch: 1 },
     ...phones(s.place === 'central' ? s.phones : null),

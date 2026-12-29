@@ -1,4 +1,4 @@
-/** Verbindungen zwischen den Teilen des Spiels: TEIL=weltraum,gemischt,knapp,wellenpause,auftrag,zentrale,mond,daneben node --import ./tools/ohne-server.mjs tools/check-rest.mjs */
+/** Verbindungen zwischen den Teilen des Spiels: TEIL=weltraum,gemischt,knapp,wellenpause,auftrag,zentrale,mond,daneben,schicht,sturm node --import ./tools/ohne-server.mjs tools/check-rest.mjs */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 const parts = (process.env.TEIL ?? 'weltraum').split(',');
@@ -186,6 +186,89 @@ const tests = {
     await p.waitForTimeout(1200);
     await p.screenshot({ path: '.shots/z/mond-4.png' });
     return 'zu kurz, vorbei, überspringen';
+  },
+  /** Wer entkommt, kommt wieder: Befehl nennt ihn, der Horcher kennt sein Radar, danach ist die Rechnung beglichen; Glasen bis zur Ablösung */
+  async schicht() {
+    const p = await open();
+    await seeded(p, 21);
+    await p.evaluate(() => {
+      game.renderer.setAnimationLoop(null);
+      game.save.grudges = ['frigate:900:night', 'patrol:70:strobe'];
+      window.rings = 0;
+      const play = game.sound.aboard;
+      game.sound.aboard = (cue) => { if (cue.clip === 'strike') rings++; play.call(game.sound, cue); };
+      game.watch('vampire');
+      window.go = (t) => { for (let k = 0; k < t * 12; k++) game.central.update(1 / 12); };
+      go(0.1);
+    });
+    assert.deepEqual(await p.evaluate('game.central.watch.guest'), { ship: 'patrol', from: 'Strobe' }, 'die Fregatte ist zu gross für diese Wache');
+    await p.locator('.central [data-primary]:visible').click();
+    // der Reihe nach alle Gegner versenken, sobald sie zu sehen sind; der Rückkehrer meldet sich über sein Radar
+    const seen = await p.evaluate(() => {
+      const w = game.central.watch;
+      w.life = w.hull = 99;
+      let known = '';
+      for (let i = 0; i < 330 && game.central.mode === 'radar'; i++) {
+        go(1);
+        known ||= w.lines.find((l) => l.text.includes('I know that set'))?.text ?? '';
+        for (const c of w.contacts) if (c.side === 'hostile' && c.mark && !c.fate && (!c.back || known)) { c.tag = 'hostile'; c.asked.warn ??= w.time; c.struck = 1; c.warnedFirst = true; c.hp = 0; c.fate = 'sunk'; }
+      }
+      return { known, mode: game.central.mode, time: w.time, grudges: game.save.grudges };
+    });
+    assert.match(seen.known, /patrol boat from “Strobe” is back/);
+    assert.equal(seen.mode, 'log', JSON.stringify(seen));
+    assert.deepEqual(seen.grudges, ['frigate:900:night'], 'Rechnung beglichen');
+    const log = await p.locator('.report').innerText();
+    assert.match(log, /score settled/);
+    assert.match(log, /relieved by/i);
+    const before = await p.evaluate('rings');
+    await p.evaluate('go(8)');
+    const all = await p.evaluate('rings');
+    assert.ok(all >= 36 && all <= 37 && all - before >= 4, `${before} ${all}`);
+    assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => /missile|forge/i.test(k) && localStorage.getItem(k).includes('grudges')))).grudges), ['frigate:900:night']);
+    return `${seen.time.toFixed(0)} s, ${all} Glockenschläge`;
+  },
+  /** Sturmnacht: Helo bleibt an Deck, nach der Warnung liegt auf derselben Taste der Schuss vor den Bug, einmal je Schiff */
+  async sturm() {
+    const p = await open();
+    await seeded(p, 9);
+    await p.evaluate(() => {
+      game.renderer.setAnimationLoop(null);
+      game.watch('storm');
+      window.go = (t) => { for (let k = 0; k < t * 12; k++) game.central.update(1 / 12); };
+      go(0.1);
+    });
+    await p.locator('.central [data-primary]:visible').click();
+    const id = await p.evaluate(() => {
+      const w = game.central.watch;
+      w.life = w.hull = 99;
+      for (let i = 0; i < 160; i++) {
+        go(1);
+        const c = w.contacts.find((e) => e.act === 'deaf' && e.mark && !e.fate && Math.hypot(e.x, e.z) < 3300);
+        if (c) return game.central.select(c.id), c.id;
+      }
+      return 0;
+    });
+    assert.ok(id, 'Boot ohne Funk in Reichweite');
+    const warn = p.locator('[data-ask=warn]');
+    const helo = p.locator('[data-ask=helo]');
+    assert.ok(await helo.isDisabled());
+    assert.equal(await helo.getAttribute('title'), 'Flight deck closed');
+    assert.match(await warn.innerText(), /Warn/);
+    await p.keyboard.press('Digit4');
+    await p.evaluate('go(3.5)');
+    assert.match(await warn.innerText(), /Bow shot/);
+    assert.ok(await p.evaluate((id) => !game.central.watch.contacts.find((c) => c.id === id).turned, id), 'hört die Warnung nicht');
+    await warn.click();
+    assert.ok(await p.evaluate('!!game.central.watch.shell'));
+    await p.evaluate('go(3)');
+    const after = await p.evaluate((id) => { const w = game.central.watch; const c = w.contacts.find((e) => e.id === id); return { turned: c.turned, across: w.across, hp: c.hp > 0, text: w.lines.filter((l) => l.id === id).at(-1).text }; }, id);
+    assert.deepEqual([after.turned, after.across, after.hp], [true, 3, true]);
+    assert.match(after.text, /white sheet/);
+    assert.ok(await warn.isDisabled());
+    await p.keyboard.press('Digit4');
+    assert.equal(await p.evaluate('game.central.watch.across'), 3);
+    return after.text;
   },
   /** Bauauftrag: Zettel hakt sich beim Bauen ab, Zufallsrakete, zusammenfalten, tauschen, Treffer liefert ihn */
   async auftrag() {

@@ -12,6 +12,7 @@ import { siteById } from './core/sites.ts';
 import { withRefit } from './core/refit.ts';
 import { deploy, isSat, launchScience, newSpaceFirsts, withSats, type Launch as Flown } from './core/satellites.ts';
 import { aimAfter } from './core/moon.ts';
+import { remember } from './core/grudge.ts';
 import type { Orbit } from './core/ascent.ts';
 import { createMoonshot, type MoonResult } from './game/moonshot.ts';
 import { createMoonHud } from './ui/moon.ts';
@@ -342,6 +343,7 @@ const central = createCentral({
     let points = shiftScience(save, level, result.grade);
     bookShift(save, level, result.grade, result.coins);
     for (const c of central.watch?.contacts ?? []) if (c.fate === 'sunk' && c.side === 'hostile' && c.act !== 'decoy') countKill(save, c.ship);
+    if (central.watch) save.grudges = remember(save.grudges, central.watch.contacts, DUTIES[level]!.id, result.grade);
     const carried = carryOut(save, (o) => meetsWatch(o, DUTIES[level]!.id, result.grade));
     for (const c of carried) {
       save.coins += c.coins;
@@ -1042,7 +1044,7 @@ const inside = { ...quiet, place: 'central' } as const;
 const SHOP: Film = { exposure: 1, color: 0.95, bloom: 0.16, edge: 0.35, grain: 0.5 };
 function draw(now: number, dt: number): void {
   if (sound.held !== paused) sound.held = paused;
-  sound.update(screen === 'battle' ? battle.ear() : screen === 'launch' ? launcher.ear() : screen === 'central' ? { ...inside, phones: central.phones } : quiet);
+  sound.update(screen === 'battle' ? battle.ear() : screen === 'launch' ? launcher.ear() : screen === 'central' ? { ...inside, phones: central.phones, storm: central.watch?.duty.storm ? 1 : central.watch?.duty.rough ? 0.45 : 0 } : quiet);
   if (screen === 'central') {
     if (!paused) adapt(dt);
     central.update(dt);

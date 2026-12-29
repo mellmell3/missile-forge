@@ -53,9 +53,10 @@
 .personnel ul { display: grid; gap: 7px; list-style: none; padding: 0; }
 .personnel li { display: flex; justify-content: space-between; font: 700 14.5px/1.2 var(--type); }
 /* Noten der Wachen, wie im Dienstbuch */
-.watches { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 1.5px; padding: 1.5px; margin-top: 4px; background: var(--faint); }
+.watches { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 1.5px; padding: 1.5px; margin-top: 4px; background: var(--faint); }
 .watches span { display: grid; justify-items: center; gap: 3px; padding: 5px 0 4px; background: #d9d0b8; font: 700 10.5px/1 var(--type); color: rgb(44 48 50 / 0.62); }
 .watches b { font: 400 19px/1 var(--label); color: rgb(44 48 50 / 0.5); }
+.watches::after { content: ""; background: #d9d0b8; }
 .watches [data-on] b { color: #2c365c; }
 .manual { grid-template-rows: auto auto auto 18px minmax(0, 1fr); gap: 12px; align-content: stretch; }
 .manual header { display: grid; gap: 5px; }

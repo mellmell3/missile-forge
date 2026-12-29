@@ -279,8 +279,9 @@ Lassen wir weg: Besatzung, Andocken, Landebeine, Fallschirme, Treibstoffleitunge
 | 2.17 | Hangar, Wiederholung, Bauplan teilen, Beute (fertig) | 22, 63, 71, 81 |
 | 2.18 | Bauaufträge und Zufallsrakete (fertig) | 100, 113, 188 |
 | 2.19 | Zum Mond (fertig) | 189 |
-| 2.20 | Schichten mit Folgen: Warnschuss, Rückkehrer, Sturmnacht, Glocke | 143, 151, 161, 170 |
-| 2.21 | Filmkapsel, Fotomodus, Bremsklappen | 118, 124, 190 |
+| 2.20 | Schichten mit Folgen: Warnschuss, Rückkehrer, Sturmnacht, Glocke (fertig) | 143, 151, 161, 170 |
+| 2.21 | Bremsklappen und Fotomodus | 118, 124 |
+| 2.22 | Filmkapsel in der Luft fangen | 190 |
 
 Noch nicht eingeplant: 6, 26, 27, 101, 121, 141, 169, 191.
 Schon enthalten: 17 (Antriebe seit 1.3), 50 (Flugzeuge über die Forschung), 128 (Rakete vor jedem Schuss wählen, seit 2.11), 140 (Zentrale in 3D, seit 2.0).

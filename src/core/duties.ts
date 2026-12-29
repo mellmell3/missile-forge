@@ -29,7 +29,7 @@ export interface Cast { act: Act; ships: readonly CraftId[]; count: readonly [nu
 
 /** die ersten zwölf Wachen in ihrer alten Reihenfolge, für ältere Spielstände */
 export const FIRST_TWELVE = ['first', 'colors', 'word', 'vampire', 'ghost', 'strobe', 'shadow', 'diversion', 'heavy', 'mayday', 'night', 'quarters'] as const;
-export type DutyId = (typeof FIRST_TWELVE)[number] | 'bogey' | 'standoff' | 'deck' | 'convoy' | 'tankers' | 'sierra' | 'wolves' | 'silent';
+export type DutyId = (typeof FIRST_TWELVE)[number] | 'bogey' | 'standoff' | 'deck' | 'convoy' | 'tankers' | 'sierra' | 'wolves' | 'silent' | 'storm';
 
 export interface Duty {
   /** bleibt für immer gleich: Unter diesem Namen steht die Note im Spielstand */
@@ -40,6 +40,8 @@ export interface Duty {
   night: boolean;
   /** Sturm statt ruhigem Wetter */
   rough?: boolean;
+  /** Sturmnacht: Wellen verdecken kleine Boote auf dem Radar, nichts fliegt */
+  storm?: boolean;
   /** Lage und Auftrag, je höchstens zwei kurze Zeilen */
   brief: readonly string[];
   /** Regeln für den Waffeneinsatz */
@@ -169,6 +171,12 @@ export const DUTIES: readonly Duty[] = [
     brief: ['Orange fakes distress calls to close the range.', 'A ship adrift does not make fifteen knots.'],
     roe: 'Weapons tight. Real mariners need our help.',
     cast: [cast('mayday', ['trawler', 'speedboat', 'patrol'], 2), cast('lost', ['trawler', 'dinghy'], 2), cast('jam', ['patrol', 'corvette']), cast('boat', ['patrol']), cast('home', ['patrol', 'corvette']), cast('lane', TRADE, 1, 2)]
+  },
+  {
+    id: 'storm', name: 'Storm Night', rough: true, storm: true, start: 0, night: true, length: 170, missiles: 9, chaff: 6, strikes: 0, range: 3000, toughest: 'corvette', hits: 2,
+    brief: ['Sea state eight. Waves hide small boats on the radar.', 'Nothing flies tonight. Trust the rackets and the signal lamp.'],
+    roe: 'Weapons tight. Some of them are only running for shelter.',
+    cast: [cast('raid', ['speedboat', 'patrol'], 2), cast('creep', ['patrol']), cast('boat', ['corvette']), cast('lost', ['trawler', 'dinghy'], 2), cast('deaf', ['trawler']), cast('mute', ['patrol']), cast('lane', CARGO, 1, 2)]
   },
   {
     id: 'silent', name: 'Silent Service', start: 0, night: true, length: 170, missiles: 8, chaff: 7, strikes: 1, torps: 6, range: 3000, toughest: 'corvette', hits: 2,

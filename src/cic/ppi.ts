@@ -37,14 +37,14 @@ export function createPpi(radius: number): Ppi {
   const blips = Array.from({ length: MAX }, () => new Vector4(0, 0, 0, -99));
   const jams = Array.from({ length: 3 }, () => new Vector4(0, 0, 0, 0));
   const screen = new ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uOn: { value: 1 }, uFade: { value: 0 }, uBlips: { value: blips }, uCount: { value: 0 }, uJams: { value: jams }, uZone: { value: ZONE * SCALE }, uCloud: { value: 0 }, uRain: { value: 0 }, uHead: { value: -1 } },
+    uniforms: { uTime: { value: 0 }, uOn: { value: 1 }, uFade: { value: 0 }, uBlips: { value: blips }, uCount: { value: 0 }, uJams: { value: jams }, uZone: { value: ZONE * SCALE }, uCloud: { value: 0 }, uStorm: { value: 0 }, uRain: { value: 0 }, uHead: { value: -1 } },
     vertexShader: 'varying vec2 vP; void main() { vP = position.xy / ' + radius.toFixed(4) + '; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `
 #define MAX ${MAX}
 #define SWEEP ${SWEEP.toFixed(3)}
 #define BLIND ${BLIND.toFixed(4)}
 varying vec2 vP;
-uniform float uTime, uOn, uFade, uZone, uCloud, uRain, uHead; uniform int uCount; uniform vec4 uBlips[MAX]; uniform vec4 uJams[3];
+uniform float uTime, uOn, uFade, uZone, uCloud, uRain, uHead, uStorm; uniform int uCount; uniform vec4 uBlips[MAX]; uniform vec4 uJams[3];
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float soft(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 void main() {
@@ -64,6 +64,12 @@ void main() {
   float speck = pow(hash(cell + turn * 17.0), 26.0) * 0.6 * smoothstep(0.02, 0.2, r);
   // Seegang nahe beim Schiff
   float sea = smoothstep(0.17, 0.02, r) * pow(hash(cell * vec2(0.5, 1.0) + turn * 5.0), 3.0) * 0.9;
+  // Sturmnacht: Brecher bis weit hinaus, in Reihen, die mit dem Wind laufen; kleine Boote gehen darin unter
+  if (uStorm > 0.0) {
+    float reach = smoothstep(0.86, 0.1, r);
+    float wave = 0.7 * soft(vec2(vP.x * 9.0 + vP.y * 4.0 + uTime * 0.021, vP.y * 40.0 - vP.x * 11.0 - uTime * 0.06)) + 0.3 * soft(vec2(vP.x * 23.0, vP.y * 71.0 - vP.x * 20.0 - uTime * 0.09));
+    sea += uStorm * reach * (0.1 * pow(hash(cell * vec2(0.4, 1.0) + turn * 7.0), 2.0) + 1.5 * smoothstep(0.58, 0.86, wave) * (0.35 + 0.65 * hash(cell * vec2(0.22, 0.5) + turn * 3.0))) * step(-0.05, vP.y);
+  }
   // Küste im Süden
   float shore = -0.04 - 0.075 * soft(vec2(vP.x * 4.0, 2.0)) - 0.03 * soft(vec2(vP.x * 15.0, 9.0)) - 0.012 * soft(vec2(vP.x * 60.0, 4.0));
   float depth = shore - vP.y;
@@ -266,6 +272,7 @@ void main() {
       u.uFade!.value = off;
       u.uHead!.value = watch ? ((watch.course % TAU) + TAU) % TAU : -1;
       u.uCloud!.value = watch && watch.cloud > watch.time ? 1 : 0;
+      u.uStorm!.value = watch?.duty.storm ? 1 : 0;
       u.uRain!.value = watch?.duty.rough ? 0.8 : watch?.duty.night ? 0.34 : 0.16;
       let n = 0;
       const add = (x: number, z: number, size: number, at: number) => {
@@ -285,6 +292,8 @@ void main() {
         };
         for (const v of inbound(watch)) if (!v.fish) track(`v${v.id}`, v.x, v.z, 0.45);
         for (const b of watch.birds) if (b.wet === undefined) track(`b${b.target}${b.salvo}${b.at}`, b.x, b.z, 0.35);
+        // die Granate vor dem Bug: eine Wassersäule, kurz so hell wie ein Boot
+        if (watch.shell) track('shell', watch.shell.x, watch.shell.z, 0.5);
         if (watch.helo.state !== 'deck') track('helo', watch.helo.x, watch.helo.z, 0.35);
         if (watch.cap.state !== 'deck') track('cap', watch.cap.x, watch.cap.z, 0.4);
         for (const key of others.keys()) if (!seen.has(key)) others.delete(key);

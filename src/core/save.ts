@@ -1,5 +1,6 @@
 import { RUN_IDS, SALVOS, type RunId, type Salvo } from './attack.ts';
 import { ALL_JETS, jetFor, type JetTier } from './jets.ts';
+import { parseGrudge } from './grudge.ts';
 import { drawContract, packContract, parseContract, proven, type Contract } from './contracts.ts';
 import { NAVY_FISH, type Fish } from './sonar.ts';
 import { cleanName, design as planOf, lacking, NAME_MAX, ROCKETS, type Craft } from './blueprint.ts';
@@ -70,6 +71,8 @@ export interface Save extends Progress {
   orderNo: number;
   /** Bauauftrag am Schwarzen Brett der Werkstatt, sein Laufzettel und wie viele schon geliefert sind */
   contract: string;
+  /** Schiffe, die uns entwischt sind, siehe core/grudge.ts */
+  grudges: string[];
   contractNo: number;
   contracts: number;
   /** Tagesbefehl: Datum, Befehl, erledigt */
@@ -110,7 +113,7 @@ export const FIRST_ROCKET: Design = planOf(ROCKETS[0]!.text);
 export const newSave = (): Save => ({
   version: 1, coins: 0, owned: PARTS.filter((p) => p.price === 0 && !p.space).map((p) => p.id),
   metals: [], design: STARTER, sam: '', fish: '', craft: 'Trainer', crafts: [], proto: STARTER, protoName: 'Prototype', rocket: FIRST_ROCKET, rocketName: ROCKETS[0]!.name, rockets: [], kits: [], rocketKits: [], sats: [], sites: ['cape'], site: 'cape', refits: {}, sunk: {}, target: 'dinghy', science: 0, tech: [], firsts: [], marks: {},
-  orders: [], orderNo: 0, contract: '', contractNo: 0, contracts: 0, daily: { day: '', id: '', done: false }, ordersDone: 0, dailies: 0, streak: 0, best: 0, ribbons: [], rank: 0, kills: {}, flags: {}, steering: 'finger', sound: true, run: 'level', salvo: 1
+  orders: [], orderNo: 0, grudges: [], contract: '', contractNo: 0, contracts: 0, daily: { day: '', id: '', done: false }, ordersDone: 0, dailies: 0, streak: 0, best: 0, ribbons: [], rank: 0, kills: {}, flags: {}, steering: 'finger', sound: true, run: 'level', salvo: 1
 });
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -230,6 +233,7 @@ export function parseSave(text: string | null): Save {
   if (Array.isArray(raw.firsts)) save.firsts = [...FIRSTS, ...SPACE_FIRSTS].filter((f) => (raw.firsts as unknown[]).includes(f.id)).map((f) => f.id);
   if (Array.isArray(raw.orders)) save.orders = raw.orders.slice(0, SLOTS).map((x) => (parseOrder(x) ? String(x) : ''));
   if (parseContract(raw.contract)) save.contract = String(raw.contract);
+  if (Array.isArray(raw.grudges)) save.grudges = raw.grudges.filter((g: unknown): g is string => !!parseGrudge(g)).slice(0, 2);
   for (const key of ['orderNo', 'ordersDone', 'dailies', 'streak', 'best', 'contractNo', 'contracts'] as const) save[key] = count(raw[key]);
   save.best = Math.max(save.best, save.streak);
   const { day, id, done } = (raw.daily ?? {}) as Record<string, unknown>;

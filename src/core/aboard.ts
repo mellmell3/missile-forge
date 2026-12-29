@@ -2,7 +2,7 @@
  * An Bord: Das Schiff rollt langsam, und ab und zu hört man den Raum.
  * Reine Rechnung; Bild und Ton holen sich hier, was gerade los ist.
  */
-export type Creak = 'seat' | 'swivel' | 'hull' | 'steps' | 'rattle' | 'voices';
+export type Creak = 'seat' | 'swivel' | 'hull' | 'steps' | 'rattle' | 'voices' | 'strike';
 export interface Cue { clip: Creak; gain: number; pitch: number; pan: number }
 export interface Aboard {
   /** Krängung in Grad, positiv = nach Steuerbord */
@@ -13,6 +13,8 @@ export interface Aboard {
   sit(): void;
   /** Funk oder Alarm: so lange schweigt der Raum */
   hush(seconds: number): void;
+  /** Seegang: 1 = Dünung, 2.4 = Sturm; das Schiff rollt so viel mehr und knarrt öfter */
+  sea: number;
 }
 
 /** kürzeste und längste Pause in s; der Sitz kommt am häufigsten */
@@ -32,6 +34,8 @@ export function createAboard(random: () => number = Math.random): Aboard {
   const due = Object.fromEntries(kinds.map((k) => [k, 4 + between(PAUSE[k]) * 0.6])) as Record<Kind, number>;
   const start = random() * 60;
   let time = 0;
+  let sea = 1;
+  let heave = 1;
   let quiet = 0;
   let sat = false;
   const at = (t: number) => {
@@ -44,10 +48,17 @@ export function createAboard(random: () => number = Math.random): Aboard {
 
   return {
     get roll() { return roll; },
+    get sea() { return sea; },
+    set sea(value) {
+      sea = value;
+      // nicht erst nach einer Minute merken, dass es stürmt
+      if (value > 1.2) for (const k of kinds) due[k] = Math.min(due[k], time + between(PAUSE[k]) / value);
+    },
     step(dt) {
       time += dt;
+      heave += (sea - heave) * Math.min(1, dt * 0.8);
       const before = speed;
-      const next = at(time);
+      const next = at(time) * heave;
       speed = next - roll;
       roll = next;
       const leaning = before * speed <= 0 && Math.abs(roll) > 1.4;
@@ -57,7 +68,7 @@ export function createAboard(random: () => number = Math.random): Aboard {
       else kind = kinds.filter((k) => time >= due[k] && (leaning || !LEANS.has(k))).sort((a, b) => due[a] - due[b])[0];
       if (!kind) return null;
       quiet = time + GAP;
-      due[kind] = time + between(PAUSE[kind]);
+      due[kind] = time + between(PAUSE[kind]) / (kind === 'steps' || kind === 'voices' ? 1 : sea);
       const side = Math.sign(roll) || 1;
       const lean = Math.min(1, Math.abs(roll) / 5);
       if (kind === 'seat') {

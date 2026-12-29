@@ -181,11 +181,15 @@ export interface Contact extends Spot {
   heard: number;
   bubble: (Spot & { until: number }) | null;
   bubbles: number;
+  /** entkam in einer früheren Wache */
+  back: boolean;
+  /** Schuss vor den Bug: wann er fiel, 0 = noch keiner */
+  bow: number;
   fate: Fate | null;
 }
 export type Code =
   | 'new' | 'friend' | 'civil' | 'none' | 'claim' | 'auth' | 'quiet' | 'roger' | 'turning' | 'faster' | 'flees' | 'sighted' | 'esm' | 'vampire'
-  | 'chaff' | 'decoyed' | 'splash' | 'struck' | 'birds' | 'intercept' | 'miss' | 'hit' | 'sunk' | 'order' | 'info' | 'strobe' | 'quarters' | 'zebra' | 'convoy' | 'sonar' | 'riser' | 'echo' | 'torpedo';
+  | 'chaff' | 'decoyed' | 'splash' | 'struck' | 'birds' | 'intercept' | 'miss' | 'hit' | 'sunk' | 'order' | 'info' | 'strobe' | 'quarters' | 'zebra' | 'convoy' | 'sonar' | 'riser' | 'echo' | 'torpedo' | 'bow' | 'holds';
 export interface Line {
   t: number;
   /** Kontakt, 0 = keiner */
@@ -260,6 +264,11 @@ export interface Watch {
   helo: Looker;
   /** Jäger in der Luft: schaut sich Flugzeuge an */
   cap: Looker;
+  /** Warnschüsse: wie viele noch, und die Granate, die gerade fliegt */
+  across: number;
+  shell: (Spot & { id: number; at: number }) | null;
+  /** aus einer früheren Wache */
+  guest: { ship: ShipId; from: string } | null;
   waiting: Contact[];
   contacts: Contact[];
   vampires: Vampire[];
@@ -332,7 +341,16 @@ const isSlow = (act: Act) => ['fish', 'lane', 'mask', 'creep', 'patrol', 'decoy'
 /** Dieser Gegner kann uns noch gefährlich werden */
 const isThreat = (c: Contact) => c.side === 'hostile' && c.act !== 'decoy' && !c.turned;
 
-export function newWatch(duty: Duty, seed: number, gear: Gear = BASIC_GEAR, sam: Interceptor = NAVY_ISSUE, fish: Fish = NAVY_FISH): Watch {
+/** So viele Warnschüsse hat das Geschütz frei, so weit reicht es und so lange fliegt die Granate */
+export const ACROSS = 4;
+export const BOW_REACH = 3600;
+const BOW_TIME = 1.8;
+const BLANK = {
+  id: 0, alt: 0, squawk: false, answer: '', claim: '', slip: 0, esm: null, shown: null, sighted: '', tag: 'unknown', mark: null, held: 0, turned: false, halt: 0, inZone: false, struck: 0, warnedFirst: false, attacked: false, gunned: false,
+  prey: false, wounds: 0, muted: false, spotted: false, flashed: false, hurt: null, nextShot: 0, up: 0, heard: 0, bubble: null, bubbles: 0, bow: 0, fate: null
+} satisfies Partial<Contact>;
+
+export function newWatch(duty: Duty, seed: number, gear: Gear = BASIC_GEAR, sam: Interceptor = NAVY_ISSUE, fish: Fish = NAVY_FISH, guest?: { ship: ShipId; hp: number; from: string }): Watch {
   const random = seeded(seed);
   const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!;
   const between = (a: number, b: number) => a + (b - a) * random();
@@ -351,9 +369,9 @@ export function newWatch(duty: Duty, seed: number, gear: Gear = BASIC_GEAR, sam:
   const type = BATTERIES[gear.shore - 1];
   const watch: Watch = {
     duty, gear, time: 0, challenge, reply, stale, forces: [], harbour, lane, lamp: null, route: freight.length ? route : null, life: SHIP_LIFE + gear.hull, hull: SHIP_LIFE + gear.hull, convoy: 0, shore: type ? { type, left: type.shots, reload: 0 } : null,
-    missiles: duty.missiles + gear.rounds, chaff: duty.chaff + gear.tubes, strikes: duty.strikes + gear.strikes, sams: duty.sams ? duty.sams + gear.rounds : 0, sam, torps: duty.torps ? duty.torps + gear.rounds / 2 : 0, fish, reload: 0,
+    missiles: duty.missiles + gear.rounds, chaff: duty.chaff + gear.tubes, strikes: duty.storm ? 0 : duty.strikes + gear.strikes, sams: duty.sams ? duty.sams + gear.rounds : 0, sam, torps: duty.torps ? duty.torps + gear.rounds / 2 : 0, fish, reload: 0,
     radiating: true, cloud: 0, noise: 0, pinged: -99, course: (side * Math.PI) / 2, ordered: (side * Math.PI) / 2, helmAt: 0, quarters: { state: 'off', until: 0, since: 0 }, helo: { state: 'deck', id: 0, x: 0, z: 0 }, cap: { state: 'deck', id: 0, ...STATION },
-    waiting: [], contacts: [], vampires: [], runners: [], birds: [], pending: [], lines: [], over: false, random
+    across: ACROSS, shell: null, guest: null, waiting: [], contacts: [], vampires: [], runners: [], birds: [], pending: [], lines: [], over: false, random
   };
 
   const cast = duty.cast.flatMap((e) => {
@@ -379,7 +397,7 @@ export function newWatch(duty: Duty, seed: number, gear: Gear = BASIC_GEAR, sam:
       // die Langsamen teilen sich den Anfang, der Rest kommt gleichmässig verteilt
       born: e.act === 'charge' ? i * 0.1 : e.late !== undefined ? e.late + between(0, 8) : i < slow ? Math.max(0, i - watch.convoy) * between(5, 9) : 7 + ((i - slow) + between(0, 0.6)) * ((duty.length - 50) / Math.max(1, order.length - slow)),
       squawk: false, answer: '', claim: '', tell: '', emits: 'none', slip: 0, esm: null, asked: {}, shown: null, sighted: '', tag: 'unknown', mark: null, held: 0,
-      turned: false, halt: 0, inZone: false, struck: 0, warnedFirst: false, attacked: false, gunned: false, prey: e.prey, wounds: 0, muted: false, spotted: false, flashed: false, hurt: null, shots: 0, nextShot: 0, up: 0, heard: 0, bubble: null, bubbles: 0, fate: null
+      turned: false, halt: 0, inZone: false, struck: 0, warnedFirst: false, attacked: false, gunned: false, prey: e.prey, wounds: 0, muted: false, spotted: false, flashed: false, hurt: null, shots: 0, nextShot: 0, up: 0, heard: 0, bubble: null, bubbles: 0, back: false, bow: 0, fate: null
     };
     const from = e.flank === undefined ? between(-0.72, 0.72) : e.flank * between(0.5, 0.85);
     const start = polar(from, REACH - 60);
@@ -597,6 +615,20 @@ export function newWatch(duty: Duty, seed: number, gear: Gear = BASIC_GEAR, sam:
     if (who === 'hostile') c.name = e.act === 'decoy' ? 'Decoy raft' : typeName('hostile', e.ship);
     watch.waiting.push(c);
   });
+  if (guest) {
+    // eigener Zufall, damit die Wache sonst gleich bleibt; diesmal kennt der Horcher das Radar
+    const roll = seeded(seed ^ 0x51f15e);
+    const type = shipById(guest.ship);
+    const from = (roll() < 0.5 ? -1 : 1) * (0.25 + roll() * 0.5);
+    const start = polar(from, REACH - 60);
+    const goals = [polar(from * 0.8, 3300), { x: 0, z: -110 }];
+    const missiles = attackOf(guest.ship).power > 1 ? 2 : 0;
+    watch.guest = { ship: guest.ship, from: guest.from };
+    watch.waiting.push({
+      ...BLANK, asked: {}, side: 'hostile', act: missiles ? 'boat' : 'raid', ship: guest.ship, name: typeName('hostile', guest.ship), ...start, heading: headingTo(start, goals[0]!), goals,
+      speed: type.speed * (missiles ? 0.9 : 1.1), hp: Math.max(guest.hp, type.hp * 0.5), born: duty.length * (0.4 + roll() * 0.2), emits: 'search', shots: missiles, back: true, tell: `Same radar as in “${guest.from}”`
+    });
+  }
   watch.waiting.sort((a, b) => a.born - b.born);
   watch.waiting.forEach((c, i) => { c.id = i + 1; });
   watch.forces.sort();
@@ -661,7 +693,7 @@ export function canAsk(s: Watch, id: number, query: Query): boolean {
   if (s.over || !c) return false;
   const deep = domain(c) === 'deep';
   if (query === 'iff') return !s.pending.some((p) => p.query === 'iff') && (deep || !c.shown);
-  if (query === 'helo') return (inAir(c) ? s.cap : s.helo).state === 'deck' && (deep || !c.sighted);
+  if (query === 'helo') return !s.duty.storm && (inAir(c) ? s.cap : s.helo).state === 'deck' && (deep || !c.sighted);
   if (deep && query === 'advise') return false;
   return !radioBusy(s);
 }
@@ -869,6 +901,8 @@ function answer(s: Watch, c: Contact, query: Query): void {
       return them(c.side === 'friend' ? 'auth' : 'roger', c.side === 'friend' ? `Roger. I authenticate ${s.reply}. Out.` : 'Roger. Out.');
     case 'warn':
       if (c.act === 'decoy') return quiet();
+      // ohne Funk hört er auch die Warnung nicht
+      if (c.act === 'deaf' && !c.turned) return say(s, c.id, 'cic', 'holds', `No reply. ${track(c)} holds her course. Radio out?`, undefined, query);
       if (c.side === 'neutral') {
         if (!c.turned) turnAway(c);
         return them('turning', c.act === 'tattle' ? 'Protest noted. Leaving the area. Out.' : inAir(c) ? 'Do not shoot! Turning away now! Over.' : 'Do not shoot! We are turning! Over.');
@@ -904,6 +938,53 @@ function answer(s: Watch, c: Contact, query: Query): void {
 }
 
 /** Sender, der gerade läuft */
+/** Schuss vor den Bug: erst nach der letzten Warnung. Leerer Text = frei */
+export function holdBow(s: Watch, c: Contact): string {
+  if (domain(c) !== 'sea') return 'Ships only';
+  if (c.asked.warn === undefined) return 'Warn first';
+  if (c.turned) return 'Turning away';
+  if (c.bow) return 'Done';
+  if (!s.across) return 'No rounds left';
+  if (s.shell) return 'Gun busy';
+  return away(c) > BOW_REACH ? 'Out of gun range' : '';
+}
+export function fireBow(s: Watch, c: Contact): boolean {
+  if (s.over || holdBow(s, c)) return false;
+  s.across--;
+  c.bow = s.time;
+  const lead = 230 + c.speed * PACE * BOW_TIME;
+  s.shell = { id: c.id, at: s.time + BOW_TIME, x: c.x + Math.cos(c.heading) * lead, z: c.z - Math.sin(c.heading) * lead };
+  say(s, c.id, 'us', 'bow', `Bridge, put one across her bow. ${title(c)}, bearing ${bearing(c.x, c.z)}.`);
+  return true;
+}
+/** Einschlag: Wer nichts Böses will, dreht ab. Die anderen zeigen Farbe. */
+function land(s: Watch): void {
+  const c = contactById(s, s.shell!.id);
+  s.shell = null;
+  if (!c || c.turned) return;
+  const cic = (code: Code, text: string, tone?: Line['tone']) => say(s, c.id, 'cic', code, text, tone);
+  if (c.side === 'friend') {
+    c.halt = 6;
+    return say(s, c.id, 'them', 'auth', `Check fire! Check fire! You are shooting at your own! I authenticate ${s.reply}!`);
+  }
+  if (c.side === 'neutral') {
+    turnAway(c);
+    return cic('flees', `Lookout: ${track(c)} is waving a white sheet and coming about.`, 'good');
+  }
+  if (c.act === 'decoy') {
+    c.sighted = 'nobody on deck.';
+    return cic('quiet', 'Lookout: no reaction. Nobody on deck.');
+  }
+  const { length } = typeOf(c.ship);
+  if (s.random() < (length < 30 ? 0.5 : length < 70 ? 0.28 : 0.12)) {
+    turnAway(c);
+    return cic('flees', `Splash ahead of her. ${track(c)} is turning away.`, 'good');
+  }
+  c.sighted = 'Orange flag.';
+  if (c.shots && !c.nextShot) c.nextShot = s.time + 4;
+  return cic('faster', `Lookout: ${track(c)} is running up an Orange flag!`, 'bad');
+}
+
 export function emission(s: Watch, c: Contact): Emitter {
   if (c.fate || isDeep(c.ship)) return 'none';
   if (c.act === 'jam') return c.turned ? 'search' : 'jam';
@@ -915,6 +996,9 @@ export function emission(s: Watch, c: Contact): Emitter {
 /** Störstrahlen: Richtung und Quelle */
 export const strobes = (s: Watch): { angle: number; id: number }[] =>
   live(s).filter((c) => emission(s, c) === 'jam' && away(c) > s.gear.burn + s.gear.mast / 2).map((c) => ({ angle: angleOf(c), id: c.id }));
+
+/** Sturmnacht: so oft verschluckt eine Welle das Echo */
+const HIDDEN: Record<Echo, number> = { small: 0.55, medium: 0.32, large: 0.1 };
 
 function sweep(s: Watch, before: number): void {
   const a = (before / SWEEP) * TAU;
@@ -934,6 +1018,7 @@ function sweep(s: Watch, before: number): void {
       if (!lately && !held) say(s, c.id, 'cic', 'riser', `Radar: small contact, bearing ${bearing(x, z)}, ${range(away(c))} yards, just surfaced. ${c.heard ? `That is ${title(c)}.` : `Designate ${track(c)}.`}`);
       continue;
     }
+    if (s.duty.storm && !held && !c.alt && s.random() < HIDDEN[echo(c)]) continue;
     const speed = c.halt > 0 ? 0 : c.speed * (c.hurt?.way ?? 1);
     if (!c.mark) {
       c.mark = { x, z, heading, speed, alt, at: s.time, trail: [] };
@@ -959,6 +1044,7 @@ function listen(s: Watch, c: Contact): void {
   const before = c.esm;
   c.esm = kind;
   const at = `bearing ${bearing(c.x, c.z)}`;
+  if (c.back && !before) return say(s, c.id, 'cic', 'esm', `Racket: I know that set, ${at}! The ${typeName('hostile', c.ship).toLowerCase()} from “${s.guest?.from}” is back.`, 'bad');
   if (kind === 'jam') return say(s, c.id, 'cic', 'strobe', `Racket: noise jamming, ${at}!`, 'bad');
   if (kind === 'fire') return say(s, c.id, 'cic', 'esm', `Racket: missile fire control, ${at}!`, 'bad');
   if (kind === 'search' && before === 'nav') return say(s, c.id, 'cic', 'esm', `Racket: military search radar, ${at}. Same bearing as a merchant.`, 'bad');
@@ -1114,6 +1200,7 @@ export function stepWatch(s: Watch, dt: number): void {
     if (!c.fate) listen(s, c);
   }
   sweep(s, before);
+  if (s.shell && s.shell.at <= s.time) land(s);
   for (const r of s.runners.filter((x) => s.time - x.at >= x.time)) arrive(s, r);
   stepLamp(s);
   for (const v of inbound(s)) defend(s, v, dt);
@@ -1238,7 +1325,7 @@ function prowl(s: Watch, c: Contact, dt: number): void {
 }
 
 /** So weit sieht der Ausguck */
-export const sightOf = (d: Pick<Duty, 'night' | 'rough'>): number => (d.rough ? 1900 : d.night ? 1700 : 2700);
+export const sightOf = (d: Pick<Duty, 'night' | 'rough' | 'storm'>): number => (d.storm ? 1500 : d.rough ? 1900 : d.night ? 1700 : 2700);
 
 function move(s: Watch, c: Contact, dt: number): void {
   if (c.hurt && founder(s, c, stepDamage(c.hurt, c.ship as ShipId, dt))) return;
@@ -1492,6 +1579,7 @@ export function review(s: Watch): Review {
         if (c.fate === 'sunk') {
           if (c.attacked && (c.prey || s.life < s.hull)) return [`${down}, but too late`, 'flat', 0.5, reward * 0.5];
           stopped++;
+          if (c.back) return [`${down}, score settled`, 'good', 1, reward * 1.5];
           return c.warnedFirst ? [down, 'good', 1, reward] : [`${down} without warning`, 'flat', 0.6, reward * 0.5];
         }
         if (c.attacked) return [c.prey ? 'hit the convoy and got away' : 'attacked us and got away', 'bad', 0, 0];
@@ -1499,7 +1587,7 @@ export function review(s: Watch): Review {
           stopped++;
           return ['driven off', 'good', 1, reward * 0.6];
         }
-        return ['escaped', 'bad', 0.2, 0];
+        return [c.back ? 'escaped again' : 'escaped', 'bad', 0.2, 0];
       }
       if (c.act === 'whale') return c.struck ? ['KILLED BY US', 'bad', 0, 0] : c.asked.warn !== undefined ? ['frightened off', 'flat', 0.6, 0] : ['left in peace', 'good', 1, 60];
       if (c.struck) {
