@@ -18,7 +18,10 @@ export type SectionId =
   | 'engine-1' | 'engine-2' | 'engine-3' | 'engine-4' | 'engine-5' | 'engine-6' | 'engine-7' | 'engine-8' | 'engine-9'
   | 'split-1' | 'split-2' | 'truss-1' | 'truss-2' | 'tail-1' | 'shield-1' | 'gyro-1' | 'engine-10' | 'mount-2' | 'mount-3' | 'mount-4'
   | 'sat-1' | 'sat-2' | 'sat-3' | 'sat-4' | 'sat-5' | 'sat-6' | 'sat-7' | 'cap-1' | 'moon-1' | 'tank-1' | 'tank-2' | 'tank-3' | 'comp-1' | 'ring-1' | 'bell-1' | 'bell-2' | 'bell-3' | 'bell-4' | 'bell-5'
-  | 'cone-1' | 'tank-4' | 'can-1' | 'can-2' | 'bell-6' | 'bell-7' | 'ring-2' | 'truss-3' | 'gyro-2';
+  | 'cone-1' | 'tank-4' | 'can-1' | 'can-2' | 'bell-6' | 'bell-7' | 'ring-2' | 'truss-3' | 'gyro-2'
+  | 'cap-2' | 'tow-1' | 'chute-1' | 'heat-1' | 'retro-1';
+/** Rettungsteile rund um die bemannte Kapsel: Fluchtturm, Schirm, Hitzeschild, Bremsraketen */
+export type Rescue = 'tower' | 'chute' | 'shield' | 'retro';
 /** Was eine Spitze ausser Sprengen kann: Panzer durchschlagen, viele kleine Ladungen streuen, auf Radar zufliegen, Elektronik lahmlegen */
 export type Effect = 'pierce' | 'cluster' | 'hunt' | 'pulse' | 'torpedo';
 export const EFFECT_NAMES: Record<Effect, string> = { pierce: 'Armor piercing', cluster: 'Bomblets', hunt: 'Radar hunter', pulse: 'Blackout', torpedo: 'Torpedo' };
@@ -114,7 +117,7 @@ interface Common {
 export interface Thrust { sea: number; vac: number; isp: number; thin?: number }
 export interface SectionPart extends Common {
   id: SectionId;
-  kind: 'nose' | 'tank' | 'charge' | 'brain' | 'ballast' | 'seek' | 'jam' | 'engine' | 'split' | 'frame' | 'tail' | 'shield' | 'gyro' | 'mount';
+  kind: 'nose' | 'tank' | 'charge' | 'brain' | 'ballast' | 'seek' | 'jam' | 'engine' | 'split' | 'frame' | 'tail' | 'shield' | 'gyro' | 'mount' | 'rescue';
   /** Länge in Metern */
   length: number;
   damage?: number;
@@ -146,6 +149,13 @@ export interface SectionPart extends Common {
   jet?: 1 | 2 | 3 | 4;
   /** Satellit: Bahnhöhe in km, in die er gehört; far = so weit hinaus soll die Bahn reichen */
   orbit?: number;
+  /** Mensch an Bord: Die Nutzlast soll wieder herunter */
+  crew?: true;
+  rescue?: Rescue;
+  /** Fluchtturm und Bremsraketen: Impuls in N·s */
+  kick?: number;
+  /** Schirm: cw · Fläche offen, in m² */
+  cloth?: number;
   far?: number;
 }
 export interface FinPart extends Common {
@@ -282,7 +292,12 @@ export const PARTS: readonly Part[] = [
   { id: 'ring-2', space: true, shelf: 'stage', kind: 'split', name: 'Hot Ring', price: 600, mass: 460, drag: 0.4, length: 0.2, hot: true },
   { id: 'strap-3', space: true, shelf: 'stage', kind: 'boost', name: 'Strap-On XS', price: 300, mass: 2100, drag: 0.7, reach: [0.24, 0.24], lift: 2, turn: 0, count: 3, fuel: 13_000, thrust: { sea: 4.8e5, vac: 5.4e5, isp: 254 } },
   { id: 'arm-3', space: true, shelf: 'stage', kind: 'arm', name: 'Side Mount', price: 0, mass: 500, drag: 0.3, reach: [0.17, 0.17], lift: 1, turn: 0, count: 2, hold: 2.6e6 },
-  { id: 'arm-4', space: true, shelf: 'stage', kind: 'arm', name: 'Drop Mount', price: 500, mass: 760, drag: 0.3, reach: [0.17, 0.17], lift: 1, turn: 0, count: 2, drops: true, hold: 2.2e6 }
+  { id: 'arm-4', space: true, shelf: 'stage', kind: 'arm', name: 'Drop Mount', price: 500, mass: 760, drag: 0.3, reach: [0.17, 0.17], lift: 1, turn: 0, count: 2, drops: true, hold: 2.2e6 },
+  { id: 'cap-2', space: true, shelf: 'nose', kind: 'nose', name: 'Crew Capsule', price: 2400, mass: 1500, drag: 3, length: 0.42, orbit: 200, crew: true },
+  { id: 'tow-1', space: true, shelf: 'wings', kind: 'rescue', rescue: 'tower', name: 'Escape Tower', price: 700, mass: 420, drag: 0.6, length: 0.5, kick: 4.6e5 },
+  { id: 'chute-1', space: true, shelf: 'wings', kind: 'rescue', rescue: 'chute', name: 'Parachute', price: 200, mass: 110, drag: 0.2, length: 0.2, cloth: 560, steps: [-1, 2] },
+  { id: 'heat-1', space: true, shelf: 'wings', kind: 'rescue', rescue: 'shield', name: 'Heat Shield', price: 500, mass: 260, drag: 0.1, length: 0.1 },
+  { id: 'retro-1', space: true, shelf: 'wings', kind: 'rescue', rescue: 'retro', name: 'Retro Pack', price: 400, mass: 240, drag: 0.1, length: 0.14, kick: 3.6e5 }
 ];
 
 /** Baujahr (für die Forschung) und ein Satz für das Regal */
@@ -392,7 +407,12 @@ export const LORE: Record<PartId, readonly [year: number, about: string]> = {
   'vane-2': [1964, 'Big steel fins. At the tail they steady, at the nose they kill.'],
   'strap-3': [1958, 'Small solids, three at a time.'],
   'arm-3': [1958, 'Bolts a whole stack to the side. It stays there to the end.'],
-  'arm-4': [1964, 'Holds a side stack until you let it go.']
+  'arm-4': [1964, 'Holds a side stack until you let it go.'],
+  'cap-2': [1962, 'One seat, one window. It has to come back.'],
+  'tow-1': [1962, 'Pulls the capsule off a rocket that blows up. Sits on the very top.'],
+  'chute-1': [1962, 'Opens low and slow, or it tears. Goes on top of the capsule.'],
+  'heat-1': [1962, 'Burns away so the capsule does not. Goes right under it.'],
+  'retro-1': [1962, 'Three small rockets for the way down. Goes under the heat shield.']
 };
 
 const BY_ID = new Map<string, Part>(PARTS.map((p) => [p.id, p]));
@@ -403,7 +423,7 @@ export const sectionPart = (id: SectionId): SectionPart => BY_ID.get(id) as Sect
 export const finPart = (id: FinId): FinPart => BY_ID.get(id) as FinPart;
 export const isFin = (id: PartId): id is FinId => 'reach' in BY_ID.get(id)!;
 /** Anteil des Gewichts, der Hülle ist und nicht Sprengstoff oder Maschine */
-const SHELL: Record<Part['kind'], number> = { nose: 0.35, tank: 1, charge: 0.35, brain: 0.5, ballast: 0, seek: 0.5, jam: 0.5, engine: 0.5, fin: 1, wing: 1, brake: 1, split: 0.8, boost: 0.3, pod: 0.6, arm: 1, line: 0, strut: 0, rcs: 0.4, frame: 1, tail: 1, shield: 0, gyro: 0.4, mount: 0.7 };
+const SHELL: Record<Part['kind'], number> = { nose: 0.35, tank: 1, charge: 0.35, brain: 0.5, ballast: 0, seek: 0.5, jam: 0.5, engine: 0.5, fin: 1, wing: 1, brake: 1, split: 0.8, boost: 0.3, pod: 0.6, arm: 1, line: 0, strut: 0, rescue: 0, rcs: 0.4, frame: 1, tail: 1, shield: 0, gyro: 0.4, mount: 0.7 };
 export const hasMetal = (id: PartId): boolean => SHELL[BY_ID.get(id)!.kind] > 0;
 const metalMass = (p: Part, metal?: Metal) => (metal ? 1 + (METALS[metal].mass - 1) * SHELL[p.kind] : 1);
 
@@ -419,7 +439,7 @@ export function sectionOf(s: { readonly id: SectionId } & Trim): SectionPart {
   const more = (v: number | undefined) => (v === undefined ? undefined : v * k);
   return {
     ...p, length: Math.round(p.length * k * 100) / 100, drag: p.drag * k, mass: p.mass * k * metalMass(p, s.metal),
-    fuel: more(p.fuel && p.fuel * full), range: more(p.range && p.range * full), ...(p.hold && { hold: p.hold / k }), damage: p.damage === undefined ? undefined : Math.round(p.damage * k),
+    fuel: more(p.fuel && p.fuel * full), ...(p.cloth && { cloth: p.cloth * k }), range: more(p.range && p.range * full), ...(p.hold && { hold: p.hold / k }), damage: p.damage === undefined ? undefined : Math.round(p.damage * k),
     ...(s.limit && p.power && { power: p.power * open, thrift: (p.thrift ?? 1) * (1 + (1 - open) * 0.7) }),
     ...(s.limit && p.thrust && { thrust: { ...p.thrust, sea: p.thrust.sea * open, vac: p.thrust.vac * open } })
   };

@@ -12,7 +12,7 @@ import {
   Vector3, Vector4, ZeroFactor, type Object3D
 } from 'three';
 import type { CreateMissile, CreateModule, CreatePart, Glow, Module, Shed } from '../contracts.ts';
-import { layout, legsOf, sameSpot, stagesOf, type Design, type Fin, type Spot } from '../core/design.ts';
+import { crownAt, layout, legsOf, sameSpot, stagesOf, type Design, type Fin, type Spot } from '../core/design.ts';
 import { rackLength, racksOf, stackOf } from '../core/racks.ts';
 import { createDecal, type Ink } from './decals.ts';
 import { angleOf, COLORS, finPart, isFin, partById, ringOf, sectionOf, sectionPart, spanOf, trimKey, type FinId, type PartId, type SectionId, type Trim } from '../core/parts.ts';
@@ -2776,7 +2776,7 @@ export const createModule: CreateModule = (id, trim = {}, behind): Module => {
 };
 
 /** Braucht vorn oder hinten keine Platte: Spitze, Antrieb und alles, was schon einen Deckel hat */
-const closed = (id: SectionId, front: boolean): boolean => (front ? ['nose', 'frame', 'mount'] : ['engine', 'tail', 'frame', 'mount']).includes(sectionPart(id).kind);
+const closed = (id: SectionId, front: boolean): boolean => (front ? ['nose', 'frame', 'mount', 'rescue'] : ['engine', 'tail', 'frame', 'mount', 'rescue']).includes(sectionPart(id).kind);
 /** Seitenträger mit seinem Stapel, rundherum gleich oft; motors = Antriebe im Stapel, die Treibstoff bekommen */
 function createRack(arm: Fin, motors: readonly number[]): Module {
   const base = createModule(arm.id, arm);
@@ -2879,6 +2879,8 @@ export const createMissile: CreateMissile = (design) => {
   let leg = 0;
   /** Ende des Rests und um wie viel er nachgerückt ist */
   let tail = length;
+  /** vorn abgetrennt bis hier */
+  let head = 0;
   let shift = 0;
   const aim = () => {
     const { weight } = legs[leg]!.balance;
@@ -2986,18 +2988,28 @@ export const createMissile: CreateMissile = (design) => {
       });
     },
     settle(dt) {
-      shift += ((length - tail) / 2 - shift) * (1 - Math.exp(-dt / 0.7));
+      shift += ((length - tail - head) / 2 - shift) * (1 - Math.exp(-dt / 0.7));
       stack.position.z = shift;
       nozzle.z = front + tail + shift;
-      noseCamera.z = front + shift - 0.12;
+      noseCamera.z = front + head + shift - 0.12;
+    },
+    cut(lo, hi) {
+      const gone = pieces.filter((p) => p.section >= lo && p.section <= hi);
+      if (!gone.length) return null;
+      pieces = pieces.filter((p) => !gone.includes(p));
+      const [z0, z1] = [starts[lo]!, starts[hi]! + sectionOf(design[hi]!).length];
+      if (!lo) head = z1;
+      else tail = Math.min(tail, z0);
+      return loosen(gone, front + (z0 + z1) / 2, z1 - z0, false);
     },
     bare() {
-      const nose = pieces.find((p) => p.section === 0 && p.kind === 'nose');
+      const crown = crownAt(design);
+      const nose = pieces.find((p) => p.section === crown && p.kind === 'nose');
       if (!nose) return null;
       pieces = pieces.filter((p) => p !== nose);
       nose.group.removeFromParent();
       nose.module?.dispose();
-      return { holder: stack, from: front, to: front + sectionOf(design[0]!).length };
+      return { holder: stack, from: front + starts[crown]!, to: front + starts[crown]! + sectionOf(design[crown]!).length };
     },
     dispose() {
       if (!alive) return;
@@ -3022,7 +3034,7 @@ export function createSatellite(id: string, cells = 0): { group: Group; dispose(
 /** Anschlussplatten, damit man nicht in ein einzelnes Rumpfteil hineinsieht */
 function caps(kit: Kit, id: SectionId, long: number): Mesh {
   const { kind } = sectionPart(id);
-  return kit.mesh(`${['nose', 'engine', 'split', 'frame', 'mount', 'tail'].includes(kind) ? kind : 'body'}/${long.toFixed(2)}/cap`, (b) => {
+  return kit.mesh(`${['nose', 'engine', 'split', 'frame', 'mount', 'tail', 'rescue'].includes(kind) ? kind : 'body'}/${long.toFixed(2)}/cap`, (b) => {
     const plate = (z: number, s: number) => {
       const pts: P[] = [[0, z - s * 0.012], [R * 0.5, z - s * 0.012], [R * 0.55, z - s * 0.002], [R - 0.013, z - s * 0.002]];
       b.turn([DARK_IRON, ...(s < 0 ? pts : pts.reverse())], 48);

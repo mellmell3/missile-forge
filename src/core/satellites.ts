@@ -1,13 +1,14 @@
 /** Satelliten im Dienst: was sie der Zentrale bringen und wie lange sie leben. Alles erfunden. */
 import { LOW_ORBIT, type End, type Orbit } from './ascent.ts';
 import { partById, sectionPart, type SectionId } from './parts.ts';
+import { BESIDE } from './crew.ts';
 import { SPOT } from './moon.ts';
 import type { SiteId } from './sites.ts';
 import type { Gear } from './watch.ts';
 
 export type SatId = 'sat-1' | 'sat-2' | 'sat-3' | 'sat-4' | 'sat-5' | 'sat-6' | 'sat-7';
 /** alles, was oben auf der Rakete sitzen kann */
-export type LoadId = SatId | 'cap-1' | 'moon-1';
+export type LoadId = SatId | 'cap-1' | 'cap-2' | 'moon-1';
 export interface Sat {
   id: SatId;
   /** Höhen in km */
@@ -121,7 +122,11 @@ export interface Launch {
   miss: number | null;
   /** Mondsonde: so weit neben dem Ziel eingeschlagen, in km; fehlt oder null = den Mond nicht erreicht */
   moon?: number | null;
+  /** Mensch an Bord; fehlt oder null = niemand */
+  crew?: Crew | null;
 }
+/** Wie es der Besatzung erging. from = woher die Kapsel kam: aus der Bahn, von einem Sprung, vom Fluchtturm; off = km neben dem Schiff */
+export interface Crew { way: 'home' | 'lost' | 'stranded'; from: 'orbit' | 'hop' | 'tower'; /** hart aufgesetzt */ rough: boolean; off: number | null; why: string | null }
 /** Testflug: bis hier zählt es als Volltreffer, bis da als im Zielgebiet */
 export const BULLSEYE = 20;
 export const IN_AREA = 100;
@@ -140,7 +145,11 @@ export const SPACE_FIRSTS: readonly SpaceFirst[] = [
   // kein Start: siehe markCatch
   { id: 'x-catch', name: 'First film caught in the air', science: 40, test: () => false },
   { id: 'x-moon', name: 'First on the moon', science: 80, test: (l) => typeof l.moon === 'number' },
-  { id: 'x-spot', name: 'First hit on the marked spot', science: 50, test: (l) => typeof l.moon === 'number' && l.moon <= SPOT }
+  { id: 'x-spot', name: 'First hit on the marked spot', science: 50, test: (l) => typeof l.moon === 'number' && l.moon <= SPOT },
+  { id: 'x-man', name: 'First man in space and back', science: 40, test: (l) => l.crew?.way === 'home' && l.top >= 100 },
+  { id: 'x-round', name: 'First man in orbit and back', science: 60, test: (l) => l.crew?.way === 'home' && l.crew.from === 'orbit' },
+  { id: 'x-deck', name: 'First splashdown beside the ship', science: 40, test: (l) => l.crew?.way === 'home' && l.crew.off !== null && l.crew.off <= BESIDE },
+  { id: 'x-tower', name: 'First crew saved by the tower', science: 24, test: (l) => l.crew?.way === 'home' && l.crew.from === 'tower' }
 ];
 /** Kapsel trocken gefangen: Bestmarke, wenn es die erste ist */
 export function markCatch(done: string[]): SpaceFirst[] {
@@ -149,7 +158,7 @@ export function markCatch(done: string[]): SpaceFirst[] {
   return SPACE_FIRSTS.filter((f) => f.id === 'x-catch');
 }
 /** Punkte ohne Bestmarke: auch ein Fehlstart lehrt etwas */
-export const launchScience = (l: Launch): number => (l.end === 'dud' ? 0 : typeof l.moon === 'number' ? (l.moon <= SPOT ? 20 : 14) : l.orbit === 'good' || (l.miss !== null && l.miss <= BULLSEYE) ? 10 : l.orbit || (l.miss !== null && l.miss <= IN_AREA) ? 7 : l.top >= 100 ? 5 : l.top > 1 ? 3 : 1);
+export const launchScience = (l: Launch): number => (l.end === 'dud' ? 0 : l.crew?.way === 'home' ? (l.crew.from === 'orbit' ? 14 : l.top >= 100 ? 8 : 4) : typeof l.moon === 'number' ? (l.moon <= SPOT ? 20 : 14) : l.orbit === 'good' || (l.miss !== null && l.miss <= BULLSEYE) ? 10 : l.orbit || (l.miss !== null && l.miss <= IN_AREA) ? 7 : l.top >= 100 ? 5 : l.top > 1 ? 3 : 1);
 export function newSpaceFirsts(done: string[], l: Launch): SpaceFirst[] {
   const out = SPACE_FIRSTS.filter((f) => !done.includes(f.id) && f.test(l));
   done.push(...out.map((f) => f.id));

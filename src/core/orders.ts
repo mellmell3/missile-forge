@@ -10,11 +10,11 @@ import { mark } from './units.ts';
 import { isSat, satName, type LoadId, type SatId } from './satellites.ts';
 
 export type RuleId = 'few' | 'clean' | 'bridge' | 'engine' | 'gun' | 'low' | 'light' | 'hand' | 'escort' | 'blind';
-/** ship = Schiff versenken, watch = Wache mit Note, space = Satellit in die Bahn oder Sonde auf den Mond */
+/** ship = Schiff versenken, watch = Wache mit Note, space = Satellit in die Bahn, Sonde auf den Mond oder Mensch hin und zurück */
 export type Order =
   | { kind: 'ship'; ship: TargetId; rule: RuleId; n: number }
   | { kind: 'watch'; duty: DutyId; n: number }
-  | { kind: 'space'; sat: SatId | 'moon-1' };
+  | { kind: 'space'; sat: SatId | 'moon-1' | 'cap-2' };
 
 /** Mit so vielen Raketen geht es, wenn die Rakete gut ist (siehe tests/orders) */
 const FEW: Partial<Record<TargetId, number>> = { dinghy: 1, speedboat: 1, trawler: 2, patrol: 2, corvette: 3, frigate: 3, cruiser: 4, carrier: 6, battleship: 7, station: 2, bunker: 4, base: 6 };
@@ -90,7 +90,7 @@ export function parseOrder(text: unknown): Order | null {
     return ship && rule && Number.isInteger(n) && n >= 0 && n < 5000 ? { kind, ship: ship.id, rule, n } : null;
   }
   if (kind === 'watch') return DUTIES.some((d) => d.id === a) && [5, 5.5, 6].includes(Number(b)) ? { kind, duty: a as DutyId, n: Number(b) } : null;
-  return kind === 'space' && (isSat(a) || a === 'moon-1') ? { kind, sat: a } : null;
+  return kind === 'space' && (isSat(a) || a === 'moon-1' || a === 'cap-2') ? { kind, sat: a } : null;
 }
 
 /** Überschrift und Bedingung für den Befehl auf Papier */
@@ -98,6 +98,7 @@ export function wording(o: Order): { task: string; rule: string } {
   if (o.kind === 'ship') return { task: `${isLand(o.ship) ? 'Destroy' : 'Sink'} one ${shipById(o.ship).name.toLowerCase()}.`, rule: RULES[o.rule].text(o.n) };
   if (o.kind === 'watch') return { task: `Stand the watch “${DUTIES[levelOf(o.duty)]!.name}”.`, rule: `Mark ${mark(o.n)} or better.` };
   if (o.sat === 'moon-1') return { task: 'Hit the moon.', rule: 'Pictures all the way down.' };
+  if (o.sat === 'cap-2') return { task: 'Put a man into orbit.', rule: 'And bring him home.' };
   return { task: `Put a ${satName(o.sat)} into orbit.`, rule: 'Any good orbit will do.' };
 }
 export const reward = (o: Order): { coins: number; science: number } => {
@@ -106,7 +107,7 @@ export const reward = (o: Order): { coins: number; science: number } => {
     return { coins: Math.max(20, Math.round((full * RULES[o.rule].pay) / 10) * 10), science: 3 + Math.round(AGAIN[o.ship] * 0.3) };
   }
   if (o.kind === 'watch') return { coins: 100 + 50 * levelOf(o.duty), science: 6 + levelOf(o.duty) };
-  return o.sat === 'moon-1' ? { coins: 2400, science: 24 } : { coins: 900, science: 16 };
+  return o.sat === 'moon-1' ? { coins: 2400, science: 24 } : o.sat === 'cap-2' ? { coins: 2000, science: 24 } : { coins: 900, science: 16 };
 };
 /** Tagesbefehl: doppelt */
 export const DAILY = 2;
@@ -144,7 +145,7 @@ export function draft(slot: number, seed: number, reach: Reach, others: readonly
   const random = roll(seed * 31 + slot);
   const avoid = others.flatMap((o) => (o.kind === 'ship' ? [o.rule] : []));
   if (slot === 2) {
-    const sats = (['sat-1', 'sat-2', 'sat-3', 'sat-4', 'moon-1'] as const).filter((id) => knows(reach, techOf(id)));
+    const sats = (['sat-1', 'sat-2', 'sat-3', 'sat-4', 'moon-1', 'cap-2'] as const).filter((id) => knows(reach, techOf(id)));
     if (sats.length && random() < 0.35) return { kind: 'space', sat: sats[Math.floor(random() * sats.length)]! };
     // eher eine der letzten Wachen
     const { duties } = reach;

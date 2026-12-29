@@ -3,7 +3,7 @@
  * Echte Erde, erfundene Raketen. Meter, Sekunden, Kilogramm, Newton, Winkel in rad.
  */
 export const EARTH = 6_371_000;
-const MU = 3.986e14;
+export const MU = 3.986e14;
 const G0 = 9.80665;
 /** Drehung der Erde am Äquator in m/s */
 export const SPIN = 465;
@@ -97,6 +97,8 @@ export interface Goal {
   far: number;
   /** Testflug ohne Umlaufbahn: Weite über Grund als Winkel in rad, sonst 0 */
   range: number;
+  /** Mensch an Bord: dort wartet das Bergungsschiff, Winkel im Raum ab dem Startplatz */
+  home?: number;
 }
 export const circle = (height: number): Goal => ({ low: height, far: height, range: 0 });
 /** Tempo in Höhe low, damit die Bahn bis far reicht */

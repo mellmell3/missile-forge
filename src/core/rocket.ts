@@ -3,8 +3,9 @@ import {
   altitude, circle, circular, climb, dry, flanked, leanOf, loadOf, LOW_ORBIT, massOf, MAX_G, onPad, orbitOf, packsOf, reserve, SPACE, spansOf, speedFor, thrustOf,
   type Ascent, type Goal, type Side, type Span, type Stage, type Tank, type Vehicle
 } from './ascent.ts';
+import { podAdvice, podOf } from './crew.ts';
 import { BRACE, isArm, stackOf } from './racks.ts';
-import { balanceOf, layout, stagesOf, type Design, type Fin, type Issue, type Section } from './design.ts';
+import { balanceOf, crownAt, layout, stagesOf, type Design, type Fin, type Issue, type Section } from './design.ts';
 import { isSat, SERVICE } from './satellites.ts';
 import { siteById, spinOf, type Course, type Site } from './sites.ts';
 import { angleOf, finOf, finPart, ringOf, sectionOf, sectionPart, type SectionId, type SectionPart, type Thrust } from './parts.ts';
@@ -23,14 +24,15 @@ export const goalOf = (load: SectionPart | null, site: Site = CAPE): Goal => {
   // ohne Nutzlast einfach so hoch wie möglich
   if (!load) return circle(200_000);
   const low = (load.orbit ?? 0) * 1000;
-  return { low, far: load.far ? load.far * 1000 : low, range: load.range ? site.test.range : 0 };
+  return { low, far: load.far ? load.far * 1000 : low, range: load.range ? site.test.range : 0, ...(load.crew && { home: site.home }) };
 };
 /** Testflüge gehen in eine andere Richtung als Satelliten */
 export const courseOf = (load: SectionPart | null, site: Site): Course => (load?.range ? site.test : site);
 
-/** Nutzlast an der Spitze; eine leere Nasenkappe zählt nicht */
+/** Nutzlast an der Spitze, auch hinter Rettungsteilen; eine leere Nasenkappe zählt nicht */
 export const payloadOf = (d: Design): SectionPart | null => {
-  const first = d[0] && sectionPart(d[0].id);
+  const top = d[crownAt(d)];
+  const first = top && sectionPart(top.id);
   return first?.kind === 'nose' && (first.orbit || first.range) ? first : null;
 };
 const tank = (dry: number, fuel: number, t: Thrust): Tank => ({ dry, fuel, sea: t.sea, vac: t.vac, flow: t.isp * G0 });
@@ -87,7 +89,10 @@ const weigh = (d: Design): number => Math.max(1, balanceOf(d).mass);
 /** Rakete zum Fliegen, auch wenn sie schlecht gebaut ist: Was nicht passt, zeigt sich im Flug. null = gar nichts da */
 export function vehicleOf(d: Design): Vehicle | null {
   if (!d.length) return null;
-  const crown = kindIs(d[0]!, 'nose');
+  const tip = d[crownAt(d)]!;
+  const crown = kindIs(tip, 'nose');
+  // zur Kapsel gehört auch, was mit ihr geht
+  const pod = podOf(d);
   let drag = crown ? 0 : BLUNT;
   let turn = 0.05;
   let tough = 4_300;
@@ -114,7 +119,7 @@ export function vehicleOf(d: Design): Vehicle | null {
       const p = sectionOf(s);
       drag += p.drag;
       if (p.kind === 'frame' && (!weak || p.hold! / above < weak.hold / weak.above)) weak = { above, hold: p.hold!, name: p.name };
-      if (p.kind !== 'nose') dry += p.mass;
+      if (p.kind !== 'nose' && !(pod && from + section <= pod.last)) dry += p.mass;
       if (p.fuel) full += p.fuel;
       if (p.kind === 'gyro') turn += p.turn! * 0.0004;
       above += p.mass + (p.fuel ?? 0);
@@ -168,7 +173,7 @@ export function vehicleOf(d: Design): Vehicle | null {
   }
   // Flossen vor dem Schwerpunkt stellen sie quer, dahinter halten sie sie gerade
   for (const f of fins) if (finPart(f.id).kind === 'fin') front += finOf(f.item).lift * (weight - f.z);
-  return { stages: stages.reverse(), payload: crown ? sectionOf(d[0]!).mass : 0, drag, turn, tough: Math.max(1_600, tough), ...(front > 4 && { upset: front / 15 }) };
+  return { stages: stages.reverse(), payload: pod ? pod.mass : crown ? sectionOf(tip).mass : 0, drag, turn, tough: Math.max(1_600, tough), ...(front > 4 && { upset: front / 15 }) };
 }
 /** Ein Satz für danach: woran es lag. null = alles gut gegangen */
 export function whyOf(v: Vehicle, a: Ascent): string | null {
@@ -231,6 +236,8 @@ export function rocketReport(d: Design, site: Site = CAPE): Issue[] {
   if (!v || !f) return [{ level: 'stop', text: 'Nothing on the bench' }];
   const load = payloadOf(d);
   if (!load) out.push({ level: 'warn', text: 'No payload' });
+  for (const { level, section, text } of podAdvice(d)) out.push({ level, spot: { section }, text });
+  if (!podOf(d)) d.forEach((s, section) => { if (kindIs(s, 'rescue')) out.push({ level: 'warn', spot: { section }, text: `${nameOf(s)} without a capsule on top` }); });
   for (let i = stages.length - 1; i >= 0; i--) {
     const s = v.stages[stages.length - 1 - i]!;
     // die unterste Stufe darf auch nur aus Boostern bestehen

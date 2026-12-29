@@ -8,11 +8,12 @@ import type { Emitter, Missile, Shed } from '../contracts.ts';
 import {
   airspeed, altitude, arrived, autopilot, burnt, circle, climb, cut, drop, droppable, dry, EARTH, flanked, guide, ignite, impactOf, LOW_ORBIT, onPad, orbitOf, packsOf, SPACE, spansOf, spent, STEP, stepAscent, throwFor, thrustOf, type Ascent, type End, type Goal, type Orbit, type Vehicle
 } from '../core/ascent.ts';
-import { layout, lengthOf, stagesOf, type Design, type Spot } from '../core/design.ts';
+import { aloft, fallWhy, fireRetros, landingOf, letGo, offShip, OPEN_AT, openChute, podOf, RETRO_TIME, RIP, SHIELD_HEAT, speedOf, stepFall, type Fall, type Pod } from '../core/crew.ts';
+import { crownAt, layout, lengthOf, stagesOf, type Design, type Spot } from '../core/design.ts';
 import { racksOf, stackOf } from '../core/racks.ts';
 import { partById, sectionOf, sectionPart } from '../core/parts.ts';
 import { courseOf, goalOf, hasAutopilot, payloadOf, SCALE, vehicleOf, whyOf } from '../core/rocket.ts';
-import { placed, type Launch as Flown, type LoadId } from '../core/satellites.ts';
+import { placed, type Crew, type Launch as Flown, type LoadId } from '../core/satellites.ts';
 import { frameOf, groundOf, siteById, spinOf, type Course, type Site } from '../core/sites.ts';
 import { waveHeight } from '../core/waves.ts';
 import { createDescent, type Descent } from '../models/chutes.ts';
@@ -24,19 +25,24 @@ import type { Mood } from '../world/moods.ts';
 import { createPlume, type Plume } from '../world/plume.ts';
 import { createHeights, type Heights } from '../world/space.ts';
 import type { Battle, Noise } from './battle.ts';
+import { createPodView, type PodView } from './pod.ts';
 import type { Film } from './post.ts';
 import type { Subject } from './photo.ts';
 
 /** Hier liegt die Wolkendecke (m); darüber wechselt das Bild */
 const DECK = 2400;
 const FAIRING = 110_000;
+/** Hier hat der Fluchtturm ausgedient */
+const TOWER = 90_000;
+/** ungefähr so lange dauert eine Runde um die Erde, in s */
+const ROUND = 5300;
 const COUNT = 6;
 /** Fallschirme: Starthöhe des letzten Bilds und Sinktempo */
 const CHUTE = { from: 74, fall: 8.5 };
 
-export type Phase = 'idle' | 'pad' | 'count' | 'climb' | 'orbit' | 'freed' | 'splash' | 'over';
+export type Phase = 'idle' | 'pad' | 'count' | 'climb' | 'orbit' | 'freed' | /** Kapsel mit Besatzung auf dem Heimweg */ 'fall' | 'splash' | 'over';
 export type View = 'auto' | 'chase' | 'onboard' | 'ground';
-export interface StageLight { name: string; left: number; /** Seitenbooster, null = keine (mehr) */ side: number | null; seconds: number; state: 'wait' | 'burn' | 'gone' }
+export interface StageLight { name: string; left: number; /** Seitenbooster, null = keine (mehr) */ side: number | null; seconds: number; state: 'wait' | 'burn' | 'gone'; /** statt der Sekunden */ note?: string }
 export interface LaunchReadout {
   phase: Phase;
   /** Sekunden seit dem Abheben, vorher negativ */
@@ -72,6 +78,10 @@ export interface LaunchReadout {
   ahead: [number, number][];
   /** Vorhersage endet im Meer */
   falls: boolean;
+  /** Kapsel mit Besatzung, sobald sie frei ist. off = Meter neben dem Schiff, minus = zu kurz, null = kommt nicht herunter */
+  crew: { off: number | null; g: number; rows: StageLight[] } | null;
+  /** dort ginge sie nieder, würde sie jetzt bremsen */
+  lands: [number, number] | null;
 }
 export interface Launcher {
   readonly scene: Scene;
@@ -109,7 +119,7 @@ export interface Launcher {
   state(): { a: Ascent; v: Vehicle } | null;
 }
 
-interface Loose { /** fällt nach einer Explosion zu Boden */ falls?: boolean; group: Group; rel: Vector3; vel: Vector3; spin: Vector3; age: number; shed?: Shed; heavy: number; done(): void }
+interface Loose { /** hat mit der Kapsel nichts mehr zu tun: bleibt, wo es ist */ free?: boolean; /** fällt nach einer Explosion zu Boden */ falls?: boolean; group: Group; rel: Vector3; vel: Vector3; spin: Vector3; age: number; shed?: Shed; heavy: number; done(): void }
 
 const ease = (t: number): number => { const c = Math.min(1, Math.max(0, t)); return c * c * (3 - 2 * c); };
 const Y = new Vector3(0, 1, 0);
@@ -131,7 +141,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
 
   const readout: LaunchReadout = {
     phase: 'idle', t: 0, height: 0, speed: 0, apo: 0, peri: 0, goal: circle(200_000), miss: null, aim: null, area: '', pitch: Math.PI / 2, want: Math.PI / 2, path: Math.PI / 2, throttle: 1, burning: false, rate: 1, pace: 'auto',
-    auto: false, canAuto: false, stages: [], next: null, cloud: 0, view: 'auto', track: [], ahead: [], falls: true
+    auto: false, canAuto: false, stages: [], next: null, cloud: 0, view: 'auto', track: [], ahead: [], falls: true, crew: null, lands: null
   };
   let phase: Phase = 'idle';
   let a: Ascent | null = null;
@@ -150,6 +160,32 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
   let splashed = 0;
   /** Missionsuhr beim Aufsetzen */
   let landing = 0;
+  /** Mensch an Bord: seine Kapsel, ihr Weg zurück und was man davon sieht */
+  let pod: Pod | null = null;
+  let fall: Fall | null = null;
+  let podView: PodView | null = null;
+  /** Fluchtturm steckt noch auf der Rakete */
+  let towered = false;
+  let via: Crew['from'] = 'hop';
+  /** was mit der Rakete war, bevor die Kapsel ging */
+  let cause: string | null = null;
+  let ended: End | null = null;
+  let stuck = false;
+  /** vorspulen bis kurz vor dem Schirm */
+  let rush = false;
+  /** Meter neben dem Schiff, null = kreist und kann nicht bremsen */
+  let near: number | null = null;
+  let looked = 0;
+  /** Überblendung zum Meer */
+  let veil = 0;
+  /** im tiefen Bild liegt die Mitte so viele Meter vom Startplatz weg */
+  let origin = 0;
+  /** Tempo des Orts im Bild, und der Ort vorher */
+  const flow = new Vector3();
+  const was = new Vector3();
+  /** Kamera, von der Kapsel aus */
+  const arm = new Vector3();
+  let sinking = CHUTE.fall;
   let pad: Pad | null = null;
   let rocket: Missile | null = null;
   /** Rakete im Massstab 1:1 */
@@ -231,6 +267,11 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     descent?.dispose();
     descent = null;
   };
+  const podOff = () => {
+    podView?.dispose();
+    podView = null;
+    fall = null;
+  };
   const clear = () => {
     loose.forEach((l) => l.done());
     loose = [];
@@ -241,6 +282,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     loads.forEach((free) => free());
     loads = [];
     satOff();
+    podOff();
     rocket?.dispose();
     rocket = null;
     pad?.dispose();
@@ -268,8 +310,11 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     if (up) space().scene.add(body, plume.mesh);
     else {
       battle.scene.add(body, plume.mesh);
-      yard.visible = true;
+      // die Kapsel kommt irgendwo auf dem Meer herunter, nicht am Startplatz
+      yard.visible = !fall;
+      if (fall) origin = (Math.atan2(a!.x, a!.y) - a!.spin * a!.t) * EARTH;
     }
+    was.set(NaN, 0, 0);
   };
 
   /** Ort und Lage der Rakete */
@@ -283,7 +328,8 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     if (high) at.copy(float);
     else {
       const along = Math.atan2(a!.x, a!.y) - a!.spin * a!.t;
-      at.set(along * EARTH, Math.max(0, altitude(a!)) + PAD_TOP + lift() + under + full / 2, 0);
+      if (fall) at.set(along * EARTH - origin, Math.max(0, altitude(a!)), 0);
+      else at.set(along * EARTH, Math.max(0, altitude(a!)) + PAD_TOP + lift() + under + full / 2, 0);
       out(at);
       quat.premultiply(TURN.setFromAxisAngle(Y, facing));
       out(nose);
@@ -295,7 +341,8 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
   /** Stück fliegt davon: zurück gegen die Flugrichtung */
   const cast = (group: Group, vel: Vector3, spin: Vector3, heavy: number, done: () => void, shed?: Shed) => {
     scene().attach(group);
-    loose.push({ group, rel: group.position.clone().sub(at), vel, spin, age: 0, heavy, done, ...(shed && { shed }) });
+    if (fall) vel.add(flow);
+    loose.push({ group, rel: group.position.clone().sub(at), vel, spin, age: 0, heavy, done, ...(shed && { shed }), ...(fall && { free: true }) });
   };
   /** gone = welche Seitengruppen abfallen */
   const separate = (what: 'side' | 'stage', gone: readonly number[] = []) => {
@@ -340,11 +387,22 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     calm = 5;
     launcher.onCall(what === 'side' ? 'Boosters away' : `Stage ${a!.stage + 1} ignition`);
   };
+  /** Rettungsteile vor einer gewöhnlichen Nutzlast fliegen mit der Verkleidung weg. Gibt den Platz der Nutzlast zurück */
+  const uncrown = (): number => {
+    const crown = crownAt(design);
+    if (crown) {
+      body.updateMatrixWorld(true);
+      const cap = rocket?.cut(0, crown - 1);
+      if (cap) cast(cap.group, nose.clone().multiplyScalar(14).add(new Vector3(-3, 4, 0)), new Vector3(0.1, 0.06, 0.1), 0, () => cap.dispose(), cap);
+    }
+    return crown;
+  };
   /** Verkleidung in zwei Schalen */
   const unwrap = () => {
+    const crown = uncrown();
     const seat = rocket?.bare();
     if (!seat) return;
-    const part = sectionOf(design[0]!);
+    const part = sectionOf(design[crown]!);
     const long = part.length;
     const r = 0.225;
     const profile = Array.from({ length: 15 }, (_, i) => {
@@ -366,10 +424,10 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
       const side = new Vector3(s ? -1 : 1, 0, 0).applyQuaternion(quat);
       cast(half, side.clone().multiplyScalar(5.5).addScaledVector(nose, -1.5), new Vector3(0, s ? -0.5 : 0.5, 0.06), 0.5, () => { half.removeFromParent(); g.dispose(); m.dispose(); });
     }
-    sat = createSatellite(load!, design[0]!.cells ?? 0);
+    sat = createSatellite(load!, design[crown]!.cells ?? 0);
     sat.group.scale.setScalar(1 / SCALE);
     // sitzt auf einem Kegel dicht vor der Oberstufe
-    const rear = { 'sat-1': 0.5, 'sat-2': 0.8, 'sat-3': 2.15, 'sat-4': 0.7, 'sat-5': 1.25, 'sat-6': 1.95, 'sat-7': 1.5, 'cap-1': 0, 'moon-1': 1.6 }[load!];
+    const rear = { 'sat-1': 0.5, 'sat-2': 0.8, 'sat-3': 2.15, 'sat-4': 0.7, 'sat-5': 1.25, 'sat-6': 1.95, 'sat-7': 1.5, 'cap-1': 0, 'cap-2': 0, 'moon-1': 1.6 }[load!];
     sat.group.position.z = seat.to - (rear + 0.55) / SCALE;
     seat.holder.add(sat.group);
     const cone = new Mesh(new LatheGeometry([new Vector2(0.21, 0), new Vector2(0.205, 0.012), new Vector2(0.075, 0.06), new Vector2(0.06, 0.06)], 40), new MeshStandardMaterial({ color: 0x8b8f8e, roughness: 0.5, metalness: 0.5, side: DoubleSide }));
@@ -407,8 +465,186 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     });
   };
   const LOST: Partial<Record<End, string>> = { broke: 'Vehicle lost', crash: 'Crashed', reentry: 'Burned up', blast: 'Explosion!', pad: 'Explosion on the pad!', snap: 'Structural failure', dud: 'No ignition' };
+  /** Kapsel löst sich vom Rest. up = der Turm zieht sie weg, wreck = die Rakete zerlegt sich */
+  const free = (up: boolean, wreck: boolean) => {
+    const craft = pod!;
+    const old = rocket!;
+    via = up ? 'tower' : phase === 'orbit' && aloft(a!) ? 'orbit' : 'hop';
+    pose();
+    body.updateMatrixWorld(true);
+    const spare = old.cut(0, craft.last)!;
+    const seat = spare.group.getWorldPosition(new Vector3());
+    spare.dispose();
+    if (wreck) {
+      shatter();
+      boom();
+    } else {
+      const rest = old.cut(craft.last + 1, stagesOf(design).reverse()[a!.stage]!.to);
+      if (rest) cast(rest.group, nose.clone().multiplyScalar(-1.4), new Vector3(0.03, 0.01, 0.02), 0, () => rest.dispose(), rest);
+      noise('release');
+    }
+    trail?.stop();
+    trail = null;
+    plume.mesh.visible = false;
+    jetsOff();
+    // ab jetzt dreht sich alles um die Kapsel; Trümmer behalten das Tempo der Rakete
+    const step = seat.clone().sub(at);
+    for (const l of loose) {
+      l.rel.sub(step);
+      l.vel.add(flow);
+      l.free = true;
+    }
+    fall = letGo(craft, up);
+    if (high) float.copy(seat);
+    else {
+      const flat = seat.clone().applyAxisAngle(Y, -facing);
+      origin = 0;
+      const angle = flat.x / EARTH + a!.spin * a!.t;
+      a!.x = (EARTH + flat.y) * Math.sin(angle);
+      a!.y = (EARTH + flat.y) * Math.cos(angle);
+    }
+    Object.assign(a!, { burning: false, end: null, held: false, coast: 0 });
+    const own = design.slice(0, craft.last + 1);
+    old.group.removeFromParent();
+    loads.push(() => old.dispose());
+    rocket = createMissile(own);
+    if (!towered && craft.crown) rocket.cut(0, craft.crown - 1)?.dispose();
+    towered = false;
+    body.add(rocket.group);
+    podView = createPodView(own, craft.cloth);
+    body.add(podView.group);
+    body.visible = true;
+    phase = 'fall';
+    freedAt = time;
+    near = null;
+    looked = veil = 0;
+    calm = up ? 3 : 4;
+    was.copy(seat);
+    arm.copy(camera.position).sub(seat);
+    view = 'auto';
+    Object.assign(user, { yaw: 0, pitch: 0, zoom: 1 });
+    launcher.onCall(up ? 'Escape tower!' : 'Capsule free', true);
+    if (up) noise('ignite');
+  };
+  /** ein Stück der Kapsel fällt ab */
+  const part = (lo: number, hi: number, vel: Vector3) => {
+    body.updateMatrixWorld(true);
+    const piece = rocket!.cut(lo, hi);
+    if (piece) cast(piece.group, vel, new Vector3(0.3, 0.12, 0.2), 0, () => piece.dispose(), piece);
+    noise('release');
+  };
+  const canopy = () => {
+    const good = openChute(a!, fall!);
+    launcher.onCall(good ? 'Parachute out' : 'Parachute torn!', true);
+    noise('release');
+    calm = good ? 3.2 : 1;
+    shake = 0.7;
+  };
+  /** Heimweg: rechnen, was abfällt, wann es langsam gehen muss */
+  const drift = (dt: number) => {
+    const f = fall!;
+    const here = a!;
+    const craft = pod!;
+    if (f.end) return;
+    const h = altitude(here);
+    const { up } = climb(here);
+    const rounds = aloft(here);
+    // Abstand zum Schiff, nahe daran in jedem Bild
+    looked -= dt;
+    if (looked <= 0 || (near !== null && Math.abs(near) < 250_000 && rounds)) {
+      looked = 0.2;
+      const before = near;
+      const spot = f.at !== null ? { angle: f.at, time: 0 } : landingOf(here, craft, f, rounds && !f.firing);
+      near = spot && offShip(spot.angle, goal.home!);
+      readout.lands = spot && geo(spot.angle, here.t + spot.time);
+      const due = here.t + (spot?.time ?? 0);
+      readout.aim = geo(goal.home!, due);
+      if (auto && rounds && f.retro > 0 && !f.firing && before !== null && near !== null && before < 0 && near >= 0 && near < 400_000) launcher.act();
+    }
+    const from100 = Math.max(0, h - 100_000);
+    const slow = calm > 0 || f.firing || f.tower || f.pull > 0 || f.chute === 'open';
+    const away = Math.abs(near ?? 0) - 45_000;
+    const lazy = slow || (rounds && !f.retro) ? 1
+      : rounds ? Math.min(150, away / 7600 / 2.5)
+      : h > 100_000 ? (up > 0 ? 20 : Math.min(90, 3 + from100 / -up / 2))
+      : f.heat > 0.02 ? 5
+      : Math.min(14, (h - OPEN_AT) / Math.max(20, -up) / 2.5);
+    const rate = Math.max(1, pace === 'auto' ? lazy : Math.min(pace, h > 110_000 ? 150 : 5));
+    readout.rate = Math.round(rate);
+    const span = dt * rate;
+    const n = Math.max(1, Math.ceil(span / (h > 150_000 && !f.firing ? 0.4 : STEP)));
+    const { tower, pack, chute, firing } = f;
+    // was dabei abfällt oder schiefgeht, sieht man danach wie sonst auch
+    if (rush) for (let i = 0; i < 400_000 && !f.end && !(climb(here).up < 0 && altitude(here) < OPEN_AT + 700); i++) stepFall(here, craft, f, altitude(here) > 150_000 && !f.firing ? 0.4 : STEP);
+    else for (let i = 0; i < n && !f.end; i++) stepFall(here, craft, f, span / n);
+    if (rush) {
+      looked = calm = 0;
+      loose.forEach((l) => l.done());
+      loose = [];
+      fx().clear();
+    }
+    rush = false;
+    top = Math.max(top, altitude(here));
+    if (tower && !f.tower) {
+      part(0, craft.crown - 1, nose.clone().multiplyScalar(9));
+      launcher.onCall('Tower away');
+    }
+    if (pack && !f.pack && craft.rear <= craft.last) {
+      part(craft.rear, craft.last, nose.clone().multiplyScalar(-4));
+      launcher.onCall(firing ? 'Retros out, pack away' : 'Retro pack away');
+      calm = Math.max(calm, 1.5);
+    }
+    if (chute === 'packed' && f.chute === 'none') launcher.onCall('Parachute burned', true);
+    if (f.heat > 0.25) say('glow', 'Re-entry', true);
+    if (f.end === 'burned' || f.end === 'crushed') {
+      if (f.end === 'burned') {
+        shatter();
+        fx().explosion(at, 20, { water: false });
+        noise('blast', 16);
+        body.visible = false;
+        shake = 1;
+      }
+      launcher.onCall(f.end === 'burned' ? 'Capsule burned up' : 'Too many g', true);
+      finish(5);
+      return;
+    }
+    if (f.end) return ditch();
+    // Nase gegen die Flugrichtung: Schild voraus; am Turm umgekehrt
+    const go = climb(here);
+    const course = Math.atan2(go.up, h > 100_000 ? go.along : go.along - here.spin * EARTH);
+    const wish = f.tower ? course : course + Math.PI;
+    here.pitch += (wish - here.pitch) * (1 - Math.exp((-dt * Math.min(8, rate)) / (f.tower ? 0.5 : 1.3)));
+    if (auto && f.chute === 'packed' && !f.tower && up < 0 && altitude(here) < OPEN_AT) canopy();
+    if (rounds && !f.retro && !f.firing && calm <= 0 && !stuck) {
+      stuck = true;
+      launcher.onCall('No way down', true);
+      finish(6);
+    }
+    // offen: Schnitt zum Meer, sonst sieht man bis zum Schluss zu
+    if (f.chute === 'open' && f.bloom >= 1 && calm <= 0) veil += dt / 0.9;
+    if (veil >= 1 || (altitude(here) < 160 && up < 0 && !f.tower && f.pull <= 0)) ditch();
+  };
+  const crew = (): Crew | null => {
+    // nichts gezündet: Alle steigen wieder aus
+    if (!pod || a!.end === 'dud') return null;
+    const home = fall?.end === 'water';
+    const lost = `${whyOf(v!, a!) ?? 'Lost with the rocket.'}${pod.pull ? '' : ' No escape tower.'}`;
+    return {
+      way: home ? 'home' : stuck || (!fall && !a!.end) || (fall && !fall.end) ? 'stranded' : 'lost', from: via, rough: home && !!fallWhy(pod, fall!),
+      off: home && via === 'orbit' && near !== null ? Math.round(Math.abs(near) / 100) / 10 : null,
+      why: stuck ? (pod.retro ? 'The retro pack was too weak.' : 'No retro pack.') : fall?.end ? (fallWhy(pod, fall) ?? cause) : fall ? null : a!.end ? lost : null
+    };
+  };
   const lose = () => {
     const { end } = a!;
+    // der Turm zieht die Kapsel weg
+    if (pod && towered && end !== 'dud' && end !== 'reentry') {
+      cause = aborted ? 'Blown up from the ground.' : whyOf(v!, a!);
+      ended = end;
+      launcher.onCall(LOST[end!] ?? 'Vehicle lost');
+      free(true, true);
+      return;
+    }
     // nichts gezündet: Sie steht einfach da
     if (end !== 'dud') {
       pose();
@@ -419,8 +655,8 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     finish(end === 'dud' ? 2.6 : 5);
   };
   const flown = (): Flown => ({
-    top: Math.round(top / 100) / 10, apo: Math.round(orbitOf(a!).apo / 1000), end: a!.end, orbit: phase === 'freed' && !goal.range && load ? placed(load, orbitOf(a!), place.id) : null,
-    id: load, site: place.id, g: Math.round(peak * 10) / 10, hand: byHand, miss: hit === null ? null : Math.abs(hit) / 1000, why: aborted ? 'Blown up from the ground.' : phase === 'freed' || hit !== null ? null : whyOf(v!, a!)
+    top: Math.round(top / 100) / 10, apo: Math.round(orbitOf(a!).apo / 1000), end: a!.end ?? ended, crew: crew(), orbit: phase === 'freed' && !goal.range && load ? placed(load, orbitOf(a!), place.id) : null,
+    id: load, site: place.id, g: Math.round(Math.max(peak, fall?.peak ?? 0) * 10) / 10, hand: byHand, miss: hit === null ? null : Math.abs(hit) / 1000, why: aborted ? 'Blown up from the ground.' : phase === 'freed' || hit !== null || (pod && a!.end !== 'dud') ? null : whyOf(v!, a!)
   });
   /** Testflug: wie weit neben dem Ziel, wenn der Antrieb jetzt stehen bliebe */
   const offBy = (): number | null => {
@@ -429,6 +665,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
   };
   /** Kapsel samt Hitzeschild löst sich vom Ring */
   const release = () => {
+    uncrown();
     const seat = rocket?.bare();
     if (!seat) return;
     sat = createSatellite(load!);
@@ -448,6 +685,14 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     if (!a || !v || a.end) return null;
     if (phase === 'pad') return { label: 'Launch', hot: true };
     if (phase === 'count') return { label: 'Hold', hot: false };
+    if (phase === 'fall') {
+      const f = fall!;
+      if (f.end || f.firing) return null;
+      if (f.retro > 0 && altitude(a) > 100_000) return { label: 'Fire retros', hot: aloft(a) && near !== null && Math.abs(near) < 70_000 };
+      if (f.chute === 'packed' && !f.tower && climb(a).up < 0 && altitude(a) < 60_000) return { label: 'Open parachute', hot: speedOf(a) < RIP && altitude(a) < OPEN_AT + 1200 };
+      return null;
+    }
+    if (pod && (phase === 'orbit' || (phase === 'climb' && !a.held && dry(a)))) return { label: 'Release capsule', hot: !a.burning };
     if (phase === 'orbit' && !load) return null;
     if (phase === 'orbit') return { label: goal.range ? 'Release capsule' : load === 'moon-1' ? 'Release probe' : 'Deploy satellite', hot: !a.burning };
     if (phase !== 'climb' || a.held) return null;
@@ -515,6 +760,16 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     readout.ahead = list;
   };
 
+  /** Zustand der Rettungsteile für die Liste rechts */
+  const lights = (f: Fall): StageLight[] => {
+    const row = (id: 'retro-1' | 'heat-1' | 'chute-1', left: number, state: StageLight['state'], note: string): StageLight => ({ name: partById(id)!.name, left, side: null, seconds: 0, state, note });
+    const worn = Math.min(1, f.hot / SHIELD_HEAT);
+    return [
+      row('retro-1', f.retro / RETRO_TIME, f.firing ? 'burn' : f.pack ? 'wait' : 'gone', f.firing ? `${Math.ceil(f.retro)} s` : f.pack ? 'ready' : pod!.retro ? 'dropped' : 'none'),
+      row('heat-1', pod!.shield ? 1 - worn : 0, !pod!.shield ? 'gone' : f.heat > 0.03 ? 'burn' : 'wait', !pod!.shield ? 'none' : `${Math.round((1 - worn) * 100)}%`),
+      row('chute-1', f.chute === 'packed' ? 1 : f.chute === 'open' ? f.bloom : 0, f.chute === 'open' ? 'burn' : f.chute === 'packed' ? 'wait' : 'gone', f.chute === 'packed' ? 'packed' : f.chute === 'none' ? (pod!.cloth ? 'burned' : 'none') : f.chute)
+    ];
+  };
   const report = () => {
     if (!a || !v) return;
     const h = Math.max(0, altitude(a));
@@ -529,10 +784,12 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     readout.apo = o.apo;
     readout.peri = o.peri;
     readout.miss = goal.range ? (hit ?? offBy()) : null;
+    readout.crew = fall && { off: via === 'orbit' ? near : null, g: descent ? 1 : fall.g, rows: lights(fall) };
     readout.pitch = a.pitch;
     readout.path = air.speed > 25 ? Math.atan2(go.up, h > 60_000 ? go.along : go.along - a.spin * EARTH) : a.pitch;
     readout.throttle = a.throttle;
-    readout.burning = a.burning;
+    readout.burning = a.burning || !!fall?.firing;
+    if (fall) readout.falls = !aloft(a);
     readout.pace = pace;
     readout.auto = auto;
     readout.view = view;
@@ -562,7 +819,17 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     say('up', 'Liftoff', true);
     if (a.maxQ > 12_000 && a.q < a.maxQ * 0.985) say('q', 'Max Q');
     if (h >= SPACE) say('space', 'You are in space', true);
-    if (h >= FAIRING && load && !goal.range && !told.has('fairing')) {
+    if (pod && towered && h >= TOWER) {
+      towered = false;
+      body.updateMatrixWorld(true);
+      const piece = rocket!.cut(0, pod.crown - 1)!;
+      cast(piece.group, nose.clone().multiplyScalar(26).add(new Vector3(-5, 7, 0)), new Vector3(0, 0.06, 0.1), 0, () => piece.dispose(), piece);
+      v.payload -= pod.above;
+      noise('ignite');
+      calm = 4;
+      launcher.onCall('Escape tower away');
+    }
+    if (h >= FAIRING && load && !pod && !goal.range && !told.has('fairing')) {
       told.add('fairing');
       unwrap();
     }
@@ -584,7 +851,10 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     }
     if (phase === 'climb' && dry(a) && orbitOf(a).peri < LOW_ORBIT) {
       empty();
-      finish(5);
+      // mit Besatzung ist es noch nicht vorbei: Kapsel lösen, der Autopilot tut es selbst
+      if (pod) {
+        if (auto && calm <= 0 && climb(a).up < 150) launcher.act();
+      } else finish(5);
     }
   };
 
@@ -604,6 +874,41 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
       camera.lookAt(look);
       if (camera.fov !== 38) {
         camera.fov = 38;
+        camera.updateProjectionMatrix();
+      }
+      camera.updateMatrixWorld();
+      return;
+    }
+    if (fall) {
+      // nah an der Kapsel, am offenen Schirm weiter weg
+      const open = fall.chute === 'open' ? ease(fall.bloom) : fall.chute === 'torn' ? 0.55 : 0;
+      const hot = ease(fall.heat * 2.5) * (1 - open);
+      const yaw = -0.62 + 1.05 * hot + 0.16 * Math.sin((time - freedAt) * 0.11) + user.yaw;
+      const tilt = Math.min(1.45, Math.max(-1.3, 0.2 - 0.12 * hot - 0.16 * open + user.pitch));
+      const dist = (fall.tower ? 34 : 17 + 5 * hot + 66 * open) * user.zoom / Math.min(aspect(), 1.25) * 1.25;
+      const back = view === 'onboard';
+      // aussen auf der Kapsel, Blick zurück über den Hals in den Schweif
+      if (back) q.copy(nose).multiplyScalar(-3.2).addScaledVector(w.set(1, 0, 0).applyQuaternion(quat), 3.6);
+      else out(q.set(Math.sin(yaw) * Math.cos(tilt), Math.sin(tilt), Math.cos(yaw) * Math.cos(tilt)).multiplyScalar(dist));
+      const soft = time - freedAt < 4 ? 1.2 : back ? 0.12 : 0.35;
+      arm.lerp(q, 1 - Math.exp(-dt / soft));
+      eye.copy(at).add(arm);
+      if (back) {
+        look.copy(eye).addScaledVector(nose, 10).addScaledVector(w, -2.6);
+        camera.up.copy(w);
+      } else {
+        look.copy(at).addScaledVector(nose, podView!.reach * 0.42 * open);
+        camera.up.copy(Y);
+      }
+      if (!high) eye.y = Math.max(eye.y, waveHeight(eye.x, eye.z, time) + 2.5);
+      camera.position.copy(eye);
+      camera.lookAt(look);
+      const s = shake * shake * 0.014;
+      camera.rotateX(Math.sin(time * 47) * s);
+      camera.rotateZ(Math.sin(time * 39 + 2) * s * 0.7);
+      const fov = back ? 62 : 38;
+      if (Math.abs(camera.fov - fov) > 0.05) {
+        camera.fov += (fov - camera.fov) * (1 - Math.exp(-dt / 0.35));
         camera.updateProjectionMatrix();
       }
       camera.updateMatrixWorld();
@@ -684,28 +989,38 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
   /** Schnitt zum Meer: Kapsel hängt an den Schirmen */
   const ditch = () => {
     satOff();
-    landing = a!.t + (impactOf(a!)?.time ?? 0) - CHUTE.from / CHUTE.fall - time;
+    const f = fall;
+    // bis ins Wasser vorausrechnen: Dann steht fest, wie hart sie aufschlägt
+    if (f) while (!f.end) stepFall(a!, pod!, f, STEP);
+    sinking = f ? Math.max(4, f.speed) : CHUTE.fall;
+    const start = f && f.chute !== 'open' ? Math.min(260, sinking * 3.2) : CHUTE.from;
+    landing = a!.t + (f ? 0 : (impactOf(a!)?.time ?? 0)) - start / sinking - time;
     swap(false);
     yard.visible = body.visible = plume.mesh.visible = false;
-    descent = createDescent();
-    descent.group.position.set(0, CHUTE.from, 0);
+    descent = createDescent(f ? { cloth: pod!.cloth, chute: f.chute === 'open' ? 'open' : f.chute === 'torn' ? 'torn' : 'none' } : undefined);
+    descent.group.position.set(0, start, 0);
+    veil = 0;
     battle.scene.add(descent.group);
     phase = 'splash';
     splashed = 0;
     Object.assign(user, { yaw: 0, pitch: 0, zoom: 1 });
-    launcher.onCall('Parachutes out', true);
+    freedAt = time;
+    if (!f) launcher.onCall('Parachutes out', true);
   };
   /** letzte Meter bis ins Wasser und danach */
   const sink = (dt: number) => {
     const { position: at } = descent!.group;
     const sea = waveHeight(0, 0, time);
     if (!splashed) {
-      at.y -= CHUTE.fall * dt;
+      at.y -= sinking * dt;
       if (at.y <= sea + 1.4) {
         splashed = 1e-3;
-        lowFx.splash(p.set(0, sea, 0), 8);
-        noise('blast', 4);
-        launcher.onCall('Splashdown', true);
+        const hard = fall?.end === 'hit';
+        lowFx.splash(p.set(0, sea, 0), hard ? 26 : 8);
+        noise('blast', hard ? 14 : 4);
+        // so hart aufs Wasser: Es bleibt nichts übrig
+        if (hard) descent!.group.visible = false;
+        launcher.onCall(hard ? 'Capsule lost' : 'Splashdown', true);
         finish(6.5);
       }
     } else {
@@ -763,6 +1078,13 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
       hit = null;
       splashed = 0;
       v = craft;
+      podOff();
+      pod = podOf(plan);
+      towered = !!pod?.pull;
+      cause = ended = near = null;
+      stuck = rush = false;
+      via = 'hop';
+      origin = veil = 0;
       a = onPad(craft, spinOf(place, course));
       full = lengthOf(plan) * SCALE;
       const beside = racksOf(plan, layout(plan).starts);
@@ -777,7 +1099,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
       plan.forEach((s, i) => {
         const part = sectionOf(s);
         z += part.length;
-        if (i === 0 || partById(s.id)!.kind === 'split') joints.push(PAD_TOP + under + (total - z) * SCALE - 1);
+        if (i === crownAt(plan) || partById(s.id)!.kind === 'split') joints.push(PAD_TOP + under + (total - z) * SCALE - 1);
       });
       pad = createPad(full + under + Math.max(0, ...beside.map((r) => -r.front * SCALE)), joints, place.id);
       yard.add(pad.group);
@@ -808,7 +1130,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
       top = peak = freedAt = over = steer = held = away = shake = calm = sure = 0;
       const chain = stagesOf(plan);
       Object.assign(readout, {
-        goal, area: goal.range ? place.test.name : '', aim: goal.range ? groundOf(place, course, goal.range + a.spin * FLIGHT(goal.range), FLIGHT(goal.range)) : null, canAuto: auto, track: [], ahead: [], cloud: 0, rate: 1, falls: true,
+        crew: null, lands: null, goal, area: goal.range ? place.test.name : pod ? place.waters : '', aim: pod ? groundOf(place, course, goal.home!, (goal.home! / (2 * Math.PI)) * ROUND + 900) : goal.range ? groundOf(place, course, goal.range + a.spin * FLIGHT(goal.range), FLIGHT(goal.range)) : null, canAuto: auto, track: [], ahead: [], cloud: 0, rate: 1, falls: true,
         stages: chain.map(({ from, to }): StageLight => ({ name: engineOf(plan.slice(from, to + 1)), left: 1, side: null, seconds: 0, state: 'wait' })).reverse()
       });
       camera.fov = 38;
@@ -833,6 +1155,19 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
         if (countdown < 2.4) return;
         phase = 'pad';
         launcher.onCall('Hold');
+        return;
+      }
+      if (phase === 'fall') {
+        const f = fall!;
+        if (nextStep()?.label === 'Fire retros') {
+          fireRetros(f);
+          noise('ignite');
+          launcher.onCall('Retros firing', true);
+        } else if (nextStep()) canopy();
+        return;
+      }
+      if (pod && (phase === 'orbit' || (phase === 'climb' && !a.held && dry(a)))) {
+        if (!a.burning || dry(a)) free(towered, false);
         return;
       }
       if (phase === 'orbit') {
@@ -911,8 +1246,8 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
       }
     },
     setPace(way) {
-      const list = ['auto', 1, 2, 4, 10] as const;
-      const i = Math.max(0, Math.min(list.length - 1, list.indexOf(pace as 1) + way));
+      const list: ('auto' | number)[] = fall && a && altitude(a) > 110_000 ? ['auto', 1, 2, 4, 10, 50, 150] : ['auto', 1, 2, 4, 10];
+      const i = Math.max(0, Math.min(list.length - 1, list.indexOf(pace) + way));
       pace = list[i]!;
     },
     nextView() {
@@ -936,6 +1271,21 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
         return;
       }
       if (a.end || phase === 'freed') return;
+      if (pod && (phase === 'orbit' || (fall && aloft(a)))) {
+        if (time - sure > 1.6 || !sure) {
+          sure = time;
+          return launcher.onCall('Crew still up there! Press again');
+        }
+        return finish(0.01);
+      }
+      if (fall) {
+        // vorspulen bis zum Schirm, am Schirm bis zum Meer
+        if (fall.end) return finish(0.01);
+        if (fall.chute === 'open') return ditch();
+        rush = true;
+        return;
+      }
+      if (pod && !towered) return free(false, false);
       if (phase === 'orbit') return finish(0.01);
       a.end = 'broke';
       aborted = true;
@@ -973,7 +1323,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
         }
         return;
       }
-      const flying = phase === 'climb' || phase === 'orbit' || phase === 'freed';
+      const flying = phase === 'climb' || phase === 'orbit' || phase === 'freed' || phase === 'fall';
 
       // Bedienung
       const on = (...codes: string[]) => (codes.some((c) => keys.has(c)) ? 1 : 0);
@@ -1010,6 +1360,10 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
             if (live) noise('ignite');
           }
         }
+      } else if (phase === 'fall') {
+        drift(dt);
+        // schon im Wasser: ab hier läuft das Bild am Meer
+        if (descent) return;
       } else if (flying && !a.end) {
         const h = altitude(a);
         const rest = !a.burning;
@@ -1029,6 +1383,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
       if (!high && h > DECK) swap(true);
       else if (high && h < DECK - 150) swap(false);
       if (!(phase === 'freed' && descends())) readout.cloud = a.end && !high ? 0 : ease((h - 1850) / 450) * (1 - ease((h - 2550) / 700));
+      if (fall) readout.cloud = Math.max(readout.cloud, ease(veil));
 
       const fast = Math.min(260, airspeed(a).speed) * (1 - ease((h - 45_000) / 40_000));
       if (high) {
@@ -1037,20 +1392,29 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
         if (dir.speed > 1 && !a.end) float.addScaledVector(p.set(Math.cos(up), Math.sin(up), 0), fast * dt);
       }
       pose();
+      if (was.x === was.x) flow.copy(at).sub(was).divideScalar(Math.max(1e-3, dt));
+      if (fall && was.x === was.x) for (const l of loose) if (l.free) l.rel.sub(p.copy(at).sub(was));
+      was.copy(at);
       rocket.settle(dt);
 
       // Schub, Strahl, Rauch
       const firing = thrustOf(v, { ...a, burning: true, throttle: 1 });
       const push = !a.end && a.burning && a.coast <= 0 && firing.main > 0 ? 1 : 0;
-      const lit = phase === 'count' ? (firing.main ? ease((2.4 - countdown) / 0.7) : 0) : push ? 0.55 + 0.45 * a.throttle : 0;
-      const sideLit = !a.end && a.coast <= 0 && firing.side > 0 && (a.burning || (phase === 'count' && countdown < 1.6));
-      if (v.stages[a.stage]!.sides) rocket.light({ core: firing.main > 0, racks: v.stages[a.stage]!.sides!.flatMap((x, i) => (x.spot && firing.each[i] ? [x.spot] : [])), boost: v.stages[a.stage]!.sides!.some((x, i) => !x.spot && !!firing.each[i]) });
+      const lit = fall ? 0 : phase === 'count' ? (firing.main ? ease((2.4 - countdown) / 0.7) : 0) : push ? 0.55 + 0.45 * a.throttle : 0;
+      const sideLit = !fall && !a.end && a.coast <= 0 && firing.side > 0 && (a.burning || (phase === 'count' && countdown < 1.6));
+      if (fall) rocket.light(null);
+      else if (v.stages[a.stage]!.sides) rocket.light({ core: firing.main > 0, racks: v.stages[a.stage]!.sides!.flatMap((x, i) => (x.spot && firing.each[i] ? [x.spot] : [])), boost: v.stages[a.stage]!.sides!.some((x, i) => !x.spot && !!firing.each[i]) });
       else rocket.light(null);
       // Zusatzraketen haben keinen eigenen Strahl, Seitenstapel schon
       const boosting = sideLit && v.stages[a.stage]!.sides!.some((x, i) => !x.spot && !!firing.each[i]);
       rocket.setThrust(sideLit && !push ? 1 : lit, time);
       if (a.end) rocket.setThrust(0, time);
       const thin = Math.min(1, 1 - Math.exp(-h / 24_000));
+      if (fall && podView) {
+        podView.group.position.z = rocket.nozzle.z + lengthOf(design.slice(0, pod!.last + 1)) / 2 - rocket.length;
+        podView.update(fall, thin, time);
+        shake = Math.max(shake, Math.min(0.75, fall.heat * 0.45), fall.pull > 0 ? 0.8 : 0, fall.firing ? 0.3 : 0);
+      }
       const cold = design.some((s) => s.id === 'bell-5') && readout.stages[a.stage]?.name === partById('bell-5')!.name;
       plume.set(high || h > 30 ? Math.max(lit, boosting ? 1 : 0) : lit * 0.7, thin, cold, time);
       for (const j of jets) {
@@ -1092,7 +1456,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
 
       // abgeworfene Stücke bleiben zurück
       const span = dt * (flying ? readout.rate : 1);
-      const pull = p.copy(nose).multiplyScalar(-(a.g * 9.8 + a.q / 9_000) * (push || sideLit ? 1 : 0.15));
+      const pull = p.copy(nose).multiplyScalar(fall ? 0 : -(a.g * 9.8 + a.q / 9_000) * (push || sideLit ? 1 : 0.15));
       loose = loose.filter((l) => {
         l.age += span;
         if (l.falls) l.vel.y -= 9.8 * span;
@@ -1167,11 +1531,11 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
       a = null;
       v = null;
       readout.phase = 'idle';
-      readout.next = null;
+      readout.next = readout.crew = null;
     },
     ear() {
       const h = a ? altitude(a) : 0;
-      const lit = phase === 'count' ? (countdown < 2.4 && able() ? 0.8 : 0) : a && able() && !a.end && a.burning && a.coast <= 0 ? 1 : 0;
+      const lit = fall ? (fall.pull > 0 ? 1 : fall.firing ? 0.45 : 0) : phase === 'count' ? (countdown < 2.4 && able() ? 0.8 : 0) : a && able() && !a.end && a.burning && a.coast <= 0 ? 1 : 0;
       return { place: 'launch', tier: 0, jet: Infinity, thrust: phase === 'idle' || phase === 'over' ? 0 : lit, speed: a && !a.end ? Math.min(400, a.q / 60) : 0, nose: view === 'onboard' ? 1 : 0, tense: false, height: h };
     },
     release() {

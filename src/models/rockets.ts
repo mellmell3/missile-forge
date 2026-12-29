@@ -76,7 +76,48 @@ export function rocketShapes(k: Tools): RocketShapes {
     b.around(4, 0, () => b.bolt(0, 0.17 * k, z0 + 0.46 * k, 0.007 * k));
   };
 
+  /** Halsradius der bemannten Kapsel: daran sitzen Schirm und Turm */
+  const NECK = 0.088;
+  const TOWER = paint(0x8a3f2a, 0.5, 0.35);
+  /** Bemannte Kapsel: Hals, Glocke aus dunklen Schindeln, Fenster, Luke. k = Massstab, Hals bei z0 */
+  const cabin = (b: Builder, k: number, z0: number): void => {
+    const SHINGLE = paint(0x3a4143, 0.62, 0.42);
+    const RIB = tone(0x4d5557, 0.85, 0.42);
+    const z = (v: number) => z0 + v * k;
+    const r = (t: number) => NECK + (R - 0.012 - NECK) * t;
+    b.turn([
+      IRON, [0, z(0.004)], [(NECK - 0.014) * k, z(0.004)], [NECK * k, z(0.012)], SHINGLE, [NECK * k, z(0.02)], [NECK * k, z(0.085)], IRON, [(NECK + 0.005) * k, z(0.088)], [(NECK + 0.005) * k, z(0.1)],
+      SHINGLE, ...curve(10, (t) => [r(t) * k, z(0.102 + t * 0.258)] as const), IRON, [(R + 0.002) * k, z(0.372)], [(R + 0.002) * k, z(0.4)], DARK_IRON, [(R - 0.004) * k, z(0.414)], [0, z(0.416)]
+    ], 72, 0.0025 * k);
+    // Schindeln: Rippen am Hals und in drei Reihen den Kegel hinunter
+    b.around(20, 0, () => b.box(0, NECK * k, z(0.053), 0.008 * k, 0.006 * k, 0.058 * k, RIB, 0.002 * k));
+    for (const [t0, t1, n] of [[0.05, 0.32, 24], [0.36, 0.64, 32], [0.68, 0.96, 40]] as const) b.around(n, 0, () => strut(b, r(t0) * k, z(0.102 + t0 * 0.258), r(t1) * k, z(0.102 + t1 * 0.258), 0.008 * k, RIB));
+    for (const t of [0.34, 0.66]) hoop(b, IRON, r(t) * k, z(0.102 + t * 0.258), 0.01 * k, 0.003 * k, 72);
+    // Neigung der Wand, damit Fenster und Luke flach anliegen
+    const lean = Math.atan2(r(1) - r(0), 0.258);
+    const stick = (a: number, t: number, draw: () => void) => b.at(new Matrix4().makeRotationZ(a).multiply(new Matrix4().makeTranslation(0, r(t) * k, z(0.102 + t * 0.258))).multiply(new Matrix4().makeRotationX(-lean)), draw);
+    for (const a of [0, Math.PI]) stick(a, 0.34, () => {
+      b.box(0, 0.002 * k, 0, 0.066 * k, 0.012 * k, 0.076 * k, IRON, 0.006 * k);
+      b.box(0, 0.006 * k, 0, 0.044 * k, 0.012 * k, 0.054 * k, GLASS, 0.004 * k);
+    });
+    for (const a of [Q, -Q]) stick(a, 0.6, () => {
+      b.box(0, 0.002 * k, 0, 0.13 * k, 0.012 * k, 0.12 * k, SHADE, 0.012 * k);
+      for (const x of [-0.052, 0.052]) for (const y of [-0.045, 0, 0.045]) b.bolt(x * k, 0.009 * k, y * k, 0.005 * k);
+      b.box(0, 0.011 * k, 0, 0.05 * k, 0.012 * k, 0.012 * k, STEEL, 0.004 * k);
+    });
+    // Lagedüsen
+    for (const a of [0.8, 0.8 + Math.PI]) stick(a, 0.86, () => { for (const x of [-0.012, 0.012]) b.box(x * k, 0.004 * k, 0, 0.012 * k, 0.012 * k, 0.018 * k, VOID, 0.003 * k); });
+    b.around(28, 0, () => b.bolt(0, (R + 0.004) * k, z(0.386), 0.0055 * k));
+  };
+  /** Hitzeschild: heller Rand, dunkle Kuppel. z0 = Rand, nach hinten gewölbt */
+  const shieldAt = (b: Builder, k: number, z0: number): void => {
+    const CHAR = tone(0x5a4838, 0.05, 0.86, 0, 0.3);
+    b.turn([tone(0x8d7a60, 0.25, 0.6), [0, z0 + 0.004 * k], [(R - 0.034) * k, z0 + 0.004 * k], IRON, [(R - 0.03) * k, z0], [(R + 0.003) * k, z0 + 0.002 * k], [(R + 0.003) * k, z0 + 0.018 * k], CHAR, ...curve(12, (t) => [(R - 0.001) * Math.cos(t * Q) * k, z0 + (0.02 + 0.066 * Math.sin(t * Q)) * k] as const)], 72, 0.002 * k);
+    for (const [f, q] of [[0.88, 0.05], [0.6, 0.073], [0.3, 0.083]] as const) hoop(b, tone(0x32291f, 0.05, 0.9), R * f * k, z0 + q * k, 0.004 * k, 0.003 * k, 56);
+  };
+
   const nose: RocketShapes['nose'] = {
+    'cap-2': (b) => cabin(b, 1, 0),
     // schlanker Kegel auf breitem Fuss, dazu vier zurückgelegte Antennen
     'sat-1': (b) => {
       const L = 0.62;
@@ -167,6 +208,53 @@ export function rocketShapes(k: Tools): RocketShapes {
   };
 
   const body: RocketShapes['body'] = {
+    // Fluchtturm: kleine Feststoffrakete auf einem roten Gitter, drei Düsen schräg nach aussen
+    'tow-1': (b, L) => {
+      const long = L * 0.5;
+      b.turn([STEEL, [0, 0], [0.006, 0.002], [0.008, 0.05], IRON, [0.02, 0.056], BLACK, ...curve(5, (t) => [0.02 + 0.026 * Math.sin(t * Q), 0.056 + t * 0.04] as const), WHITE, [0.046, 0.1], [0.046, long - 0.05],
+        TOWER, [0.049, long - 0.048], [0.049, long - 0.03], IRON, [0.04, long - 0.012], [0.028, long], [0, long]], 40, 0.002);
+      for (const z of [0.12, long - 0.07]) hoop(b, SHADE, 0.046, z, 0.012, 0.003, 40);
+      b.around(3, 0, () => b.at(new Matrix4().makeTranslation(0, 0.034, long - 0.024).multiply(new Matrix4().makeRotationX(-0.5)), () =>
+        b.turn([DARK_IRON, [0, -0.012], [0.015, -0.01], [0.012, 0.006], ...curve(6, (t) => [0.012 + 0.018 * t ** 0.7, 0.008 + t * 0.05, heat(0.2 + t * 0.7)] as const), VOID, [0.026, 0.056], [0, 0.016]], 24, 0.001)));
+      const foot = L - 0.012;
+      const legs = 3;
+      const at = (a: number, t: number) => { const q = 0.03 + (NECK - 0.012 - 0.03) * t; return [q * Math.cos(a), q * Math.sin(a), long + (foot - long) * t] as const; };
+      for (let i = 0; i < legs; i++) {
+        const [a, c] = [(i / legs) * 4 * Q + Q / 3, ((i + 1) / legs) * 4 * Q + Q / 3];
+        rod(b, TOWER, at(a, 0), at(a, 1), 0.007);
+        for (let j = 0; j < 4; j++) {
+          rod(b, TOWER, at(a, j / 4), at(c, (j + 1) / 4), 0.0042);
+          rod(b, TOWER, at(c, j / 4), at(a, (j + 1) / 4), 0.0042);
+          if (j) rod(b, TOWER, at(a, j / 4), at(c, j / 4), 0.0045);
+        }
+      }
+      hoop(b, IRON, NECK - 0.014, L - 0.01, 0.018, 0.012, 48);
+    },
+    // Dose mit gefaltetem Schirm: gesteppte Decke, Reissleine, roter Rand
+    'chute-1': (b, L) => {
+      b.turn([IRON, [0, 0], [NECK - 0.016, 0], [NECK - 0.002, 0.012], TOWER, [NECK, 0.014], [NECK, 0.034], WHITE, [NECK, 0.036], [NECK, L - 0.03], IRON, [NECK + 0.004, L - 0.028], [NECK + 0.004, L - 0.006], [NECK - 0.012, L], [0, L]], 56, 0.002);
+      const n = Math.max(1, Math.round((L - 0.07) / 0.06));
+      const step = (L - 0.07) / n;
+      for (let i = 0; i < n; i++) b.around(14, (i % 2) * 0.224, () => b.box(0, NECK, 0.038 + (i + 0.5) * step, 0.03, 0.009, step - 0.008, SHADE, 0.004));
+      b.around(4, Q / 2, () => b.box(0, NECK + 0.005, L / 2, 0.01, 0.01, L - 0.03, DARK_IRON, 0.003));
+      b.around(12, 0, () => b.bolt(0, NECK + 0.005, L - 0.017, 0.0045));
+    },
+    'heat-1': (b) => shieldAt(b, 1, 0),
+    // drei kleine Feststoffraketen in einem offenen Ring
+    'retro-1': (b, L) => {
+      b.turn([DARK_IRON, [0, 0.012], [0.1, 0.012], [0.108, 0.02], [0.1, 0.03], [0, 0.034]], 40, 0.002);
+      b.around(3, 0, () => b.at(new Matrix4().makeTranslation(0, 0.052, 0.034), () => {
+        b.turn([WHITE, [0, 0], ...curve(7, (t) => [0.044 * Math.sin(t * 0.8 * Math.PI), 0.03 - 0.032 * Math.cos(t * 0.8 * Math.PI)] as const), IRON, [0.014, 0.06], ...curve(6, (t) => [0.013 + 0.022 * t ** 0.65, 0.062 + t * 0.038, heat(0.2 + t * 0.7)] as const), VOID, [0.031, 0.098], [0, 0.066]], 30, 0.001);
+        hoop(b, TOWER, 0.044, 0.028, 0.008, 0.002, 30);
+      }));
+      // Gitter bis zum Rumpf darunter
+      const n = 9;
+      const q = R - 0.012;
+      const p = (i: number, z: number) => [q * Math.cos((i / n) * 4 * Q), q * Math.sin((i / n) * 4 * Q), z] as const;
+      for (let i = 0; i < n; i++) for (const s of [-0.5, 0.5]) rod(b, TOWER, p(i, 0.004), p(i + s, L - 0.006), 0.007);
+      for (const z of [0.004, L - 0.006]) hoop(b, IRON, q - 0.006, z, 0.014, 0.012, 60);
+      b.around(3, Q / 2, () => rod(b, IRON, [0, 0.1, 0.02], [0, q, 0.008], 0.007));
+    },
     'tank-1': (b, L, at) => {
       b.turn([WHITE, ...JOINT_IN, [R, 0.03], SHADE, [R + 0.003, 0.03], [R + 0.003, 0.05], WHITE, [R, 0.05], [R, at(0.34)], SHADE, [R + 0.003, at(0.34)], [R + 0.003, at(0.34) + 0.02], WHITE, [R, at(0.34) + 0.02],
         [R, L - 0.05], SHADE, [R + 0.003, L - 0.05], [R + 0.003, L - 0.03], WHITE, [R, L - 0.03], ...jointOut(L)], 72, 0.002);
@@ -521,7 +609,8 @@ export function rocketShapes(k: Tools): RocketShapes {
       b.at(new Matrix4().makeRotationX(Q).setPosition(0, 0, 0.7), () => dish(b, 0, 0, 0.6));
     },
     // Hitzeschild voraus, damit sie so fällt, wie sie soll
-    'cap-1': (b) => capsule(b, 10, -3)
+    'cap-1': (b) => capsule(b, 10, -3),
+    'cap-2': (b) => { cabin(b, 10, -2.2); shieldAt(b, 10, 1.98); }
   };
   return { nose, body, engine, fins, sats };
 }

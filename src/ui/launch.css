@@ -84,3 +84,10 @@
 
 /* Kapsel am Fallschirm: nur Uhr, Durchsagen und Karte */
 .ascent[data-down] :is(.flight, .helm, .burns) { display: none; }
+
+/* Kapsel mit Besatzung: die Rettungsteile statt der Stufen, kein Kurszeiger */
+.ascent[data-crew] :is(.turns, .throttle) { display: none; }
+.ascent[data-crew] .numbers { border-top: 0; }
+.ascent[data-crew] .flip:last-child { visibility: hidden; }
+.ascent[data-crew] .stack li { grid-template-columns: 1fr auto; }
+.ascent[data-crew] .stack .bar { grid-column: 1 / -1; }

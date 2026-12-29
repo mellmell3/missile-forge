@@ -294,6 +294,7 @@ export function createPanel(hooks: Hooks): Panel {
       if ('orbit' in part && part.orbit) return `${coins(nmi(part.far ?? part.orbit))} nmi`;
       if (id === 'cap-1') return 'ocean test';
       if (id === 'moon-1') return 'the moon';
+      if (part.kind === 'rescue') return { tower: 'for escapes', chute: 'soft landing', shield: 'for re-entry', retro: 'leaves orbit' }[sectionPart(id as SectionId).rescue!];
       if (part.kind === 'frame') return `${coins(Math.round(pounds((part as { hold?: number }).hold! / 90) / 500) * 500)} lb`;
       if (part.kind === 'arm') return id === 'arm-4' ? 'drops a stack' : 'holds a stack';
       return part.kind === 'nose' ? 'empty' : part.kind === 'gyro' ? 'turns' : part.kind === 'brain' ? 'flies itself' : part.kind === 'fin' ? 'steadies' : id === 'ring-2' ? 'lights early' : 'separates';
@@ -833,7 +834,7 @@ export function createPanel(hooks: Hooks): Panel {
         wish && h('small', null, lost ? h('span.far', null, `Only from ${siteById(wish.only!).name}`) : wish.best === here.id ? `Best site, +${BONUS} watches` : wish.does),
         h('span.pips', null, ...SITES.map((x, i) => h('i', { 'data-now': i === place ? '' : undefined, 'data-done': save.sites.includes(x.id) ? '' : undefined })))),
       h('button.step', { type: 'button', 'aria-label': 'Next launch site', disabled: place === SITES.length - 1, onclick: step(1) }, icons.right()),
-      memo((o) => (o.kind === 'space' ? (o.sat === 'moon-1' ? 'hit the moon' : `orbit a ${partById(o.sat)!.name}`) : null)));
+      memo((o) => (o.kind === 'space' ? (o.sat === 'moon-1' ? 'hit the moon' : o.sat === 'cap-2' ? 'orbit a man and bring him home' : `orbit a ${partById(o.sat)!.name}`) : null)));
     if (!owned) {
       start.disabled = save.coins < here.price;
       start.replaceChildren(...(start.disabled ? [`Site costs ${money(here.price)}`] : [`Buy site ${money(here.price)}`]));

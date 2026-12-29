@@ -2,7 +2,7 @@ import './ui/style.css';
 import './ui/workshop.css';
 import './ui/launch.css';
 import { type Craft, lacking } from './core/blueprint.ts';
-import { grounded, statsOf, type Design } from './core/design.ts';
+import { crownAt, grounded, statsOf, type Design } from './core/design.ts';
 import { jetByTier, jetFor, jetNeeded, tooMuch } from './core/jets.ts';
 import type { Tape } from './core/recorder.ts';
 import { EFFECT_NAMES, partById, type PartId } from './core/parts.ts';
@@ -687,13 +687,13 @@ function landed(flown: Flown, orbit: Orbit, moon?: MoonResult): void {
   const firsts = newSpaceFirsts(save.firsts, flown);
   const science = launchScience(flown) + firsts.reduce((n, f) => n + f.science, 0);
   save.science += science;
-  const sat = flown.orbit && isSat(flown.id) ? deploy(save.sats, flown.id, orbit, flown.site, save.rocket[0]?.cells) : null;
-  const load = sat?.id ?? (moon ? 'moon-1' : null);
+  const sat = flown.orbit && isSat(flown.id) ? deploy(save.sats, flown.id, orbit, flown.site, save.rocket[crownAt(save.rocket)]?.cells) : null;
+  const load = sat?.id ?? (moon ? 'moon-1' : flown.crew?.way === 'home' && flown.crew.from === 'orbit' ? 'cap-2' : null);
   const carried = load ? carryOut(save, (o) => meetsSpace(o, load)) : [];
   for (const c of carried) save.coins += c.coins;
   const news = newsLines('', honors(save));
   persist();
-  sound.tap(sat || moon ? 'win' : 'type');
+  sound.tap(sat || moon || flown.crew?.way === 'home' ? 'win' : 'type');
   launchHud.result({ moon, flown, orbit, sat, firsts, science: science + carried.reduce((n, c) => n + c.science, 0), orders: carried.map((c) => ({ label: carriedText(c), coins: c.coins })), news, again: () => startLaunch(), workshop: toWorkshop, central: () => { closeLaunch(); toCentral(); } });
 };
 

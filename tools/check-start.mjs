@@ -1,5 +1,5 @@
 /**
- * Prüft den Raketenstart in einem eigenen, leeren Browser: TEIL=auto,hand,abbruch,bank,meer,platz,pannen,leer,fest,seite node tools/check-start.mjs [breite x höhe]
+ * Prüft den Raketenstart in einem eigenen, leeren Browser: TEIL=auto,hand,abbruch,bank,meer,platz,pannen,leer,fest,seite,heim,turm,schlecht,skip node tools/check-start.mjs [breite x höhe]
  */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
@@ -26,7 +26,141 @@ const AUTO = 'sat-2 comp-1 tank-1[s-2] bell-4 ring-1 tank-1[s2] bell-1 | strap-1
 const HAND = 'sat-1 tank-1[s-3] bell-4 ring-1 tank-1 bell-1';
 const read = (p) => p.evaluate(() => { game.launcher.update(1e-4); const { phase, t, height, auto, next, view, rate, pace } = game.launcher.readout; return { phase, t, height, auto, next: next?.label, view, rate, pace, screen: !document.querySelector('.ascent').hidden }; });
 
+const HOME = 'tow-1 chute-1 cap-2 heat-1 retro-1 comp-1 tank-1[s-2] bell-4 ring-1 tank-1[s6] bell-6';
+/** Startet mit Besatzung und fliegt bis in die Bahn */
+const aloft = async (p, plan) => {
+  await p.evaluate((t) => { game.everything(); game.rocket(t, 'Test'); game.startLaunch(); }, plan);
+  await p.keyboard.press('Space');
+  await p.evaluate(() => until("r.phase === 'orbit' || r.phase === 'over'"));
+  assert.equal((await read(p)).next, 'Release capsule', plan);
+  await p.keyboard.press('Space');
+  assert.equal((await read(p)).phase, 'fall');
+};
+const heading = (p) => p.textContent('.ascent .sheet h2');
+const reason = (p) => p.textContent('.ascent .sheet .why');
+
 const tests = {
+  // Mensch hin und zurück, der Autopilot bremst über dem richtigen Punkt
+  async heim() {
+    const p = await open();
+    await aloft(p, HOME);
+    const real = await p.evaluate(() => until("r.phase === 'over'"));
+    assert.ok(real > 60 && real < 220, `Heimweg dauert ${real.toFixed(0)} s`);
+    assert.equal(await heading(p), 'Home, beside the ship');
+    const firsts = await p.evaluate(() => game.save.firsts);
+    for (const id of ['x-man', 'x-round', 'x-deck']) assert.ok(firsts.includes(id), id);
+    assert.equal(await p.evaluate(() => game.save.sats.length), 0);
+    // danach fliegt eine gewöhnliche Rakete wieder wie vorher
+    await p.evaluate((t) => { game.rocket(t, 'Test'); game.startLaunch(); }, AUTO);
+    assert.equal(await p.evaluate(() => document.querySelector('.ascent').hasAttribute('data-crew')), false);
+    await p.keyboard.press('Space');
+    await p.evaluate(() => until("r.phase === 'orbit'"));
+    return `${real.toFixed(0)} s bis ins Meer`;
+  },
+  // auf der Rampe und im Steigflug zieht der Turm die Kapsel weg; nach 90 km ist er weg, die Kapsel kommt trotzdem heim
+  async turm() {
+    const p = await open();
+    const out = [];
+    for (const when of ["r.phase === 'climb' && r.t > 1", 'r.height > 9000', 'r.height > 120000']) {
+      await p.evaluate((t) => { game.everything(); game.rocket(t, 'Test'); game.startLaunch(); }, HOME);
+      await p.keyboard.press('Space');
+      await p.evaluate((w) => until(w), when);
+      await p.click('.ascent .quit');
+      assert.equal((await read(p)).phase, 'fall', when);
+      await p.evaluate(() => until("r.phase === 'over'"));
+      out.push(await heading(p));
+    }
+    assert.deepEqual(out, ['Saved by the tower', 'Saved by the tower', 'Home from space']);
+    assert.ok(await p.evaluate(() => game.save.firsts.includes('x-tower') && !game.save.firsts.includes('x-round')));
+    // ohne Turm ist mit der Rakete alles verloren
+    await p.evaluate((t) => { game.rocket(t, 'Test'); game.startLaunch(); }, `${HOME.replace('tow-1 ', '').replace(' ring-1', '')}`);
+    await p.keyboard.press('Space');
+    await p.evaluate(() => until("r.phase === 'over'"));
+    assert.equal(await heading(p), 'Crew lost');
+    assert.match(await reason(p), /No escape tower\.$/);
+    return out.join(', ');
+  },
+  // vorspulen führt durch dieselben Pannen, und nichts bleibt hängen
+  async skip() {
+    const p = await open();
+    const skip = () => p.click('.ascent .quit');
+    const over = async (title, why) => {
+      const t = await p.evaluate(() => until("r.phase === 'over'", 200));
+      assert.ok(t < 199, `${title}: kommt nicht zum Schluss`);
+      assert.equal(await heading(p), title);
+      if (why) assert.equal(await reason(p), why);
+    };
+    const start = async (plan) => {
+      await p.evaluate((t) => { game.everything(); game.rocket(t, 'Test'); game.startLaunch(); }, plan);
+      await p.keyboard.press('Space');
+    };
+    // ohne Hitzeschild beim Eintauchen vorgespult: verglüht, mit Ergebnis
+    await aloft(p, HOME.replace('heat-1 ', ''));
+    await p.evaluate(() => until("r.phase === 'fall' && r.height < 110000"));
+    await skip();
+    await over('Crew lost', 'No heat shield.');
+    // mitten im Bremsen und gleich nach dem Turm vorgespult: alles fällt trotzdem ab
+    await aloft(p, HOME);
+    await p.evaluate(() => { until("r.crew.rows[0].state === 'burn'"); until("r.falls"); });
+    await skip();
+    await p.evaluate(() => { game.launcher.update(1 / 30); });
+    assert.deepEqual(await p.evaluate(() => game.launcher.readout.crew.rows.map((x) => x.note).slice(0, 1)), ['dropped']);
+    await over('Home, beside the ship');
+    await start(HOME);
+    await p.evaluate(() => until('r.height > 9000'));
+    await skip();
+    await p.evaluate(() => until('r.crew', 1));
+    await skip();
+    await p.evaluate(() => { for (let i = 0; i < 20; i++) game.launcher.update(1 / 30); });
+    assert.match(await p.textContent('.ascent .calls'), /Tower away/);
+    await over('Saved by the tower');
+    // schwere Kapsel ohne Schirm, auf der Rampe weggezogen: schlägt früh auf und ist trotzdem fertig
+    await start(HOME.replace('chute-1 ', '').replace('heat-1', 'heat-1 heat-1 heat-1'));
+    await p.evaluate(() => until("r.phase === 'climb' && r.t > 0.5"));
+    await skip();
+    await over('Crew lost', 'No parachute.');
+    // zündet gar nicht: Die Besatzung steigt wieder aus
+    await start('tow-1 chute-1 cap-2 heat-1 retro-1 comp-1 tank-1');
+    await p.evaluate(() => until("r.phase === 'over'"));
+    const dud = await heading(p);
+    assert.ok(!/Crew/.test(dud), dud);
+    // Turm vor einem Satelliten: fliegt mit der Verkleidung weg, die Solarflügel zählen trotzdem
+    const left = [];
+    const big = 'sat-2 comp-1 tank-1[s-2] bell-4 ring-1 tank-1[s6] bell-6';
+    for (const plan of [big, `tow-1 ${big}`]) {
+      await p.evaluate(() => { game.save.sats.length = 0; });
+      await start(plan);
+      await p.evaluate(() => { game.save.rocket.find((s) => s.id === 'sat-2').cells = 2; until("r.phase === 'orbit' || r.phase === 'over'"); });
+      await p.keyboard.press('Space');
+      await p.evaluate(() => until("r.phase === 'over'"));
+      left.push(await p.evaluate(() => { const s = game.save.sats[0]; return s && `${s.left}@${s.peri}x${s.apo}`; }));
+    }
+    // ohne Flügel hielte er höchstens die Hälfte
+    assert.ok(left.every((s) => parseInt(s) >= 4), left.join());
+    return `${dud}, Satellit ${left.join(' / ')}`;
+  },
+  // schlecht gebaut: Jeder Fehler geht auf seine Art schief
+  async schlecht() {
+    const p = await open();
+    const cases = [
+      [HOME.replace('chute-1 ', ''), 'Crew lost', 'No parachute.'],
+      [HOME.replace('heat-1 retro-1', 'retro-1 heat-1'), 'Crew lost', 'The heat shield was in the wrong place.'],
+      [HOME.replace('heat-1 ', ''), 'Crew lost', 'No heat shield.'],
+      [HOME.replace('retro-1 ', ''), 'Stranded in orbit', 'No retro pack.'],
+      [HOME.replace('tow-1 chute-1', 'chute-1 tow-1'), 'Crew lost', 'The tower took the parachute with it.']
+    ];
+    for (const [plan, title, why] of cases) {
+      await aloft(p, plan);
+      await p.evaluate(() => until("r.phase === 'over'"));
+      assert.equal(await heading(p), title, plan);
+      assert.equal(await reason(p), why, plan);
+    }
+    // von Hand zu früh aufgemacht: reisst
+    await aloft(p, HOME);
+    await p.evaluate(() => { game.launcher.toggleAuto(); until('r.next?.hot'); game.launcher.act(); until('r.height < 28000'); game.launcher.act(); until("r.phase === 'over'"); });
+    assert.equal(await reason(p), 'Opened too fast. The parachute tore.');
+    return `${cases.length + 1} Pannen`;
+  },
   async auto() {
     const p = await open();
     await p.evaluate((t) => { game.rocket(t, 'Test'); game.startLaunch(); }, AUTO);

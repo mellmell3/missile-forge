@@ -39,6 +39,24 @@ const ROUND = 0.011;
 
 const kindOf = (s: Section | undefined) => (s ? sectionPart(s.id).kind : undefined);
 export const plain = (id: SectionId, trim: Trim = {}): Section => ({ id, ...cleanTrim(id, trim), fins: [] });
+/** so viele Rettungsteile stecken vor der Spitze; 0 auch, wenn es keine Spitze gibt */
+export function crownAt(design: Design): number {
+  const i = design.findIndex((s) => kindOf(s) !== 'rescue');
+  return i > 0 && kindOf(design[i]) === 'nose' ? i : 0;
+}
+/** Nummer der bemannten Kapsel, wenn sie oben sitzt, sonst -1 */
+export function cabinAt(design: Design): number {
+  const i = crownAt(design);
+  return design[i] && sectionPart(design[i]!.id).crew ? i : -1;
+}
+/** letztes Teil, das zur Kapsel gehört: Schild und Bremsraketen direkt darunter */
+export function podEnd(design: Design): number {
+  let i = cabinAt(design);
+  if (i < 0) return -1;
+  while (kindOf(design[i + 1]) === 'rescue') i++;
+  return i;
+}
+const tipped = (design: Design): boolean => kindOf(design[crownAt(design)]) === 'nose';
 const loose = (item: FinId | Loose): Loose => (typeof item === 'string' ? { id: item } : item);
 /** + 0 macht aus -0 eine gewöhnliche Null */
 const cents = (v: number) => Math.round(v * 100) / 100 + 0;
@@ -65,7 +83,7 @@ export function layout(design: Design): Layout {
     const { length, kind } = sectionOf(s);
     starts.push(z);
     // hinter Trennring und Antrieb fängt eine neue Rumpfwand an; an Haltern und Heckkegeln sitzt nichts
-    if (kind === 'split' || kind === 'engine' || kind === 'mount' || kind === 'tail') zone = null;
+    if (kind === 'split' || kind === 'engine' || kind === 'mount' || kind === 'tail' || kind === 'rescue') zone = null;
     else if (kind !== 'nose') {
       if (zone) (zone as [number, number])[1] = z + length;
       else zones.push(zone = [z, z + length]);
@@ -79,7 +97,8 @@ export function layout(design: Design): Layout {
     z += length;
   });
   // ohne Rumpf: die Naht hinter der Spitze
-  const seam = kindOf(design[0]) === 'nose' ? sectionPart(design[0]!.id).length : 0;
+  const crown = crownAt(design);
+  const seam = kindOf(design[crown]) === 'nose' ? starts[crown]! + sectionPart(design[crown]!.id).length : 0;
   if (!zones.length) zones.push([seam, seam]);
   return { length: z, starts, hull: [zones[0]![0], zones.at(-1)![1]], zones, fins: fins.sort((a, b) => a.z - b.z) };
 }
@@ -96,8 +115,10 @@ export interface Stage { readonly from: number; readonly to: number }
 export function stagesOf(design: Design): Stage[] {
   const out: Stage[] = [];
   let from = 0;
+  // die Kapsel löst sich selbst: Ein Ring direkt darunter macht aus ihr keine Stufe
+  const pod = podEnd(design);
   design.forEach((s, i) => {
-    if (kindOf(s) !== 'split' || i === 0) return;
+    if (kindOf(s) !== 'split' || i === 0 || (pod >= 0 && i === pod + 1)) return;
     out.push({ from, to: i - 1 });
     from = i;
   });
@@ -169,7 +190,7 @@ function hung(design: Design, item: Loose, z: number, own?: number): Placed {
   let host = own ?? 0;
   if (own === undefined) design.forEach((s, i) => {
     const kind = kindOf(s);
-    if ((!['nose', 'engine', 'split', 'mount', 'tail'].includes(kind!) || sectionPart(s.id).solid) && z >= starts[i]! - 1e-6) host = i;
+    if ((!['nose', 'engine', 'split', 'mount', 'tail', 'rescue'].includes(kind!) || sectionPart(s.id).solid) && z >= starts[i]! - 1e-6) host = i;
   });
   const fin: Fin = { id: item.id, ...cleanTrim(item.id, item), at: cents(z - starts[host]!), ...(item.stack?.length && { stack: item.stack }) };
   const fins = [...design[host]!.fins, fin].sort((a, b) => a.at - b.at);
@@ -228,8 +249,13 @@ export function slots(design: Design, chunk: readonly Section[], free = false): 
   const slot = (index: number): Slot => ({ index, z: starts[index] ?? length });
   // frei gebaut: an jede Naht. Nur eine Spitze hat vorne nichts zum Anstecken.
   if (free) {
-    if (kindOf(chunk[0]) === 'nose') return [slot(0)];
-    return Array.from({ length: design.length + 1 }, (_, i) => slot(i)).filter(({ index }) => index > 0 || kindOf(design[0]) !== 'nose');
+    const crown = crownAt(design);
+    const tip = chunk.findIndex((s) => kindOf(s) === 'nose');
+    // vor der Spitze sitzen nur Rettungsteile
+    // ohne alte Spitze darf sie an jede Naht zwischen die Rettungsteile
+    if (tip >= 0) return tip || tipped(design) ? [slot(tip ? 0 : crown)] : Array.from({ length: leadOf(design) + 1 }, (_, i) => slot(i));
+    const ahead = chunk.every((s) => kindOf(s) === 'rescue');
+    return Array.from({ length: design.length + 1 }, (_, i) => slot(i)).filter(({ index }) => ahead || index > crown || !tipped(design));
   }
   if (chunk.length === 1) {
     const kind = kindOf(chunk[0]);
@@ -242,6 +268,11 @@ export function slots(design: Design, chunk: readonly Section[], free = false): 
 /** Stellen für ein einfaches Rumpfteil */
 export const joints = (design: Design): Slot[] => slots(design, [plain('ballast-1')]);
 
+/** Rettungsteile ganz vorn, auch ohne Spitze dahinter */
+const leadOf = (design: Design): number => {
+  const i = design.findIndex((s) => kindOf(s) !== 'rescue');
+  return i < 0 ? design.length : i;
+};
 /** Teile einsetzen, an der passenden Stelle, die am nächsten bei index liegt. null = zu lang oder nirgends Platz */
 export function insertAt(design: Design, chunk: readonly Section[], index = Infinity, free = false): Placed | null {
   const places = slots(design, chunk, free);
@@ -250,7 +281,11 @@ export function insertAt(design: Design, chunk: readonly Section[], index = Infi
   const kind = chunk.length === 1 ? kindOf(chunk[0]) : undefined;
   let swap = (kind === 'nose' || (kind === 'engine' && !free)) && kindOf(design[at]) === kind ? 1 : 0;
   // eine ganze vorderste Stufe löst die alte ab; ihr Antrieb bleibt, wenn die neue keinen hat
-  if (free) swap = kindOf(chunk[0]) === 'nose' && kindOf(design[0]) === 'nose' ? 1 : 0;
+  if (free) {
+    const tip = chunk.findIndex((s) => kindOf(s) === 'nose');
+    // bringt die Spitze ihre eigenen Rettungsteile mit, gehen die alten davor weg
+    swap = tip < 0 ? 0 : tip ? (tipped(design) ? crownAt(design) + 1 : leadOf(design)) : tipped(design) ? 1 : 0;
+  }
   else if (chunk.length > 1 && kindOf(chunk[0]) === 'nose' && design.length) {
     const { to } = stagesOf(design)[0]!;
     swap = to + (kindOf(design[to]) === 'engine' && kindOf(chunk.at(-1)) !== 'engine' ? 0 : 1);
@@ -435,7 +470,18 @@ export function attach(design: Design, id: PartId, spot: Spot | null): Placed | 
     if (sub !== undefined && kind === 'engine' && kindOf(now as Section) === kind) return { design: restack(design, arm, (stack) => stack.map((s, k) => (k === sub ? plain(id) : s))), spot: spot! };
     return stackAt(design, arm, [plain(id)], sub === undefined ? Infinity : sub + 1);
   }
-  if (kind === 'nose') return insertAt(design, [plain(id, heir(design, id))], 0, true);
+  if (kind === 'nose') {
+    // zwischen Schirm und Schild, falls die noch stehen
+    const lead = design.slice(0, leadOf(design));
+    const under = lead.findIndex((s) => ['shield', 'retro'].includes(sectionPart(s.id).rescue!));
+    return insertAt(design, [plain(id, heir(design, id))], under < 0 ? lead.length : under, true);
+  }
+  // nichts Bestimmtes gewählt: dorthin, wo es zur Kapsel gehört
+  const cabin = cabinAt(design);
+  if (kind === 'rescue' && cabin >= 0 && (!spot || (spot.fin === undefined && spot.section === cabin))) {
+    const at = { tower: 0, chute: cabin, shield: cabin + 1, retro: podEnd(design) + 1 }[sectionPart(id).rescue!];
+    return insertAt(design, [plain(id)], at, true);
+  }
   if (now && spot!.fin === undefined && kindOf(now as Section) === kind && (kind === 'engine' || kind === 'mount')) return swapAt(design, id, spot!);
   if (kind === 'mount' && spot?.fin === undefined) {
     // ein Halter gehört vor den Antrieb, auch wenn der gewählt oder das letzte Teil ist
@@ -587,7 +633,7 @@ export function balanceOf(design: Design): Balance {
     weigh(p.mass * n + (p.fuel ?? 0) * (p.solid ? n : 1), mid);
     if (p.kind === 'nose') push(2.4, mid);
     // ohne Spitze drückt die Luft auf die flache Stirn
-    else if (i === 0) push(2.4, 0);
+    else if (i === 0 && !crownAt(design)) push(2.4, 0);
   });
   for (const f of fins) {
     const p = finOf(f.item);
@@ -963,8 +1009,8 @@ export function parseDesign(raw: unknown, owned: readonly PartId[], metals: read
     out.push(section);
     z += length;
   }
-  // auch falsch Zusammengestecktes bleibt, wie es ist; nur eine Spitze steckt immer vorn
-  if (z > MAX_LENGTH + 1e-6 || out.some((s, i) => i && kindOf(s) === 'nose')) return null;
+  // auch falsch Zusammengestecktes bleibt, wie es ist; nur eine Spitze steckt immer vorn, höchstens hinter Rettungsteilen
+  if (z > MAX_LENGTH + 1e-6 || out.some((s, i) => kindOf(s) === 'nose' && i !== leadOf(out))) return null;
   let design: Design = out;
   for (const f of fins) {
     const z = layout(design).starts[f.host]! + f.at;

@@ -15,12 +15,15 @@ export interface Site extends Course {
   most: number;
   /** Testflug: Richtung und Flugweite als Winkel, dazu der Name des Zielgebiets im Meer */
   test: Course & { range: number; name: string };
+  /** Hier wartet das Bergungsschiff: Winkel im Raum ab dem Startplatz, und wie das Meer dort heisst */
+  home: number;
+  waters: string;
 }
 const D = Math.PI / 180;
 export const SITES: readonly Site[] = [
-  { id: 'cape', name: 'Cape Marlin', note: 'East over the ocean', lat: 28.5 * D, lon: -80.5 * D, heading: 90 * D, price: 0, most: 700_000, test: { heading: 112 * D, range: 58 * D, name: 'Area Kilo' } },
-  { id: 'west', name: 'Point Ardent', note: 'South over the pole', lat: 34.6 * D, lon: -120.6 * D, heading: 180 * D, price: 3000, most: 500_000, test: { heading: 262 * D, range: 66 * D, name: 'Area Tango' } },
-  { id: 'sea', name: 'Equator Platform', note: 'Heavy rockets, high orbits', lat: 0, lon: -154 * D, heading: 90 * D, price: 7000, most: 3_000_000, test: { heading: 108 * D, range: 56 * D, name: 'Area Sierra' } }
+  { id: 'cape', name: 'Cape Marlin', note: 'East over the ocean', lat: 28.5 * D, lon: -80.5 * D, heading: 90 * D, price: 0, most: 700_000, test: { heading: 112 * D, range: 58 * D, name: 'Area Kilo' }, home: 188 * D, waters: 'Indian Ocean' },
+  { id: 'west', name: 'Point Ardent', note: 'South over the pole', lat: 34.6 * D, lon: -120.6 * D, heading: 180 * D, price: 3000, most: 500_000, test: { heading: 262 * D, range: 66 * D, name: 'Area Tango' }, home: 162 * D, waters: 'Southern Ocean' },
+  { id: 'sea', name: 'Equator Platform', note: 'Heavy rockets, high orbits', lat: 0, lon: -154 * D, heading: 90 * D, price: 7000, most: 3_000_000, test: { heading: 108 * D, range: 56 * D, name: 'Area Sierra' }, home: 12 * D, waters: 'Mid-Pacific' }
 ];
 export const siteById = (id: SiteId): Site => SITES.find((s) => s.id === id)!;
 export const isSite = (id: unknown): id is SiteId => SITES.some((s) => s.id === id);

@@ -119,6 +119,7 @@ export const TECHS: readonly Tech[] = [
   t('r2', 1960, 'Weather Satellite', 34, 'r1', 'Sees the storm before the fleet does.', { parts: ['sat-2'] }),
   t('r9', 1959, 'Ocean Test Range', 24, 'r0', 'Shoot across the ocean, land in the empty sea.', { parts: ['cap-1', 'bell-6', 'bell-7'] }),
   t('r3', 1962, 'Ascent Autopilot', 30, 'r0 b1', 'Four gyros and a tape. It flies better than you.', { parts: ['comp-1', 'gyro-2'] }),
+  t('rg', 1962, 'Man in Space', 44, 'r9 r1', 'One seat, and everything it takes to bring it home.', { parts: ['cap-2', 'tow-1', 'chute-1', 'heat-1', 'retro-1'] }),
   t('ra', 1962, 'Ferret Satellite', 36, 'r2', 'Listens to every radar on the coast.', { parts: ['sat-7'] }),
   t('r4', 1964, 'Engine Cluster', 40, 'r1', 'Four chambers fed by one pump.', { parts: ['bell-2', 'tank-2', 'vane-2', 'arm-4'] }),
   t('rb', 1964, 'Navigation Satellite', 40, 'r2', 'A lighthouse for missiles.', { parts: ['sat-4'] }),
