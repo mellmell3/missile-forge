@@ -4,7 +4,7 @@ import { BOOST_TIME, DROP_TIME, LAUNCH_ALTITUDE, RAMP, STEP, direction, hitMargi
 import { JETS, type JetDef } from '../core/jets.ts';
 import { HULL, newFlak, resetFlak, stepFlak, type Flak } from '../core/flak.ts';
 import { applyHit, fire, newMission, type Mission } from '../core/mission.ts';
-import { STARTER, statsOf, type Design } from '../core/design.ts';
+import { legsOf, STARTER, type Design, type Leg } from '../core/design.ts';
 import type { Stats } from '../core/parts.ts';
 import type { ShipDef } from '../core/ships.ts';
 import { startTrack, stepTrack, type Track } from '../core/track.ts';
@@ -18,6 +18,7 @@ import type { Mood } from '../world/moods.ts';
 import type { Film } from './post.ts';
 import { createFx } from '../world/fx.ts';
 import { createCarrier } from './carrier.ts';
+import { createFalling } from './falling.ts';
 import type { Scene as Ear } from '../sound/mix.ts';
 import type { Input } from './input.ts';
 
@@ -106,6 +107,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   const fx = createFx(scene);
   let mood: Mood | null = null;
   const carrier = createCarrier(scene);
+  const falling = createFalling(scene);
 
   const film = { exposure: 1, color: 1, bloom: 0.22, edge: 0.42, grain: 0.7, sun: new Vector3(), rain: 0, tv: 0, torn: 0 };
 
@@ -116,7 +118,10 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   let phase: Phase = 'idle';
   let def: ShipDef | null = null;
   let design: Design | null = null;
+  /** Abschnitte des Flugs; stats gehört zum laufenden */
+  let legs: Leg[] = [];
   let stats: Stats = { speed: 0, range: 1, damage: 0, agility: 1, wobble: 0, soft: 1 };
+  let reach = 1;
   let mission: Mission | null = null;
   let ship: Ship | null = null;
   let track: Track | null = null;
@@ -393,7 +398,11 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     const ay = f.pos.y;
     const az = f.pos.z;
     const hanging = !isFree(f);
-    stepFlight(f, stats, steer, STEP);
+    const was = f.leg ?? 0;
+    const quiet = f.coast ?? 0;
+    stepFlight(f, legs, steer, STEP);
+    if ((f.leg ?? 0) !== was) separate(f);
+    if (quiet > 0 && (f.coast ?? 0) <= 0) noise('ignite', v.set(f.pos.x, f.pos.y, f.pos.z));
     if (hanging && isFree(f)) {
       if (post) {
         readPose(f, 0);
@@ -413,9 +422,29 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     if (f.pos.y <= waveHeight(f.pos.x, f.pos.z, time)) splashDown(f);
   };
 
+  /** Leere Stufe oder leere Zusätze fallen ab */
+  const separate = (f: Flight) => {
+    stats = legs[f.leg!]!;
+    if (!missile) return;
+    readPose(f, 0);
+    missile.group.position.copy(pos);
+    missile.group.quaternion.copy(quat).multiply(roll.setFromAxisAngle(v.set(0, 0, 1), f.roll));
+    missile.group.updateMatrixWorld(true);
+    const joint = missile.nozzle.clone();
+    const piece = missile.shed();
+    if (!piece) return;
+    if (!piece.side) joint.z -= piece.length;
+    missile.group.localToWorld(joint);
+    falling.add(piece, w.copy(dir).multiplyScalar(f.speed).setY(dir.y * f.speed - f.fall), v.copy(dir).negate());
+    fx.sparks(joint, piece.side ? 8 : 20, piece.side ? 8 : 14);
+    if (!piece.side) fx.muzzle(joint, v.copy(dir).negate(), false);
+    noise('release', joint);
+    shake = Math.min(1, shake + (piece.side ? 0.15 : 0.35));
+  };
+
   /** Rakete auf die Schiene, mit Vorhalt auf den Kurs des Ziels gedreht */
   const shootFromDeck = (parts: Design, site: OwnShip, course: Track): boolean => {
-    const eta = Math.hypot(course.x, course.z) / Math.max(60, stats.speed);
+    const eta = Math.hypot(course.x, course.z) / Math.max(60, reach / legs.reduce((n, l) => n + l.range / Math.max(1, l.speed), 0));
     bearing = Math.atan2(-(course.x + Math.cos(course.heading) * course.speed * eta), -(course.z - Math.sin(course.heading) * course.speed * eta));
     flight = launchFromRamp(bearing);
     carry = 1.7;
@@ -558,7 +587,9 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       if (!post) carrier.prepare(next);
       def = shipDef;
       design = parts;
-      stats = statsOf(design);
+      legs = legsOf(design);
+      stats = legs[0]!;
+      reach = legs.reduce((n, l) => n + l.range, 0);
       mission = newMission(shipDef);
       const side = Math.random() < 0.5 ? 1 : -1;
       track = startTrack(shipDef, side, (Math.random() - 0.5) * 0.7);
@@ -583,6 +614,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     shoot() {
       if (!mission || !def || !track || !design || !fire(mission)) return false;
       dropMissile();
+      stats = legs[0]!;
       if (flak) resetFlak(flak);
       if (post && own) return shootFromDeck(design, own, track);
       flight = launch(def.distance, bearing, jetDef.speed);
@@ -637,6 +669,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       if (!post) carrier.show(rest, time);
       own?.update(time, dt);
       if (booster?.update(dt, (at) => waveHeight(at.x, at.z, time))) fx.splash(booster.group.position, 7);
+      falling.update(dt, (x, z) => waveHeight(x, z, time), (at, size) => fx.splash(at, size));
       const { jet } = carrier;
       if (post && phase === 'fly' && wide > 0) env.focusShadow(v.set(0, 5, 0), 26);
       else if (carrier.near && jet) env.focusShadow(jet.group.position, jet.length * 0.75);
@@ -648,7 +681,8 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
         readPose(flight, rest);
         rocket.group.position.copy(pos);
         rocket.group.quaternion.copy(quat).multiply(roll.setFromAxisAngle(v.set(0, 0, 1), flight.roll));
-        const thrust = flight.phase === 'burn' ? Math.min(1, (flight.time - (flight.ramp ? BOOST_TIME : DROP_TIME)) / 0.25) : 0;
+        rocket.settle(dt);
+        const thrust = flight.phase === 'burn' && !((flight.coast ?? 0) > 0) ? Math.min(1, (flight.time - (flight.ramp ? BOOST_TIME : DROP_TIME)) / 0.25) : 0;
         const lift = flight.phase === 'boost' && carry <= 0 ? Math.min(1, flight.time / 0.12) : 0;
         rocket.setThrust(thrust, time);
         booster?.setThrust(lift, time);
@@ -667,7 +701,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
           trail = null;
         }
         readout.distance = Math.hypot(pos.x - course.x, pos.y, pos.z - course.z);
-        readout.fuel = Math.max(0, 1 - flight.flown / stats.range);
+        readout.fuel = Math.max(0, 1 - flight.flown / reach);
         readout.empty = flight.phase === 'empty';
         readout.carried = carry > 0.2;
         readout.hull = flak ? flak.hull / HULL : 1;
@@ -755,6 +789,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     },
     leave() {
       dropMissile();
+      falling.clear();
       carry = 0;
       carrier.hide();
       card = false;

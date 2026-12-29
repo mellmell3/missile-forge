@@ -6,7 +6,7 @@
 import type { Camera, Color, Group, Object3D, PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderer } from 'three';
 import type { Box } from './core/flight.ts';
 import type { Design, Loose, Section, Spot } from './core/design.ts';
-import type { PartId, Trim } from './core/parts.ts';
+import type { PartId, SectionId, Trim } from './core/parts.ts';
 import type { JetTier } from './core/jets.ts';
 import type { ShipId } from './core/ships.ts';
 import type { Mood, Weather } from './world/moods.ts';
@@ -101,14 +101,28 @@ export interface Module {
   steer(x: number, y: number): void;
   /** nur Klappflügel: 0 = angelegt … 1 = offen */
   unfold(amount: number): void;
+  /** nur Zusatzraketen und Abwurftanks: Sekunden seit dem Abwurf */
+  fling(t: number): void;
   dispose(): void;
 }
-export type CreateModule = (id: PartId, trim?: Trim) => Module;
+/** behind = Teil davor im Stapel; ein Trennring hinter einem Antrieb bekommt eine Verkleidung um dessen Düse */
+export type CreateModule = (id: PartId, trim?: Trim, behind?: SectionId) => Module;
+
+/** Abgeworfenes Stück: eine Stufe oder ein Kranz von Zusätzen */
+export interface Shed {
+  group: Group;
+  length: number;
+  side: boolean;
+  /** Zusätze fliegen auseinander */
+  fling(t: number): void;
+  dispose(): void;
+}
 
 /** src/models/missiles.ts → createMissile(design), createPart(id) */
 export interface Missile {
   group: Group;
-  length: number;
+  /** Länge von dem, was noch dranhängt */
+  readonly length: number;
   /** Düse, lokal (für Feuer und Rauchspur) */
   nozzle: Vector3;
   /** Kamera in der Spitze, lokal, leicht vor der Nase */
@@ -119,6 +133,10 @@ export interface Missile {
   steer(x: number, y: number): void;
   /** Klappflügel: 0 = angelegt … 1 = offen (so wird die Rakete gebaut) */
   unfold(amount: number): void;
+  /** Nächstes Stück abtrennen; hängt noch in der Rakete, bis es jemand in die Szene holt. null = nichts mehr übrig */
+  shed(): Shed | null;
+  /** Rest rückt langsam in die Mitte */
+  settle(dt: number): void;
   dispose(): void;
 }
 export type CreateMissile = (design: Design) => Missile;
