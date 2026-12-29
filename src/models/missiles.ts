@@ -2471,6 +2471,14 @@ export const createMissile: CreateMissile = (design) => {
       nozzle.z = front + tail + shift;
       noseCamera.z = front + shift - 0.12;
     },
+    bare() {
+      const nose = pieces.find((p) => p.section === 0 && p.kind === 'nose');
+      if (!nose) return null;
+      pieces = pieces.filter((p) => p !== nose);
+      nose.group.removeFromParent();
+      nose.module?.dispose();
+      return { holder: stack, from: front, to: front + sectionOf(design[0]!).length };
+    },
     dispose() {
       if (!alive) return;
       alive = false;

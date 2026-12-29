@@ -3,7 +3,7 @@ import type { ClipName } from './recipes.ts';
 
 /** Was gerade zu hören sein soll; wird jeden Frame neu gesetzt, darum bleibt nie etwas hängen. */
 export interface Scene {
-  place: 'workshop' | 'battle' | 'central';
+  place: 'workshop' | 'battle' | 'central' | 'launch';
   /** Meter vom Ohr zum Flugzeug, Infinity = weg */
   jet: number;
   /** 0 = Propeller, 1 = ältester, 4 = neuester Jet */
@@ -15,6 +15,8 @@ export interface Scene {
   nose: number;
   /** unter Beschuss oder im Anflug */
   tense: boolean;
+  /** Trägerrakete: Höhe in m; im Vakuum hört man sie nur noch durch die Hülle */
+  height?: number;
 }
 export type LoopName = 'jet' | 'prop' | 'engine' | 'wind' | 'sea' | 'room' | 'music' | 'tension';
 export const LOOPS: readonly LoopName[] = ['jet', 'prop', 'engine', 'wind', 'sea', 'room', 'music', 'tension'];
@@ -23,6 +25,18 @@ export interface Level { gain: number; pitch: number }
 export function levels(s: Scene): Record<LoopName, Level> {
   const air = s.place === 'battle';
   const fast = Math.min(1.4, s.speed / 160);
+  if (s.place === 'launch') {
+    const dense = Math.exp(-(s.height ?? 0) / 16_000);
+    const off = { gain: 0, pitch: 1 };
+    return {
+      jet: off, prop: off, room: off, tension: off,
+      // grosse Triebwerke dröhnen tief
+      engine: { gain: 0.34 * s.thrust * (0.3 + 0.7 * dense), pitch: 0.5 + 0.12 * dense },
+      wind: { gain: 0.09 * fast * dense, pitch: 0.7 + 0.25 * fast },
+      sea: { gain: 0.15 * Math.max(0, 1 - (s.height ?? 0) / 500), pitch: 1 },
+      music: { gain: s.thrust ? 0.05 : 0.11, pitch: 1 }
+    };
+  }
   return {
     jet: { gain: air && s.tier > 0 && Number.isFinite(s.jet) ? 0.3 / (1 + (s.jet / 45) ** 1.5) : 0, pitch: 0.72 + 0.1 * s.tier },
     prop: { gain: air && s.tier === 0 && Number.isFinite(s.jet) ? 0.34 / (1 + (s.jet / 45) ** 1.5) : 0, pitch: 1 },

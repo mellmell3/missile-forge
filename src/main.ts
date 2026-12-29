@@ -1,10 +1,12 @@
 import './ui/style.css';
 import './ui/workshop.css';
+import './ui/launch.css';
 import { missing } from './core/design.ts';
 import { jetFor, tooMuch } from './core/jets.ts';
 import { partById, type PartId } from './core/parts.ts';
 import { gearOf, jetsOf, knows, newFirsts, sortieScience, techOf, type First } from './core/research.ts';
-import { withSats } from './core/satellites.ts';
+import { rocketMissing } from './core/rocket.ts';
+import { deploy, launchScience, newSpaceFirsts, withSats } from './core/satellites.ts';
 import { jetThumb } from './game/jet-thumbs.ts';
 import { createResearch } from './ui/research.ts';
 import { bookShift, grantFree, isUnlocked, loadSave, newSave, shiftScience, storeSave } from './core/save.ts';
@@ -13,6 +15,7 @@ import { SHIPS, shipById, type ShipDef, type ShipId } from './core/ships.ts';
 import { fireAt, settle, title, type Contact } from './core/watch.ts';
 import { createBattle } from './game/battle.ts';
 import { allowTilt, createInput } from './game/input.ts';
+import { createLauncher } from './game/launch.ts';
 import { createPost, type Film } from './game/post.ts';
 import { createRenderer } from './game/renderer.ts';
 import { shipThumbs } from './game/ship-thumbs.ts';
@@ -22,6 +25,7 @@ import { createCentral } from './ui/central.ts';
 import type { Desk } from './ui/builder.ts';
 import { h, typing } from './ui/dom.ts';
 import { createHud } from './ui/hud.ts';
+import { createLaunchHud } from './ui/launch.ts';
 import { moodAt, type Mood } from './world/moods.ts';
 import { createPanel } from './ui/panel.ts';
 
@@ -49,7 +53,7 @@ const save = store ? loadSave(store) : newSave();
 const renderer = createRenderer(canvas);
 const post = createPost(renderer);
 
-let screen: 'workshop' | 'battle' | 'central' = 'workshop';
+let screen: 'workshop' | 'battle' | 'central' | 'launch' = 'workshop';
 /** Rakete wird für eine Schicht gebaut */
 let planning = false;
 /** Kontakt der Zentrale, auf den gerade geschossen wird */
@@ -205,9 +209,11 @@ const central = createCentral({
     return points;
   }
 });
-ui.append(panel.root, hud.root, central.root, research.root);
-panel.refresh();
 const battle = createBattle(renderer, input);
+const launcher = createLauncher(renderer, battle);
+const launchHud = createLaunchHud(launcher, { quit: () => launcher.stop() });
+ui.append(panel.root, hud.root, launchHud.root, central.root, research.root);
+panel.refresh();
 battle.onNoise = (kind, distance, pan, power) => sound.noise(kind, distance, pan, power);
 document.addEventListener('click', (e) => {
   if (e.target instanceof Element && e.target.closest('button')) sound.tap('click');
@@ -274,7 +280,46 @@ async function shootAt(target: Contact): Promise<void> {
   battle.begin(shipById(target.ship)!, save.design, carrier(), { x, z, heading, hp, speed: target.halt > 0 ? 0 : target.speed, armed: target.side === 'hostile' && target.act !== 'decoy' }, moodAt(watch.duty.start, watch.duty.rough));
   hud.begin(battle.mission!, Object.keys(save.sunk).length || save.grades.length ? '' : hint(), { name: title(target), left: watch.missiles });
 }
-async function startLaunch(): Promise<void> {}
+// ───────────── Raketenstart ─────────────
+/** jeder Start zu einer anderen Tageszeit, nie im Dunkeln */
+let mornings = 0;
+function startLaunch(): void {
+  if (rocketMissing(save.rocket)) return;
+  cancel();
+  sound.hush();
+  battle.leave();
+  launcher.leave();
+  if (!launcher.begin(save.rocket, (['dawn', 'day', 'dusk'] as const)[mornings++ % 3]!)) return;
+  screen = 'launch';
+  paused = false;
+  Object.assign(pace, { frames: -10, sum: 0, settled: false });
+  panel.root.hidden = true;
+  central.hide();
+  launchHud.begin(save.rocketName);
+  resize();
+}
+launcher.onCall = (text, big) => {
+  launchHud.call(text, big);
+  sound.tap('radio');
+};
+launcher.onNoise = (kind, distance, power) => sound.noise(kind, distance, 0, power);
+launcher.onEnd = (flown, orbit) => {
+  // noch gar nicht abgehoben: einfach zurück
+  if (flown.top <= 0) return toWorkshop();
+  const firsts = newSpaceFirsts(save.firsts, flown);
+  const science = launchScience(flown) + firsts.reduce((n, f) => n + f.science, 0);
+  save.science += science;
+  const sat = flown.orbit ? deploy(save.sats, flown.id, orbit) : null;
+  persist();
+  sound.tap(sat ? 'win' : 'type');
+  launchHud.result({ flown, orbit, sat, firsts, science, again: () => startLaunch(), workshop: toWorkshop, central: () => { closeLaunch(); toCentral(); } });
+};
+function closeLaunch(): void {
+  launcher.leave();
+  launchHud.clear();
+  cancel();
+  sound.hush();
+}
 function backToRadar(): void {
   if (!contact) return;
   const { watch } = central;
@@ -301,6 +346,8 @@ function toWorkshop(): void {
   cancel();
   sound.hush();
   battle.leave();
+  launcher.leave();
+  launchHud.clear();
   hud.clear();
   central.hide();
   screen = 'workshop';
@@ -392,6 +439,17 @@ window.addEventListener('keydown', (e) => {
   if (screen === 'workshop' && e.code === 'KeyB' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) return swapBench(!space);
   if (e.code === 'KeyM' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) toggleSound();
   if (screen === 'central' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && central.key(e.code)) return e.preventDefault();
+  if (screen === 'launch' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    const button = launchHud.root.querySelector<HTMLButtonElement>('[data-primary]');
+    if (button && (e.code === 'Space' || e.code === 'Enter')) {
+      e.preventDefault();
+      if (!e.repeat) button.click();
+      return;
+    }
+    if (!e.repeat && launcher.key(e.code, true)) e.preventDefault();
+    else if (e.repeat && ['Space', 'Enter'].includes(e.code)) e.preventDefault();
+    return;
+  }
   if (screen !== 'battle' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.code === 'KeyC') battle.toggleCamera();
   if ((e.code === 'Space' || e.code === 'Enter') && !(document.activeElement instanceof HTMLButtonElement)) {
@@ -400,6 +458,26 @@ window.addEventListener('keydown', (e) => {
     else if (!paused && !contact) battle.dropNow();
   }
 });
+window.addEventListener('keyup', (e) => {
+  if (screen !== 'launch') return;
+  launcher.key(e.code, false);
+  // sonst drückt die Leertaste zusätzlich den Knopf, der gerade den Fokus hat
+  if (e.code === 'Space') e.preventDefault();
+});
+// Beim Start dreht Ziehen die Kamera, das Mausrad holt heran
+let grab: { id: number; x: number; y: number } | null = null;
+canvas.addEventListener('pointerdown', (e) => { if (screen === 'launch') grab = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
+window.addEventListener('pointermove', (e) => {
+  if (!grab || e.pointerId !== grab.id) return;
+  launcher.drag(e.clientX - grab.x, e.clientY - grab.y);
+  grab = { id: e.pointerId, x: e.clientX, y: e.clientY };
+});
+for (const type of ['pointerup', 'pointercancel'] as const) window.addEventListener(type, () => (grab = null));
+canvas.addEventListener('wheel', (e) => {
+  if (screen !== 'launch') return;
+  e.preventDefault();
+  launcher.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.003));
+}, { passive: false });
 // Kurz tippen wirft die Rakete sofort ab; Ziehen nicht, damit man schon vorher den Finger auflegen kann.
 let tap: { id: number; x: number; y: number; t: number } | null = null;
 canvas.addEventListener('pointerdown', (e) => (tap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp }));
@@ -410,6 +488,11 @@ canvas.addEventListener('pointerup', (e) => {
 
 // Weg vom Bild: Flug anhalten
 document.addEventListener('visibilitychange', () => {
+  if (screen === 'launch') {
+    // läuft einfach weiter, sobald man zurück ist
+    paused = document.hidden;
+    return;
+  }
   if (!document.hidden || screen !== 'battle' || battle.phase !== 'fly' || paused) return;
   paused = true;
   hud.pause(() => {
@@ -436,6 +519,7 @@ function resize(): void {
   renderer.setSize(w, h, false);
   post.resize();
   battle.resize(w, h);
+  launcher.resize(w, h);
   hud.resize();
   if (screen === 'central') central.resize();
   if (screen === 'workshop') {
@@ -485,11 +569,19 @@ const inside = { ...bench, place: 'central' } as const;
 const SHOP: Film = { exposure: 1, color: 0.95, bloom: 0.16, edge: 0.35, grain: 0.5 };
 function draw(now: number, dt: number): void {
   if (sound.held !== paused) sound.held = paused;
-  sound.update(screen === 'battle' ? battle.ear() : screen === 'central' ? inside : bench);
+  sound.update(screen === 'battle' ? battle.ear() : screen === 'launch' ? launcher.ear() : screen === 'central' ? inside : bench);
   if (screen === 'central') {
     if (!paused) adapt(dt);
     central.update(dt);
     return post.render(central.scene, central.camera, central.film, now / 1000);
+  }
+  if (screen === 'launch') {
+    if (!paused) {
+      adapt(dt);
+      launcher.update(dt);
+      launchHud.frame();
+    }
+    return post.render(launcher.scene, launcher.camera, launcher.film(), now / 1000);
   }
   if (screen === 'workshop') {
     workshop.update(now / 1000, dt);
@@ -519,6 +611,6 @@ setTimeout(() => loading.remove(), 700);
 
 if (import.meta.env.DEV) {
   const { attach } = await import('../dev/pilot.ts');
-  const game = { save, research, battle, central, shootAt, toCentral, workshop, panel, hud, input, renderer, sound, startMission, startLaunch, swapBench, toWorkshop, finish, draw, post };
+  const game = { save, research, launcher, launchHud, battle, central, shootAt, toCentral, workshop, panel, hud, input, renderer, sound, startMission, startLaunch, swapBench, toWorkshop, finish, draw, post };
   Object.assign(window, { game: Object.assign(game, attach(game)) });
 }

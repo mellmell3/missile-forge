@@ -139,6 +139,8 @@ export interface Missile {
   shed(): Shed | null;
   /** Rest rückt langsam in die Mitte */
   settle(dt: number): void;
+  /** Verkleidung weg: Ort, an den der Satellit gehört (from/to = vorn und hinten im Raum von holder). null = keine mehr da */
+  bare(): { holder: Object3D; from: number; to: number } | null;
   dispose(): void;
 }
 export type CreateMissile = (design: Design) => Missile;

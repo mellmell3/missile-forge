@@ -213,7 +213,7 @@ export function createResearch(hooks: Hooks): Research {
   };
   const measure = () => {
     const tall = innerHeight - 56 - 46 - 14;
-    row = Math.max(CARD.h + 14, Math.floor(tall / LANES.length));
+    row = Math.max(CARD.h + 9, Math.floor(tall / LANES.length));
   };
   const reveal = (id: string, smooth: boolean) => {
     const { x, y } = at(id);

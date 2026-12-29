@@ -1,0 +1,266 @@
+/** Anzeige beim Raketenstart: Missionsuhr, Lageplan, Kurszeiger, Stufen, Durchsagen, Ergebnis */
+import type { Launcher, LaunchReadout } from '../game/launch.ts';
+import type { Orbit } from '../core/ascent.ts';
+import { partById } from '../core/parts.ts';
+import { SERVICE, type Launch, type Sat, type SpaceFirst } from '../core/satellites.ts';
+import { nmi } from '../core/units.ts';
+import { drawCoasts, drawLand } from '../world/land.ts';
+import { h, icons } from './dom.ts';
+
+export interface LaunchHud {
+  root: HTMLElement;
+  begin(name: string): void;
+  frame(): void;
+  call(text: string, big?: boolean): void;
+  result(r: LaunchResult): void;
+  clear(): void;
+}
+export interface LaunchResult {
+  flown: Launch;
+  orbit: Orbit;
+  /** neuer Satellit im Dienst */
+  sat: Sat | null;
+  firsts: SpaceFirst[];
+  science: number;
+  again(): void;
+  workshop(): void;
+  central(): void;
+}
+const [W, H] = [340, 170];
+const comma = (n: number) => Math.round(n).toLocaleString('en-US');
+/** kleine Höhen in Fuss, grosse in Seemeilen */
+const tall = (m: number): string => (m < 18_000 ? `${comma(Math.round((m * 3.28084) / 100) * 100)} ft` : `${comma(nmi(m / 1000))} nmi`);
+const orbital = (m: number): string => (m === Infinity ? 'escape' : m < 0 ? '–' : tall(m));
+
+export function createLaunchHud(launcher: Launcher, hooks: { quit(): void }): LaunchHud {
+  const { readout: r } = launcher;
+  const cloud = h('i.cloud');
+  const clock = h('b.clock');
+  const craft = h('strong');
+  const log = h('ol.calls');
+  const map = h('canvas.plot', { width: W * 2, height: H * 2, 'aria-label': 'Ground track' });
+  const cells = Object.fromEntries((['height', 'speed', 'apo', 'peri'] as const).map((k) => [k, h('b')])) as Record<'height' | 'speed' | 'apo' | 'peri', HTMLElement>;
+  const cell = (name: string, b: HTMLElement) => h('div', null, h('small', null, name), b);
+  const goalText = h('small.aimed');
+  const numbers = h('div.numbers', null, cell('Altitude', cells.height), cell('Speed', cells.speed), cell('Apogee', cells.apo), cell('Perigee', cells.peri), goalText);
+
+  // Kurszeiger: Bogen von senkrecht (oben) bis unter den Horizont (rechts)
+  const dial = h('div.dial');
+  const R = 92;
+  const tick = (deg: number) => {
+    const a = (deg * Math.PI) / 180;
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    const long = deg % 30 ? 5 : 10;
+    return `<path d="M${(c * R).toFixed(1)} ${(-s * R).toFixed(1)}L${(c * (R - long)).toFixed(1)} ${(-s * (R - long)).toFixed(1)}"/>`;
+  };
+  dial.innerHTML = `<svg viewBox="-14 -112 134 158" aria-hidden="true"><path class="arc" d="M0 ${-R}A${R} ${R} 0 0 1 ${(Math.cos(-0.44) * R).toFixed(1)} ${(-Math.sin(-0.44) * R).toFixed(1)}"/>`
+    + `<g class="ticks">${Array.from({ length: 12 }, (_, i) => tick(90 - i * 10)).join('')}</g><path class="level" d="M0 0H${R - 14}"/>`
+    + `<text x="0" y="-100">90</text><text x="${R + 13}" y="4">0</text><text x="${(R + 11) * 0.72}" y="${-(R + 7) * 0.72}">45</text>`
+    + `<g class="path"><circle cx="${R - 16}" cy="0" r="4.5"/></g><g class="want"><path d="M${R + 2} 0l12 -7v14z"/><path class="line" d="M24 0H${R - 2}"/></g>`
+    + `<g class="nose"><path d="M0 0H${R - 6}"/><path class="tip" d="M${R - 4} 0l-13 -5v10z"/></g><circle class="hub" r="5"/></svg>`;
+  const part = (name: string) => dial.querySelector<SVGGElement>(`.${name}`)!;
+  const needles = { path: part('path'), want: part('want'), nose: part('nose') };
+  const error = h('span.error');
+  const hold = (way: number, name: string, icon: HTMLElement) => {
+    const b = h('button.lean', { type: 'button', 'aria-label': name, title: name }, icon);
+    b.onpointerdown = (e) => { b.setPointerCapture(e.pointerId); launcher.lean(way); };
+    b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => launcher.lean(0);
+    return b;
+  };
+  const go = h('button.go', { type: 'button', onclick: () => launcher.act() });
+  const autoButton = h('button.flip', { type: 'button', title: 'Autopilot (P)', onclick: () => launcher.toggleAuto() }, 'Autopilot');
+  const cutButton = h('button.flip', { type: 'button', title: 'Engine on or off (X)', onclick: () => launcher.toggleEngine() }, 'Engine');
+  const flight = h('section.flight', null, h('div.turns', null, hold(1, 'Nose up (A)', icons.left()), dial, hold(-1, 'Nose over (D)', icons.right()), error), numbers);
+  const helm = h('section.helm', null, h('div.row', null, h('span.flips', null, autoButton, cutButton), go));
+
+  const stack = h('ol.stack');
+  const pace = h('b');
+  const push = h('b');
+  const throttle = h('span.bar', null, push);
+  const speedUp = h('div.pace', null, h('button.step', { type: 'button', 'aria-label': 'Slower', title: 'Slower (,)', onclick: () => launcher.setPace(-1) }, icons.left()), h('span', null, h('small', null, 'Time'), pace),
+    h('button.step', { type: 'button', 'aria-label': 'Faster', title: 'Faster (.)', onclick: () => launcher.setPace(1) }, icons.right()));
+  const view = h('button.quiet', { type: 'button', title: 'Next camera (C)', onclick: () => launcher.nextView() }, icons.camera(), h('span'));
+  const burnbox = h('section.burns', null, stack, h('div.throttle', null, h('small', null, 'Throttle'), throttle), h('div.lower', null, speedUp, view));
+
+  const banner = h('p.banner', { 'aria-live': 'polite' });
+  const quit = h('button.quiet.quit', { type: 'button', onclick: () => hooks.quit() });
+  const hint = h('p.keys', null, ...[['A D', 'nose'], ['W S', 'throttle'], ['Space', 'next step'], ['C', 'camera']].flatMap(([k, t]) => [h('kbd', null, k!), t!]));
+  const sheet = h('div.sheet');
+  const root = h('div.ascent', { hidden: true }, cloud, h('section.mission', null, h('div', null, clock, craft), log), h('section.chart', null, map, quit), flight, helm, burnbox, hint, banner, sheet);
+
+  // ───────────── Lageplan ─────────────
+  const base = document.createElement('canvas');
+  base.width = W * 2;
+  base.height = H * 2;
+  {
+    const g = base.getContext('2d')!;
+    g.fillStyle = '#0c1215';
+    g.fillRect(0, 0, W * 2, H * 2);
+    g.strokeStyle = 'rgb(214 226 232 / 0.09)';
+    g.lineWidth = 1;
+    for (let i = 1; i < 12; i++) g.strokeRect((i * W * 2) / 12, -2, 0, H * 2 + 4);
+    for (let i = 1; i < 6; i++) g.strokeRect(-2, (i * H * 2) / 6, W * 2 + 4, 0);
+    drawLand(g, W * 2, H * 2, '#273136', '#0c1215');
+    g.strokeStyle = 'rgb(214 226 232 / 0.4)';
+    g.lineWidth = 1.2;
+    drawCoasts(g, W * 2, H * 2);
+  }
+  const line = (g: CanvasRenderingContext2D, points: readonly [number, number][]) => {
+    g.beginPath();
+    let last = NaN;
+    for (const [lon, lat] of points) {
+      const x = ((lon + 180) / 360) * W * 2;
+      const y = ((90 - lat) / 180) * H * 2;
+      if (Math.abs(x - last) < W) g.lineTo(x, y);
+      else g.moveTo(x, y);
+      last = x;
+    }
+    g.stroke();
+  };
+  const drawMap = () => {
+    const g = map.getContext('2d')!;
+    g.drawImage(base, 0, 0);
+    g.lineJoin = 'round';
+    g.setLineDash([5, 7]);
+    g.lineWidth = 2.4;
+    g.strokeStyle = r.falls ? '#d5a24a' : '#dfe8ec';
+    line(g, r.ahead);
+    g.setLineDash([]);
+    g.lineWidth = 4;
+    g.strokeStyle = '#dfe8ec';
+    line(g, r.track);
+    const mark = (p: readonly [number, number] | undefined, color: string, cross: boolean) => {
+      if (!p) return;
+      const [x, y] = [((p[0] + 180) / 360) * W * 2, ((90 - p[1]) / 180) * H * 2];
+      g.strokeStyle = color;
+      g.lineWidth = 3;
+      g.beginPath();
+      if (cross) { g.moveTo(x - 7, y - 7); g.lineTo(x + 7, y + 7); g.moveTo(x + 7, y - 7); g.lineTo(x - 7, y + 7); } else g.arc(x, y, 8, 0, 7);
+      g.stroke();
+    };
+    if (r.falls && r.ahead.length > 3) mark(r.ahead.at(-1), '#d5a24a', true);
+    mark(r.track.at(-1), '#ffffff', false);
+  };
+
+  let lastMap = 0;
+  let lines: { li: HTMLElement; until: number }[] = [];
+  let bannerTimer = 0;
+  let rows: { li: HTMLElement; main: HTMLElement; side: HTMLElement; time: HTMLElement }[] = [];
+  const set = (el: HTMLElement, text: string) => { if (el.textContent !== text) el.textContent = text; };
+  const stamp = (t: number) => {
+    const s = Math.floor(Math.abs(t));
+    return `T${t < 0 ? '−' : '+'}${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  };
+  const turn = (g: SVGGElement, angle: number) => g.setAttribute('transform', `rotate(${((-angle * 180) / Math.PI).toFixed(1)})`);
+
+  const api: LaunchHud = {
+    root,
+    begin(name) {
+      root.hidden = false;
+      root.dataset.phase = 'pad';
+      sheet.className = 'sheet';
+      sheet.replaceChildren();
+      banner.className = 'banner';
+      log.replaceChildren();
+      lines = [];
+      craft.textContent = name;
+      hint.hidden = false;
+      autoButton.hidden = !r.canAuto;
+      goalText.textContent = `Goal ${nmi(r.target / 1000)} × ${nmi(r.target / 1000)} nmi`;
+      rows = r.stages.map((s, i) => {
+        const main = h('b');
+        const side = h('b');
+        const time = h('span.left');
+        const li = h('li', null, h('i.number', null, String(i + 1)), h('strong', null, s.name), time, h('span.bar', null, main), h('span.bar.strap', { hidden: s.side === null && !launcher.state()?.v.stages[i]?.side }, side));
+        return { li, main, side, time };
+      });
+      stack.replaceChildren(...rows.map((x) => x.li).reverse());
+      lastMap = 0;
+    },
+    frame() {
+      const now = performance.now();
+      root.dataset.phase = r.phase;
+      cloud.style.opacity = r.cloud.toFixed(3);
+      set(clock, stamp(r.t));
+      set(cells.height, tall(r.height));
+      set(cells.speed, `${comma(Math.round((r.speed * 3.28084) / 10) * 10)} ft/s`);
+      set(cells.apo, orbital(r.apo));
+      set(cells.peri, orbital(r.peri));
+      cells.apo.toggleAttribute('data-on', r.apo >= r.target * 0.95);
+      cells.peri.toggleAttribute('data-on', r.peri >= 140_000);
+      turn(needles.nose, r.pitch);
+      turn(needles.want, r.want);
+      turn(needles.path, r.path);
+      const off = Math.round(((r.want - r.pitch) * 180) / Math.PI);
+      const steering = r.phase === 'climb' && r.burning && !r.auto;
+      set(error, steering ? (Math.abs(off) < 3 ? 'on course' : off < 0 ? `${-off}° nose over` : `${off}° nose up`) : r.auto && r.phase === 'climb' ? 'autopilot' : '');
+      error.toggleAttribute('data-off', steering && Math.abs(off) >= 6);
+      const { next } = r;
+      go.disabled = !next;
+      set(go, next?.label ?? (r.phase === 'climb' ? 'Climbing' : '–'));
+      go.toggleAttribute('data-hot', !!next?.hot);
+      autoButton.setAttribute('aria-pressed', String(r.auto));
+      cutButton.setAttribute('aria-pressed', String(r.burning));
+      set(pace, r.pace === 'auto' ? `auto ${r.rate}×` : `${r.rate}×`);
+      set(view.querySelector('span:last-child')!, r.view);
+      push.style.width = `${r.throttle * 100}%`;
+      r.stages.forEach((s, i) => {
+        const row = rows[i];
+        if (!row) return;
+        row.li.dataset.state = s.state;
+        row.main.style.width = `${s.left * 100}%`;
+        row.side.style.width = `${(s.side ?? 0) * 100}%`;
+        set(row.time, s.state === 'gone' ? 'dropped' : `${Math.ceil(s.seconds)} s`);
+      });
+      set(quit, r.phase === 'pad' || r.phase === 'count' ? 'Scrub' : r.phase === 'freed' ? 'Done' : 'End flight');
+      if (r.phase === 'climb' && r.t > 14) hint.hidden = true;
+      if (now - lastMap > 400) {
+        lastMap = now;
+        drawMap();
+      }
+      lines = lines.filter((l) => {
+        if (now < l.until) return true;
+        l.li.remove();
+        return false;
+      });
+    },
+    call(text, big = false) {
+      const li = h('li', null, h('span', null, stamp(r.t)), text);
+      log.append(li);
+      lines.push({ li, until: performance.now() + 60_000 });
+      while (lines.length > 4) lines.shift()!.li.remove();
+      if (!big) return;
+      banner.textContent = text;
+      banner.className = 'banner';
+      void banner.offsetWidth;
+      banner.className = 'banner on';
+      clearTimeout(bannerTimer);
+      bannerTimer = window.setTimeout(() => (banner.className = 'banner'), 2600);
+    },
+    result({ flown, orbit, sat, firsts, science, again, workshop, central }) {
+      const name = partById(flown.id)!.name;
+      const row = (a: string, b: string) => h('li', null, h('span', null, a), h('b', null, b));
+      banner.className = 'banner';
+      const title = sat ? `${name} in orbit` : flown.end === 'broke' ? 'Vehicle lost' : flown.end ? 'Crashed' : flown.orbit ? `${name} in orbit` : flown.top >= 100 ? 'Reached space, no orbit' : 'Fell short';
+      sheet.className = 'sheet on card';
+      sheet.replaceChildren(
+        h('h2', null, title),
+        h('ul', null,
+          sat ? row('Orbit', `${nmi(orbit.peri / 1000)} × ${nmi(orbit.apo / 1000)} nmi`) : row('Highest point', tall(flown.top * 1000)),
+          sat && row('In service', `${sat.left} watch${sat.left > 1 ? 'es' : ''}${flown.orbit === 'off' ? ', off target' : ''}`),
+          sat && sat.id !== 'sat-1' && row('CIC', SERVICE[sat.id].does),
+          flown.g > 0 && row('Peak load', `${flown.g.toFixed(1)} g`),
+          ...firsts.map((f) => h('li.first', null, h('span', null, f.name), h('b', null, `+${f.science}`, icons.flask())))),
+        h('p.sum', null, h('span.gain', { title: 'Research points' }, `+${science}`, icons.flask())),
+        h('div.row', null, h('button.quiet', { type: 'button', onclick: workshop }, 'Workshop'), h('button.go', { type: 'button', 'data-primary': '', onclick: sat ? central : again }, sat ? 'To the CIC' : 'Fly again')));
+    },
+    clear() {
+      root.hidden = true;
+      sheet.className = 'sheet';
+      sheet.replaceChildren();
+      clearTimeout(bannerTimer);
+    }
+  };
+  return api;
+}
+export type { LaunchReadout };

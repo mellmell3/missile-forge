@@ -19,7 +19,7 @@ import { createShip } from '../models/ships.ts';
 import { createEnvironment } from '../world/environment.ts';
 import type { Mood } from '../world/moods.ts';
 import type { Film } from './post.ts';
-import { createFx } from '../world/fx.ts';
+import { createFx, type LitFx } from '../world/fx.ts';
 import { createCarrier } from './carrier.ts';
 import { createFalling } from './falling.ts';
 import type { Scene as Ear } from '../sound/mix.ts';
@@ -61,6 +61,8 @@ export interface Readout {
 export interface Battle {
   scene: Scene;
   camera: PerspectiveCamera;
+  /** Meer, Himmel und Rauch, auch für den Startplatz; light stellt Tageszeit und Wetter ein */
+  readonly stage: { scene: Scene; env: Environment; fx: LitFx; light(mood: Mood): void };
   readonly phase: Phase;
   readonly mission: Mission | null;
   readonly readout: Readout;
@@ -610,9 +612,19 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     return behind;
   };
 
+  const light = (wanted: Mood) => {
+    if (wanted === mood) return;
+    mood = wanted;
+    env.setMood(wanted);
+    const { sun, power, sky, ground, fill } = env.weather;
+    // Rauch hat die Farbe des Lichts; Faktoren so, dass der Abend bleibt, wie er war
+    fx.setLight(env.sunDirection, shade.setRGB(...sun).multiplyScalar(power * 0.58), ambient.setRGB(...sky).multiplyScalar(fill * 0.72), floor.setRGB(...ground).multiplyScalar(fill * 0.48));
+  };
+
   const battle: Battle = {
     scene,
     camera,
+    stage: { scene, env, fx, light },
     get phase() { return phase; },
     get mission() { return mission; },
     readout, telemetry,
@@ -633,13 +645,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     },
     begin(shipDef, parts, next, from, wanted = 'dusk') {
       battle.leave();
-      if (wanted !== mood) {
-        mood = wanted;
-        env.setMood(wanted);
-        const { sun, power, sky, ground, fill } = env.weather;
-        // Rauch hat die Farbe des Lichts; Faktoren so, dass der Abend bleibt, wie er war
-        fx.setLight(env.sunDirection, shade.setRGB(...sun).multiplyScalar(power * 0.58), ambient.setRGB(...sky).multiplyScalar(fill * 0.72), floor.setRGB(...ground).multiplyScalar(fill * 0.48));
-      }
+      light(wanted);
       post = from ?? null;
       jetDef = next;
       if (!post) carrier.prepare(next);

@@ -5,7 +5,7 @@
 import { Color, PointLight, Vector3, type Camera, type Scene } from 'three';
 import type { CreateFx, Emitter, EmitterKind, Fx } from '../contracts.ts';
 import { waveHeight } from '../core/waves.ts';
-import { DROPS, FLAME, FLAMES, PUFFS, SPRAY, SPRAYS, WISP, WISPS, bakeTextures } from './fx-atlas.ts';
+import { DROPS, FLAME, FLAMES, PUFFS, SPRAY, SPRAYS, WISP, WISPS, fxTextures } from './fx-atlas.ts';
 import { Debris } from './fx-debris.ts';
 import { GLOW, Particles, SPARK, type Lighting, type Seed } from './fx-particles.ts';
 import { Rings } from './fx-rings.ts';
@@ -54,7 +54,7 @@ export const createFx = ((scene: Scene): LitFx => {
     flashAt: [new Vector3(), new Vector3()],
     flash: [new Color(0, 0, 0), new Color(0, 0, 0)]
   };
-  const textures = bakeTextures();
+  const textures = fxTextures();
   const particles = new Particles(textures, lighting, rnd);
   const rings = new Rings(textures, lighting);
   const debris = new Debris(rnd, { trail: debrisTrail, hitWater });
@@ -655,7 +655,6 @@ export const createFx = ((scene: Scene): LitFx => {
       rings.dispose();
       debris.dispose();
       for (const l of lights) { l.removeFromParent(); l.dispose(); }
-      textures.dispose();
     },
     setLight(direction, sun, ambient, ground): void {
       lighting.direction.copy(direction).normalize();

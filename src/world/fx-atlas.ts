@@ -220,7 +220,10 @@ export interface FxTextures {
   dispose(): void;
 }
 
-export function bakeTextures(): FxTextures {
+/** Einmal gerechnet, für alle Bilder dieselben */
+let baked: FxTextures | null = null;
+export const fxTextures = (): FxTextures => (baked ??= bakeTextures());
+function bakeTextures(): FxTextures {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 1;
   const gl = canvas.getContext('webgl2', { antialias: false, depth: false, alpha: true });

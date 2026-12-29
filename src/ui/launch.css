@@ -1,0 +1,79 @@
+/* Raketenstart */
+.ascent { position: absolute; inset: 0; --plate: rgb(12 16 19 / 0.7); text-shadow: 0 1px 4px rgb(0 0 0 / 0.55); }
+.ascent section { position: absolute; }
+.cloud { position: absolute; inset: 0; background: radial-gradient(ellipse at 40% 30%, #d9dcdd, #aeb4b7); opacity: 0; }
+.mission { left: 22px; top: 16px; width: 260px; }
+.mission > div { display: flex; align-items: baseline; gap: 12px; }
+.clock { font: 400 40px/1 var(--label); font-variant-numeric: tabular-nums; }
+.mission strong { font: 400 22px/1 var(--label); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.calls { list-style: none; width: max-content; margin: 10px 0 0 -8px; padding: 6px 10px; background: var(--plate); border-radius: 3px; display: grid; gap: 3px; font-size: 13.5px; }
+.calls li { display: flex; gap: 9px; color: var(--dim); }
+.calls li:last-child { color: var(--text); }
+.calls:empty { display: none; }
+.calls span { font-variant-numeric: tabular-nums; opacity: 0.75; }
+.chart { right: 18px; top: 16px; display: grid; justify-items: end; gap: 8px; }
+.plot { width: 300px; height: 150px; border-radius: 3px; box-shadow: 0 0 0 1px rgb(214 226 232 / 0.22); opacity: 0.92; }
+.ascent .quit { height: 34px; padding: 2px 12px 0; font: 400 18px/1 var(--label); background: var(--plate); pointer-events: auto; }
+.flight { left: 18px; bottom: 20px; width: 264px; background: var(--plate); border-radius: var(--cut); }
+.numbers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; padding: 11px 16px; border-top: 1px solid var(--line); }
+.numbers small { display: block; font-size: 12px; color: var(--dim); }
+.numbers b { font: 400 26px/1.05 var(--label); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.numbers b[data-on] { color: var(--up); }
+.numbers .aimed { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 7px; }
+.helm { left: 50%; bottom: 20px; transform: translateX(-50%); width: 330px; display: grid; justify-items: center; }
+.turns { position: relative; display: flex; align-items: center; justify-content: space-between; padding: 6px 6px 0; }
+.dial { width: 148px; height: 174px; }
+.dial svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.6)); }
+.dial .arc { fill: none; stroke: rgb(214 226 232 / 0.55); stroke-width: 2; }
+.dial .ticks path { stroke: rgb(214 226 232 / 0.55); stroke-width: 1.6; }
+.dial .level { stroke: rgb(214 226 232 / 0.22); stroke-width: 1; stroke-dasharray: 3 5; }
+.dial text { fill: var(--dim); font: 400 13px var(--label); text-anchor: middle; }
+.dial .path circle { fill: none; stroke: var(--text); stroke-width: 1.6; }
+.dial .want path { fill: var(--brass); }
+.dial .want .line { stroke: var(--brass); stroke-width: 2; stroke-dasharray: 2 5; }
+.dial .nose path { stroke: var(--text); stroke-width: 3; }
+.dial .nose .tip { fill: var(--text); stroke: none; }
+.dial .hub { fill: var(--text); }
+.lean { width: 38px; height: 62px; display: grid; place-items: center; color: var(--dim); border-radius: var(--cut); pointer-events: auto; }
+.lean:hover { color: var(--text); }
+.lean .icon { width: 24px; height: 24px; }
+.error { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; font-size: 13px; color: var(--dim); }
+.error[data-off] { color: var(--brass); }
+.helm .row { width: 100%; pointer-events: auto; }
+.flips { display: grid; gap: 4px; align-content: stretch; }
+.flip { height: 25px; padding: 0 10px; font-size: 12.5px; color: var(--dim); background: var(--plate); border-radius: 3px; text-align: left; }
+.flip::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--line); }
+.flip[aria-pressed='true'] { color: var(--text); }
+.flip[aria-pressed='true']::before { background: var(--up); }
+.helm .go:not([data-hot]) { background: rgb(12 16 19 / 0.72); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+.helm .go:disabled { color: var(--dim); }
+.burns { right: 18px; bottom: 20px; width: 262px; padding: 12px 14px; display: grid; gap: 10px; background: var(--plate); border-radius: var(--cut); }
+.stack { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
+.stack li { display: grid; grid-template-columns: 22px 1fr auto; gap: 3px 8px; align-items: baseline; color: var(--dim); }
+.stack .number { grid-row: span 3; align-self: center; font: normal 400 25px/1 var(--label); }
+.stack strong { font-size: 13.5px; font-weight: 600; }
+.stack .left { font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.stack .bar { grid-column: 2 / -1; height: 5px; }
+.stack .strap { height: 3px; }
+.stack [data-state='burn'] { color: var(--text); }
+.stack [data-state='gone'] { opacity: 0.35; }
+.stack [data-state='wait'] .bar b { background: var(--dim); }
+.throttle { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px; }
+.throttle small, .pace small { font-size: 12px; color: var(--dim); }
+.lower { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; pointer-events: auto; }
+.pace { display: grid; grid-template-columns: 26px 1fr 26px; align-items: center; text-align: center; }
+.pace span:not(.icon) { display: grid; }
+.pace b { font: 400 19px/1 var(--label); }
+.pace .step { height: 38px; }
+.lower .quiet { display: flex; align-items: center; gap: 7px; height: 38px; padding: 0 10px; font-size: 13px; }
+.lower .quiet .icon { width: 20px; height: 20px; }
+.lower .quiet span:last-child { width: 52px; text-align: left; text-transform: capitalize; }
+.keys { position: absolute; left: 50%; bottom: 88px; transform: translateX(-50%); display: flex; align-items: center; gap: 7px; white-space: nowrap; font-size: 13px; color: var(--dim); }
+.keys[hidden] { display: none; }
+.keys kbd { margin-left: 10px; padding: 2px 7px; font: 400 16px/1.1 var(--label); color: var(--text); background: var(--plate); border-radius: 3px; }
+.ascent .banner { top: 96px; font-size: 46px; }
+.ascent .sheet { bottom: auto; top: 50%; transform: translate(-50%, -50%); text-shadow: none; }
+.ascent[data-phase='over'] :is(.helm, .burns, .quit, .keys) { visibility: hidden; }
+.ascent:is([data-phase='freed'], [data-phase='over']) :is(.turns, .helm) { display: none; }
+.ascent .sum { min-height: 32px; }
+.ascent .sum .gain { margin-left: 0; }
