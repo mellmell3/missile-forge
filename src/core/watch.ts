@@ -165,7 +165,7 @@ export interface Bird extends Spot { target: number; at: number; speed: number; 
 /** Gefechtsalarm: erst Schotten zu, dann eine Weile voll da, dann müde */
 export interface Quarters { state: 'off' | 'setting' | 'set' | 'tired'; until: number; since: number }
 export const QUARTERS = { set: 5, hold: 60, rest: 35 };
-/** so breit ist der tote Winkel des Werfers hinter dem Heck, halb, in rad */
+/** Der Werfer steht auf dem Achterdeck: Voraus ist der Aufbau im Weg, so weit nach jeder Seite, in rad */
 export const BLIND = (40 * Math.PI) / 180;
 /** Drehrate des eigenen Schiffs in rad/s und Schritt am Ruder */
 const HELM = (12 * Math.PI) / 180;
@@ -283,7 +283,7 @@ export function newWatch(duty: Duty, seed: number, gear: Gear = BASIC_GEAR, sam:
   const calls = shuffled(CALLS);
   const watch: Watch = {
     duty, gear, time: 0, challenge, reply, stale, forces: [], harbour, lane, life: SHIP_LIFE, missiles: duty.missiles, chaff: duty.chaff, strikes: duty.strikes + gear.strikes, sams: duty.sams ?? 0, sam, reload: 0,
-    radiating: true, cloud: 0, course: 0, ordered: 0, helmAt: 0, quarters: { state: 'off', until: 0, since: 0 }, helo: { state: 'deck', id: 0, x: 0, z: 0 }, cap: { state: 'deck', id: 0, ...STATION },
+    radiating: true, cloud: 0, course: (side * Math.PI) / 2, ordered: (side * Math.PI) / 2, helmAt: 0, quarters: { state: 'off', until: 0, since: 0 }, helo: { state: 'deck', id: 0, x: 0, z: 0 }, cap: { state: 'deck', id: 0, ...STATION },
     waiting: [], contacts: [], vampires: [], birds: [], pending: [], lines: [], over: false, random
   };
 
@@ -569,13 +569,13 @@ export function turnShip(s: Watch, steps: number): void {
 const degrees = (a: number): string => String(((Math.round((a * 180) / Math.PI) % 360) + 360) % 360).padStart(3, '0');
 export const courseText = (s: Pick<Watch, 'course'>): string => degrees(s.course);
 export const orderedText = (s: Pick<Watch, 'ordered'>): string => degrees(s.ordered);
-/** Kann der Werfer dorthin schiessen? Hinter dem Heck ist er blind */
-export const bears = (s: Pick<Watch, 'course'>, at: Spot): boolean => Math.abs(wrap(angleOf(at) - s.course - Math.PI)) > BLIND;
+/** Kann der Werfer dorthin schiessen? Über den Bug hinweg nicht */
+export const bears = (s: Pick<Watch, 'course'>, at: Spot): boolean => Math.abs(wrap(angleOf(at) - s.course)) > BLIND;
 /** 1 = Bug oder Heck zeigt hin, 0 = Breitseite */
 const slim = (s: Watch, at: Spot): number => Math.abs(Math.cos(angleOf(at) - s.course));
 /** Schmal von vorn wirken Düppel besser, quer schiessen mehr Rohre */
-const chaffChance = (s: Watch, at: Spot): number => Math.min(0.92, s.gear.chaff * (0.75 + 0.45 * slim(s, at)));
-const gunChance = (s: Watch, at: Spot): number => Math.min(0.85, s.gear.guns * (1.7 - slim(s, at)) * (s.quarters.state === 'set' ? 1.4 : 1));
+const chaffChance = (s: Watch, at: Spot): number => Math.min(0.94, s.gear.chaff * (1 + 0.3 * slim(s, at)));
+const gunChance = (s: Watch, at: Spot): number => Math.min(0.85, s.gear.guns * (1.25 - 0.75 * slim(s, at)) * (s.quarters.state === 'set' ? 1.4 : 1));
 
 export function soundQuarters(s: Watch): boolean {
   const q = s.quarters;

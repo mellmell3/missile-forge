@@ -331,13 +331,12 @@ test('Abwehrraketen: nur gegen erklärte Feinde in der Luft, eigenes Magazin, Sc
   assert.ok(isPlane(c.ship));
 });
 
-test('Ruder: das Schiff dreht langsam, hinter dem Heck ist der Werfer blind', () => {
+test('Ruder: das Schiff dreht langsam, über den Bug kann der Werfer nicht schiessen', () => {
   const { s, c } = alone('vampire', 'boat');
   until(s, () => away(c) < 2500);
   assert.equal(holdFire(s, c, 9999), '');
-  // Heck zum Gegner drehen
-  const stern = Math.atan2(c.x, -c.z) + Math.PI;
-  turnShip(s, Math.round(stern / (Math.PI / 6)));
+  // Bug zum Gegner drehen
+  turnShip(s, Math.round((Math.atan2(c.x, -c.z) - s.course) / (Math.PI / 6)));
   stepWatch(s, 0.5);
   assert.equal(holdFire(s, c, 9999), '', 'dreht nicht sofort');
   c.halt = 99;
@@ -370,8 +369,8 @@ test('Bug voraus helfen Düppel, quer die Geschütze; Gefechtsalarm hilft beidem
   const [bow, beam] = [run(0, true, false), run(1, true, false)];
   const [bare, wide, ready] = [run(0, false, false), run(1, false, false), run(1, false, true)];
   assert.ok(bow < beam - 0.03, `mit Düppeln: Bug ${bow}, quer ${beam}`);
-  assert.ok(wide < bare - 0.2, `ohne Düppel: quer ${wide}, Bug ${bare}`);
-  assert.ok(ready < wide - 0.12, `Alarm ${ready} statt ${wide}`);
+  assert.ok(wide < bare - 0.12, `ohne Düppel: quer ${wide}, Bug ${bare}`);
+  assert.ok(ready < wide - 0.1, `Alarm ${ready} statt ${wide}`);
 });
 
 test('Gefechtsalarm: braucht Zeit, hält eine Minute, dann ist die Mannschaft müde', () => {

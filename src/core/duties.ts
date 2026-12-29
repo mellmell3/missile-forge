@@ -108,7 +108,7 @@ export const DUTIES: readonly Duty[] = [
     id: 'strobe', name: 'Strobe', start: 8, night: false, length: 160, missiles: 7, chaff: 4, strikes: 1, range: 2600, toughest: 'patrol', hits: 2,
     brief: ['A jammer hides tracks behind a bright strobe.', 'It burns through at close range, or let the helo hold the track.'],
     roe: 'Weapons tight. A jammer is hostile.',
-    cast: [cast('jam', ['patrol']), cast('raid', BOATS, 1, 2), cast('spy', ['speedboat']), cast('patrol', ['patrol', 'corvette']), cast('lost', ['trawler']), cast('lane', TRADE, 1, 2), cast('fish', ['trawler'])]
+    cast: [cast('jam', ['patrol']), cast('raid', BOATS, 1, 2), cast('spy', ['speedboat']), cast('patrol', ['patrol', 'corvette']), cast('lost', ['trawler']), cast('deaf', ['speedboat']), cast('lane', TRADE, 1, 2), cast('fish', ['trawler'])]
   },
   {
     id: 'shadow', name: 'The Shadow', start: 16, night: false, length: 165, missiles: 8, chaff: 6, strikes: 1, range: 2700, toughest: 'corvette', hits: 2,
@@ -147,12 +147,12 @@ export const DUTIES: readonly Duty[] = [
     cast: [cast('boat', ['frigate'], 1, 1, { late: 70 }), cast('jam', ['patrol']), cast('mask', ['trawler']), cast('spy', ['corvette']), cast('raid', BOATS, 1, 2), cast('home', ['frigate', 'corvette']), cast('mute', ['corvette', 'patrol']), cast('lane', TRADE, 2), cast('deaf', ['trawler', 'speedboat'])]
   },
   {
-    id: 'quarters', name: 'General Quarters', start: 4, night: true, length: 210, missiles: 14, chaff: 10, strikes: 3, range: 3400, toughest: 'frigate', hits: 3,
+    id: 'quarters', name: 'General Quarters', start: 4, night: true, length: 210, missiles: 14, chaff: 10, strikes: 3, sams: 5, range: 3400, toughest: 'frigate', hits: 3,
     brief: ['Orange throws in everything, from every side.', 'Hold the line until relieved. Good luck.'],
     roe: 'Weapons tight. Neutrals are still out there.',
     cast: [
       cast('boat', ['corvette'], 1, 1, { late: 35 }), cast('boat', ['frigate'], 1, 1, { late: 105 }), cast('jam', ['patrol']), cast('decoy', ['frigate', 'corvette'], 2), cast('mask', ['trawler']), cast('mayday', ['speedboat']),
-      cast('raid', BOATS, 1, 2), cast('tattle', ['trawler']), cast('home', ['frigate']), cast('mute', ['corvette']), cast('lane', TRADE, 2), cast('lost', ['trawler'])
+      cast('strafe', ['attack'], 1, 1, { late: 80 }), cast('airliner', ['airliner']), cast('raid', BOATS, 1, 2), cast('tattle', ['trawler']), cast('home', ['frigate']), cast('mute', ['corvette']), cast('lane', TRADE, 2), cast('lost', ['trawler'])
     ]
   }
 ];
