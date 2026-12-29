@@ -153,10 +153,10 @@ function hung(design: Design, item: Loose, z: number, own?: number): Placed {
 }
 
 /** Flosse an die nächste freie Stelle bei z hängen, in 5-cm-Schritten */
-export function mountAt(design: Design, item: FinId | Loose, z: number): Placed | null {
+export function mountAt(design: Design, item: FinId | Loose, z: number, step = SNAP): Placed | null {
   const fin = loose(item);
   const start = layout(design).hull[0];
-  const at = freeSpot(design, fin.id, start + Math.round((z - start) / SNAP) * SNAP);
+  const at = freeSpot(design, fin.id, start + Math.round((z - start) / step) * step);
   return at === null ? null : hung(design, fin, at);
 }
 export const mount = (design: Design, item: FinId | Loose, z: number): Design | null => mountAt(design, item, z)?.design ?? null;

@@ -1,3 +1,4 @@
+import { cleanName, type Craft } from './blueprint.ts';
 import { fromLoadout, parseDesign, STARTER, type Design } from './design.ts';
 import { METALS, PARTS, partById, type Metal, type PartId } from './parts.ts';
 import { DUTIES } from './duties.ts';
@@ -12,6 +13,9 @@ export interface Save {
   metals: Metal[];
   /** kann auch unfertig sein */
   design: Design;
+  /** Name dieser Rakete und die Mappe mit Bauplänen */
+  craft: string;
+  crafts: Craft[];
   sunk: Partial<Record<ShipId, number>>;
   target: ShipId;
   /** beste Note je bestandener Schicht der Zentrale, der Reihe nach */
@@ -27,7 +31,7 @@ type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
 export const newSave = (): Save => ({
   version: 1, coins: 0, owned: PARTS.filter((p) => p.price === 0).map((p) => p.id),
-  metals: [], design: STARTER, sunk: {}, target: 'dinghy', grades: [], steering: 'finger', sound: true
+  metals: [], design: STARTER, craft: 'Trainer', crafts: [], sunk: {}, target: 'dinghy', grades: [], steering: 'finger', sound: true
 });
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -70,6 +74,12 @@ export function parseSave(text: string | null): Save {
   save.metals = (Object.keys(METALS) as Metal[]).filter((m) => metals.includes(m));
   if (raw.design === undefined) save.design = oldDesign(raw, save.owned);
   else save.design = parseDesign(raw.design, save.owned, save.metals) ?? STARTER;
+  save.craft = cleanName(raw.craft) || save.craft;
+  for (const c of Array.isArray(raw.crafts) ? raw.crafts.slice(0, CRAFTS_MAX) : []) {
+    const { name, design } = (c ?? {}) as Record<string, unknown>;
+    const plan = parseDesign(design, save.owned, save.metals);
+    if (plan && cleanName(name)) keep(save, { name: cleanName(name), design: plan });
+  }
   const sunk = (raw.sunk ?? {}) as Record<string, unknown>;
   for (const ship of SHIPS) {
     const n = count(sunk[ship.id]);
@@ -119,6 +129,16 @@ export function buy(save: Save, id: PartId): boolean {
   if (!part || save.owned.includes(id) || save.coins < part.price) return false;
   save.coins -= part.price;
   save.owned.push(id);
+  return true;
+}
+
+export const CRAFTS_MAX = 40;
+/** Bauplan ablegen; gleicher Name ersetzt den alten. false = Mappe voll */
+export function keep(save: Save, craft: Craft): boolean {
+  const i = save.crafts.findIndex((c) => c.name.toLowerCase() === craft.name.toLowerCase());
+  if (i < 0 && save.crafts.length >= CRAFTS_MAX) return false;
+  if (i < 0) save.crafts.push(craft);
+  else save.crafts[i] = craft;
   return true;
 }
 

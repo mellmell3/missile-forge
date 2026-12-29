@@ -161,7 +161,11 @@ export interface Workshop {
    * Rakete zeigen; bekannte Teile rutschen an ihren neuen Platz, neue fliegen ein.
    * mark = hervorgehobenes Teil, loose = Teil, das frei am Zeiger hängt
    */
-  show(design: Design, mark?: Spot | null, loose?: Section | Loose | null): void;
+  show(design: Design, mark?: Spot | null, loose?: readonly Section[] | Loose | null): void;
+  /** Stufe hervorheben (0 = vorderste); Schwerpunkt und Druckpunkt gelten dann für ihren Flug. null = ganze Rakete */
+  focus(stage: number | null): void;
+  /** Näher heran (factor < 1) oder weiter weg, an der Stelle unter dem Zeiger */
+  zoom(factor: number, x: number, y: number): void;
   /** Zeiger (CSS-Pixel), an dem das lose Teil hängt */
   pull(x: number, y: number): void;
   /** Umstecken: Seitenansicht, base (Rakete ohne das Teil) bleibt stehen. extra = Platz für das Teil in Metern; null = fertig */

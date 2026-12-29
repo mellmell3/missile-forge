@@ -1,4 +1,5 @@
 import './ui/style.css';
+import './ui/workshop.css';
 import { missing } from './core/design.ts';
 import { jetFor } from './core/jets.ts';
 import { bookShift, isUnlocked, loadSave, newSave, storeSave } from './core/save.ts';

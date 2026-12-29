@@ -129,6 +129,42 @@ export const PARTS: readonly Part[] = [
   { id: 'pod-1', shelf: 'stage', kind: 'pod', name: 'Drop Tanks', price: 380, mass: 70, drag: 0.1, reach: [0.52, 0.52], lift: 3, turn: 0, count: 2, range: 1300 }
 ];
 
+/** Baujahr (für die Forschung) und ein Satz für das Regal */
+export const LORE: Record<PartId, readonly [year: number, about: string]> = {
+  'nose-1': [1944, 'Blunt glass nose with a small charge. Forgiving and cheap.'],
+  'nose-2': [1950, 'Slim cone. Less drag, a bit more punch.'],
+  'nose-3': [1953, 'Fat blast head. Hits hard, flies like a barn door.'],
+  'nose-4': [1965, 'The heaviest head on the shelf. Needs a big aircraft.'],
+  'nose-5': [1962, 'Long spike for speed. Little room for explosives.'],
+  'nose-6': [1978, 'Hardened tip that digs in before it goes off.'],
+  'body-1': [1944, 'Short tank. Good for upper stages.'],
+  'body-2': [1947, 'The everyday tank.'],
+  'body-3': [1957, 'Most fuel per foot, but one long piece.'],
+  'charge-1': [1945, 'Extra explosive behind the warhead.'],
+  'charge-2': [1957, 'Extra explosive, ribbed casing.'],
+  'charge-3': [1968, 'Extra explosive, wound casing. Very heavy.'],
+  'brain-1': [1956, 'Gyros and tubes. Calms a nervous missile, turns tighter.'],
+  'ballast-1': [1944, 'Steel discs. Moves the center of mass.'],
+  'fin-1': [1944, 'Simple steering fins. Best at the very back.'],
+  'fin-2': [1948, 'Wide steering fins with more bite.'],
+  'fin-3': [1972, 'Lattice fins. Strong steering, lots of drag.'],
+  'wing-1': [1946, 'Low strips along the hull. Steady the flight.'],
+  'wing-2': [1952, 'Swept wings. Pull the center of pressure aft.'],
+  'wing-3': [1958, 'Large cross wings for tight turns.'],
+  'wing-4': [1966, 'A ring instead of wings. Compact lift.'],
+  'wing-5': [1980, 'Fold out after release. More range.'],
+  'engine-1': [1944, 'Small solid motor. Slow but free.'],
+  'engine-2': [1950, 'Rocket motor with a proper bell.'],
+  'engine-3': [1963, 'Ramjet with four intakes. The fastest.'],
+  'engine-4': [1955, 'Jet engine. Slow, but sips fuel.'],
+  'engine-5': [1974, 'Swivel nozzle. Steers without fins.'],
+  'split-1': [1949, 'Cuts off everything behind it when that stage burns out.'],
+  'split-2': [1959, 'Open truss decoupler. Longer, lighter, looks mean.'],
+  'boost-1': [1951, 'Strapped to the side. Extra speed, then falls away.'],
+  'boost-2': [1960, 'Big strap-on boosters for heavy missiles.'],
+  'pod-1': [1953, 'Outside tanks. Used first, then dropped.']
+};
+
 const BY_ID = new Map<string, Part>(PARTS.map((p) => [p.id, p]));
 export const partById = (id: string): Part | undefined => BY_ID.get(id);
 export const sectionPart = (id: SectionId): SectionPart => BY_ID.get(id) as SectionPart;

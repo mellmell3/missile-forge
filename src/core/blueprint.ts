@@ -1,0 +1,77 @@
+/** Baupläne: Kurzschrift, mitgelieferte Entwürfe und Seitenansicht */
+import { insertAt, layout, mount, fromCode, partsIn, type Design, type Section } from './design.ts';
+import { cleanTrim, sectionOf, sectionPart, type FinId, type Metal, type PartId, type SectionId, type Trim } from './parts.ts';
+
+export interface Craft { name: string; design: Design }
+export const NAME_MAX = 22;
+export const cleanName = (text: unknown): string => (typeof text === 'string' ? text.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX) : '');
+
+const SHORT: Record<string, keyof Trim> = { s: 'size', c: 'color', w: 'wrap', f: 'fill', l: 'limit', n: 'count', t: 'turn' };
+/** «body-3[s2,c4,w1,steel]» → Teil mit Länge, Farbe, Muster, Material */
+function trimmed<T extends PartId>(text: string): { id: T } & Trim {
+  const [id, list = ''] = text.replace(']', '').split('[') as [T, string?];
+  const trim: Record<string, unknown> = {};
+  for (const x of list.split(',').filter(Boolean)) {
+    if (/^[a-z]-?\d+$/.test(x)) trim[SHORT[x[0]!]!] = Number(x.slice(1));
+    else trim.metal = x as Metal;
+  }
+  return { id, ...cleanTrim(id, trim) };
+}
+/** «4333» oder «nose-4 charge-1 body-3 engine-3 | fin-3@4.8 wing-3@2.7»: von vorn nach hinten, Kränze in Metern ab der Spitze */
+export function design(text: string): Design {
+  if (/^\d{4}$/.test(text)) return fromCode(text);
+  const [stack, fins = ''] = text.split('|');
+  let d: Design = [];
+  for (const id of stack!.trim().split(/\s+/)) d = insertAt(d, [{ ...trimmed<SectionId>(id), fins: [] } as Section], d.length)?.design ?? d;
+  for (const f of fins.trim().split(/\s+/).filter(Boolean)) {
+    const [id, z] = f.split('@');
+    d = mount(d, trimmed<FinId>(id!), Number(z)) ?? d;
+  }
+  return d;
+}
+
+/** Mitgelieferte Entwürfe, vom einfachsten zum aufwendigsten */
+export const STOCK: readonly { name: string; note: string; text: string }[] = [
+  { name: 'Trainer', note: 'Where everyone starts', text: '1111' },
+  { name: 'Pike', note: 'Longer legs, better aim', text: 'nose-2 body-2 body-2 engine-2 | fin-2@3.9 wing-2@2.98' },
+  { name: 'Two-Step', note: 'Slow cruise, fast finish', text: 'nose-2 ballast-1 body-1 engine-2 split-1 body-2 engine-1 | fin-1@1.98 fin-2@4.55' },
+  { name: 'Mule', note: 'Drop tanks for the long way', text: 'nose-3 body-2 body-2 engine-4 | pod-1@2.2 fin-2@3.7' },
+  { name: 'Sledge', note: 'Heavy hitter with boosters', text: 'nose-4 charge-1 body-2 body-2 engine-2 | boost-1@2.6 fin-3@4.4' },
+  { name: 'Sea Lance', note: 'Turbojet cruise, ramjet sprint', text: 'nose-6 brain-1 body-1 engine-3 split-1 body-2 engine-4 | fin-2@2.3 fin-1@5.1' }
+];
+/** Teile, die für diesen Entwurf noch fehlen */
+export const lacking = (d: Design, owned: readonly PartId[]): PartId[] => partsIn(d).filter((id) => !owned.includes(id));
+
+/** Seitenansicht als SVG-Pfad in Zentimetern: Rumpf und Flossen, Spitze links. Mitte bei y = 0 */
+export function silhouette(d: Design): { body: string; fins: string; length: number } {
+  const { starts, length, fins } = layout(d);
+  const R = 22.5;
+  const n = (v: number) => (v * 100).toFixed(1);
+  let body = '';
+  d.forEach((s, i) => {
+    const { kind } = sectionPart(s.id);
+    const a = starts[i]!;
+    const b = a + sectionOf(s).length;
+    if (kind === 'nose') body += `M${n(a)} 0Q${n(a + (b - a) * 0.45)} ${-R} ${n(b)} ${-R}V${R}Q${n(a + (b - a) * 0.45)} ${R} ${n(a)} 0Z`;
+    else if (kind === 'engine') body += `M${n(a)} ${-R}H${n(a + (b - a) * 0.35)}L${n(a + (b - a) * 0.55)} -12L${n(b)} -19V19L${n(a + (b - a) * 0.55)} 12L${n(a + (b - a) * 0.35)} ${R}H${n(a)}Z`;
+    else if (kind === 'split') body += `M${n(a + 0.02)} ${-R - 3}H${n(b - 0.02)}V${R + 3}H${n(a + 0.02)}Z`;
+    else body += `M${n(a + 0.012)} ${-R}H${n(b - 0.012)}V${R}H${n(a + 0.012)}Z`;
+  });
+  let out = '';
+  for (const f of fins) {
+    const span = 1 + (f.item.size ?? 0) * 0.12;
+    for (const s of [-1, 1]) {
+      const y = (v: number) => (s * (R + v * span)).toFixed(1);
+      if (f.id.startsWith('boost') || f.id === 'pod-1') {
+        const half = f.id === 'boost-2' ? 0.66 : 0.45;
+        out += `M${n(f.z - half)} ${y(16)}Q${n(f.z - half * 0.6)} ${y(3)} ${n(f.z - half * 0.4)} ${y(3)}H${n(f.z + half)}V${y(28)}H${n(f.z - half * 0.4)}Q${n(f.z - half * 0.6)} ${y(28)} ${n(f.z - half)} ${y(16)}Z`;
+      } else if (f.id === 'wing-4') out += `M${n(f.z - 0.18)} ${y(33)}H${n(f.z + 0.18)}V${y(37)}H${n(f.z - 0.18)}Z`;
+      else {
+        const long = f.id === 'wing-1' ? 0.6 : f.id === 'wing-2' ? 0.72 : f.id === 'wing-3' ? 0.4 : f.id === 'wing-5' ? 0.1 : 0.18;
+        const tall = f.id === 'wing-1' ? 13 : f.id === 'wing-3' ? 56 : f.id === 'wing-5' ? 56 : f.id === 'wing-2' ? 37 : 28;
+        out += `M${n(f.z - long)} ${y(0)}L${n(f.z + long * 0.35)} ${y(tall)}H${n(f.z + long * 0.95)}L${n(f.z + long)} ${y(0)}Z`;
+      }
+    }
+  }
+  return { body, fins: out, length };
+}

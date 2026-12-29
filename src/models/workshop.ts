@@ -9,9 +9,9 @@ import {
   SRGBColorSpace, Vector2, Vector3, WebGLRenderTarget, type Camera, type DataTexture, type Object3D, type Texture, type WebGLRenderer
 } from 'three';
 import type { CreateWorkshop, Module, Point, Workshop } from '../contracts.ts';
-import { balanceOf, layout, type Design, type Spot } from '../core/design.ts';
-import { finPart, isFin, PARTS, sectionOf, sectionPart, trimKey, type Part, type PartId, type SectionId, type Shelf, type Trim } from '../core/parts.ts';
-import { acquireSkin, Builder, createModule, createPart, RADIUS, tone, type Tone } from './missiles.ts';
+import { balanceOf, layout, stagesOf, type Design, type Spot } from '../core/design.ts';
+import { finPart, isFin, partById, PARTS, sectionOf, sectionPart, trimKey, type Part, type PartId, type SectionId, type Shelf, type Trim } from '../core/parts.ts';
+import { acquireSkin, Builder, createModule, createPart, RADIUS, skirtOf, tone, type Tone } from './missiles.ts';
 
 const PI = Math.PI;
 /** halber Blickwinkel über die Breite des freien Bereichs */
@@ -811,7 +811,7 @@ interface View {
   /** Flossen fliegen von aussen ein: 0.6 → 0 */
   spread: number;
 }
-interface Place { item: Item; spot: Spot | null; z: number }
+interface Place { item: Item; spot: Spot | null; z: number; /** Teil davor, für die Verkleidung am Trennring */ behind?: SectionId | undefined }
 
 export const createWorkshop: CreateWorkshop = (renderer): Workshop => {
   const scene = new Scene();
@@ -930,6 +930,12 @@ void main() {
   let mark: Spot | null = null;
   /** Rakete ohne das gehaltene Teil; steht still, solange umgesteckt wird */
   let still: Design | null = null;
+  /** hervorgehobene Stufe */
+  let focus: number | null = null;
+  /** Vergrösserung: 1 = ganze Rakete; zoomAt = Stelle, die dabei in der Mitte bleibt */
+  let zoom = 1;
+  let zoomAt = 0;
+  let look = 0;
   /** Lage der vordersten Rumpfnaht, solange still gilt */
   let anchor = 0;
   /** Lage der Spitze im Raum der Rakete */
@@ -954,6 +960,7 @@ void main() {
   let goal = 9;
   let screen = { width: 1, height: 1 };
   const target = new Vector3();
+  const aimAt = new Vector3();
   const buffer = new Vector2();
   const ray = new Raycaster();
   const v = new Vector3();
@@ -997,13 +1004,16 @@ void main() {
     // Mitte der Rakete in der Welt
     const back = SADDLE * Math.sin(pitch);
     target.set(Math.sin(yaw) * back, height, Math.cos(yaw) * back);
+    // vergrössert: der Blick rückt zur angeschauten Stelle
+    const flat0 = Math.cos(pitch) * look;
+    aimAt.set(target.x + Math.sin(yaw) * flat0, height - Math.sin(pitch) * look, target.z + Math.cos(yaw) * flat0);
     const end = (out: Vector3, z: number) => {
       const flat = Math.cos(pitch) * z;
       out.set(target.x + Math.sin(yaw) * flat, height - Math.sin(pitch) * z, target.z + Math.cos(yaw) * flat);
     };
     end(floor.tip, origin);
     end(floor.tail, origin + length);
-    camera.position.set(target.x, target.y + Math.sin(LOOK_DOWN) * distance, target.z + Math.cos(LOOK_DOWN) * distance);
+    camera.position.set(aimAt.x, aimAt.y + Math.sin(LOOK_DOWN) * distance, aimAt.z + Math.cos(LOOK_DOWN) * distance);
     camera.rotation.set(-LOOK_DOWN, 0, 0);
     camera.updateMatrixWorld();
     table.updateMatrixWorld();
@@ -1027,16 +1037,17 @@ void main() {
     views = places.map((place) => {
       let view = kept.get(place);
       const { item } = place;
-      const look = trimKey(item);
+      const behind = skirtOf(place.behind) && partById(item.id)!.kind === 'split' ? place.behind : undefined;
+      const look = `${trimKey(item)}${behind ?? ''}`;
       if (view && view.look !== look) {
         // angepasst: neues Modell am gleichen Ort
         view.module.dispose();
-        view.module = createModule(item.id, item);
+        view.module = createModule(item.id, item, behind);
         view.look = look;
         cradle.add(view.module.group);
       }
       if (!view) {
-        const module = createModule(item.id, item);
+        const module = createModule(item.id, item, behind);
         view = { item, look, module, spot: place.spot, at: new Vector3(0, 0, place.z), goal: new Vector3(), speed: new Vector3(), spread: 0 };
         if (!first && place.spot) {
           const kind = isFin(item.id) ? 'fin' : sectionPart(item.id).kind;
@@ -1053,6 +1064,13 @@ void main() {
       view.goal.set(0, 0, place.z);
       return view;
     });
+  }
+
+  /** Schwerpunkt und Druckpunkt: der ganzen Rakete oder in dem Moment, in dem die hervorgehobene Stufe fliegt */
+  function weigh(): void {
+    const stages = stagesOf(shown);
+    const part = focus === null ? shown : shown.slice(0, stages[focus]!.to + 1);
+    Object.assign(balance, balanceOf(part));
   }
 
   function frameHull(): void {
@@ -1090,7 +1108,14 @@ void main() {
     smooth.air += (origin + balance.air - smooth.air) * ease;
     // Ringe an beiden Enden des gewählten Teils, bei Spitze und Antrieb nur an der Naht
     const view = mark && views.find((x) => x.spot?.section === mark!.section && x.spot.fin === mark!.fin);
+    const stage = !view && focus !== null && !still ? stagesOf(shown)[focus] : undefined;
     glows.forEach((mesh, i) => {
+      if (stage) {
+        const { starts, length: all } = layout(shown);
+        mesh.visible = i === 0 ? stage.from > 0 : stage.to < shown.length - 1;
+        mesh.position.set(0, 0, origin + (i ? starts[stage.to + 1] ?? all : starts[stage.from]!));
+        return;
+      }
       mesh.visible = !!view;
       if (!view) return;
       const { id } = view.item;
@@ -1124,15 +1149,17 @@ void main() {
       mark = chosen;
       length = plan.length;
       origin = still ? anchor - plan.hull[0] : -length / 2;
-      const places: Place[] = design.map((s, section) => ({ item: s, spot: { section }, z: origin + plan.starts[section]! }));
+      const places: Place[] = design.map((s, section) => ({ item: s, spot: { section }, z: origin + plan.starts[section]!, behind: design[section - 1]?.id }));
       for (const f of plan.fins) places.push({ item: f.item, spot: f.spot, z: origin + f.z });
-      if (free && 'fins' in free) {
-        looseMid = sectionOf(free).length / 2;
-        places.push({ item: free, spot: null, z: -looseMid });
-        for (const f of free.fins) places.push({ item: f, spot: null, z: f.at - looseMid });
-      } else if (free) places.push({ item: free, spot: null, z: 0 });
+      if (Array.isArray(free)) {
+        const part = layout(free as Design);
+        looseMid = part.length / 2;
+        (free as Design).forEach((s, i) => places.push({ item: s, spot: null, z: part.starts[i]! - looseMid, behind: (free as Design)[i - 1]?.id }));
+        for (const f of part.fins) places.push({ item: f.item, spot: null, z: f.z - looseMid });
+      } else if (free) places.push({ item: free as Item, spot: null, z: 0 });
       arrange(places, first);
-      Object.assign(balance, balanceOf(design));
+      if (focus !== null && focus >= stagesOf(design).length) focus = null;
+      weigh();
       if (!still) {
         frameHull();
         goal = hull.length ? fit() : goal;
@@ -1186,6 +1213,20 @@ void main() {
       }
       return { z, off, spot };
     },
+    focus(stage) {
+      if (stage === focus) return;
+      focus = stage;
+      weigh();
+    },
+    zoom(factor, x, y) {
+      if (zoom >= 1 && factor < 1) zoomAt = 0;
+      // die Stelle unter dem Zeiger kommt näher
+      if (factor < 1) {
+        const at = workshop.touch(x, y).z + origin;
+        zoomAt += (clamp(at, origin, origin + length) - zoomAt) * 0.35;
+      }
+      zoom = clamp(zoom * factor, 0.3, 1.25);
+    },
     get scale() {
       const a = project(-0.5);
       const b = project(0.5);
@@ -1238,7 +1279,9 @@ void main() {
           pitch = clamp(pitch + pitchSpeed * step, -MAX_PITCH, MAX_PITCH);
         }
         movedX = movedY = 0;
-        distance += (goal - distance) * (1 - Math.exp(-step / 0.11));
+        const near = still ? 1 : zoom;
+        distance += (goal * near - distance) * (1 - Math.exp(-step / 0.11));
+        look += ((near < 1 ? clamp(zoomAt, origin, origin + length) * Math.min(1, (1 - near) * 2.2) : 0) - look) * (1 - Math.exp(-step / 0.11));
       }
       slide(step);
       pose();

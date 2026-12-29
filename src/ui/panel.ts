@@ -1,14 +1,16 @@
+/** Werkstatt am Computer: links das Regal, rechts Werte und Stufen, unten Werkzeuge, dazwischen die Rakete. */
 import type { Workshop } from '../contracts.ts';
-import { balanceOf, lengthOf, missing, partsIn, statsOf } from '../core/design.ts';
+import { cleanName, design as planOf, lacking, NAME_MAX, silhouette, STOCK } from '../core/blueprint.ts';
+import { balanceOf, legsOf, lengthOf, missing, partsIn, report, stagesOf, statsOf, STARTER, type Design, type Leg } from '../core/design.ts';
 import { hitsFor } from '../core/mission.ts';
 import {
-  COLORS, finOf, hasMetal, isFin, METALS, partById, partsOf, sectionOf, sectionPart, SHELF_NAMES, SHELVES, spanOf, STAT_KEYS, STAT_MAX, STAT_NAMES, STAT_UNITS,
-  WRAPS, type FinId, type Metal, type PartId, type SectionId, type Shelf, type Trim
+  COLORS, finOf, hasMetal, isFin, LORE, METALS, partById, PARTS, partsOf, ringOf, RINGS, sectionOf, sectionPart, SHELF_NAMES, SHELVES, spanOf, STAT_KEYS, STAT_MAX,
+  STAT_NAMES, STAT_UNITS, WRAPS, type FinId, type Metal, type PartId, type SectionId, type Shelf, type Trim
 } from '../core/parts.ts';
-import { isUnlocked, type Save } from '../core/save.ts';
+import { isUnlocked, keep, type Save } from '../core/save.ts';
 import { reachOf } from '../core/watch.ts';
 import { SHIPS, type ShipId } from '../core/ships.ts';
-import { createBuilder, type Builder } from './builder.ts';
+import { createBuilder, degrees, type Builder } from './builder.ts';
 import { feet, knots, pounds, range, yards } from '../core/units.ts';
 import { coins, h, icons, money } from './dom.ts';
 
@@ -50,72 +52,177 @@ interface Hooks {
   sound(): void;
   heard(kind: 'mount' | 'coins' | 'click'): void;
 }
-/** Kurz, was zu tun ist */
-const MOODS = {
-  wild: ['unstable', 'Move fins aft or weight forward'],
-  calm: ['stable', 'Center of mass is ahead of center of pressure: good'],
-  stiff: ['sluggish', 'Move fins slightly forward']
-} as const;
-
-/** Was sich anpassen lässt */
-type Topic = 'color' | 'wrap' | 'metal' | 'size';
-const TOPICS: readonly Topic[] = ['color', 'wrap', 'metal', 'size'];
-const TOPIC_NAMES = { color: 'Paint', wrap: 'Pattern', metal: 'Material' } as const;
+const MOODS = { wild: 'unstable', calm: 'stable', stiff: 'sluggish' } as const;
+type Piece = { readonly id: PartId } & Trim;
 
 export function createPanel(hooks: Hooks): Panel {
   const { save } = hooks;
   let shelf: Shelf = 'nose';
-  /** Teile anpassen statt aussuchen; all = ganze Rakete */
-  let topic: Topic | null = null;
+  let wanted = '';
+  /** Lack, Muster und Material für die ganze Rakete */
   let all = false;
   let thumbs: Partial<Record<PartId, string>> = {};
   let ships: Partial<Record<ShipId, string>> = {};
   let target = SHIPS.findIndex((s) => s.id === save.target);
+  /** Stufe unter dem Zeiger */
+  let peek: number | null = null;
+  let popup: 'report' | 'plans' | null = null;
+  let markers = true;
 
+  // ───────────── Kopf ─────────────
   const purse = h('div.purse', { 'aria-label': 'Funds' });
   const steerButton = h('button.round', { type: 'button', onclick: () => hooks.steering() });
   const soundButton = h('button.round', { type: 'button', onclick: () => hooks.sound() });
-  const undoButton = h('button.round', { type: 'button', 'aria-label': 'Undo', onclick: () => builder.undo() }, icons.undo());
-  const top = h('header.top', null, purse, h('div.tools', null, undoButton, hooks.touch && steerButton, soundButton));
-  // Zeichen an der Rakete: Schwerpunkt und Druckpunkt der Luft
-  const weight = h('i.point.weight', { 'aria-hidden': 'true' });
-  const air = h('i.point.air', { 'aria-hidden': 'true' });
-  // Leiste für das gewählte Teil
-  const label = h('strong');
-  const before = h('button.step', { type: 'button', 'aria-label': 'Move forward', onclick: () => builder.nudge(-1) }, icons.left());
-  const after = h('button.step', { type: 'button', 'aria-label': 'Move aft', onclick: () => builder.nudge(1) }, icons.right());
-  const tune = (next: Topic | null) => {
-    topic = next;
-    all = false;
-    draw();
-    reveal();
+  const tool = (name: string, icon: HTMLElement, go: () => void, key = '') => h('button.tool', { type: 'button', 'aria-label': name, title: key ? `${name} (${key})` : name, onclick: go }, icon);
+  const undoButton = tool('Undo', icons.undo(), () => builder.undo(), '⌘Z');
+  const redoButton = tool('Redo', icons.redo(), () => builder.redo(), '⇧⌘Z');
+  const title = h('input.craft', { type: 'text', maxlength: NAME_MAX, spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Name of this missile' });
+  const rename = () => {
+    save.craft = cleanName(title.value) || 'Untitled';
+    title.value = save.craft;
+    hooks.changed();
   };
-  /** Reihe so blättern, dass das Gewählte zu sehen ist */
-  const reveal = () => {
-    cards.scrollLeft = 0;
-    const on = cards.querySelector<HTMLElement>('[data-on]');
-    if (on) cards.scrollLeft = on.getBoundingClientRect().right - cards.getBoundingClientRect().right + on.clientWidth * 0.6;
-  };
-  const one = h('button', { type: 'button', onclick: () => { all = false; draw(); } });
-  const every = h('button', { type: 'button', onclick: () => { all = true; draw(); } }, 'Whole missile');
-  const scope = h('div.scope', null, one, every);
-  const tuneButton = h('button.step', { type: 'button', 'aria-label': 'Tune', onclick: () => tune('color') }, icons.tune());
-  const doneButton = h('button.step', { type: 'button', 'aria-label': 'Done', onclick: () => tune(null) }, icons.done());
-  const removeButton = h('button.step', { type: 'button', 'aria-label': 'Remove', onclick: () => builder.drop() }, icons.remove());
-  const bar = h('div.pick', { hidden: true }, before, label, after, tuneButton, removeButton, scope, doneButton);
-  const balance = h('button.balance', { type: 'button', onclick: () => note(tip) });
-  let tip = '';
-  const stats = h('div.stats');
+  title.onchange = rename;
+  title.onkeydown = (e) => { if (e.key === 'Enter' || e.key === 'Escape') title.blur(); };
+  const storeButton = tool('Save blueprint', icons.store(), () => {
+    rename();
+    if (!save.design.length) return note('Nothing to save');
+    if (!keep(save, { name: save.craft, design: save.design })) return note('Folder is full');
+    hooks.changed();
+    note(`Saved: ${save.craft}`);
+    if (popup === 'plans') draw();
+  });
+  const plansButton = tool('Open blueprint', icons.folder(), () => toggle('plans'));
+  const newButton = tool('New missile', icons.file(), () => {
+    save.craft = 'Untitled';
+    builder.load([]);
+  });
+  const desk = h('div.desk', null, newButton, plansButton, storeButton, title, undoButton, redoButton);
+  const top = h('header.top', null, purse, desk, h('div.tools', null, hooks.touch && steerButton, soundButton));
+
+  // ───────────── Regal ─────────────
+  const search = h('input.search', { type: 'search', placeholder: 'Search parts', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Search parts' });
+  search.oninput = () => { wanted = search.value.trim().toLowerCase(); drawCards(); };
+  search.onkeydown = (e) => { if (e.key === 'Escape') { search.value = wanted = ''; search.blur(); drawCards(); } };
   const tabs = h('div.tabs', { role: 'tablist' });
   const cards = h('div.cards');
+  const catalog = h('aside.catalog', null, tabs, search, cards);
+  const leaflet = h('div.leaflet', { hidden: true });
+
+  // ───────────── Rechts ─────────────
+  const stats = h('div.stats');
+  const balance = h('button.balance', { type: 'button', onclick: () => toggle('report') });
+  const stages = h('ol.stages');
   const goal = h('div.goal');
   const start = h('button.go', { type: 'button', onclick: () => (hooks.duty() ? hooks.central() : hooks.start()) }, 'Launch');
   const centralButton = h('button.quiet.post', { type: 'button', onclick: () => (hooks.duty() ? hooks.leaveDuty() : hooks.central()) });
   const launch = h('div.row.launch', null, centralButton, start);
+  const side = h('section.side', null, stats, balance, stages, goal, launch);
+
+  // ───────────── Unten ─────────────
+  const ringButton = h('button.wide', { type: 'button', title: 'Symmetry for new rings (X)', onclick: () => builder.mirror() });
+  const snapButton = h('button.wide', { type: 'button', title: 'Snap to 5 cm steps (C)', onclick: () => builder.toggleSnap() });
+  const markButton = h('button.wide', { type: 'button', title: 'Center of mass and center of pressure', onclick: () => { markers = !markers; draw(); } });
+  const reportButton = h('button.wide', { type: 'button', title: 'Engineer’s report', onclick: () => toggle('report') });
+  const dock = h('div.dock', null, ringButton, snapButton, markButton, reportButton);
+  const weight = h('i.point.weight', { 'aria-hidden': 'true' });
+  const air = h('i.point.air', { 'aria-hidden': 'true' });
+  const pick = h('section.pick', { hidden: true, 'aria-label': 'Selected part' });
+  const sheet = h('section.popup', { hidden: true });
   const toast = h('p.toast', { role: 'status', hidden: true });
-  const side = h('section.side', null, stats, balance, tabs, cards, goal, launch);
-  const root = h('div.workshop', null, weight, air, top, bar, toast, side);
+  const root = h('div.workshop', null, weight, air, top, catalog, side, dock, pick, sheet, leaflet, toast);
   let toastTimer = 0;
+
+  const toggle = (which: 'report' | 'plans') => {
+    popup = popup === which ? null : which;
+    draw();
+  };
+  const note = (text: string) => {
+    toast.textContent = text;
+    toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => (toast.hidden = true), 2600);
+  };
+  const builder = createBuilder({
+    save, workshop: hooks.workshop, canvas: hooks.canvas, open: hooks.open, changed: hooks.changed, heard: hooks.heard, note,
+    draw: () => draw()
+  });
+
+  /** Karte: antippen steckt an, ziehen nimmt das Teil in die Hand */
+  let pull: { id: PartId; pointer: number; x: number; y: number } | null = null;
+  /** gezogen: der Klick beim Loslassen zählt nicht */
+  let pulled = false;
+  window.addEventListener('pointermove', (e) => {
+    if (!pull || e.pointerId !== pull.pointer || Math.hypot(e.clientX - pull.x, e.clientY - pull.y) < 8) return;
+    pulled = true;
+    const { id } = pull;
+    pull = null;
+    leaflet.hidden = true;
+    builder.take(id, e);
+  });
+  for (const type of ['pointerup', 'pointercancel'] as const) window.addEventListener(type, () => {
+    pull = null;
+    // der Klick folgt gleich nach dem Loslassen
+    if (pulled) setTimeout(() => { pulled = false; }, 0);
+  });
+  const press = (id: PartId) => (e: PointerEvent) => {
+    if (e.button > 0) return;
+    pull = { id, pointer: e.pointerId, x: e.clientX, y: e.clientY };
+    // sonst bleibt der Finger an der Karte hängen, auch wenn sie neu gezeichnet wird
+    if (e.target instanceof Element && e.target.hasPointerCapture(e.pointerId)) e.target.releasePointerCapture(e.pointerId);
+  };
+
+  /** Unterzeile: was das Teil kann */
+  const gist = (id: PartId): string => {
+    const part = partById(id)!;
+    if (isFin(id)) return part.kind === 'fin' ? 'steers' : part.kind === 'boost' ? `+${knots((part as { power?: number }).power!)} kn` : part.kind === 'pod' ? `${range((part as { range?: number }).range!)} yd` : 'lifts';
+    const p = sectionPart(id);
+    if (p.range) return `${range(p.range)} yd`;
+    if (p.kind === 'split') return 'separates';
+    // was die beiden besonderen Antriebe ausmacht
+    if (p.turn) return 'gimbals';
+    if (p.thrift) return 'long range';
+    if (p.power) return `${knots(p.power)} kn`;
+    if (p.kind === 'ballast') return `${coins(pounds(p.mass))} lb`;
+    return p.damage ? `Damage ${p.damage}` : 'steadies';
+  };
+  /** Datenblatt eines Teils */
+  const sheetOf = (item: Piece): [string, string][] => {
+    const { id } = item;
+    const out: [string, string][] = [];
+    if (isFin(id)) {
+      const p = finOf(item as Piece & { id: FinId });
+      out.push(['Weight', `${coins(pounds(p.mass))} lb`]);
+      if (p.power) out.push(['Extra speed', `${knots(p.power)} kn`]);
+      if (p.range) out.push([p.kind === 'pod' ? 'Extra range' : 'Burns for', `${range(p.range)} yd`]);
+      if (p.turn) out.push(['Steering', String(Math.round(p.turn))]);
+      if (p.lift > 5) out.push(['Lift', String(Math.round(p.lift))]);
+      if (p.glide) out.push(['Glide', `+${Math.round(p.glide * 100)} %`]);
+      out.push(['Drag', p.drag.toFixed(2)]);
+      return out;
+    }
+    const p = sectionOf(item as Piece & { id: SectionId });
+    out.push(['Weight', `${coins(pounds(p.mass + (p.fuel ?? 0)))} lb`], ['Length', `${feet(p.length).toFixed(1)} ft`]);
+    if (p.damage) out.push(['Damage', String(p.damage)]);
+    if (p.range) out.push(['Range', `${range(p.range)} yd`]);
+    if (p.power) out.push(['Speed', `${knots(p.power)} kn`]);
+    if (p.thrift) out.push(['Economy', `×${p.thrift.toFixed(2)}`]);
+    if (p.turn) out.push(['Steering', String(p.turn)]);
+    if (p.drag) out.push(['Drag', p.drag.toFixed(2)]);
+    return out;
+  };
+  const table = (rows: readonly [string, string][]) => h('dl', null, ...rows.flatMap(([a, b]) => [h('dt', null, a), h('dd', null, b)]));
+  /** Datenblatt neben der Karte */
+  const read = (id: PartId) => (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse' || pull || builder.holding) return;
+    const owned = save.owned.includes(id);
+    leaflet.replaceChildren(h('strong', null, partById(id)!.name), h('p', null, LORE[id][1]), table(sheetOf({ id })), ...(owned ? [] : [h('p.price', null, money(partById(id)!.price))]));
+    leaflet.hidden = false;
+    const card = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const box = catalog.getBoundingClientRect();
+    leaflet.style.left = `${box.right + 8}px`;
+    leaflet.style.top = `${Math.max(60, Math.min(innerHeight - leaflet.offsetHeight - 12, card.top))}px`;
+  };
 
   const drawStats = () => {
     const now = statsOf(save.design);
@@ -133,163 +240,138 @@ export function createPanel(hooks: Hooks): Panel {
           h('b', { style: `width:${Math.min(100, low * 100)}%` })));
     }));
     const { mass, mood } = balanceOf(builder.shown);
-    const lack = missing(builder.shown);
-    const [word, help] = MOODS[mood];
-    tip = lack ?? help;
-    balance.dataset.mood = lack ? 'lack' : mood;
-    balance.replaceChildren(h('i'), h('span', null, `${coins(pounds(mass))} lb · ${feet(lengthOf(builder.shown)).toFixed(1)} ft`), h('b', null, lack ?? word));
-    for (const el of [weight, air]) el.hidden = !!lack;
-    air.dataset.mood = mood;
+    const issues = report(builder.shown);
+    const stop = issues.find((i) => i.level === 'stop');
+    balance.dataset.mood = stop ? 'lack' : mood;
+    balance.replaceChildren(h('i'), h('span', null, `${coins(pounds(mass))} lb · ${feet(lengthOf(builder.shown)).toFixed(1)} ft`), h('b', null, stop?.text ?? MOODS[mood]));
+    const off = !!stop || !markers;
+    for (const el of [weight, air]) el.hidden = off;
+    const { focus } = { focus: peek ?? (builder.spot ? null : builder.stage) };
+    hooks.workshop.focus(focus !== null && stagesOf(builder.shown).length > 1 ? focus : null);
+    air.dataset.mood = focus === null ? mood : legsOf(builder.shown).filter((l) => l.stage === focus).at(-1)?.balance.mood ?? mood;
   };
 
-  const note = (text: string) => {
-    toast.textContent = text;
-    toast.hidden = false;
-    clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => (toast.hidden = true), 2600);
+  // ───────────── Stufen ─────────────
+  const drawStages = () => {
+    const design = builder.shown;
+    const list = stagesOf(design);
+    const legs = legsOf(design);
+    const many = list.length > 1;
+    const figures = (l: Leg) => {
+      const burn = l.speed ? l.range / l.speed : 0;
+      return h('span.figures', null, h('b', null, `${knots(l.speed)} kn`), h('b', null, `${range(l.range)} yd`), h('b', null, `${burn.toFixed(0)} s`));
+    };
+    const icon = (id: PartId) => (thumbs[id] ? h('img', { src: thumbs[id], alt: '', title: partById(id)!.name, draggable: 'false' }) : h('span.blank'));
+    const rows = list.map(({ from, to }, stage) => {
+      const mine = design.slice(from, to + 1);
+      const own = legs.filter((l) => l.stage === stage);
+      const engine = mine.find((s) => sectionPart(s.id).kind === 'engine');
+      const sides = mine.flatMap((s) => s.fins).filter((f) => ['boost', 'pod'].includes(partById(f.id)!.kind));
+      const extra = own.filter((l) => l.side).map((l) => {
+        const part = sides.find((f) => partById(f.id)!.kind === l.side)!;
+        return h('span.leg', null, icon(part.id), h('em', null, `${partById(part.id)!.name} ×${ringOf(part)}`), figures(l));
+      });
+      const main = own.find((l) => !l.side)!;
+      const lbs = own[0] ? pounds(own[0].balance.mass) : 0;
+      return h('li', { 'data-on': builder.stage === stage && many ? '' : undefined },
+        h('button.stage', {
+          type: 'button', 'data-stage': stage, 'aria-pressed': String(builder.stage === stage && many),
+          onclick: () => builder.work(stage),
+          onpointerenter: () => { peek = stage; drawStats(); }, onpointerleave: () => { peek = null; drawStats(); }
+        },
+        h('i.number', null, String(list.length - stage)),
+        h('span.leg', null, engine ? icon(engine.id) : h('span.blank'), h('em', null, engine ? partById(engine.id)!.name : 'No motor'), engine ? figures(main) : null),
+        ...extra.reverse(),
+        h('small', null, `${coins(lbs)} lb at ignition · ${main.agility} °/s`)));
+    });
+    stages.replaceChildren(...rows, h('li.add', null, h('button', { type: 'button', 'data-extend': '', onclick: () => builder.extend() }, icons.plus(), 'Add stage')));
   };
 
-  const builder = createBuilder({
-    save, workshop: hooks.workshop, canvas: hooks.canvas, open: hooks.open, changed: hooks.changed, heard: hooks.heard, note,
-    draw: () => draw()
-  });
-
-  /** Karte: antippen steckt an, ziehen nimmt das Teil in die Hand */
-  let pull: { id: PartId; pointer: number; x: number; y: number; mouse: boolean; scroll: number; turning: boolean } | null = null;
-  /** gezogen: der Klick beim Loslassen zählt nicht */
-  let pulled = false;
-  window.addEventListener('pointermove', (e) => {
-    if (!pull || e.pointerId !== pull.pointer) return;
-    const dx = e.clientX - pull.x;
-    const dy = e.clientY - pull.y;
-    if (Math.hypot(dx, dy) < 8 && !pull.turning) return;
-    pulled = true;
-    // am Handy blättert die Reihe seitwärts; quer dazu oder aus der Reihe heraus löst sich das Teil
-    const row = cards.getBoundingClientRect();
-    const long = cards.scrollWidth > cards.clientWidth + 2;
-    const out = e.clientY < row.top - 6 || e.clientX < row.left - 2;
-    if (!pull.mouse && long && !out && (pull.turning || Math.abs(dx) > Math.abs(dy))) {
-      pull.turning = true;
-      cards.scrollLeft = pull.scroll - dx;
-      return;
-    }
-    const { id } = pull;
-    pull = null;
-    builder.take(id, e);
-  });
-  for (const type of ['pointerup', 'pointercancel'] as const) window.addEventListener(type, () => {
-    pull = null;
-    // der Klick folgt gleich nach dem Loslassen
-    if (pulled) setTimeout(() => { pulled = false; }, 0);
-  });
-  const press = (id: PartId) => (e: PointerEvent) => {
-    if (e.button > 0) return;
-    pull = { id, pointer: e.pointerId, x: e.clientX, y: e.clientY, mouse: e.pointerType === 'mouse', scroll: cards.scrollLeft, turning: false };
-    // sonst bleibt der Finger an der Karte hängen, auch wenn sie neu gezeichnet wird
-    if (e.target instanceof Element && e.target.hasPointerCapture(e.pointerId)) e.target.releasePointerCapture(e.pointerId);
-  };
-  // Mausrad blättert die Reihe
-  cards.addEventListener('wheel', (e) => {
-    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) cards.scrollLeft += e.deltaY;
-  }, { passive: true });
-  const tapped = (id: PartId) => () => {
-    if (!pulled) builder.tap(id);
-  };
-
-  /** Unterzeile: was das Teil kann */
-  const gist = (id: PartId): string => {
-    if (isFin(id)) return partById(id)!.kind === 'fin' ? 'steers' : 'lifts';
-    const p = sectionPart(id);
-    if (p.range) return `${range(p.range)} yd`;
-    // was die beiden besonderen Antriebe ausmacht
-    if (p.turn) return 'gimbals';
-    if (p.thrift) return 'long range';
-    if (p.power) return `${knots(p.power)} kn`;
-    if (p.kind === 'ballast') return `${coins(pounds(p.mass))} lb`;
-    return p.damage ? `Damage ${p.damage}` : 'steadies';
-  };
-
-  /** Karte zum Anpassen: Bild, Name, Unterzeile */
-  const option = (key: string, on: boolean, picture: HTMLElement, name: string, tag: HTMLElement, change: Trim, viewed = false) => h('button.card', {
-    type: 'button', 'data-option': key, 'data-on': on ? '' : undefined, 'data-view': viewed ? '' : undefined, 'aria-pressed': String(on),
-    onclick: () => builder.adjust(change, all && !('size' in change))
-  }, picture, h('strong', null, name), tag);
-  const hex = (color: number) => `#${COLORS[color]!.hex.toString(16).padStart(6, '0')}`;
-  const drawOptions = (item: { readonly id: PartId } & Trim) => {
+  // ───────────── Gewähltes Teil ─────────────
+  const drawPick = () => {
+    const item = builder.chosen;
+    pick.hidden = !item;
+    if (!item) return;
     const { id } = item;
-    const { steps } = partById(id)!;
-    const can = (t: Topic) => (t === 'size' ? !!steps && !all : t !== 'metal' || all || hasMetal(id));
-    if (!can(topic!)) topic = 'color';
-    tabs.replaceChildren(...TOPICS.map((t) => h('button', {
-      type: 'button', role: 'tab', 'aria-selected': String(t === topic), disabled: !can(t),
-      onclick: () => {
-        topic = t;
-        if (builder.trial) builder.adjust({}, all);
-        draw();
-        reveal();
-      }
-    }, t === 'size' ? (isFin(id) ? 'Span' : 'Length') : TOPIC_NAMES[t])));
-    const items = all ? builder.shown.flatMap((s): ({ readonly id: PartId } & Trim)[] => [s, ...s.fins]) : [item];
-    const same = (test: (x: { readonly id: PartId } & Trim) => boolean) => items.every(test);
-    const list: HTMLElement[] = [];
-    const blank = () => h('span.tag', null, '');
-    if (topic === 'color') COLORS.forEach((c, i) => list.push(option(`color-${i}`, same((x) => (x.color ?? 0) === i),
-      h('i.swatch', { 'data-plain': i ? undefined : '', style: i ? `--c:${hex(i)}` : '' }), c.name, blank(), { color: i })));
-    if (topic === 'wrap') WRAPS.forEach((name, i) => list.push(option(`wrap-${i}`, same((x) => (x.wrap ?? 0) === i),
-      h('i.swatch', { 'data-wrap': i, style: item.color ? `--c:${hex(item.color)}` : '' }), name, blank(), { wrap: i })));
-    if (topic === 'metal') {
-      const fits = items.filter((x) => hasMetal(x.id));
-      const card = (metal: Metal | undefined, name: string, does: string) => {
-        const viewed = !!metal && builder.trial === metal;
-        const owned = !metal || save.metals.includes(metal);
-        const price = metal ? METALS[metal].price : 0;
-        const poor = save.coins < price;
-        const tag = owned ? h('span.tag', null, does)
-          : viewed ? h(poor ? 'span.tag.poor' : 'span.tag.buy', null, poor ? `Need ${money(price - save.coins)}` : 'Buy')
-          : h(poor ? 'span.tag.price.dear' : 'span.tag.price', null, money(price));
-        list.push(option(metal ?? 'alu', !viewed && fits.every((x) => x.metal === metal), h('i.swatch', { 'data-metal': metal ?? 'alu' }), name, tag, { metal }, viewed));
-      };
-      card(undefined, 'Aluminum', 'standard');
-      card('steel', METALS.steel.name, 'heavy, tough');
-      card('carbon', METALS.carbon.name, 'light, fragile');
+    const part = partById(id)!;
+    const fixed = !isFin(id) && ['nose', 'engine'].includes(sectionPart(id).kind);
+    const set = (change: Trim, whole = false) => () => builder.adjust(change, whole);
+    const small = (name: string, icon: HTMLElement, go: () => void, off = false) => h('button.step', { type: 'button', 'aria-label': name, title: name, disabled: off, onclick: go }, icon);
+    const line = (name: string, value: string, ...body: HTMLElement[]) => h('div.line', null, h('span.name', null, name), h('span.choice', null, ...body), h('b', null, value));
+    /** Reihe kleiner Stufen, gefüllt bis zum gewählten Wert */
+    const scale = (name: string, key: string, values: readonly number[], now: number, text: (v: number) => string, change: (v: number) => Trim) => {
+      const at = values.indexOf(now);
+      return line(name, text(now), ...values.map((v, i) => h('button.notch', {
+        type: 'button', 'data-option': `${key}-${v}`, 'data-fill': i <= at ? '' : undefined, 'data-on': i === at ? '' : undefined, 'aria-label': `${name} ${text(v)}`, title: text(v), onclick: set(change(v))
+      })));
+    };
+    const rows: HTMLElement[] = [];
+    if (part.steps) {
+      const [lo, hi] = part.steps;
+      const values = Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
+      const text = (size: number) => (isFin(id) ? `${Math.round(spanOf(size) * 100)} %` : `${feet(sectionOf({ ...item, size } as Piece & { id: SectionId }).length).toFixed(1)} ft`);
+      rows.push(scale(isFin(id) ? 'Span' : 'Length', 'size', values, item.size ?? 0, text, (size) => ({ size })));
     }
-    if (topic === 'size' && steps) {
-      const [lo, hi] = steps;
-      for (let size = lo; size <= hi; size++) {
-        const next = { ...item, size };
-        const on = (item.size ?? 0) === size;
-        if (isFin(id)) {
-          const p = finOf(next as { id: FinId });
-          const part = Math.round(spanOf(size) * 100);
-          list.push(option(`size-${size}`, on, h('i.span', { style: `--s:${spanOf(size) / spanOf(hi)}` }), `${part} %`, h('span.tag', null, `${coins(pounds(p.mass))} lb`), { size }));
-        } else {
-          const p = sectionOf(next as { id: SectionId });
-          const what = p.range ? `${range(p.range)} yd` : `Damage ${p.damage}`;
-          const top = sectionOf({ ...next, size: hi } as { id: SectionId }).length;
-          list.push(option(`size-${size}`, on, h('i.long', { style: `--s:${p.length / top}` }), `${feet(p.length).toFixed(1)} ft`, h('span.tag', null, what), { size }));
-        }
-      }
+    if (part.kind === 'tank') rows.push(scale('Fuel', 'fill', [3, 2, 1, 0], item.fill ?? 0, (v) => `${100 - v * 25} %`, (fill) => ({ fill })));
+    if (part.kind === 'engine') rows.push(scale('Thrust', 'limit', [4, 3, 2, 1, 0], item.limit ?? 0, (v) => `${100 - v * 10} %`, (limit) => ({ limit })));
+    if (isFin(id) && id !== 'wing-4') {
+      const ring = item as Piece & { id: FinId };
+      rows.push(line('Symmetry', `${ringOf(ring)} ×`, ...RINGS.map((n) => h('button.chip', { type: 'button', 'data-option': `count-${n}`, 'data-on': ringOf(ring) === n ? '' : undefined, onclick: set({ count: n, turn: undefined }) }, String(n)))));
+      rows.push(line('Angle', `${degrees(ring)}°`, small('Turn left (Q)', icons.minus(), () => builder.spin(-1)), small('Turn right (E)', icons.plus(), () => builder.spin(1))));
     }
-    cards.replaceChildren(...list);
+    const items: readonly Piece[] = all ? builder.shown.flatMap((s): Piece[] => [s, ...s.fins]) : [item];
+    const same = (test: (x: Piece) => boolean) => items.every(test);
+    const hex = (color: number) => `#${COLORS[color]!.hex.toString(16).padStart(6, '0')}`;
+    const swatch = (key: string, on: boolean, look: Record<string, unknown>, name: string, change: Trim, extra: Record<string, unknown> = {}) =>
+      h('button.dab', { type: 'button', 'data-option': key, 'data-on': on ? '' : undefined, 'aria-label': name, title: name, onclick: set(change, all), ...extra }, h('i.swatch', look));
+    const named = (list: readonly string[]) => (list.length === 1 ? list[0]! : 'mixed');
+    const paint = COLORS.findIndex((_, i) => same((x) => (x.color ?? 0) === i));
+    const wrap = WRAPS.findIndex((_, i) => same((x) => (x.wrap ?? 0) === i));
+    rows.push(line('Paint', named(paint < 0 ? [] : [COLORS[paint]!.name]), ...COLORS.map((c, i) => swatch(`color-${i}`, i === paint, { 'data-plain': i ? undefined : '', style: i ? `--c:${hex(i)}` : '' }, c.name, { color: i }))));
+    rows.push(line('Pattern', named(wrap < 0 ? [] : [WRAPS[wrap]!]), ...WRAPS.map((name, i) => swatch(`wrap-${i}`, i === wrap, { 'data-wrap': i, style: item.color ? `--c:${hex(item.color)}` : '' }, name, { wrap: i }))));
+    const metal = items.filter((x) => hasMetal(x.id));
+    if (metal.length) {
+      const kinds: readonly (Metal | undefined)[] = [undefined, 'steel', 'carbon'];
+      const nameOf = (m: Metal | undefined) => (m ? METALS[m].name : 'Aluminum');
+      const now = kinds.find((m) => metal.every((x) => x.metal === m) && !(builder.trial && m !== builder.trial));
+      const view = builder.trial;
+      const price = view ? METALS[view].price : 0;
+      const value = view ? (save.coins < price ? `Need ${money(price - save.coins)}` : `Buy ${money(price)}`) : metal.every((x) => x.metal === now) ? nameOf(now) : 'mixed';
+      const row = line('Material', value, ...kinds.map((m) => {
+        const owned = !m || save.metals.includes(m);
+        return swatch(m ?? 'alu', !view && metal.every((x) => x.metal === m), { 'data-metal': m ?? 'alu' }, owned ? nameOf(m) : `${nameOf(m)} ${money(METALS[m].price)}`, { metal: m }, { 'data-view': view === m && m ? '' : undefined, 'data-off': owned ? undefined : '' });
+      }));
+      if (view) row.dataset.deal = save.coins < price ? 'poor' : 'buy';
+      rows.push(row);
+    }
+    pick.replaceChildren(
+      h('header', null,
+        ...(fixed ? [] : [small('Move forward', icons.left(), () => builder.nudge(-1), !builder.canNudge(-1))]),
+        h('strong', null, part.name),
+        ...(fixed ? [] : [small('Move aft', icons.right(), () => builder.nudge(1), !builder.canNudge(1))]),
+        ...(fixed ? [] : [small('Copy (D)', icons.copy(), () => builder.copy())]),
+        small('Remove', icons.remove(), () => builder.drop()),
+        small('Done', icons.close(), () => builder.pick(null))),
+      h('p.gist', null, sheetOf(item).map(([a, b]) => `${a} ${b}`).join(' · ')),
+      ...rows,
+      h('label.whole', null, h('input', { type: 'checkbox', checked: all, onchange: () => { all = !all; draw(); } }), 'Same look for the whole missile'));
   };
 
+  // ───────────── Regal ─────────────
   const drawCards = () => {
-    const { chosen } = builder;
-    if (topic && !chosen) topic = null;
-    cards.toggleAttribute('data-tune', !!topic);
-    if (topic && chosen) return drawOptions(chosen);
     tabs.replaceChildren(...SHELVES.map((s) => h('button', {
-      type: 'button', role: 'tab', 'aria-selected': String(s === shelf),
+      type: 'button', role: 'tab', 'data-shelf': s, 'aria-selected': String(!wanted && s === shelf),
       onclick: () => {
         shelf = s;
-        cards.scrollLeft = 0;
+        search.value = wanted = '';
+        cards.scrollTop = 0;
         if (builder.preview) builder.clear();
         else draw();
       }
     }, SHELF_NAMES[s])));
     const used = partsIn(builder.shown);
     const { preview } = builder;
-    const list = partsOf(shelf);
+    const list = wanted ? PARTS.filter((p) => `${p.name} ${SHELF_NAMES[p.shelf]}`.toLowerCase().includes(wanted)) : partsOf(shelf);
     cards.replaceChildren(...list.map((part) => {
       const owned = save.owned.includes(part.id);
       const on = owned && used.includes(part.id);
@@ -301,25 +383,78 @@ export function createPanel(hooks: Hooks): Panel {
       else tag = h(poor ? 'span.tag.price.dear' : 'span.tag.price', null, money(part.price));
       return h('button.card', {
         type: 'button', 'data-part': part.id, 'data-on': on ? '' : undefined, 'data-view': viewed ? '' : undefined,
-        'data-off': owned ? undefined : '', onpointerdown: press(part.id), onclick: tapped(part.id)
+        'data-off': owned ? undefined : '', onpointerdown: press(part.id), onpointerenter: read(part.id), onpointerleave: () => { leaflet.hidden = true; },
+        onclick: () => { if (!pulled) builder.tap(part.id); }
       }, thumbs[part.id] ? h('img', { src: thumbs[part.id], alt: '', draggable: 'false' }) : h('span.blank'), h('strong', null, part.name), tag);
-    }));
+    }), ...(list.length ? [] : [h('p.none', null, 'No such part')]));
+  };
+
+  // ───────────── Bericht und Baupläne ─────────────
+  const picture = (d: Design): HTMLElement => {
+    const { body, fins, length } = silhouette(d);
+    const box = h('span.outline');
+    const long = Math.max(460, length * 100);
+    box.innerHTML = `<svg viewBox="-6 -86 ${long + 12} 172" aria-hidden="true"><path d="${fins}" class="f"/><path d="${body}"/></svg>`;
+    return box;
+  };
+  const drawPopup = () => {
+    sheet.hidden = !popup;
+    sheet.dataset.kind = popup ?? '';
+    if (!popup) return;
+    const head = (text: string) => h('header', null, h('h2', null, text), h('button.step', { type: 'button', 'aria-label': 'Close', onclick: () => toggle(popup!) }, icons.close()));
+    if (popup === 'report') {
+      const issues = report(builder.shown);
+      return sheet.replaceChildren(head('Engineer’s report'), h('ul.issues', null, ...(issues.length ? issues.map((i) => h('li', { 'data-level': i.level },
+        i.spot || i.stage !== undefined ? h('button', { type: 'button', onclick: () => (i.spot ? builder.pick(i.spot) : builder.work(i.stage!)) }, i.text) : h('span', null, i.text))) : [h('li', { 'data-level': 'good' }, h('span', null, 'Cleared for launch'))])));
+    }
+    const plan = (name: string, d: Design, noteText: string, own: boolean) => {
+      const lack = lacking(d, save.owned);
+      const s = missing(d) ? null : statsOf(d);
+      return h('li', { 'data-off': lack.length ? '' : undefined },
+        h('button.plan', {
+          type: 'button', 'data-plan': name, disabled: lack.length > 0,
+          onclick: () => {
+            save.craft = name;
+            popup = null;
+            builder.load(d);
+          }
+        }, picture(d), h('strong', null, name),
+        h('small', null, lack.length ? `Needs ${lack.slice(0, 3).map((id) => partById(id)!.name).join(', ')}${lack.length > 3 ? ` +${lack.length - 3}` : ''}` : s ? `${knots(s.speed)} kn · ${range(s.range)} yd · Damage ${s.damage}` : 'Unfinished'),
+        noteText ? h('em', null, noteText) : null),
+        own && h('button.step', { type: 'button', 'aria-label': `Delete ${name}`, title: 'Delete', onclick: () => {
+          save.crafts = save.crafts.filter((c) => c.name !== name);
+          hooks.changed();
+          draw();
+        } }, icons.remove()));
+    };
+    sheet.replaceChildren(head('Blueprints'),
+      ...(save.crafts.length ? [h('h3', null, 'My missiles'), h('ul.plans', null, ...save.crafts.map((c) => plan(c.name, c.design, '', true)))] : []),
+      h('h3', null, 'From the Navy yard'), h('ul.plans', null, ...STOCK.map((c) => plan(c.name, c.text === '1111' ? STARTER : planOf(c.text), c.note, false))));
+  };
+
+  const drawDock = () => {
+    const issues = report(builder.shown);
+    const stop = issues.filter((i) => i.level === 'stop').length;
+    ringButton.replaceChildren(icons.ring(), h('span', null, 'Symmetry'), h('b', null, builder.ring ? `${builder.ring} ×` : 'auto'));
+    snapButton.replaceChildren(icons.snap(), h('span', null, 'Snap'), h('b', null, builder.snap ? 'on' : 'off'));
+    markButton.replaceChildren(icons.radar(), h('span', null, 'Balance'), h('b', null, markers ? 'on' : 'off'));
+    reportButton.replaceChildren(icons.check(), h('span', null, 'Report'), h('b', { 'data-level': stop ? 'stop' : issues.length ? 'warn' : 'good' }, issues.length ? String(issues.length) : 'ok'));
   };
 
   const drawGoal = () => {
     const duty = hooks.duty();
-    const lacking = missing(save.design);
+    const lack = missing(save.design);
     centralButton.replaceChildren(...(duty ? ['Strike missions'] : [icons.radar(), 'CIC']));
     if (duty) {
-      const stats = statsOf(builder.shown);
-      const reach = reachOf(stats.range);
-      const hits = hitsFor(duty.hp, stats.damage);
+      const s = statsOf(builder.shown);
+      const reach = reachOf(s.range);
+      const hits = hitsFor(duty.hp, s.damage);
       goal.replaceChildren(h('span'), h('div.ship.need', null,
         h('strong', null, duty.title),
         h('small', null, h('span', { class: reach < duty.range ? 'far' : '' }, `${range(reach)} of ${range(duty.range)} yd`)),
         h('small', null, h('span', { class: hits > duty.hits ? 'far' : '' }, Number.isFinite(hits) ? `${duty.toughest}: ${hits} hits, max ${duty.hits}` : 'No warhead'))), h('span'));
-      start.disabled = !!lacking;
-      start.textContent = lacking ?? 'Back to CIC';
+      start.disabled = !!lack;
+      start.textContent = lack ?? 'Back to CIC';
       return;
     }
     const ship = SHIPS[target]!;
@@ -347,31 +482,10 @@ export function createPanel(hooks: Hooks): Panel {
           : h('small', null, icons.lock(), `First: ${SHIPS[target - 1]!.name}`),
         h('span.pips', null, ...SHIPS.map((s, i) => h('i', { 'data-now': i === target ? '' : undefined, 'data-done': save.sunk[s.id] ? '' : undefined })))),
       h('button.step', { type: 'button', 'aria-label': 'Larger ship', disabled: target === SHIPS.length - 1, onclick: step(1) }, icons.right()));
-    const lack = missing(save.design);
     start.disabled = !open || !!lack;
     // angesehenes Teil fliegt nicht mit, solange es nicht gekauft ist
     const extra = builder.preview ? partById(builder.preview)!.name : builder.trial && METALS[builder.trial].name;
     start.textContent = open && lack ? lack : extra ? `Launch without ${extra}` : 'Launch';
-  };
-
-  const drawBar = () => {
-    const { chosen } = builder;
-    bar.hidden = !chosen;
-    undoButton.disabled = !builder.canUndo;
-    if (!chosen) return;
-    const { id } = chosen;
-    const { name } = partById(id)!;
-    const fixed = !isFin(id) && ['nose', 'engine'].includes(sectionPart(id).kind);
-    label.textContent = name;
-    one.textContent = name;
-    one.setAttribute('aria-pressed', String(!all));
-    every.setAttribute('aria-pressed', String(all));
-    for (const el of [label, tuneButton, removeButton]) el.hidden = !!topic;
-    for (const el of [scope, doneButton]) el.hidden = !topic;
-    for (const [button, way] of [[before, -1], [after, 1]] as const) {
-      button.hidden = fixed || !!topic;
-      button.disabled = !builder.canNudge(way);
-    }
   };
 
   const draw = () => {
@@ -381,9 +495,15 @@ export function createPanel(hooks: Hooks): Panel {
     soundButton.replaceChildren(save.sound ? icons.sound() : icons.mute());
     soundButton.setAttribute('aria-label', save.sound ? 'Sound off' : 'Sound on');
     steerButton.setAttribute('aria-label', `Steering: ${tilt ? 'Tilt' : 'Touch'}`);
-    if (topic && !builder.chosen && !builder.holding) topic = null;
+    if (document.activeElement !== title) title.value = save.craft;
+    undoButton.disabled = !builder.canUndo;
+    redoButton.disabled = !builder.canRedo;
+    plansButton.setAttribute('aria-pressed', String(popup === 'plans'));
     drawStats();
-    drawBar();
+    drawStages();
+    drawPick();
+    drawDock();
+    drawPopup();
     root.toggleAttribute('data-holding', builder.holding);
     // beim Umstecken bleibt das Regal stehen, sonst verliert der Finger seine Karte
     if (!builder.holding) drawCards();
@@ -402,7 +522,7 @@ export function createPanel(hooks: Hooks): Panel {
       air.style.transform = `translate(${a.x.toFixed(1)}px, ${a.y.toFixed(1)}px)`;
     },
     refresh() {
-      topic = null;
+      popup = null;
       builder.clear();
       target = SHIPS.findIndex((s) => s.id === save.target);
       draw();
@@ -413,14 +533,11 @@ export function createPanel(hooks: Hooks): Panel {
       draw();
     },
     free() {
-      const s = side.getBoundingClientRect();
-      const t = purse.getBoundingClientRect();
-      const wide = s.left > innerWidth * 0.3;
-      return wide
-        ? { x: 0, y: t.bottom, width: s.left, height: innerHeight - t.bottom - 12 }
-        : { x: 0, y: t.bottom, width: innerWidth, height: Math.max(80, s.top - t.bottom) };
+      const left = catalog.getBoundingClientRect().right;
+      const right = side.getBoundingClientRect().left;
+      const y = top.getBoundingClientRect().bottom;
+      return { x: left, y, width: Math.max(80, right - left), height: Math.max(80, dock.getBoundingClientRect().top - y) };
     },
     note
   };
 }
-
