@@ -1,8 +1,10 @@
 /**
  * Startplatz am Meer: Sockel mit Flammengraben, Turm mit schwenkbaren Armen, Wasserturm, Lichtmasten, Montagehalle.
+ * Drei Orte: Sandinsel, Felsküste, Plattform auf Stelzen.
  * Örtlich: +X zum Meer (Flugrichtung), +Y oben, +Z zur Kamera. Ursprung unter der Rakete auf Meereshöhe. Erfundene Anlage.
  */
 import { BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardMaterial, PointLight, Vector3 } from 'three';
+import type { SiteId } from '../core/sites.ts';
 import { Builder, mix, random, smooth, type V3 } from './ship-build.ts';
 import { crane, lattice, louvre, rail, stairs, STEEL } from './ship-kit.ts';
 import { createLamps, createShipMaterials, type Lamp } from './ship-material.ts';
@@ -28,9 +30,9 @@ const CONCRETE = { rough: 0.92, wear: 0.9, panel: 0.35, rust: 0.05 } as const;
 const PAINTED = { rough: 0.6, metal: 0.1, wear: 0.75, rust: 0.3 } as const;
 const OXIDE = 0x7a4436;
 
-/** Flache Sandinsel mit Gestrüpp; zum Meer hin läuft sie unter Wasser aus */
-function island(): Mesh {
-  const rnd = random(77);
+/** Küste: flache Sandinsel mit Gestrüpp, oder raue Felsküste mit Klippen und Hügeln dahinter */
+function island(rocky: boolean): Mesh {
+  const rnd = random(rocky ? 131 : 77);
   const grid = new Float32Array(64 * 64).map(() => rnd());
   const noise = (x: number, z: number): number => {
     const [u, v] = [((x % 64) + 64) % 64, ((z % 64) + 64) % 64];
@@ -52,6 +54,22 @@ function island(): Mesh {
     const inland = Math.min(150 - x - edge * 0.7, x + 960 - edge, 830 - Math.abs(z) - edge * 1.6);
     const flat = smooth(95, 135, Math.hypot(x, z));
     const dune = (noise(x / 24, z / 24) * 1.7 + noise(x / 9, z / 9) * 0.5) * flat * smooth(6, 70, inland);
+    if (rocky) {
+      const free = smooth(110, 230, Math.hypot(x * 0.8, z));
+      // Zufahrt bleibt flach
+      const road = 1 - smooth(60, 22, Math.abs(z)) * smooth(-40, -90, x);
+      const rough = Math.abs(noise(x / 40 + 11, z / 40) - 0.5) * 2;
+      const crag = (1 - rough) * 15 + noise(x / 13, z / 13) * 5 + noise(x / 5 + 3, z / 5) * 1.6;
+      const hill = smooth(-260, -900, x) * (60 + 90 * noise(x / 210 + 2, z / 210)) * smooth(0, 160, inland) * smooth(70, 260, Math.abs(z + 30));
+      const y = Math.min(GROUND - 0.25, -5 + inland * 0.34) + (crag * smooth(2, 46, inland) * free + hill) * road;
+      pos.push(x, y, z);
+      const bare = Math.min(1, smooth(0.35, 0.7, noise(x / 9 + 40, z / 9) * 0.7 + rough * 0.4) + smooth(40, 14, inland));
+      const tint = 0.8 + 0.36 * noise(x / 4 + 3, z / 4);
+      const damp = smooth(30, 12, inland);
+      const c: V3 = [mix(0.105, 0.165, bare), mix(0.115, 0.15, bare), mix(0.062, 0.128, bare)];
+      color.push(...c.map((v) => v * tint * (1 - 0.55 * damp)));
+      continue;
+    }
     pos.push(x, Math.min(GROUND - 0.25, -3 + inland * 0.09) + dune, z);
     const scrub = smooth(0.42, 0.62, noise(x / 17 + 30, z / 17) * 0.6 + noise(x / 5, z / 5 + 9) * 0.4) * smooth(26, 60, inland) * flat;
     const damp = smooth(44, 28, inland);
@@ -73,10 +91,49 @@ function island(): Mesh {
   return mesh;
 }
 
-function works(b: Builder, lamps: Lamp[], tall: number): void {
+/** Plattform auf hoher See: Deck auf dicken Beinen, Verstrebungen, Hubschrauberdeck, Wohnblock, Kräne */
+function rig(b: Builder, lamps: Lamp[]): void {
+  const [x0, x1, z0, z1] = [-118, 62, -74, 74];
+  const mid = (x0 + x1) / 2;
+  b.paint(0x5a605f, { ...PAINTED, panel: 0.8, rust: 0.45 }).box(mid, GROUND - 4.6, 0, x1 - x0, 4.6, z1 - z0, { bottom: true });
+  b.paint(0x6d7270, { ...PAINTED, panel: 0.9, wear: 1 }).box(mid, GROUND - 0.02, 0, x1 - x0 - 1, 0.12, z1 - z0 - 1);
+  b.paint(0xa08a3c, { ...PAINTED, rust: 0.4 });
+  const legs = [x0 + 16, mid, x1 - 16];
+  for (const x of legs) for (const z of [z0 + 14, z1 - 14]) b.cyl([x, -16, z], [x, GROUND - 4.4, z], 5.2, 5.2, 24);
+  b.paint(0x6b5330, { ...STEEL, rust: 0.9, wear: 1 });
+  for (const x of legs) for (const z of [z0 + 14, z1 - 14]) b.cyl([x, -2, z], [x, 1.1 - 4.4 + GROUND, z], 5.35, 5.35, 24);
+  b.paint(0x4c5252, STEEL);
+  for (const z of [z0 + 14, z1 - 14]) for (let i = 0; i < 2; i++) { b.cyl([legs[i]!, -4, z], [legs[i + 1]!, -4, z], 1.5, 1.5, 12); }
+  rail(b, [[x0, GROUND, z1 - 0.5], [x1, GROUND, z1 - 0.5], [x1, GROUND, z0 + 0.5], [x0, GROUND, z0 + 0.5], [x0, GROUND, z1 - 0.5]], { h: 1.2, step: 4, wires: 2, r: 0.06 });
+  // Wohnblock und Kommandostand ganz links
+  b.at({ x: -98, z: -34 }, () => {
+    for (let i = 0; i < 4; i++) {
+      b.paint(i % 2 ? 0x9b9d95 : 0x8d9089, { ...PAINTED, panel: 0.7 }).box(0, GROUND + i * 5, 0, 30 - i * 2, 4.9, 52 - i * 3, { bottom: true });
+      b.paint(0x1c2528, { rough: 0.15, metal: 0.3 });
+      for (let k = 0; k < 9; k++) b.box(15.05 - i, GROUND + 1.9 + i * 5, -20 + k * 5, 0.2, 1.5, 2.6, { bottom: true });
+    }
+    b.paint(0x7c8386, STEEL).cyl([-6, GROUND + 20, 8], [-6, GROUND + 42, 8], 0.5, 0.15, 8);
+    lamps.push({ x: -104, y: GROUND + 42.4, z: -26, color: RED, size: 1.8 }, { x: -82, y: GROUND + 15, z: -34, color: WARM, size: 1.2 });
+  });
+  // Hubschrauberdeck
+  b.at({ x: -100, z: 48 }, () => {
+    b.paint(0x4a5150, { ...PAINTED, wear: 1 }).cyl([0, GROUND + 7, 0], [0, GROUND + 8, 0], 17, 17, 8);
+    b.paint(0xbfc0b8, PAINTED);
+    for (const x of [-3.4, 3.4]) b.box(x, GROUND + 8, 0, 1.2, 0.05, 10);
+    b.box(0, GROUND + 8, 0, 6.8, 0.05, 1.2);
+    b.paint(0x4c5252, STEEL);
+    for (const [x, z] of [[-9, -9], [9, -9], [9, 9], [-9, 9]] as const) b.cyl([x, GROUND, z], [x * 1.15, GROUND + 7, z * 1.15], 0.6, 0.6, 8);
+  });
+}
+
+function works(b: Builder, lamps: Lamp[], tall: number, place: SiteId): void {
+  const sea = place === 'sea';
+  if (sea) rig(b, lamps);
   // Platte, Zufahrt
+  else {
   b.paint(0x8b8981, CONCRETE).cyl([0, 0, 0], [0, GROUND, 0], 78, 76, 48, 2);
   b.paint(0x5d5b55, { ...CONCRETE, wear: 1 }).box(-330, 1.8, 0, 520, 1.02, 17);
+  }
   // Sockel: vier Pfeiler und ein Ring, darunter läuft der Graben von links nach rechts durch
   b.paint(0x98968d, CONCRETE);
   for (const x of [-10, 10]) for (const z of [-10, 10]) b.prism([[x - 4, z + 4], [x + 4, z + 4], [x + 4, z - 4], [x - 4, z - 4]], GROUND - 0.2, DECK - 2);
@@ -121,6 +178,15 @@ function works(b: Builder, lamps: Lamp[], tall: number): void {
     b.paint(0x43494b, STEEL).box(x, 40, z, 5, 2.4, 1.2, { bottom: true });
     for (const k of [-1.6, 0, 1.6]) lamps.push({ x: x + k, y: 41.2, z, color: WARM, size: 1.7 });
   }
+  if (sea) {
+    // Tanks stehen hier dicht am Rand
+    b.paint(0xb4b5ae, { ...PAINTED, wear: 0.6 });
+    for (const [x, z, r] of [[-56, -52, 6.4], [-38, -54, 6.4], [-54, 50, 5]] as const) {
+      b.ball([x, GROUND + r + 1.4, z], r, r, r, 28, 16);
+      for (let i = 0; i < 6; i++) b.cyl([x + Math.cos(i * 1.047) * r * 0.86, GROUND, z + Math.sin(i * 1.047) * r * 0.86], [x + Math.cos(i * 1.047) * r * 0.94, GROUND + r + 1, z + Math.sin(i * 1.047) * r * 0.94], 0.26, 0.26, 7);
+    }
+    return;
+  }
   // Wasserturm
   b.at({ x: -62, z: -44 }, () => {
     b.paint(0xa3a39b, { ...PAINTED, panel: 0.3 });
@@ -163,10 +229,10 @@ function works(b: Builder, lamps: Lamp[], tall: number): void {
   });
 }
 
-export function createPad(tall: number, joints: readonly number[]): Pad {
+export function createPad(tall: number, joints: readonly number[], place: SiteId = 'cape'): Pad {
   const lamps: Lamp[] = [];
   const b = new Builder(53);
-  works(b, lamps, tall);
+  works(b, lamps, tall, place);
   b.bakeShade((_x, y) => Math.max(0, y - GROUND), 3);
   const mats = createShipMaterials({ bottom: 0x6b675d, bootTop: -60, frame: 6, tear: 1 });
   const { material } = mats.halves[0];
@@ -177,10 +243,11 @@ export function createPad(tall: number, joints: readonly number[]): Pad {
     mesh.castShadow = mesh.receiveShadow = true;
     return mesh;
   };
-  const land = island();
+  const land = place === 'sea' ? null : island(place === 'west');
   const flood = createLamps(lamps, mats.uniforms.uPower);
   const main = solid(b);
-  group.add(land, main, flood);
+  if (land) group.add(land);
+  group.add(main, flood);
 
   // Arme: greifen vom Turm an die Rakete, abwechselnd nach beiden Seiten weg
   const arms = joints.map((y, i) => {
@@ -214,8 +281,8 @@ export function createPad(tall: number, joints: readonly number[]): Pad {
     dispose() {
       group.removeFromParent();
       for (const mesh of [main, ...arms.map((a) => a.mesh)]) mesh.geometry.dispose();
-      land.geometry.dispose();
-      (land.material as MeshStandardMaterial).dispose();
+      land?.geometry.dispose();
+      (land?.material as MeshStandardMaterial | undefined)?.dispose();
       flood.geometry.dispose();
       flame.dispose();
       mats.dispose();

@@ -62,8 +62,12 @@ export interface Gear {
   recon: number;
   /** zusätzliche Luftangriffe */
   strikes: number;
+  /** Funkrelais: so viel der üblichen Wartezeit bleibt bis zur Antwort */
+  link: number;
+  /** Frühwarnung: so viele Sekunden früher meldet jemand anfliegende Raketen */
+  early: number;
 }
-export const BASIC_GEAR: Gear = { esm: 7, burn: 2600, chaff: 0.6, guns: 0.3, helo: 620, aim: 0, recon: 0, strikes: 0 };
+export const BASIC_GEAR: Gear = { esm: 7, burn: 2600, chaff: 0.6, guns: 0.3, helo: 620, aim: 0, recon: 0, strikes: 0, link: 1, early: 0 };
 
 interface Spot { x: number; z: number }
 export type Fate = 'gone' | 'docked' | 'sunk';
@@ -430,7 +434,7 @@ export function ask(s: Watch, id: number, query: Query): boolean {
     say(s, id, 'us', 'order', `${HELO_CALL}, vector ${bearing(m.x, m.z)}, ${range(away(m))} yards. Identify SKUNK ${skunk(id)}.`, undefined, query);
     return true;
   }
-  s.pending.push({ id, query, at: s.time + WAIT[query] });
+  s.pending.push({ id, query, at: s.time + WAIT[query] * s.gear.link });
   if (query === 'hail') say(s, id, 'us', 'order', `Vessel bearing ${bearing(m.x, m.z)}, this is U.S. Navy warship. Identify yourself. Over.`, undefined, query);
   if (query === 'advise') say(s, id, 'us', 'order', 'You are entering a restricted area. Alter course to seaward. Over.', undefined, query);
   if (query === 'warn') say(s, id, 'us', 'order', 'Final warning. Turn away now or you will be fired upon. Out.', undefined, query);
@@ -693,7 +697,7 @@ function move(s: Watch, c: Contact, dt: number): void {
       c.shots--;
       c.nextShot = c.shots ? s.time + 15 : 0;
       c.attacked = true;
-      s.vampires.push({ id: s.vampires.length + 1, from: c.id, start: { x: c.x, z: c.z }, x: c.x, z: c.z, at: s.time, time: 8 + d / 700, state: 'in', checked: false, engaged: false });
+      s.vampires.push({ id: s.vampires.length + 1, from: c.id, start: { x: c.x, z: c.z }, x: c.x, z: c.z, at: s.time, time: 8 + d / 700 + s.gear.early, state: 'in', checked: false, engaged: false });
       say(s, c.id, 'cic', 'vampire', `Vampire, vampire! Bearing ${bearing(c.x, c.z)}, inbound!`, 'bad');
       // danach dreht er ein und kommt mit Geschützen
       if (!c.shots) c.goals = [{ x: 0, z: -80 }];

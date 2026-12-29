@@ -16,7 +16,7 @@ export type SectionId =
   | 'seek-1' | 'seek-2' | 'seek-3' | 'seek-4' | 'jam-1'
   | 'engine-1' | 'engine-2' | 'engine-3' | 'engine-4' | 'engine-5' | 'engine-6' | 'engine-7' | 'engine-8'
   | 'split-1' | 'split-2'
-  | 'sat-1' | 'sat-2' | 'sat-3' | 'tank-1' | 'tank-2' | 'tank-3' | 'comp-1' | 'ring-1' | 'bell-1' | 'bell-2' | 'bell-3' | 'bell-4' | 'bell-5';
+  | 'sat-1' | 'sat-2' | 'sat-3' | 'sat-4' | 'sat-5' | 'sat-6' | 'sat-7' | 'cap-1' | 'tank-1' | 'tank-2' | 'tank-3' | 'comp-1' | 'ring-1' | 'bell-1' | 'bell-2' | 'bell-3' | 'bell-4' | 'bell-5';
 /** Teile, die im Kreis aussen am Rumpf sitzen: fin = bewegliche Ruder, wing = feste Flügel, boost = Zusatzraketen, pod = Abwurftanks */
 export type FinId = 'fin-1' | 'fin-2' | 'fin-3' | 'fin-4' | 'wing-1' | 'wing-2' | 'wing-3' | 'wing-4' | 'wing-5' | 'boost-1' | 'boost-2' | 'pod-1' | 'strap-1' | 'strap-2' | 'vane-1';
 export type PartId = SectionId | FinId;
@@ -52,7 +52,11 @@ export interface Trim {
   readonly count?: number;
   /** Kranz: weitergedreht, in Grad */
   readonly turn?: number;
+  /** Satellit: Solarflügel, 0 = klein … 2 = gross; länger im Dienst, aber schwerer */
+  readonly cells?: number;
 }
+/** Gewicht je Stufe Solarflügel in kg */
+export const CELL_MASS = 160;
 /** Symmetrie: so viele Teile rundherum */
 export const RINGS: readonly number[] = [2, 3, 4, 6];
 export const TURN_STEP = 15;
@@ -93,8 +97,9 @@ export interface SectionPart extends Common {
   jam?: number;
   /** Spitze: ab welchem Flugzeug sie mitfliegt */
   jet?: 1 | 2 | 3 | 4;
-  /** Satellit: Bahnhöhe in km, in die er gehört */
+  /** Satellit: Bahnhöhe in km, in die er gehört; far = so weit hinaus soll die Bahn reichen */
   orbit?: number;
+  far?: number;
 }
 export interface FinPart extends Common {
   id: FinId;
@@ -165,6 +170,11 @@ export const PARTS: readonly Part[] = [
   { id: 'sat-1', space: true, shelf: 'nose', kind: 'nose', name: 'Beacon', price: 0, mass: 420, drag: 3.2, length: 0.62, orbit: 200 },
   { id: 'sat-2', space: true, shelf: 'nose', kind: 'nose', name: 'Weather Eye', price: 1600, mass: 1500, drag: 3.6, length: 0.86, orbit: 300 },
   { id: 'sat-3', space: true, shelf: 'nose', kind: 'nose', name: 'Recon', price: 3200, mass: 2900, drag: 4, length: 1.14, orbit: 240 },
+  { id: 'sat-4', space: true, shelf: 'nose', kind: 'nose', name: 'Star Fix', price: 2600, mass: 800, drag: 3.4, length: 0.8, orbit: 220, far: 1100 },
+  { id: 'sat-5', space: true, shelf: 'nose', kind: 'nose', name: 'Relay', price: 3600, mass: 1100, drag: 3.6, length: 0.9, orbit: 220, far: 8000 },
+  { id: 'sat-6', space: true, shelf: 'nose', kind: 'nose', name: 'Red Eye', price: 6400, mass: 1700, drag: 4, length: 1.2, orbit: 220, far: 20_000 },
+  { id: 'sat-7', space: true, shelf: 'nose', kind: 'nose', name: 'Ferret', price: 2800, mass: 1300, drag: 3.6, length: 0.96, orbit: 260 },
+  { id: 'cap-1', space: true, shelf: 'nose', kind: 'nose', name: 'Test Capsule', price: 1200, mass: 1200, drag: 3, length: 0.8, range: 1 },
   { id: 'tank-1', space: true, shelf: 'body', kind: 'tank', name: 'Tank A', price: 0, mass: 6200, drag: 0.2, length: 0.6, fuel: 80_000, steps: [-3, 6] },
   { id: 'tank-2', space: true, shelf: 'body', kind: 'tank', name: 'Tank B', price: 900, mass: 11_000, drag: 0.3, length: 1.2, fuel: 164_000, steps: [-3, 8] },
   { id: 'tank-3', space: true, shelf: 'body', kind: 'tank', name: 'Balloon Tank', price: 3400, mass: 5600, drag: 0.3, length: 1.2, fuel: 168_000, steps: [-6, 6] },
@@ -229,6 +239,11 @@ export const LORE: Record<PartId, readonly [year: number, about: string]> = {
   'sat-1': [1957, 'A ball, a battery and a radio. It beeps, the world listens.'],
   'sat-2': [1960, 'Television cameras for clouds. Carrier planes fly in any weather.'],
   'sat-3': [1965, 'Drops its film by parachute. Names ships before they are in range.'],
+  'sat-4': [1964, 'A clock and a radio. Every missile knows where it is.'],
+  'sat-5': [1966, 'Hangs over the fleet for hours and passes every word along.'],
+  'sat-6': [1970, 'Watches for hot exhaust from very far out.'],
+  'sat-7': [1962, 'Listens to every radar it passes. Only works over the pole.'],
+  'cap-1': [1959, 'Instruments behind a heat shield. Aim for the empty sea.'],
   'tank-1': [1957, 'Kerosene below, liquid oxygen above.'],
   'tank-2': [1964, 'Twice the tank, less wall per gallon.'],
   'tank-3': [1973, 'Steel thinner than a coin. Only pressure keeps it round.'],
@@ -257,6 +272,7 @@ const metalMass = (p: Part, metal?: Metal) => (metal ? 1 + (METALS[metal].mass -
 /** Werte eines Rumpfteils mit seinen Anpassungen */
 export function sectionOf(s: { readonly id: SectionId } & Trim): SectionPart {
   const p = sectionPart(s.id);
+  if (s.cells) return { ...p, mass: p.mass + s.cells * CELL_MASS };
   if (!s.size && !s.metal && !s.fill && !s.limit) return p;
   const full = 1 - (s.fill ?? 0) / 4;
   const open = 1 - (s.limit ?? 0) / 10;
@@ -307,6 +323,7 @@ export function cleanTrim(id: PartId, t: Trim, metals: readonly Metal[] = Object
   const ring = 'reach' in part && part.id !== 'wing-4';
   const fill = part.kind === 'tank' ? whole(t.fill, 4) : 0;
   const limit = part.kind === 'engine' ? whole(t.limit, 5) : 0;
+  const cells = 'orbit' in part && part.orbit ? whole(t.cells, 3) : 0;
   const count = ring && RINGS.includes(t.count!) && t.count !== (part.count ?? 4) ? t.count : 0;
   // ein ganzer Schritt weiter sieht gleich aus
   const turn = ring && typeof t.turn === 'number' && t.turn % TURN_STEP === 0 ? (((t.turn % (360 / (count || (part.count ?? 4)))) + 360) % (360 / (count || (part.count ?? 4)))) : 0;
@@ -317,6 +334,7 @@ export function cleanTrim(id: PartId, t: Trim, metals: readonly Metal[] = Object
     ...(wrap && { wrap }),
     ...(fill && { fill }),
     ...(limit && { limit }),
+    ...(cells && { cells }),
     ...(count && { count }),
     ...(turn && { turn })
   };

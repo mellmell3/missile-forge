@@ -77,3 +77,6 @@
 .ascent:is([data-phase='freed'], [data-phase='over']) :is(.turns, .helm) { display: none; }
 .ascent .sum { min-height: 32px; }
 .ascent .sum .gain { margin-left: 0; }
+
+/* Kapsel am Fallschirm: nur Uhr, Durchsagen und Karte */
+.ascent[data-down] :is(.flight, .helm, .burns) { display: none; }

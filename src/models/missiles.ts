@@ -2490,11 +2490,11 @@ export const createMissile: CreateMissile = (design) => {
 };
 
 /** Satellit ohne Verkleidung, in echten Metern um seine Mitte */
-export function createSatellite(id: string): { group: Group; dispose(): void } {
+export function createSatellite(id: string, cells = 0): { group: Group; dispose(): void } {
   const kit = new Kit();
   const group = new Group();
   group.name = id;
-  group.add(kit.mesh(`${id}/satellite`, SPACE.sats[id]!));
+  group.add(kit.mesh(`${id}/satellite${cells}`, (b) => SPACE.sats[id]!(b, cells)));
   return { group, dispose: () => { group.removeFromParent(); kit.dispose(); } };
 }
 

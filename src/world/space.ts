@@ -174,12 +174,13 @@ void main() {
   gl_Position = vec4(position.xy, 0.99999, 1.0);
 }`;
 
+type Dir = readonly [number, number, number];
 export interface Heights {
   scene: Scene;
   /** Richtung zur Sonne, örtlich */
   sun: Vector3;
-  /** Bodenspur: Startplatz (Länge, Breite in rad) und Bahnwinkel seither */
-  over(longitude: number, latitude: number, along: number): void;
+  /** Lage über der Erde: oben, voraus und rechts, erdfest */
+  over(frame: { up: Dir; ahead: Dir; right: Dir }): void;
   /** km: Strecke über Grund und Höhe der Rakete; offset = Kamera minus Rakete in Metern */
   update(range: number, height: number, offset: Vector3, camera: PerspectiveCamera, time: number): void;
   resize(height: number): void;
@@ -239,15 +240,8 @@ export function createHeights(renderer: WebGLRenderer): Heights {
   let tall = 720;
   return {
     scene, sun,
-    over(longitude, latitude, along) {
-      const [cl, sl, cb, sb] = [Math.cos(longitude), Math.sin(longitude), Math.cos(latitude), Math.sin(latitude)];
-      // Start genau nach Osten: Bahn durch «oben» und «Osten» am Startplatz
-      const up = z.set(cb * cl, cb * sl, sb).clone();
-      const east = x.set(-sl, cl, 0).clone();
-      y.copy(up).multiplyScalar(Math.cos(along)).addScaledVector(east, Math.sin(along));
-      x.copy(east).multiplyScalar(Math.cos(along)).addScaledVector(up, -Math.sin(along));
-      z.crossVectors(x, y);
-      uniforms.uEarth.value.setFromMatrix4(turn.makeBasis(x, y, z));
+    over({ up, ahead, right }) {
+      uniforms.uEarth.value.setFromMatrix4(turn.makeBasis(x.set(...ahead), y.set(...up), z.set(...right)));
     },
     update(range, height, offset, camera, time) {
       uniforms.uCam.value.set(range + offset.x / 1000, Math.max(2.42, height + offset.y / 1000), offset.z / 1000);

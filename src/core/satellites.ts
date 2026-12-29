@@ -1,9 +1,12 @@
 /** Satelliten im Dienst: was sie der Zentrale bringen und wie lange sie leben. Alles erfunden. */
 import { LOW_ORBIT, type End, type Orbit } from './ascent.ts';
 import { partById, sectionPart, type SectionId } from './parts.ts';
+import type { SiteId } from './sites.ts';
 import type { Gear } from './watch.ts';
 
-export type SatId = 'sat-1' | 'sat-2' | 'sat-3';
+export type SatId = 'sat-1' | 'sat-2' | 'sat-3' | 'sat-4' | 'sat-5' | 'sat-6' | 'sat-7';
+/** alles, was oben auf der Rakete sitzen kann */
+export type LoadId = SatId | 'cap-1';
 export interface Sat {
   id: SatId;
   /** Höhen in km */
@@ -12,27 +15,40 @@ export interface Sat {
   /** so viele Wachen hält er noch */
   left: number;
 }
-/** Wirkung im CIC und was dort auf der Tafel steht */
-export const SERVICE: Record<SatId, { gear: Partial<Gear>; does: string; code: string }> = {
+/** Wirkung im CIC und was dort auf der Tafel steht. best = von dort hält er länger, only = taugt nur von dort */
+export interface Service { gear: Partial<Gear>; does: string; code: string; best?: SiteId; only?: SiteId }
+export const SERVICE: Record<SatId, Service> = {
   'sat-1': { gear: {}, does: 'Research only', code: 'BEACON' },
-  'sat-2': { gear: { strikes: 1, helo: 1.35 }, does: 'One more air strike, faster helo', code: 'WEATHER' },
-  'sat-3': { gear: { recon: 4 }, does: 'Names the first four tracks', code: 'RECON' }
+  'sat-2': { gear: { strikes: 1, helo: 1.35 }, does: 'One more air strike, faster helo', code: 'WEATHER', best: 'west' },
+  'sat-3': { gear: { recon: 4 }, does: 'Names the first four tracks', code: 'RECON', best: 'west' },
+  'sat-4': { gear: { aim: 0.1 }, does: 'Guided missiles hit more often', code: 'NAV', best: 'sea' },
+  'sat-5': { gear: { link: 0.5 }, does: 'Answers come twice as fast', code: 'RELAY', best: 'sea' },
+  'sat-6': { gear: { early: 6 }, does: 'Six more seconds against vampires', code: 'WARNING', best: 'sea' },
+  'sat-7': { gear: { esm: 1 }, does: 'Names every radar at once', code: 'FERRET', only: 'west' }
 };
+/** Wachen mehr vom besten Startplatz aus */
+export const BONUS = 2;
+/** hohe Bahnen stehen lange über der Flotte, tiefe ziehen einmal durch */
+export const isHigh = (id: SatId): boolean => !!sectionPart(id).far;
 export const isSat = (id: unknown): id is SatId => typeof id === 'string' && id in SERVICE;
 export const satName = (id: SatId): string => partById(id)!.name;
 
 /** Tiefe Bahnen bremst die Luft, hohe halten lange */
 export const lifeOf = (periKm: number): number => (periKm < 160 ? 2 : periKm < 200 ? 4 : periKm < 260 ? 6 : 8);
-/** Bahn taugt für diesen Satelliten: tiefster Punkt über der Luft, nicht weit neben der Vorgabe */
-export function placed(id: SectionId, o: Orbit): 'good' | 'off' | null {
+/** Bahn taugt für diesen Satelliten: tiefster Punkt über der Luft, nicht weit neben der Vorgabe, richtige Richtung */
+export function placed(id: SectionId, o: Orbit, site: SiteId = 'cape'): 'good' | 'off' | null {
   if (!isSat(id) || !(o.peri >= LOW_ORBIT)) return null;
-  const want = sectionPart(id).orbit! * 1000;
-  return o.peri >= want * 0.7 && o.apo <= want * 1.6 ? 'good' : 'off';
+  const { orbit, far } = sectionPart(id);
+  const { only } = SERVICE[id];
+  if (only && only !== site) return 'off';
+  if (far) return o.apo >= far * 900 && o.apo <= far * 2000 ? 'good' : 'off';
+  return o.peri >= orbit! * 700 && o.apo <= orbit! * 1600 ? 'good' : 'off';
 }
-/** Neuer Satellit löst den alten der gleichen Art ab, wenn er länger hält. Daneben ausgesetzt lebt er halb so lang. */
-export function deploy(sats: Sat[], id: SatId, o: Orbit): Sat {
-  const life = lifeOf(o.peri / 1000);
-  const sat: Sat = { id, apo: Math.round(Math.min(o.apo, 9e8) / 1000), peri: Math.round(o.peri / 1000), left: placed(id, o) === 'good' ? life : Math.max(1, Math.floor(life / 2)) };
+export const LIFE_MAX = 14;
+/** Neuer Satellit löst den alten der gleichen Art ab, wenn er länger hält. Daneben ausgesetzt lebt er halb so lang. cells = Solarflügel */
+export function deploy(sats: Sat[], id: SatId, o: Orbit, site: SiteId = 'cape', cells = 0): Sat {
+  const life = lifeOf(o.peri / 1000) + (SERVICE[id].best === site ? BONUS : 0) + cells * 2;
+  const sat: Sat = { id, apo: Math.round(Math.min(o.apo, 9e8) / 1000), peri: Math.round(o.peri / 1000), left: Math.min(LIFE_MAX, placed(id, o, site) === 'good' ? life : Math.max(1, Math.floor(life / 2))) };
   const i = sats.findIndex((s) => s.id === id);
   if (i < 0) sats.push(sat);
   else if (sats[i]!.left <= sat.left) sats[i] = sat;
@@ -58,6 +74,10 @@ export function withSats(gear: Gear, sats: readonly Sat[]): Gear {
     if (more.strikes) out.strikes += more.strikes;
     if (more.helo) out.helo = Math.round(out.helo * more.helo);
     if (more.recon) out.recon = Math.max(out.recon, more.recon);
+    if (more.aim) out.aim += more.aim;
+    if (more.esm) out.esm = Math.min(out.esm, more.esm);
+    if (more.link) out.link = Math.min(out.link, more.link);
+    if (more.early) out.early += more.early;
   }
   return out;
 }
@@ -66,13 +86,28 @@ export function parseSats(raw: unknown): Sat[] {
   for (const s of Array.isArray(raw) ? raw : []) {
     const { id, apo, peri, left } = (s ?? {}) as Record<string, unknown>;
     const whole = (v: unknown, hi: number): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0 && v <= hi;
-    if (isSat(id) && whole(apo, 1e6) && whole(peri, 1e6) && whole(left, 12) && !out.some((x) => x.id === id)) out.push({ id, apo, peri, left });
+    if (isSat(id) && whole(apo, 1e6) && whole(peri, 1e6) && whole(left, LIFE_MAX) && !out.some((x) => x.id === id)) out.push({ id, apo, peri, left });
   }
   return out;
 }
 
 // ───────────── Bestmarken ─────────────
-export interface Launch { /** höchster Punkt in km */ top: number; end: End | null; orbit: 'good' | 'off' | null; id: SatId; g: number; hand: boolean }
+export interface Launch {
+  /** höchster Punkt bisher und höchster der Bahn, in km */
+  top: number;
+  apo: number;
+  end: End | null;
+  orbit: 'good' | 'off' | null;
+  id: LoadId;
+  site: SiteId;
+  g: number;
+  hand: boolean;
+  /** Testflug: so weit neben der Mitte des Zielgebiets, in km */
+  miss: number | null;
+}
+/** Testflug: bis hier zählt es als Volltreffer, bis da als im Zielgebiet */
+export const BULLSEYE = 20;
+export const IN_AREA = 100;
 export interface SpaceFirst { id: string; name: string; science: number; test(l: Launch): boolean }
 export const SPACE_FIRSTS: readonly SpaceFirst[] = [
   { id: 'x-pad', name: 'First liftoff', science: 6, test: (l) => l.top > 1 },
@@ -80,10 +115,14 @@ export const SPACE_FIRSTS: readonly SpaceFirst[] = [
   { id: 'x-orbit', name: 'First satellite', science: 40, test: (l) => !!l.orbit },
   { id: 'x-hand', name: 'Orbit flown by hand', science: 24, test: (l) => !!l.orbit && l.hand },
   { id: 'x-weather', name: 'First weather picture', science: 30, test: (l) => !!l.orbit && l.id === 'sat-2' },
-  { id: 'x-recon', name: 'First film from orbit', science: 40, test: (l) => !!l.orbit && l.id === 'sat-3' }
+  { id: 'x-recon', name: 'First film from orbit', science: 40, test: (l) => !!l.orbit && l.id === 'sat-3' },
+  { id: 'x-polar', name: 'First orbit over the pole', science: 30, test: (l) => !!l.orbit && l.site === 'west' },
+  { id: 'x-high', name: 'First high orbit', science: 50, test: (l) => !!l.orbit && l.apo >= 5000 },
+  { id: 'x-range', name: 'First ocean test shot', science: 30, test: (l) => l.miss !== null && l.miss <= IN_AREA },
+  { id: 'x-bull', name: 'First bullseye', science: 30, test: (l) => l.miss !== null && l.miss <= BULLSEYE }
 ];
 /** Punkte ohne Bestmarke: auch ein Fehlstart lehrt etwas */
-export const launchScience = (l: Launch): number => (l.orbit === 'good' ? 10 : l.orbit ? 7 : l.top >= 100 ? 5 : l.top > 1 ? 3 : 1);
+export const launchScience = (l: Launch): number => (l.orbit === 'good' || (l.miss !== null && l.miss <= BULLSEYE) ? 10 : l.orbit || (l.miss !== null && l.miss <= IN_AREA) ? 7 : l.top >= 100 ? 5 : l.top > 1 ? 3 : 1);
 export function newSpaceFirsts(done: string[], l: Launch): SpaceFirst[] {
   const out = SPACE_FIRSTS.filter((f) => !done.includes(f.id) && f.test(l));
   done.push(...out.map((f) => f.id));

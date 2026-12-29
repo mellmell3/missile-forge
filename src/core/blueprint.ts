@@ -1,12 +1,13 @@
 /** Baupläne: Kurzschrift, mitgelieferte Entwürfe und Seitenansicht */
 import { insertAt, layout, mount, fromCode, partsIn, type Design, type Section } from './design.ts';
+import type { SiteId } from './sites.ts';
 import { cleanTrim, sectionOf, sectionPart, type FinId, type Metal, type PartId, type SectionId, type Trim } from './parts.ts';
 
 export interface Craft { name: string; design: Design }
 export const NAME_MAX = 22;
 export const cleanName = (text: unknown): string => (typeof text === 'string' ? text.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX) : '');
 
-const SHORT: Record<string, keyof Trim> = { s: 'size', c: 'color', w: 'wrap', f: 'fill', l: 'limit', n: 'count', t: 'turn' };
+const SHORT: Record<string, keyof Trim> = { s: 'size', c: 'color', w: 'wrap', f: 'fill', l: 'limit', n: 'count', t: 'turn', e: 'cells' };
 /** «body-3[s2,c4,w1,steel]» → Teil mit Länge, Farbe, Muster, Material */
 function trimmed<T extends PartId>(text: string): { id: T } & Trim {
   const [id, list = ''] = text.replace(']', '').split('[') as [T, string?];
@@ -40,10 +41,16 @@ export const STOCK: readonly { name: string; note: string; text: string }[] = [
   { name: 'Sea Lance', note: 'Turbojet cruise, ramjet sprint', text: 'nose-6 brain-1 body-1 engine-3 split-1 body-2 engine-4 | fin-2@2.3 fin-1@5.1' }
 ];
 /** Mitgelieferte Trägerraketen */
-export const ROCKETS: readonly { name: string; note: string; text: string }[] = [
+/** site = von dort gedacht, sonst Cape Marlin */
+export const ROCKETS: readonly { name: string; note: string; text: string; site?: SiteId }[] = [
   { name: 'Pathfinder', note: 'Small, simple, beeps', text: 'sat-1 tank-1[s-3] bell-4 ring-1 tank-1 bell-1' },
   { name: 'Tradewind', note: 'Puts an eye on the weather', text: 'sat-2 tank-1[s-2] bell-4 ring-1 tank-1[s2] bell-1 | strap-1@2.5' },
-  { name: 'Longshot', note: 'Lifts the big camera', text: 'sat-3 tank-1[s-1] bell-4 ring-1 tank-2 tank-1 bell-2' }
+  { name: 'Longshot', note: 'Lifts the big camera', text: 'sat-3 tank-1[s-1] bell-4 ring-1 tank-2 tank-1 bell-2' },
+  { name: 'Long Drop', note: 'Across the ocean, no orbit', text: 'cap-1 tank-1[s-3] bell-4 ring-1 tank-1 bell-1' },
+  { name: 'Lodestar', note: 'A lighthouse for missiles', text: 'sat-4 tank-1[s-2] bell-4 ring-1 tank-1[s2] bell-1 | strap-1@2.5' },
+  { name: 'Nightjar', note: 'South over the pole', text: 'sat-7 tank-1[s-1] bell-4 ring-1 tank-2 tank-1 bell-2', site: 'west' },
+  { name: 'Skyhook', note: 'Hydrogen for a high orbit', text: 'sat-5 tank-2 bell-5 ring-1 tank-2 tank-1 bell-2', site: 'sea' },
+  { name: 'Overwatch', note: 'The biggest one we have', text: 'sat-6 tank-2 bell-5 ring-1 tank-2 tank-2 bell-3', site: 'sea' }
 ];
 /** Teile, die für diesen Entwurf noch fehlen */
 export const lacking = (d: Design, owned: readonly PartId[]): PartId[] => partsIn(d).filter((id) => !owned.includes(id));

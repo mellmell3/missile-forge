@@ -4,6 +4,7 @@ import { METALS, PARTS, partById, type Metal, type PartId } from './parts.ts';
 import { DUTIES } from './duties.ts';
 import { earned, FIRSTS, implied, knows, paidFor, techOf, techOfMetal, watchScience, withNeeds, type Progress } from './research.ts';
 import { ageAll, parseSats, SPACE_FIRSTS, type Sat } from './satellites.ts';
+import { isSite, SITES, siteById, type SiteId } from './sites.ts';
 import { SHIPS, shipById, type ShipId } from './ships.ts';
 
 export type Steering = 'finger' | 'tilt';
@@ -24,6 +25,9 @@ export interface Save extends Progress {
   rockets: Craft[];
   /** Satelliten im Dienst */
   sats: Sat[];
+  /** Startplätze, die uns gehören, und der gewählte */
+  sites: SiteId[];
+  site: SiteId;
   sunk: Partial<Record<ShipId, number>>;
   target: ShipId;
   /** Bestmarken, die schon Punkte brachten */
@@ -45,7 +49,7 @@ type Store = Pick<Storage, 'getItem' | 'setItem'>;
 export const FIRST_ROCKET: Design = planOf(ROCKETS[0]!.text);
 export const newSave = (): Save => ({
   version: 1, coins: 0, owned: PARTS.filter((p) => p.price === 0 && !p.space).map((p) => p.id),
-  metals: [], design: STARTER, craft: 'Trainer', crafts: [], rocket: FIRST_ROCKET, rocketName: ROCKETS[0]!.name, rockets: [], sats: [], sunk: {}, target: 'dinghy', science: 0, tech: [], firsts: [], grades: [], steering: 'finger', sound: true
+  metals: [], design: STARTER, craft: 'Trainer', crafts: [], rocket: FIRST_ROCKET, rocketName: ROCKETS[0]!.name, rockets: [], sats: [], sites: ['cape'], site: 'cape', sunk: {}, target: 'dinghy', science: 0, tech: [], firsts: [], grades: [], steering: 'finger', sound: true
 });
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -121,6 +125,8 @@ export function parseSave(text: string | null): Save {
     if (plan && cleanName(name)) keep(save, { name: cleanName(name), design: plan }, 'rockets');
   }
   save.sats = parseSats(raw.sats);
+  if (Array.isArray(raw.sites)) save.sites = SITES.filter((x) => !x.price || (raw.sites as unknown[]).includes(x.id)).map((x) => x.id);
+  if (isSite(raw.site) && save.sites.includes(raw.site)) save.site = raw.site;
   if (Array.isArray(raw.firsts)) save.firsts = [...FIRSTS, ...SPACE_FIRSTS].filter((f) => (raw.firsts as unknown[]).includes(f.id)).map((f) => f.id);
   if (raw.steering === 'tilt') save.steering = 'tilt';
   // ältere Spielstände kennen das Feld nicht: Ton an
@@ -164,6 +170,14 @@ export function buy(save: Save, id: PartId): boolean {
   if (!part || save.owned.includes(id) || save.coins < part.price || !knows(save, techOf(id))) return false;
   save.coins -= part.price;
   save.owned.push(id);
+  return true;
+}
+
+export function buySite(save: Save, id: SiteId): boolean {
+  const { price } = siteById(id);
+  if (save.sites.includes(id) || save.coins < price) return false;
+  save.coins -= price;
+  save.sites.push(id);
   return true;
 }
 

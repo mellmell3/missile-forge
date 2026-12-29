@@ -2,7 +2,7 @@
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import { ATTACK, clock, OWN_CALL, OWN_SHIP, POINT_DEFENSE, REACH, ZONE, type Watch } from '../core/watch.ts';
 import { DUTIES } from '../core/duties.ts';
-import { passOf, SERVICE, type Sat } from '../core/satellites.ts';
+import { isHigh, passOf, SERVICE, type Sat } from '../core/satellites.ts';
 import { SHIPS, shipById, type ShipId } from '../core/ships.ts';
 import { feet, knots, range, skunk } from '../core/units.ts';
 import { ring, script, stroke, tick, trace, wax, type Ink, type Rgb } from '../ui/pencil.ts';
@@ -123,11 +123,23 @@ export const passTime = (w: Watch, s: Sat): string => {
   const m = w.duty.start * 60 + passOf(s, w.duty.start);
   return `${String(Math.floor(m / 60) % 24).padStart(2, '0')}${String(m % 60).padStart(2, '0')}`;
 };
+/** wer durchzieht, der Zeit nach (höchstens drei), und wer hoch oben die ganze Wache über der Flotte steht */
+export function skies(w: Watch, sats: readonly Sat[]): { pass: Sat[]; stay: Sat[] } {
+  const low = sats.filter((x) => !isHigh(x.id) && x.id !== 'sat-1').sort((a, b) => passOf(a, w.duty.start) - passOf(b, w.duty.start));
+  const beep = sats.filter((x) => x.id === 'sat-1');
+  return { pass: [...low, ...beep].slice(0, 3), stay: sats.filter((x) => isHigh(x.id)) };
+}
+/** Zeilen dazu: «WEATHER 0812, RECON 0843» und «NAV, RELAY» */
+export function skyText(w: Watch, sats: readonly Sat[]): { pass: string; stay: string } {
+  const { pass, stay } = skies(w, sats);
+  return { pass: pass.map((x) => `${SERVICE[x.id].code} ${passTime(w, x)}`).join(', '), stay: stay.map((x) => SERVICE[x.id].code).join(', ') };
+}
 export interface Fit { reach: number; far: boolean; hits: number; strong: boolean; ready: boolean }
 
 /** Schlachtbefehl, unterschrieben vom Kommandanten */
 export function drawOrder(s: Sheet, w: Watch, level: number, fit: Fit, sats: readonly Sat[] = []): void {
   const d = w.duty;
+  const sky = skyText(w, sats);
   s.paper('#ddd1b2', 3 + level);
   const x = 78;
   const width = s.w - 2 * x;
@@ -149,7 +161,7 @@ export function drawOrder(s: Sheet, w: Watch, level: number, fit: Fit, sats: rea
   part('1. SITUATION', d.brief[0]!);
   part('2. MISSION', d.brief[1]!);
   part('3. RULES OF ENGAGEMENT', d.roe);
-  part('4. ORDNANCE', `${d.missiles} missiles, ${d.chaff} chaff${w.strikes ? `, ${w.strikes} air strike${w.strikes > 1 ? 's' : ''}` : ''}.${sats.length ? ` Overhead: ${sats.map((x) => `${SERVICE[x.id].code} ${passTime(w, x)}`).join(', ')}.` : ''}`);
+  part('4. ORDNANCE', `${d.missiles} missiles, ${d.chaff} chaff${w.strikes ? `, ${w.strikes} air strike${w.strikes > 1 ? 's' : ''}` : ''}.${sky.pass && ` Overhead: ${sky.pass}.`}${sky.stay && ` On station: ${sky.stay}.`}`);
   s.type('5. MISSILE MUST', x, y, 31, INK, true);
   y += 54;
   const check = (ok: boolean, text: string, own: string) => {
@@ -348,7 +360,7 @@ export function drawChart(s: Sheet, w: Watch, reach: number, sats: readonly Sat[
   const [hx, hy] = at(w.harbour);
   s.type('PORT STERLING', Math.min(s.w - 260, Math.max(20, hx - 110)), hy + 92, 28, INK, true);
   // Überflüge der Satelliten: Bleistiftstrich quer über die Karte
-  sats.forEach((x, i) => {
+  skies(w, sats).pass.forEach((x, i) => {
     const [ax, ay, bx, by] = [s.w * (0.1 + 0.16 * i), s.h * 0.72, s.w * (0.62 + 0.13 * i), s.h * 0.06];
     const turn = Math.atan2(by - ay, bx - ax);
     const long = Math.hypot(bx - ax, by - ay);

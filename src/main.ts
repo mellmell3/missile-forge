@@ -6,7 +6,8 @@ import { jetFor, tooMuch } from './core/jets.ts';
 import { partById, type PartId } from './core/parts.ts';
 import { gearOf, jetsOf, knows, newFirsts, sortieScience, techOf, type First } from './core/research.ts';
 import { rocketMissing } from './core/rocket.ts';
-import { deploy, launchScience, newSpaceFirsts, withSats } from './core/satellites.ts';
+import { siteById } from './core/sites.ts';
+import { deploy, isSat, launchScience, newSpaceFirsts, withSats } from './core/satellites.ts';
 import { jetThumb } from './game/jet-thumbs.ts';
 import { createResearch } from './ui/research.ts';
 import { bookShift, grantFree, isUnlocked, loadSave, newSave, shiftScience, storeSave } from './core/save.ts';
@@ -284,12 +285,13 @@ async function shootAt(target: Contact): Promise<void> {
 /** jeder Start zu einer anderen Tageszeit, nie im Dunkeln */
 let mornings = 0;
 function startLaunch(): void {
-  if (rocketMissing(save.rocket)) return;
+  const site = siteById(save.site);
+  if (rocketMissing(save.rocket, site)) return;
   cancel();
   sound.hush();
   battle.leave();
   launcher.leave();
-  if (!launcher.begin(save.rocket, (['dawn', 'day', 'dusk'] as const)[mornings++ % 3]!)) return;
+  if (!launcher.begin(save.rocket, (['dawn', 'day', 'dusk'] as const)[mornings++ % 3]!, site)) return;
   screen = 'launch';
   paused = false;
   Object.assign(pace, { frames: -10, sum: 0, settled: false });
@@ -309,7 +311,7 @@ launcher.onEnd = (flown, orbit) => {
   const firsts = newSpaceFirsts(save.firsts, flown);
   const science = launchScience(flown) + firsts.reduce((n, f) => n + f.science, 0);
   save.science += science;
-  const sat = flown.orbit ? deploy(save.sats, flown.id, orbit) : null;
+  const sat = flown.orbit && isSat(flown.id) ? deploy(save.sats, flown.id, orbit, flown.site, save.rocket[0]?.cells) : null;
   persist();
   sound.tap(sat ? 'win' : 'type');
   launchHud.result({ flown, orbit, sat, firsts, science, again: () => startLaunch(), workshop: toWorkshop, central: () => { closeLaunch(); toCentral(); } });

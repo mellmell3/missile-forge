@@ -6,13 +6,15 @@
 import { Color, DoubleSide, Group, LatheGeometry, Mesh, MeshStandardMaterial, PerspectiveCamera, Quaternion, Matrix4, Vector2, Vector3, type Scene, type WebGLRenderer } from 'three';
 import type { Emitter, Missile, Shed } from '../contracts.ts';
 import {
-  airspeed, altitude, arrived, autopilot, climb, cut, drop, dry, EARTH, guide, ignite, LOW_ORBIT, onPad, orbitOf, SPACE, SPIN, spent, STEP, stepAscent, type Ascent, type Orbit, type Vehicle
+  airspeed, altitude, arrived, autopilot, circle, climb, cut, drop, dry, EARTH, guide, ignite, impactOf, LOW_ORBIT, onPad, orbitOf, SPACE, spent, STEP, stepAscent, throwFor, type Ascent, type Goal, type Orbit, type Vehicle
 } from '../core/ascent.ts';
 import { lengthOf, stagesOf, type Design } from '../core/design.ts';
 import { partById, sectionOf } from '../core/parts.ts';
-import { hasAutopilot, PAD_LATITUDE, payloadOf, SCALE, vehicleOf } from '../core/rocket.ts';
-import { isSat, placed, type Launch as Flown, type SatId } from '../core/satellites.ts';
+import { courseOf, goalOf, hasAutopilot, payloadOf, SCALE, vehicleOf } from '../core/rocket.ts';
+import { placed, type Launch as Flown, type LoadId } from '../core/satellites.ts';
+import { frameOf, groundOf, siteById, spinOf, type Course, type Site } from '../core/sites.ts';
 import { waveHeight } from '../core/waves.ts';
+import { createDescent, type Descent } from '../models/chutes.ts';
 import { createMissile, createSatellite } from '../models/missiles.ts';
 import { createPad, PAD_TOP, type Pad } from '../models/pad.ts';
 import type { Scene as Ear } from '../sound/mix.ts';
@@ -23,15 +25,14 @@ import { createHeights, type Heights } from '../world/space.ts';
 import type { Battle, Noise } from './battle.ts';
 import type { Film } from './post.ts';
 
-/** Startplatz: Länge in rad */
-const PAD_LONGITUDE = (-80.5 * Math.PI) / 180;
-const EARTH_TURN = 7.2921e-5;
 /** Hier liegt die Wolkendecke (m); darüber wechselt das Bild */
 const DECK = 2400;
 const FAIRING = 110_000;
 const COUNT = 6;
+/** Fallschirme: Starthöhe des letzten Bilds und Sinktempo */
+const CHUTE = { from: 74, fall: 8.5 };
 
-export type Phase = 'idle' | 'pad' | 'count' | 'climb' | 'orbit' | 'freed' | 'over';
+export type Phase = 'idle' | 'pad' | 'count' | 'climb' | 'orbit' | 'freed' | 'splash' | 'over';
 export type View = 'auto' | 'chase' | 'onboard' | 'ground';
 export interface StageLight { name: string; left: number; /** Seitenbooster, null = keine (mehr) */ side: number | null; seconds: number; state: 'wait' | 'burn' | 'gone' }
 export interface LaunchReadout {
@@ -42,7 +43,12 @@ export interface LaunchReadout {
   speed: number;
   apo: number;
   peri: number;
-  target: number;
+  goal: Goal;
+  /** Testflug: Meter neben der Mitte des Zielgebiets, negativ = zu kurz; null = fällt gar nicht herunter */
+  miss: number | null;
+  /** Testflug: Mitte des Zielgebiets (Länge, Breite in Grad) und sein Name */
+  aim: [number, number] | null;
+  area: string;
   /** Winkel über dem Horizont in rad: Nase, Vorgabe, Flugrichtung */
   pitch: number;
   want: number;
@@ -70,7 +76,7 @@ export interface Launcher {
   readonly camera: PerspectiveCamera;
   readonly readout: LaunchReadout;
   film(): Film;
-  begin(design: Design, mood: Mood): boolean;
+  begin(design: Design, mood: Mood, site?: Site): boolean;
   /** Leertaste: starten, trennen, aussetzen */
   act(): void;
   key(code: string, down: boolean): boolean;
@@ -107,7 +113,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
   const { env, fx: lowFx } = battle.stage;
   const camera = new PerspectiveCamera(38, 1, 0.5, 15_000);
   /** Startplatz samt Rakete, gedreht zur Sonne */
-  const site = new Group();
+  const yard = new Group();
   let heights: Heights | null = null;
   let highFx: LitFx | null = null;
   const space = (): Heights => {
@@ -119,14 +125,23 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
   };
 
   const readout: LaunchReadout = {
-    phase: 'idle', t: 0, height: 0, speed: 0, apo: 0, peri: 0, target: 0, pitch: Math.PI / 2, want: Math.PI / 2, path: Math.PI / 2, throttle: 1, burning: false, rate: 1, pace: 'auto',
+    phase: 'idle', t: 0, height: 0, speed: 0, apo: 0, peri: 0, goal: circle(200_000), miss: null, aim: null, area: '', pitch: Math.PI / 2, want: Math.PI / 2, path: Math.PI / 2, throttle: 1, burning: false, rate: 1, pace: 'auto',
     auto: false, canAuto: false, stages: [], next: null, cloud: 0, view: 'auto', track: [], ahead: [], falls: true
   };
   let phase: Phase = 'idle';
   let a: Ascent | null = null;
   let v: Vehicle | null = null;
   let design: Design = [];
-  let load: SatId = 'sat-1';
+  let load: LoadId = 'sat-1';
+  let place: Site = siteById('cape');
+  let course: Course = place;
+  let goal: Goal = circle(200_000);
+  let descent: Descent | null = null;
+  /** Testflug: so weit daneben, in Metern, festgehalten beim Aussetzen */
+  let hit: number | null = null;
+  let splashed = 0;
+  /** Missionsuhr beim Aufsetzen */
+  let landing = 0;
   let pad: Pad | null = null;
   let rocket: Missile | null = null;
   /** Rakete im Massstab 1:1 */
@@ -192,6 +207,8 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
   const satOff = () => {
     sat?.dispose();
     sat = null;
+    descent?.dispose();
+    descent = null;
   };
   const clear = () => {
     loose.forEach((l) => l.done());
@@ -209,7 +226,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     pad = null;
     body.removeFromParent();
     plume.mesh.removeFromParent();
-    site.removeFromParent();
+    yard.removeFromParent();
     keys.clear();
     lowFx.clear();
     highFx?.clear();
@@ -229,7 +246,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     if (up) space().scene.add(body, plume.mesh);
     else {
       battle.scene.add(body, plume.mesh);
-      site.visible = true;
+      yard.visible = true;
     }
   };
 
@@ -304,10 +321,10 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
       const side = new Vector3(s ? -1 : 1, 0, 0).applyQuaternion(quat);
       cast(half, side.clone().multiplyScalar(5.5).addScaledVector(nose, -1.5), new Vector3(0, s ? -0.5 : 0.5, 0.06), 0.5, () => { half.removeFromParent(); g.dispose(); m.dispose(); });
     }
-    sat = createSatellite(load);
+    sat = createSatellite(load, design[0]!.cells ?? 0);
     sat.group.scale.setScalar(1 / SCALE);
     // sitzt auf einem Kegel dicht vor der Oberstufe
-    const rear = { 'sat-1': 0.5, 'sat-2': 0.8, 'sat-3': 2.15 }[load];
+    const rear = { 'sat-1': 0.5, 'sat-2': 0.8, 'sat-3': 2.15, 'sat-4': 0.7, 'sat-5': 1.25, 'sat-6': 1.95, 'sat-7': 1.5, 'cap-1': 0 }[load];
     sat.group.position.z = seat.to - (rear + 0.55) / SCALE;
     seat.holder.add(sat.group);
     const cone = new Mesh(new LatheGeometry([new Vector2(0.21, 0), new Vector2(0.205, 0.012), new Vector2(0.075, 0.06), new Vector2(0.06, 0.06)], 40), new MeshStandardMaterial({ color: 0x8b8f8e, roughness: 0.5, metalness: 0.5, side: DoubleSide }));
@@ -336,7 +353,24 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     launcher.onCall(a!.end === 'broke' ? 'Vehicle lost' : a!.end === 'crash' ? 'Crashed' : 'Burned up', true);
     finish(4);
   };
-  const flown = (): Flown => ({ top: Math.round(top / 100) / 10, end: a!.end, orbit: phase === 'freed' ? placed(design[0]!.id, orbitOf(a!)) : null, id: load, g: Math.round(peak * 10) / 10, hand: byHand });
+  const flown = (): Flown => ({
+    top: Math.round(top / 100) / 10, apo: Math.round(orbitOf(a!).apo / 1000), end: a!.end, orbit: phase === 'freed' && !goal.range ? placed(load, orbitOf(a!), place.id) : null,
+    id: load, site: place.id, g: Math.round(peak * 10) / 10, hand: byHand, miss: hit === null ? null : Math.abs(hit) / 1000
+  });
+  /** Testflug: wie weit neben dem Ziel, wenn der Antrieb jetzt stehen bliebe */
+  const offBy = (): number | null => {
+    const at = a && impactOf(a);
+    return at ? (at.angle - goal.range) * EARTH : null;
+  };
+  /** Kapsel samt Hitzeschild löst sich vom Ring */
+  const release = () => {
+    const seat = rocket?.bare();
+    if (!seat) return;
+    sat = createSatellite(load);
+    sat.group.scale.setScalar(1 / SCALE);
+    sat.group.position.z = seat.from + 0.3;
+    seat.holder.add(sat.group);
+  };
   const finish = (wait: number) => {
     if (over) return;
     over = wait;
@@ -347,9 +381,9 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     if (!a || !v || a.end) return null;
     if (phase === 'pad') return { label: 'Launch', hot: true };
     if (phase === 'count') return { label: 'Hold', hot: false };
-    if (phase === 'orbit') return { label: 'Deploy satellite', hot: !a.burning };
+    if (phase === 'orbit') return { label: goal.range ? 'Release capsule' : 'Deploy satellite', hot: !a.burning };
     if (phase !== 'climb') return null;
-    if (!a.burning && a.fuel[a.stage]! > 0) return { label: 'Ignite', hot: arrived(a, readout.target) === false && altitude(a) > SPACE && climb(a).up < 60 };
+    if (!a.burning && a.fuel[a.stage]! > 0) return { label: 'Ignite', hot: arrived(a, goal) === false && altitude(a) > SPACE && climb(a).up < 60 };
     if (a.strapped) return { label: 'Drop boosters', hot: spent(a) };
     if (a.stage < v.stages.length - 1) return { label: `Stage ${a.stage + 2}`, hot: spent(a) };
     return null;
@@ -357,19 +391,20 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
 
   const steps = (dt: number) => {
     if (!a || !v || a.end) return;
-    const want = guide(a, v, readout.target);
+    const want = guide(a, v, goal);
     let turn: number;
     if (auto) {
       const [stage, tied] = [a.stage, a.strapped];
       const burning = a.burning;
-      turn = autopilot(a, v, readout.target);
+      turn = autopilot(a, v, goal);
       if (tied && !a.strapped && a.stage === stage) separate('side');
       else if (a.stage !== stage) separate('stage');
       if (burning && !a.burning) say('cut', 'Engine cutoff');
     } else {
       // im Zeitraffer feiner lenken, sonst übersteuert man
       turn = (steer * 1.25) / Math.max(1, readout.rate * 0.8);
-      if (a.burning && !a.held && arrived(a, readout.target)) {
+      // beim Testflug ist der richtige Moment zum Abschalten die ganze Kunst
+      if (a.burning && !a.held && !goal.range && arrived(a, goal)) {
         cut(a);
         say('cut', 'Engine cutoff');
       }
@@ -385,14 +420,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
   };
 
   /** Bahn vorausrechnen: Länge und Breite in Grad */
-  const geo = (angle: number, t: number): [number, number] => {
-    const [cl, sl, cb, sb] = [Math.cos(PAD_LONGITUDE), Math.sin(PAD_LONGITUDE), Math.cos(PAD_LATITUDE), Math.sin(PAD_LATITUDE)];
-    const [c, s] = [Math.cos(angle), Math.sin(angle)];
-    const x = cb * cl * c - sl * s;
-    const y = cb * sl * c + cl * s;
-    const lon = Math.atan2(y, x) - EARTH_TURN * t;
-    return [(((lon * 180) / Math.PI + 540) % 360) - 180, (Math.asin(sb * c) * 180) / Math.PI];
-  };
+  const geo = (angle: number, t: number): [number, number] => groundOf(place, course, angle, t);
   const plot = () => {
     if (!a) return;
     const here = geo(Math.atan2(a.x, a.y), a.t);
@@ -423,14 +451,15 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     const air = airspeed(a);
     const go = climb(a);
     readout.phase = phase;
-    readout.t = phase === 'pad' ? -COUNT : phase === 'count' ? -countdown : a.t;
+    readout.t = phase === 'pad' ? -COUNT : phase === 'count' ? -countdown : descent ? landing + time : a.t;
     readout.height = h;
     // am Boden zählt das Tempo über Grund, oben das im Raum
     readout.speed = air.speed + (Math.hypot(a.vx, a.vy) - air.speed) * ease((h - 20_000) / 70_000);
     readout.apo = o.apo;
     readout.peri = o.peri;
+    readout.miss = goal.range ? (hit ?? offBy()) : null;
     readout.pitch = a.pitch;
-    readout.path = air.speed > 25 ? Math.atan2(go.up, h > 60_000 ? go.along : go.along - SPIN * Math.cos(PAD_LATITUDE)) : a.pitch;
+    readout.path = air.speed > 25 ? Math.atan2(go.up, h > 60_000 ? go.along : go.along - a.spin * EARTH) : a.pitch;
     readout.throttle = a.throttle;
     readout.burning = a.burning;
     readout.pace = pace;
@@ -449,12 +478,26 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
   const calls = () => {
     if (!a || !v) return;
     const h = altitude(a);
+    if (goal.range && phase === 'climb' && dry(a) && h < SPACE && climb(a).up < 0) {
+      say('dry', 'Out of fuel');
+      finish(5);
+    }
     if (!a.held) say('up', 'Liftoff', true);
     if (a.maxQ > 12_000 && a.q < a.maxQ * 0.985) say('q', 'Max Q');
     if (h >= SPACE) say('space', 'You are in space', true);
-    if (h >= FAIRING && !told.has('fairing')) {
+    if (h >= FAIRING && !goal.range && !told.has('fairing')) {
       told.add('fairing');
       unwrap();
+    }
+    if (goal.range) {
+      if (phase !== 'climb' || h < SPACE || (a.burning && !dry(a))) return;
+      const off = offBy();
+      // zu früh abgeschaltet und noch Treibstoff da: weiter
+      if (!dry(a) && off !== null && off < -400_000) return;
+      phase = 'orbit';
+      launcher.onCall(off === null ? 'Too fast, no splashdown' : 'On the way down range', true);
+      calm = 3;
+      return;
     }
     if (phase === 'climb' && !a.burning && orbitOf(a).peri >= LOW_ORBIT) {
       phase = 'orbit';
@@ -470,6 +513,24 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
   // ───────────── Kamera ─────────────
   const ground = new Vector3();
   const placeCamera = (dt: number) => {
+    if (descent) {
+      // am Wasser: Blick von einem Boot aus, am Schluss näher
+      const y = descent.group.position.y;
+      const near = ease(splashed / 5);
+      const yaw = 0.5 + user.yaw + (time - freedAt) * 0.006;
+      eye.set(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar((58 - 26 * near) * user.zoom);
+      eye.y = Math.max(3.4 + user.pitch * 20, waveHeight(eye.x, eye.z, time) + 1.8);
+      look.set(0, y + 9 - 4 * near, 0);
+      camera.up.copy(Y);
+      camera.position.copy(eye);
+      camera.lookAt(look);
+      if (camera.fov !== 38) {
+        camera.fov = 38;
+        camera.updateProjectionMatrix();
+      }
+      camera.updateMatrixWorld();
+      return;
+    }
     const h = altitude(a!);
     const long = rocket ? rocket.length * SCALE : full;
     const still = phase === 'pad' || phase === 'count';
@@ -539,6 +600,41 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
   let ratio = 16 / 9;
   const aspect = () => ratio;
 
+  const descends = () => goal.range > 0 && hit !== null;
+  /** Schnitt zum Meer: Kapsel hängt an den Schirmen */
+  const ditch = () => {
+    satOff();
+    landing = a!.t + (impactOf(a!)?.time ?? 0) - CHUTE.from / CHUTE.fall - time;
+    swap(false);
+    yard.visible = body.visible = plume.mesh.visible = false;
+    descent = createDescent();
+    descent.group.position.set(0, CHUTE.from, 0);
+    battle.scene.add(descent.group);
+    phase = 'splash';
+    splashed = 0;
+    Object.assign(user, { yaw: 0, pitch: 0, zoom: 1 });
+    launcher.onCall('Parachutes out', true);
+  };
+  /** letzte Meter bis ins Wasser und danach */
+  const sink = (dt: number) => {
+    const { position: at } = descent!.group;
+    const sea = waveHeight(0, 0, time);
+    if (!splashed) {
+      at.y -= CHUTE.fall * dt;
+      if (at.y <= sea + 1.4) {
+        splashed = 1e-3;
+        lowFx.splash(p.set(0, sea, 0), 8);
+        noise('blast', 4);
+        launcher.onCall('Splashdown', true);
+        finish(6.5);
+      }
+    } else {
+      splashed += dt;
+      at.y += (sea + 0.5 - at.y) * (1 - Math.exp(-dt * 3));
+    }
+    descent!.update(time, ease(splashed / 4.5));
+  };
+
   const launcher: Launcher = {
     get scene() { return scene(); },
     camera, readout,
@@ -557,21 +653,26 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
       else Object.assign(film, { exposure: env.weather.exposure, color: env.weather.color, bloom: 0.22 });
       return film;
     },
-    begin(plan, mood) {
+    begin(plan, mood, from = siteById('cape')) {
       launcher.leave();
       const craft = vehicleOf(plan);
       const top0 = payloadOf(plan);
-      if (!craft || !top0 || !isSat(top0.id)) return false;
+      if (!craft || !top0) return false;
       battle.stage.light(mood);
       design = plan;
-      load = top0.id;
+      load = top0.id as LoadId;
+      place = from;
+      course = courseOf(top0, place);
+      goal = goalOf(top0, place);
+      hit = null;
+      splashed = 0;
       v = craft;
-      a = onPad(craft, PAD_LATITUDE);
+      a = onPad(craft, spinOf(place, course));
       full = lengthOf(plan) * SCALE;
       // Startplatz so drehen, dass die Sonne von links hinten kommt
       const { sunDirection: sun } = env;
       facing = Math.atan2(sun.x, sun.z) + 1.12;
-      site.rotation.y = facing;
+      yard.rotation.y = facing;
       const joints: number[] = [];
       let z = 0;
       const total = lengthOf(plan);
@@ -580,9 +681,10 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
         z += part.length;
         if (i === 0 || partById(s.id)!.kind === 'split') joints.push(PAD_TOP + (total - z) * SCALE - 1);
       });
-      pad = createPad(full, joints);
-      site.add(pad.group);
-      battle.scene.add(site);
+      pad = createPad(full, joints, place.id);
+      yard.add(pad.group);
+      yard.visible = true;
+      battle.scene.add(yard);
       rocket = createMissile(plan);
       body.add(rocket.group);
       body.visible = true;
@@ -599,7 +701,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
       top = peak = freedAt = over = steer = held = away = shake = calm = sure = 0;
       const chain = stagesOf(plan);
       Object.assign(readout, {
-        target: top0.orbit! * 1000, canAuto: auto, track: [], ahead: [], cloud: 0, rate: 1, falls: true,
+        goal, area: goal.range ? place.test.name : '', aim: goal.range ? groundOf(place, course, goal.range + a.spin * FLIGHT(goal.range), FLIGHT(goal.range)) : null, canAuto: auto, track: [], ahead: [], cloud: 0, rate: 1, falls: true,
         stages: chain.map(({ from, to }): StageLight => ({ name: partById(plan.slice(from, to + 1).find((s) => partById(s.id)!.kind === 'engine')!.id)!.name, left: 1, side: null, seconds: 0, state: 'wait' })).reverse()
       });
       camera.fov = 38;
@@ -627,14 +729,19 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
         return;
       }
       if (phase === 'orbit') {
-        if (!sat || a.burning) return;
+        if ((!sat && !goal.range) || a.burning) return;
+        if (goal.range) {
+          hit = offBy();
+          release();
+        }
         phase = 'freed';
         freedAt = time;
         body.updateMatrixWorld(true);
-        scene().attach(sat.group);
+        scene().attach(sat!.group);
         noise('release');
-        launcher.onCall('Satellite free', true);
-        finish(6.5);
+        launcher.onCall(goal.range ? 'Capsule free' : 'Satellite free', true);
+        // die Kapsel fliegt noch bis ins Meer
+        if (!goal.range || hit === null) finish(6.5);
         return;
       }
       if (phase !== 'climb') return;
@@ -710,6 +817,11 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
       if (!a || !v) return;
       if (phase === 'pad' || phase === 'count' || a.held) return launcher.onEnd({ ...flown(), top: 0 }, orbitOf(a));
       if (over) { over = 0.01; return; }
+      if (phase === 'splash' || (phase === 'freed' && descends())) {
+        if (phase === 'freed') ditch();
+        else finish(0.01);
+        return;
+      }
       if (a.end || phase === 'freed') return;
       if (phase === 'orbit') return finish(0.01);
       a.end = 'broke';
@@ -721,6 +833,32 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
       time += dt;
       sure = sure && time - sure > 1.6 ? 0 : sure;
       calm = Math.max(0, calm - dt);
+      if (phase === 'freed' && descends()) {
+        // Überblendung: hell wie die Glut beim Eintauchen
+        readout.cloud = ease((time - freedAt - 4.4) / 1.1);
+        if (time - freedAt > 5.7) ditch();
+      }
+      if (descent) {
+        readout.cloud = Math.max(0, readout.cloud - dt * 0.9);
+        readout.rate = 1;
+        sink(dt);
+        placeCamera(dt);
+        env.focusShadow(q.set(0, 10, 0), 40);
+        env.update(time, dt, camera);
+        lowFx.update(time, dt, camera);
+        report();
+        if (over > 0) {
+          over -= dt;
+          if (over <= 0) {
+            over = -1;
+            const result = flown();
+            phase = 'over';
+            report();
+            launcher.onEnd(result, orbitOf(a));
+          }
+        }
+        return;
+      }
       const flying = phase === 'climb' || phase === 'orbit' || phase === 'freed';
 
       // Bedienung
@@ -746,7 +884,8 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
       } else if (flying && !a.end) {
         const h = altitude(a);
         const rest = !a.burning;
-        const lazy = calm > 0 || a.t < 24 ? 1 : rest ? (phase === 'climb' && h > 90_000 ? 6 : 1) : h > 130_000 ? 5 : 3;
+        const close = goal.range > 0 && !rest && (impactOf(a)?.angle ?? 9) > goal.range * 0.45;
+        const lazy = calm > 0 || a.t < 24 || close ? 1 : rest ? (phase === 'climb' && h > 90_000 ? 6 : 1) : h > 130_000 ? 5 : 3;
         const rate = phase === 'freed' ? 1 : pace === 'auto' ? lazy : a.burning ? Math.min(5, pace) : pace;
         readout.rate = rate;
         const span = dt * rate;
@@ -760,12 +899,12 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
       const h = altitude(a);
       if (!high && h > DECK) swap(true);
       else if (high && h < DECK - 150) swap(false);
-      readout.cloud = a.end && !high ? 0 : ease((h - 1850) / 450) * (1 - ease((h - 2550) / 700));
+      if (!(phase === 'freed' && descends())) readout.cloud = a.end && !high ? 0 : ease((h - 1850) / 450) * (1 - ease((h - 2550) / 700));
 
       const fast = Math.min(260, airspeed(a).speed) * (1 - ease((h - 45_000) / 40_000));
       if (high) {
         const dir = airspeed(a);
-        const up = Math.atan2(climb(a).up, climb(a).along - SPIN * Math.cos(PAD_LATITUDE));
+        const up = Math.atan2(climb(a).up, climb(a).along - a.spin * EARTH);
         if (dir.speed > 1 && !a.end) float.addScaledVector(p.set(Math.cos(up), Math.sin(up), 0), fast * dt);
       }
       pose();
@@ -828,15 +967,15 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
       if (high) {
         const angle = Math.atan2(a.x, a.y);
         const range = ((angle - a.spin * a.t) * EARTH) / 1000;
-        const place = heights!;
-        place.sun.copy(env.sunDirection).applyAxisAngle(Y, -facing);
+        const world = heights!;
+        world.sun.copy(env.sunDirection).applyAxisAngle(Y, -facing);
         // hoch über dem Dunst steht sie freier: flacher Morgen wird etwas heller
-        place.sun.y = Math.max(place.sun.y, 0.34);
-        place.sun.normalize();
-        place.over(PAD_LONGITUDE - EARTH_TURN * a.t, PAD_LATITUDE, angle);
-        place.update(range, h / 1000, q.copy(camera.position).sub(at), camera, time);
+        world.sun.y = Math.max(world.sun.y, 0.34);
+        world.sun.normalize();
+        world.over(frameOf(place, course, angle, a.t));
+        world.update(range, h / 1000, q.copy(camera.position).sub(at), camera, time);
         const thinAir = Math.min(1, h / 40_000);
-        highFx!.setLight(place.sun, SUN.setRGB(1.5, 1.42, 1.3), SKY.setRGB(0.5, 0.6, 0.74).multiplyScalar(1 - 0.75 * thinAir), LOW.setRGB(0.42, 0.45, 0.48));
+        highFx!.setLight(world.sun, SUN.setRGB(1.5, 1.42, 1.3), SKY.setRGB(0.5, 0.6, 0.74).multiplyScalar(1 - 0.75 * thinAir), LOW.setRGB(0.42, 0.45, 0.48));
         highFx!.update(time, dt, camera);
       } else {
         env.focusShadow(h < 900 ? q.set(0, 24, 0) : at, h < 900 ? 95 : 60);
@@ -890,6 +1029,8 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
   };
   return launcher;
 }
+/** übliche Flugzeit bis zum Einschlag in s, für das Kreuz auf der Karte */
+const FLIGHT = (range: number): number => 330 + (range / throwFor(range).speed) * EARTH * 1.18;
 const TURN = new Quaternion();
 const SUN = new Color();
 const SKY = new Color();

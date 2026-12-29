@@ -2,7 +2,7 @@
 import type { Launcher, LaunchReadout } from '../game/launch.ts';
 import type { Orbit } from '../core/ascent.ts';
 import { partById } from '../core/parts.ts';
-import { SERVICE, type Launch, type Sat, type SpaceFirst } from '../core/satellites.ts';
+import { BULLSEYE, IN_AREA, SERVICE, type Launch, type Sat, type SpaceFirst } from '../core/satellites.ts';
 import { nmi } from '../core/units.ts';
 import { drawCoasts, drawLand } from '../world/land.ts';
 import { h, icons } from './dom.ts';
@@ -30,6 +30,8 @@ const [W, H] = [340, 170];
 const comma = (n: number) => Math.round(n).toLocaleString('en-US');
 /** kleine Höhen in Fuss, grosse in Seemeilen */
 const tall = (m: number): string => (m < 18_000 ? `${comma(Math.round((m * 3.28084) / 100) * 100)} ft` : `${comma(nmi(m / 1000))} nmi`);
+/** Seemeilen neben dem Ziel */
+const aside = (m: number): string => `${comma(nmi(Math.abs(m) / 1000))} nmi ${m < 0 ? 'short' : 'long'}`;
 const orbital = (m: number): string => (m === Infinity ? 'escape' : m < 0 ? '–' : tall(m));
 
 export function createLaunchHud(launcher: Launcher, hooks: { quit(): void }): LaunchHud {
@@ -40,9 +42,10 @@ export function createLaunchHud(launcher: Launcher, hooks: { quit(): void }): La
   const log = h('ol.calls');
   const map = h('canvas.plot', { width: W * 2, height: H * 2, 'aria-label': 'Ground track' });
   const cells = Object.fromEntries((['height', 'speed', 'apo', 'peri'] as const).map((k) => [k, h('b')])) as Record<'height' | 'speed' | 'apo' | 'peri', HTMLElement>;
-  const cell = (name: string, b: HTMLElement) => h('div', null, h('small', null, name), b);
+  const cell = (name: string | HTMLElement, b: HTMLElement) => h('div', null, typeof name === 'string' ? h('small', null, name) : name, b);
+  const last = h('small', null, 'Perigee');
   const goalText = h('small.aimed');
-  const numbers = h('div.numbers', null, cell('Altitude', cells.height), cell('Speed', cells.speed), cell('Apogee', cells.apo), cell('Perigee', cells.peri), goalText);
+  const numbers = h('div.numbers', null, cell('Altitude', cells.height), cell('Speed', cells.speed), cell('Apogee', cells.apo), cell(last, cells.peri), goalText);
 
   // Kurszeiger: Bogen von senkrecht (oben) bis unter den Horizont (rechts)
   const dial = h('div.dial');
@@ -138,6 +141,14 @@ export function createLaunchHud(launcher: Launcher, hooks: { quit(): void }): La
       if (cross) { g.moveTo(x - 7, y - 7); g.lineTo(x + 7, y + 7); g.moveTo(x + 7, y - 7); g.lineTo(x - 7, y + 7); } else g.arc(x, y, 8, 0, 7);
       g.stroke();
     };
+    if (r.aim) {
+      mark(r.aim, '#dfe8ec', false);
+      const [x, y] = [((r.aim[0] + 180) / 360) * W * 2, ((90 - r.aim[1]) / 180) * H * 2];
+      g.fillStyle = '#dfe8ec';
+      g.beginPath();
+      g.arc(x, y, 2.4, 0, 7);
+      g.fill();
+    }
     if (r.falls && r.ahead.length > 3) mark(r.ahead.at(-1), '#d5a24a', true);
     mark(r.track.at(-1), '#ffffff', false);
   };
@@ -158,6 +169,7 @@ export function createLaunchHud(launcher: Launcher, hooks: { quit(): void }): La
     begin(name) {
       root.hidden = false;
       root.dataset.phase = 'pad';
+      root.removeAttribute('data-down');
       sheet.className = 'sheet';
       sheet.replaceChildren();
       banner.className = 'banner';
@@ -166,7 +178,8 @@ export function createLaunchHud(launcher: Launcher, hooks: { quit(): void }): La
       craft.textContent = name;
       hint.hidden = false;
       autoButton.hidden = !r.canAuto;
-      goalText.textContent = `Goal ${nmi(r.target / 1000)} × ${nmi(r.target / 1000)} nmi`;
+      goalText.textContent = r.goal.range ? `Goal ${r.area}, ${comma(nmi((r.goal.range * 6371)))} nmi out` : `Goal ${comma(nmi(r.goal.low / 1000))} × ${comma(nmi(r.goal.far / 1000))} nmi`;
+      last.textContent = r.goal.range ? 'Lands' : 'Perigee';
       rows = r.stages.map((s, i) => {
         const main = h('b');
         const side = h('b');
@@ -180,14 +193,16 @@ export function createLaunchHud(launcher: Launcher, hooks: { quit(): void }): La
     frame() {
       const now = performance.now();
       root.dataset.phase = r.phase;
+      root.toggleAttribute('data-down', r.phase === 'splash' || (r.phase === 'over' && r.miss !== null));
       cloud.style.opacity = r.cloud.toFixed(3);
       set(clock, stamp(r.t));
       set(cells.height, tall(r.height));
       set(cells.speed, `${comma(Math.round((r.speed * 3.28084) / 10) * 10)} ft/s`);
       set(cells.apo, orbital(r.apo));
-      set(cells.peri, orbital(r.peri));
-      cells.apo.toggleAttribute('data-on', r.apo >= r.target * 0.95);
-      cells.peri.toggleAttribute('data-on', r.peri >= 140_000);
+      if (r.goal.range) set(cells.peri, r.height < 2000 && r.phase !== 'splash' ? '–' : r.miss === null ? 'orbit' : aside(r.miss));
+      else set(cells.peri, orbital(r.peri));
+      cells.apo.toggleAttribute('data-on', !r.goal.range && r.apo >= r.goal.far * 0.95);
+      cells.peri.toggleAttribute('data-on', r.goal.range ? r.miss !== null && Math.abs(r.miss) <= IN_AREA * 1000 : r.peri >= 140_000);
       turn(needles.nose, r.pitch);
       turn(needles.want, r.want);
       turn(needles.path, r.path);
@@ -212,7 +227,7 @@ export function createLaunchHud(launcher: Launcher, hooks: { quit(): void }): La
         row.side.style.width = `${(s.side ?? 0) * 100}%`;
         set(row.time, s.state === 'gone' ? 'dropped' : `${Math.ceil(s.seconds)} s`);
       });
-      set(quit, r.phase === 'pad' || r.phase === 'count' ? 'Scrub' : r.phase === 'freed' ? 'Done' : 'End flight');
+      set(quit, r.phase === 'pad' || r.phase === 'count' ? 'Scrub' : r.phase === 'freed' || r.phase === 'splash' ? 'Done' : 'End flight');
       hint.hidden = r.t > 14 || r.phase === 'over';
       if (now - lastMap > 400) {
         lastMap = now;
@@ -241,11 +256,13 @@ export function createLaunchHud(launcher: Launcher, hooks: { quit(): void }): La
       const name = partById(flown.id)!.name;
       const row = (a: string, b: string) => h('li', null, h('span', null, a), h('b', null, b));
       banner.className = 'banner';
-      const title = sat ? `${name} in orbit` : flown.end === 'broke' ? 'Vehicle lost' : flown.end ? 'Crashed' : flown.orbit ? `${name} in orbit` : flown.top >= 100 ? 'Reached space, no orbit' : 'Fell short';
+      const { miss } = flown;
+      const title = miss !== null ? (miss <= BULLSEYE ? 'Dead center' : miss <= IN_AREA ? 'Splashdown in the area' : 'Splashdown, wide of the area') : sat ? `${name} in orbit` : flown.end === 'broke' ? 'Vehicle lost' : flown.end ? 'Crashed' : flown.orbit ? `${name} in orbit` : flown.top >= 100 ? 'Reached space, no orbit' : 'Fell short';
       sheet.className = 'sheet on card';
       sheet.replaceChildren(
         h('h2', null, title),
         h('ul', null,
+          miss !== null && row('From the center', `${nmi(miss)} nmi`),
           sat ? row('Orbit', `${nmi(orbit.peri / 1000)} × ${nmi(orbit.apo / 1000)} nmi`) : row('Highest point', tall(flown.top * 1000)),
           sat && row('In service', `${sat.left} watch${sat.left > 1 ? 'es' : ''}${flown.orbit === 'off' ? ', off target' : ''}`),
           sat && sat.id !== 'sat-1' && row('CIC', SERVICE[sat.id].does),

@@ -8,8 +8,8 @@ export interface RocketShapes {
   body: Record<string, (b: Builder, L: number, at: Along) => void>;
   engine: Record<string, (b: Builder) => void>;
   fins: Record<'strap-1' | 'strap-2' | 'vane-1', FinPlan>;
-  /** Satelliten ohne Verkleidung, um ihre Mitte, in echten Metern */
-  sats: Record<string, (b: Builder) => void>;
+  /** Satelliten ohne Verkleidung, um ihre Mitte, in echten Metern; cells = Stufe der Solarflügel */
+  sats: Record<string, (b: Builder, cells: number) => void>;
 }
 
 /** Die Werkzeuge kommen von missiles.ts, damit sich die beiden Dateien nicht im Kreis brauchen */
@@ -64,6 +64,18 @@ export function rocketShapes(k: Tools): RocketShapes {
     studs(b, L - 0.035, 24, 0.006);
   };
 
+  /** Versuchskapsel: Spitze bei z0, k = Massstab */
+  const capsule = (b: Builder, k: number, z0: number): void => {
+    const FLAG = tone(0xb4532a, 0.1, 0.55);
+    b.turn([
+      STEEL, [0, z0], [0.03 * k, z0 + 0.004 * k], [0.045 * k, z0 + 0.02 * k], SHADE, [0.055 * k, z0 + 0.03 * k], [0.055 * k, z0 + 0.1 * k], IRON, [0.066 * k, z0 + 0.105 * k],
+      FLAG, [0.072 * k, z0 + 0.12 * k], [0.112 * k, z0 + 0.27 * k], WHITE, [0.112 * k, z0 + 0.27 * k], [0.185 * k, z0 + 0.53 * k], BLACK, [0.192 * k, z0 + 0.545 * k], [0.192 * k, z0 + 0.56 * k],
+      ...curve(6, (t) => [0.19 * k * Math.cos(t * Q), z0 + (0.56 + 0.035 * Math.sin(t * Q)) * k] as const)
+    ], 56, 0.002 * k);
+    b.around(4, Q / 2, () => b.box(0, 0.143 * k, z0 + 0.36 * k, 0.05 * k, 0.012 * k, 0.09 * k, IRON, 0.004 * k));
+    b.around(4, 0, () => b.bolt(0, 0.17 * k, z0 + 0.46 * k, 0.007 * k));
+  };
+
   const nose: RocketShapes['nose'] = {
     // schlanker Kegel auf breitem Fuss, dazu vier zurückgelegte Antennen
     'sat-1': (b) => {
@@ -99,6 +111,41 @@ export function rocketShapes(k: Tools): RocketShapes {
         b.decal('warn', a - 0.75, 0.56, 0.08, WHITE, wide);
       }
       for (const z of [0.5, 0.94]) hoop(b, SHADE, wide, z, 0.018, 0.004, 72);
+    },
+    'sat-4': (b) => {
+      fairing(b, 0.8, 0.176, 0.4, 0.13);
+      hoop(b, BLACK, 0.176, 0.56, 0.05, 0.002, 72);
+      b.decal('panel', Q + 0.7, 0.5, 0.1, WHITE, 0.176);
+      b.decal('star', Q, 0.47, 0.15, WHITE, 0.176);
+      b.decal('star', -Q, 0.47, 0.15, WHITE, 0.176);
+    },
+    'sat-5': (b) => {
+      fairing(b, 0.9, 0.225, 0.42, 0.14);
+      for (const a of [Q, -Q]) b.decal('navy', a, 0.6, 0.3, WHITE, 0.225);
+      patch(b, -0.35, 0.35, 0.52, 0.72, BLACK, 0.225);
+      patch(b, Math.PI - 0.35, Math.PI + 0.35, 0.52, 0.72, BLACK, 0.225);
+    },
+    'sat-6': (b) => {
+      const wide = 0.262;
+      fairing(b, 1.2, wide, 0.46, 0.17);
+      quarters(b, 0.86, 1.0, 0, wide);
+      quarters(b, 0.72, 0.86, 1, wide);
+      for (const a of [Q, -Q]) b.decal('navy', a, 0.6, 0.36, WHITE, wide);
+      hoop(b, SHADE, wide, 0.5, 0.018, 0.004, 72);
+    },
+    'sat-7': (b) => {
+      const wide = 0.232;
+      fairing(b, 0.96, wide, 0.42, 0.14);
+      for (const z of [0.52, 0.56]) hoop(b, BLACK, wide, z, 0.018, 0.002, 72);
+      for (const a of [Q, -Q]) b.decal('star', a, 0.68, 0.18, WHITE, wide);
+      b.decal('warn', Q - 0.75, 0.7, 0.08, WHITE, wide);
+    },
+    // stumpfe Kapsel, Hitzeschild unten, auf einem kurzen Ring
+    'cap-1': (b) => {
+      capsule(b, 1, 0);
+      b.turn([IRON, [0.17, 0.585], [R + 0.004, 0.6], [R + 0.004, 0.625], WHITE, [R, 0.63], [R, 0.78], ...jointOut(0.8)], 72, 0.003);
+      quarters(b, 0.64, 0.76, 0);
+      studs(b, 0.612, 20, 0.006);
     }
   };
 
@@ -253,9 +300,23 @@ export function rocketShapes(k: Tools): RocketShapes {
       b.box(x - w / 2 + ((i + 0.5) * w) / n, y + s * 0.016, z - h / 2 + ((j + 0.5) * h) / m, w / n - 0.03, 0.006, h / m - 0.03, CELL, 0.002);
     }
   };
+  /** zwei Flügel mit Solarzellen links und rechts: ab Abstand from, je lang × breit */
+  const wings = (b: Builder, from: number, z: number, long: number, wide: number): void => {
+    for (const s of [-1, 1]) {
+      rod(b, STEEL, [s * (from - 0.25), 0, z], [s * (from + 0.1), 0, z], 0.035);
+      panelOf(b, s * (from + 0.1 + long / 2), 0, z, long, wide);
+    }
+  };
+  /** Schüssel, die nach oben (+Y) schaut */
+  const dish = (b: Builder, y: number, z: number, r: number, tilt = 0): void => b.at(new Matrix4().makeRotationX(-Q + tilt).setPosition(0, y, z), () => {
+    b.turn([SHADE, [0.05, 0], [0.05, -0.25], WHITE, ...curve(10, (t) => [r * t, -0.25 - r * 0.36 * t * t] as const), SHADE, ...curve(10, (t) => [r * (1 - t), -0.262 - r * 0.36 * (1 - t) ** 2] as const)], 40, 0);
+    b.around(3, 0, () => rod(b, STEEL, [0, r * 0.8, -0.25 - r * 0.24], [0, 0.04, -0.25 - r * 0.95], 0.015));
+    b.turn([IRON, [0, -0.25 - r * 1.04], [0.07, -0.25 - r * 1.0], [0.07, -0.25 - r * 0.9], [0, -0.25 - r * 0.88]], 16, 0.004);
+  });
   const sats: RocketShapes['sats'] = {
     // blanke Kugel mit vier Antennen
-    'sat-1': (b) => {
+    'sat-1': (b, cells) => {
+      if (cells) wings(b, 0.6, 0, 0.5 * cells, 0.5);
       b.turn([BARE, ...curve(20, (t) => [0.42 * Math.sin(t * Math.PI), -0.42 * Math.cos(t * Math.PI)] as const)], 56, 0);
       hoop(b, IRON, 0.42, 0, 0.03, 0.02, 56);
       b.around(20, 0, () => b.bolt(0, 0.44, 0, 0.012));
@@ -263,7 +324,8 @@ export function rocketShapes(k: Tools): RocketShapes {
       b.around(6, 0, () => b.at(new Matrix4().makeRotationX(-0.55), () => b.box(0, 0.418, 0, 0.16, 0.02, 0.16, CELL, 0.004)));
     },
     // Trommel mit Solarzellen rundherum, unten die Kameras
-    'sat-2': (b) => {
+    'sat-2': (b, cells) => {
+      if (cells) wings(b, 1.15, 0, 0.9 * cells, 0.9);
       b.turn([IRON, [0, -0.55], [0.9, -0.55], [0.95, -0.5], [0.95, -0.46], CELL, [0.95, -0.46], [0.95, 0.4], IRON, [0.95, 0.4], [0.95, 0.46], [0.88, 0.52], FOIL, [0.88, 0.52], [0, 0.55]], 18, 0.006);
       b.around(18, Math.PI / 18, () => { for (let i = 0; i < 4; i++) b.box(0, 0.942, -0.36 + i * 0.21, 0.29, 0.01, 0.185, CELL, 0.003); });
       for (const x of [-0.36, 0.36]) b.at(new Matrix4().makeTranslation(x, 0, 0.55), () => {
@@ -273,16 +335,62 @@ export function rocketShapes(k: Tools): RocketShapes {
       rod(b, STEEL, [0, 0, -0.55], [0, 0, -1.15], 0.03);
     },
     // lange Röhre mit Teleskop, Filmkapsel und zwei Flügeln
-    'sat-3': (b) => {
+    'sat-3': (b, cells) => {
       b.turn([BLACK, [0, -2.1], [0.62, -2.1], WHITE, [0.7, -2.02], [0.7, -0.6], FOIL, [0.74, -0.58], [0.74, 0.7], WHITE, [0.7, 0.72], [0.7, 1.3], BLACK, [0.78, 1.32], [0.78, 2.1], [0.72, 2.1], VOID, [0.7, 2.0], [0.7, 1.5], GLASS, [0.66, 1.42], [0, 1.36]], 48, 0.012);
       // Filmkapsel vorn
       b.turn([FOIL, [0, -2.72], ...curve(8, (t) => [0.46 * Math.sin(t * Q), -2.66 + 0.3 * (1 - Math.cos(t * Q))] as const), IRON, [0.5, -2.3], [0.5, -2.12], [0, -2.1]], 36, 0.008);
       for (const s of [-1, 1]) {
         rod(b, STEEL, [s * 0.7, 0, 0], [s * 1.25, 0, 0], 0.06);
-        for (let i = 0; i < 2; i++) panelOf(b, s * (2.05 + i * 1.68), 0, 0, 1.6, 1.5);
+        for (let i = 0; i < 2 + cells; i++) panelOf(b, s * (2.05 + i * 1.68), 0, 0, 1.6, 1.5);
       }
       b.at(new Matrix4().makeRotationX(-Q).setPosition(0, 0.72, -1.2), () => b.turn([SHADE, [0.04, 0], [0.04, -0.3], WHITE, ...curve(8, (t) => [0.42 * t, -0.3 - 0.16 * t * t] as const), SHADE, ...curve(8, (t) => [0.42 * (1 - t), -0.31 - 0.16 * (1 - t) ** 2] as const)], 32, 0));
-    }
+    },
+    // Achteck mit vier Flügeln wie ein Windrad und einem langen Ausleger
+    'sat-4': (b, cells) => {
+      b.turn([IRON, [0, -0.34], [0.5, -0.34], CELL, [0.54, -0.32], [0.54, 0.3], IRON, [0.54, 0.32], FOIL, [0.5, 0.34], [0, 0.34]], 8, 0.006);
+      const long = 1.6 + cells * 0.7;
+      b.around(4, 0, () => b.at(new Matrix4().makeRotationZ(Q), () => {
+        rod(b, STEEL, [0.5, 0, 0], [0.8, 0, 0], 0.03);
+        panelOf(b, 0.8 + long / 2, 0, 0, long, 0.5);
+      }));
+      rod(b, STEEL, [0, 0, -0.34], [0, 0, -2.6], 0.022);
+      b.turn([BARE, [0, -2.78], [0.09, -2.74], [0.09, -2.6], [0, -2.56]], 20, 0.006);
+      b.around(4, Q / 2, () => rod(b, STEEL, [0, 0.4, 0.34], [0, 0.62, 0.62], 0.014));
+    },
+    // Trommel voller Solarzellen, oben die grosse Schüssel zur Flotte
+    'sat-5': (b, cells) => {
+      if (cells) wings(b, 1.05, 0.1, 1.1 * cells, 0.9);
+      b.turn([IRON, [0, -0.75], [0.8, -0.75], CELL, [0.84, -0.72], [0.84, 0.7], IRON, [0.84, 0.74], FOIL, [0.78, 0.78], [0, 0.8]], 20, 0.006);
+      b.around(20, Math.PI / 20, () => { for (let i = 0; i < 6; i++) b.box(0, 0.832, -0.6 + i * 0.235, 0.235, 0.01, 0.21, CELL, 0.003); });
+      hoop(b, FOIL, 0.84, 0, 0.09, 0.012, 40);
+      b.at(new Matrix4().makeTranslation(0, 0, -0.75), () => b.at(new Matrix4().makeRotationX(Q), () => dish(b, 0, 0, 0.78, 0.35)));
+      for (const x of [-0.42, 0.42]) b.at(new Matrix4().makeTranslation(x, 0, 0.78), () => b.turn([SHADE, [0.05, 0], [0.06, 0.1], [0.17, 0.42], VOID, [0.155, 0.42], [0.04, 0.12], [0, 0.12]], 24, 0.004));
+    },
+    // Teleskop unter einer schrägen Blende, vier Flügel im Kreuz
+    'sat-6': (b, cells) => {
+      b.turn([IRON, [0, -1.1], [0.78, -1.1], CELL, [0.82, -1.06], [0.82, 0.3], IRON, [0.82, 0.34], WHITE, [0.6, 0.42], [0.6, 1.0], BLACK, [0.66, 1.02], [0.72, 1.9], VOID, [0.68, 1.9], [0.56, 1.1], GLASS, [0.5, 1.02], [0, 0.94]], 40, 0.01);
+      b.around(16, Math.PI / 16, () => { for (let i = 0; i < 5; i++) b.box(0, 0.814, -0.92 + i * 0.255, 0.29, 0.01, 0.23, CELL, 0.003); });
+      const long = 1.7 + cells * 0.8;
+      b.around(4, Q / 2, () => b.at(new Matrix4().makeRotationZ(Q), () => {
+        rod(b, STEEL, [0.78, 0, -0.5], [1.05, 0, -0.5], 0.04);
+        panelOf(b, 1.05 + long / 2, 0, -0.5, long, 0.95);
+      }));
+      dish(b, 0.72, 0.66, 0.36);
+    },
+    // Kasten voller Antennen: Spiralen vorn, lange Peitschen rundherum
+    'sat-7': (b, cells) => {
+      b.box(0, 0, 0, 1.5, 1.0, 1.9, FOIL, 0.03);
+      b.box(0, 0, -0.98, 1.3, 0.84, 0.08, IRON, 0.02);
+      wings(b, 0.98, 0.1, 1.5 + cells * 0.9, 1.1);
+      for (const x of [-0.42, 0, 0.42]) for (const y of [-0.25, 0.25]) b.at(new Matrix4().makeTranslation(x, y, 0.95), () => {
+        b.turn([SHADE, [0.15, 0], [0.15, 0.03], WHITE, [0.09, 0.05], [0.02, 0.5], [0, 0.5]], 20, 0.003);
+        for (const z of [0.14, 0.24, 0.34]) hoop(b, IRON, 0.085 - (z - 0.05) * 0.16, z, 0.014, 0.008, 20);
+      });
+      for (const s of [-1, 1]) for (const e of [-1, 1]) rod(b, STEEL, [s * 0.7, 0.46, e * 0.8], [s * 1.7, 1.7, e * 1.9], 0.016);
+      dish(b, 0.5, -0.35, 0.44);
+    },
+    // Hitzeschild voraus, damit sie so fällt, wie sie soll
+    'cap-1': (b) => capsule(b, 10, -3)
   };
   return { nose, body, engine, fins, sats };
 }

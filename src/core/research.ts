@@ -108,10 +108,15 @@ export const TECHS: readonly Tech[] = [
   t('r0', 1957, 'Space Program', 26, 's0', 'A small rocket, a small satellite and a pad by the sea.', { parts: ['sat-1', 'tank-1', 'bell-1', 'bell-4', 'ring-1'] }),
   t('r1', 1958, 'Solid Strap-Ons', 24, 'r0', 'Extra push for the first two minutes.', { parts: ['strap-1', 'vane-1'] }),
   t('r2', 1960, 'Weather Satellite', 34, 'r1', 'Sees the storm before the fleet does.', { parts: ['sat-2'] }),
+  t('r9', 1959, 'Ocean Test Range', 24, 'r0', 'Shoot across the ocean, land in the empty sea.', { parts: ['cap-1'] }),
   t('r3', 1962, 'Ascent Autopilot', 30, 'r0 b1', 'Four gyros and a tape. It flies better than you.', { parts: ['comp-1'] }),
+  t('ra', 1962, 'Ferret Satellite', 36, 'r2', 'Listens to every radar on the coast.', { parts: ['sat-7'] }),
   t('r4', 1964, 'Engine Cluster', 40, 'r1', 'Four chambers fed by one pump.', { parts: ['bell-2', 'tank-2'] }),
+  t('rb', 1964, 'Navigation Satellite', 40, 'r2', 'A lighthouse for missiles.', { parts: ['sat-4'] }),
   t('r5', 1965, 'Spy Satellite', 52, 'r4 r2', 'A camera the size of a bus.', { parts: ['sat-3'] }),
+  t('rc', 1966, 'Relay Satellite', 46, 'rb r4', 'Climbs very high and stays in view for hours.', { parts: ['sat-5'] }),
   t('r6', 1968, 'Hydrogen Stage', 58, 'r4', 'The lightest fuel there is, colder than anything on earth.', { parts: ['bell-5'] }),
+  t('rd', 1970, 'Early Warning', 60, 'rc r6', 'Sees a launch the moment it happens.', { parts: ['sat-6'] }),
   t('r7', 1973, 'Heavy Launcher', 64, 'r6', 'Thin steel tanks and very large solids.', { parts: ['tank-3', 'strap-2'] }),
   t('r8', 2010, 'Nine-Engine Stage', 120, 'r7', 'Many small engines, built on a line.', { parts: ['bell-3'] })
 ];

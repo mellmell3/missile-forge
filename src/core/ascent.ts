@@ -51,8 +51,27 @@ export const altitude = (a: Pick<Ascent, 'x' | 'y'>): number => Math.hypot(a.x, 
 /** Luftdichte in kg/m³ */
 export const air = (h: number): number => (h > 140_000 ? 0 : 1.225 * Math.exp(-h / (h < 11_000 ? 8_900 - h * 0.09 : 7_300)));
 
-export function onPad(v: Vehicle, inclination: number): Ascent {
-  const spin = (SPIN / EARTH) * Math.cos(inclination);
+/** Wohin es gehen soll */
+export interface Goal {
+  /** Höhe, in der die Rakete flach wird und beschleunigt, in m */
+  low: number;
+  /** höchster Punkt der Bahn; gleich low = Kreis */
+  far: number;
+  /** Testflug ohne Umlaufbahn: Weite über Grund als Winkel in rad, sonst 0 */
+  range: number;
+}
+export const circle = (height: number): Goal => ({ low: height, far: height, range: 0 });
+/** Tempo in Höhe low, damit die Bahn bis far reicht */
+export const speedFor = (low: number, far: number): number => Math.sqrt(2 * MU * (1 / (EARTH + low) - 1 / (2 * EARTH + low + far)));
+/** Sparsamster Wurf über den Winkel range: Tempo und Steigwinkel beim Brennschluss */
+export const throwFor = (range: number): { speed: number; angle: number } => {
+  const s = Math.sin(range / 2);
+  return { speed: Math.sqrt((MU / EARTH) * ((2 * s) / (1 + s))), angle: (Math.PI - range) / 4 };
+};
+
+/** spin = Tempo der Erddrehung in Flugrichtung, m/s */
+export function onPad(v: Vehicle, ground: number): Ascent {
+  const spin = ground / EARTH;
   return {
     t: 0, x: 0, y: EARTH, vx: spin * EARTH, vy: 0, pitch: Math.PI / 2, spin, stage: 0, fuel: v.stages.map((s) => s.fuel), side: v.stages[0]!.side?.fuel ?? 0,
     strapped: !!v.stages[0]!.side, held: true, throttle: 1, burning: false, coast: 0, q: 0, maxQ: 0, slip: 0, g: 0, end: null
@@ -117,6 +136,27 @@ export function orbitOf(a: Pick<Ascent, 'x' | 'y' | 'vx' | 'vy'>): Orbit {
   if (energy >= 0) return { apo: Infinity, peri, ecc, period: Infinity };
   const half = -MU / (2 * energy);
   return { apo: half * (1 + ecc) - EARTH, peri, ecc, period: 2 * Math.PI * Math.sqrt(half ** 3 / MU) };
+}
+/** Wo sie ohne weiteren Schub ins Meer fällt: Winkel über Grund ab Startplatz und Sekunden bis dahin. null = gar nicht */
+export function impactOf(a: Ascent): { angle: number; time: number } | null {
+  const r = Math.hypot(a.x, a.y);
+  const h = a.vx * a.y - a.vy * a.x;
+  const energy = (a.vx ** 2 + a.vy ** 2) / 2 - MU / r;
+  if (h <= 0 || energy >= 0) return null;
+  const half = -MU / (2 * energy);
+  const p = (h * h) / MU;
+  const ecc = Math.sqrt(Math.max(0, 1 - p / half));
+  if (half * (1 - ecc) >= EARTH || ecc < 1e-6) return null;
+  const at = (radius: number) => Math.acos(Math.min(1, Math.max(-1, (p / radius - 1) / ecc)));
+  const now = at(Math.max(r, EARTH)) * (a.vx * a.x + a.vy * a.y >= 0 ? 1 : -1);
+  const end = 2 * Math.PI - at(EARTH);
+  const mean = (nu: number) => {
+    const e = 2 * Math.atan2(Math.sqrt(1 - ecc) * Math.sin(nu / 2), Math.sqrt(1 + ecc) * Math.cos(nu / 2));
+    return e - ecc * Math.sin(e);
+  };
+  const from = now < 0 ? now + 2 * Math.PI : now;
+  const time = (mean(end) - mean(from)) * Math.sqrt(half ** 3 / MU);
+  return { angle: Math.atan2(a.x, a.y) + end - from - a.spin * (a.t + time), time };
 }
 export const circular = (h: number): number => Math.sqrt(MU / (EARTH + h));
 
@@ -185,8 +225,8 @@ export function timeFor(v: Vehicle, a: Ascent, dv: number): number {
   }
   return time;
 }
-/** Vorgabe für den Kurszeiger: so steil soll die Nase jetzt stehen. target = Bahnhöhe */
-export function guide(a: Ascent, v: Vehicle, target: number): number {
+/** Vorgabe für den Kurszeiger: so steil soll die Nase jetzt stehen */
+export function guide(a: Ascent, v: Vehicle, goal: Goal): number {
   const h = altitude(a);
   const { up, along } = climb(a);
   const w = airspeed(a);
@@ -205,16 +245,30 @@ export function guide(a: Ascent, v: Vehicle, target: number): number {
   const climbing = Math.asin(Math.min(1, Math.max(0, (weight + (160 + h / 60 - up) * 0.05) / push)));
   if (h < 45_000) return safe(Math.max(steep, 0.35, climbing));
   // darüber: am Ende der Brennzeit in Zielhöhe sein und nicht mehr steigen
-  const go = Math.max(12, timeFor(v, a, Math.max(0, circular(target) - along)));
-  const want = go > 25 ? (6 * (target - h)) / go ** 2 - (4 * up) / go : -up / go;
+  let want: number;
+  if (goal.range) {
+    // Testflug: beim Brennschluss im sparsamsten Winkel steigen
+    const { speed, angle } = throwFor(goal.range);
+    const go = Math.max(6, timeFor(v, a, Math.max(0, speed * Math.cos(angle) + a.spin * EARTH - along)));
+    want = (speed * Math.sin(angle) - up) / go;
+  } else {
+    const go = Math.max(12, timeFor(v, a, Math.max(0, speedFor(goal.low, goal.far) - along)));
+    want = go > 25 ? (6 * (goal.low - h)) / go ** 2 - (4 * up) / go : -up / go;
+  }
   const lift = Math.asin(Math.min(0.8, Math.max(-0.5, (weight + want) / push)));
   const mix = Math.min(1, (h - 45_000) / 25_000);
   return safe(steep * (1 - mix) + lift * mix);
 }
-/** Zeit zum Abschalten: die Bahn ist überall hoch genug */
-export function arrived(a: Ascent, target: number): boolean {
+/** Zeit zum Abschalten: die Bahn ist überall hoch genug, oder der Testflug reicht bis ins Zielgebiet */
+export function arrived(a: Ascent, goal: Goal): boolean {
   if (altitude(a) < SPACE) return false;
+  if (goal.range) {
+    const hit = impactOf(a);
+    return !hit || hit.angle >= goal.range;
+  }
   const { apo, peri } = orbitOf(a);
+  const target = goal.low;
+  if (goal.far > goal.low) return peri >= LOW_ORBIT && apo >= goal.far * 0.99;
   return peri >= target * 0.97 || (peri >= LOW_ORBIT && apo >= target * 1.06);
 }
 /** tiefer bremst die Luft zu stark */
@@ -249,10 +303,10 @@ function burn(s: Stage, fuel: number, above: number, side: (Tank & { left: numbe
 }
 
 /** Bordrechner: lenkt dem Kurszeiger nach, wirft Leeres ab und schaltet in der Bahn ab */
-export function autopilot(a: Ascent, v: Vehicle, target: number): number {
+export function autopilot(a: Ascent, v: Vehicle, goal: Goal): number {
   if (!a.held && spent(a)) drop(v, a);
-  if (!a.held && a.burning && arrived(a, target)) cut(a);
-  return Math.min(1, Math.max(-1, ((guide(a, v, target) - a.pitch) / v.turn) * 2));
+  if (!a.held && a.burning && arrived(a, goal)) cut(a);
+  return Math.min(1, Math.max(-1, ((guide(a, v, goal) - a.pitch) / v.turn) * 2));
 }
 /** Das unterste Stück ist leer und kann weg */
 export const spent = (a: Ascent): boolean => (a.strapped && a.side <= 0) || (!a.strapped && a.fuel[a.stage]! <= 0 && a.stage < a.fuel.length - 1);
