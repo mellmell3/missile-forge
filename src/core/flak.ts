@@ -50,6 +50,19 @@ export const GUNS: Partial<Record<ShipId, readonly GunDef[]>> = {
     { kind: 'main', x: 52.2, y: 10.45, z: 0, barrel: 10.7, rest: 0 },
     { kind: 'point', x: 34, y: 12.4, z: 0, barrel: 2.2, rest: 0 },
     { kind: 'point', x: -34, y: 14.7, z: 0, barrel: 2.5, rest: Math.PI }
+  ],
+  cruiser: [
+    { kind: 'main', x: 70.4, y: 12.28, z: 0, barrel: 13, rest: 0 },
+    { kind: 'point', x: 48.5, y: 14, z: 3.1, barrel: 2.5, rest: 0 },
+    { kind: 'point', x: 48.5, y: 14, z: -3.1, barrel: 2.5, rest: 0 },
+    { kind: 'point', x: -48, y: 13.7, z: 3.4, barrel: 2.7, rest: Math.PI },
+    { kind: 'point', x: -48, y: 13.7, z: -3.4, barrel: 2.7, rest: Math.PI }
+  ],
+  carrier: [
+    { kind: 'point', x: 104, y: 16.2, z: 20.2, barrel: 3.1, rest: 0 },
+    { kind: 'point', x: 104, y: 16.2, z: -20.2, barrel: 3.1, rest: 0 },
+    { kind: 'point', x: -126, y: 16.2, z: 22.6, barrel: 3.1, rest: Math.PI },
+    { kind: 'point', x: -126, y: 16.2, z: -26.4, barrel: 3.1, rest: Math.PI }
   ]
 };
 

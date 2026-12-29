@@ -22,6 +22,8 @@ const PLANS: Partial<Record<ShipId, Plan>> = {
   patrol: { engine: area(-14, -5, -1, 3.6), magazine: area(9.5, 14, -1, 4.2), bridge: area(0.5, 10, 6, 12) },
   corvette: { engine: area(-24, -9, -1, 5), magazine: area(21, 28, -1, 6), bridge: area(9, 21, 9, 16) },
   frigate: { engine: area(-34, -14, -1, 6.5), magazine: area(38, 47, -1, 8), bridge: area(17, 32, 11, 20) },
+  cruiser: { engine: area(-34, -4, -1, 7), magazine: area(56, 66, -1, 9), bridge: area(24, 43, 15.5, 25) },
+  carrier: { engine: area(-62, -20, -1, 8), magazine: area(62, 86, -1, 9), bridge: area(-20, 6, 26, 40) },
   freighter: { engine: area(-22.8, 2.6, -1, 12), bridge: area(-10, 3, 15, 30) },
   raft: {}
 };
@@ -64,9 +66,15 @@ export const copyDamage = (d: Damage): Damage => ({ ...d, hits: d.hits.map((h) =
 
 const inside = (a: Area | undefined, x: number, y: number): boolean => !!a && x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1;
 
-/** Geschütz an dieser Stelle; -1 = keines. armed = false: Handelsschiffe und Boote haben keine */
-export const gunAt = (id: ShipId, x: number, y: number): number =>
-  (GUNS[id] ?? []).findIndex((g) => Math.abs(x - g.x) < 1.6 + g.barrel * 0.3 && y > g.y - 2.2);
+/** Geschütz an dieser Stelle, -1 = keines; stehen zwei nebeneinander, zählt das auf der Seite des Treffers */
+export function gunAt(id: ShipId, x: number, y: number, z = 0): number {
+  let [best, near] = [-1, Infinity];
+  for (const [i, g] of (GUNS[id] ?? []).entries()) {
+    if (Math.abs(x - g.x) >= 1.6 + g.barrel * 0.3 || y <= g.y - 2.2 || Math.abs(z - g.z) >= near) continue;
+    [best, near] = [i, Math.abs(z - g.z)];
+  }
+  return best;
+}
 
 export function zoneAt(id: ShipId, x: number, y: number): Zone {
   const plan = planOf(id);
@@ -98,7 +106,7 @@ export function record(d: Damage, id: ShipId, at: { x: number; y: number; z: num
   if (zone === 'engine') d.way = Math.min(d.way, 0.45);
   if (zone === 'bridge') d.blind = 14;
   if (zone === 'gun') {
-    const i = gunAt(id, at.x, at.y);
+    const i = gunAt(id, at.x, at.y, at.z);
     if (!d.dead.includes(i)) d.dead.push(i);
   }
   // Maschinenraum und Munition liegen tief: dort kommt auch Wasser herein

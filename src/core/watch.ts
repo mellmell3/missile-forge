@@ -46,12 +46,12 @@ const RANK: readonly Emitter[] = ['none', 'nav', 'search', 'fire', 'jam'];
 /** ab hier trifft ein Gegner unser Schiff mit Geschützen, und wie stark */
 export const ATTACK: Record<ShipId, { at: number; power: number }> = {
   dinghy: { at: 500, power: 1 }, speedboat: { at: 600, power: 1 }, trawler: { at: 500, power: 1 },
-  patrol: { at: 1000, power: 1 }, corvette: { at: 1500, power: 2 }, frigate: { at: 1900, power: 2 }, freighter: { at: 0, power: 0 }, raft: { at: 0, power: 0 }
+  patrol: { at: 1000, power: 1 }, corvette: { at: 1500, power: 2 }, frigate: { at: 1900, power: 2 }, cruiser: { at: 2300, power: 3 }, carrier: { at: 0, power: 0 }, freighter: { at: 0, power: 0 }, raft: { at: 0, power: 0 }
 };
 /** Abwehr gegen selbstlenkende Raketen: so viele holt das Schiff auf einmal herunter */
-export const POINT_DEFENSE: Record<ShipId, number> = { dinghy: 0, speedboat: 0, trawler: 0, patrol: 0, corvette: 1, frigate: 1, freighter: 0, raft: 0 };
+export const POINT_DEFENSE: Record<ShipId, number> = { dinghy: 0, speedboat: 0, trawler: 0, patrol: 0, corvette: 1, frigate: 1, cruiser: 2, carrier: 2, freighter: 0, raft: 0 };
 export type Echo = 'small' | 'medium' | 'large';
-const ECHOES: Record<ShipId, Echo> = { dinghy: 'small', speedboat: 'small', trawler: 'medium', patrol: 'medium', corvette: 'large', frigate: 'large', freighter: 'large', raft: 'large' };
+const ECHOES: Record<ShipId, Echo> = { dinghy: 'small', speedboat: 'small', trawler: 'medium', patrol: 'medium', corvette: 'large', frigate: 'large', cruiser: 'large', carrier: 'large', freighter: 'large', raft: 'large' };
 
 /** Was man von einem Schiff oder Flugzeug wissen muss */
 const typeOf = (id: CraftId): { name: string; length: number; speed: number; hp: number; reward: number } => (isPlane(id) ? PLANES[id] : shipById(id));
@@ -283,7 +283,7 @@ const TRADE: Partial<Record<ShipId, string>> = { dinghy: 'small craft', speedboa
 /** was der Hubschrauber aus der Nähe sieht */
 const LOOKS: Record<CraftId, string> = {
   attack: 'single-seat jet', bomber: 'four-engine bomber', fighter: 'twin-tail fighter', airliner: 'four-engine airliner', prop: 'single-engine light plane',
-  dinghy: 'open skiff', speedboat: 'motor boat', trawler: 'trawler', patrol: 'patrol boat', corvette: 'corvette', frigate: 'frigate', freighter: 'cargo ship', raft: 'raft' };
+  dinghy: 'open skiff', speedboat: 'motor boat', trawler: 'trawler', patrol: 'patrol boat', corvette: 'corvette', frigate: 'frigate', cruiser: 'heavy cruiser', carrier: 'aircraft carrier', freighter: 'cargo ship', raft: 'raft' };
 export const typeName = (side: Side, craft: CraftId): string => {
   const trade = side === 'neutral' && !isPlane(craft) && TRADE[craft];
   return trade ? trade[0]!.toUpperCase() + trade.slice(1) : typeOf(craft).name;

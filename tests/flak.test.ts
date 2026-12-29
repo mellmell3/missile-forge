@@ -37,8 +37,9 @@ const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
 const seeds = Array.from({ length: 30 }, (_, i) => i * 77 + 3);
 
 test('nur Kriegsschiffe haben Geschütze', () => {
-  assert.deepEqual(SHIPS.filter((s) => GUNS[s.id]).map((s) => s.id), ['patrol', 'corvette', 'frigate']);
-  for (const s of SHIPS) assert.equal(s.missiles, GUNS[s.id] ? 4 : 3, s.name);
+  assert.deepEqual(SHIPS.filter((s) => GUNS[s.id]).map((s) => s.id), ['patrol', 'corvette', 'frigate', 'cruiser', 'carrier']);
+  // grössere Schiffe brauchen mehr Raketen, bewaffnete mindestens vier
+  for (const [i, s] of SHIPS.entries()) assert.ok(s.missiles >= (GUNS[s.id] ? 4 : 3) && s.missiles >= (SHIPS[i - 1]?.missiles ?? 0), s.name);
   assert.equal(approach('trawler', 130, 0, 1).shots, 0);
 });
 

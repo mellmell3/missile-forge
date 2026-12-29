@@ -82,7 +82,8 @@ const workshop = createWorkshop(renderer);
 
 const sound = createSound(save.sound);
 /** Strichliste auf dem Rumpf: ein Schiff je versenktes, das grösste zuletzt */
-const tally = () => setTally(SHIPS.flatMap((s, i) => Array<number>(Math.min(10, save.sunk[s.id] ?? 0)).fill(i / (SHIPS.length - 1))));
+const LAST = SHIPS.at(-1)!.length;
+const tally = () => setTally(SHIPS.flatMap((s) => Array<number>(Math.min(10, save.sunk[s.id] ?? 0)).fill((s.length / LAST) ** 0.55)));
 tally();
 const persist = () => {
   tally();

@@ -25,7 +25,7 @@ test('Jede Zone liegt dort, wo sie eingezeichnet ist, und zählt nie weniger als
   }
   for (const f of Object.values(FORCE)) assert.ok(f >= 1);
   // die Mitte, auf die der Suchkopf zielt, ist kein Volltreffer
-  for (const id of ['patrol', 'corvette', 'frigate'] as const) assert.equal(zoneAt(id, 0, shipById(id).length * 0.03 + 1.5), 'hull');
+  for (const id of ['patrol', 'corvette', 'frigate', 'cruiser', 'carrier'] as const) assert.equal(zoneAt(id, 0, shipById(id).length * 0.03 + 1.5), 'hull');
   assert.equal(zoneAt('frigate', 0, 1), 'waterline');
   assert.notEqual(zoneAt('dinghy', 0, 0.2), 'waterline');
 });

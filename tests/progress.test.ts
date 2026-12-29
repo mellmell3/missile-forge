@@ -150,8 +150,11 @@ test('alle Schiffe und Wachen gehen der Reihe nach, ohne lange zu wiederholen', 
   ship(0); ship(1); duty(0); ship(2); duty(1); duty(2); ship(3); duty(3); duty(4); duty(5); ship(4);
   for (let i = 6; i < 11; i++) duty(i);
   ship(5); duty(11);
+  const before = rounds;
+  ship(6); ship(7);
   if (process.env.LOG) console.log(log.join('\n'), `\n${rounds} Einsätze`);
-  assert.ok(rounds <= 44, `${rounds} Einsätze`);
+  assert.ok(before <= 44, `${before} Einsätze`);
+  assert.ok(rounds - before <= 20, `${rounds - before} für Kreuzer und Träger`);
   // danach bleibt etwas zu erforschen, aber keine Ewigkeit
   const rest = TECHS.filter((x) => !knows(save, x)).reduce((n, x) => n + x.cost, 0) - save.science;
   const perRound = (sortieScience('frigate', 1, 1, 2) + watchScience(11, 5, 5)) / 2;

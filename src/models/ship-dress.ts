@@ -15,6 +15,8 @@ const SPOTS: Record<ShipId, { flag: V3; wide: number; gun?: V3 }> = {
   patrol: { flag: [0.9, 13.8, 0], wide: 4.2 },
   corvette: { flag: [2.4, 19.4, 0], wide: 5.8 },
   frigate: { flag: [13.2, 28, 0], wide: 7.4 },
+  cruiser: { flag: [18.2, 45, 0], wide: 8.4 },
+  carrier: { flag: [-8.9, 57, 26.4], wide: 9 },
   freighter: { flag: [-60.7, 11.6, 0], wide: 4.8 },
   raft: { flag: [0, 3, 0], wide: 1 }
 };
@@ -152,7 +154,7 @@ export function banner(id: ShipId, kind: Flag): Banner {
 /** Platz der Signallampe an der Brücke */
 const LAMP: Record<ShipId, V3> = {
   dinghy: [-0.3, 1.9, 0], speedboat: [-0.6, 3.6, 0], trawler: [-1.4, 7.6, 0], patrol: [5.5, 8.6, 0],
-  corvette: [16.5, 13.8, 0], frigate: [29, 17.5, 0], freighter: [-42, 24, 0], raft: [0, 3.5, 0]
+  corvette: [16.5, 13.8, 0], frigate: [29, 17.5, 0], cruiser: [42.9, 20, 0], carrier: [4.2, 33.4, 26.4], freighter: [-42, 24, 0], raft: [0, 3.5, 0]
 };
 export interface SignalLamp { set(on: boolean, distance: number, fov: number, gain: number): void }
 /** Morselampe: ein heller Punkt, der im Bild immer gut zu sehen ist */

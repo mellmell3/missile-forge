@@ -192,8 +192,8 @@ export function implied(owned: readonly PartId[], metals: readonly Metal[], desi
 // ───────────── Forschungspunkte ─────────────
 
 /** Erstes Versenken bringt viel, danach noch ein wenig */
-const FIRST: Record<ShipId, number> = { dinghy: 14, speedboat: 20, trawler: 28, patrol: 44, corvette: 66, frigate: 100, freighter: 0, raft: 0 };
-const AGAIN: Record<ShipId, number> = { dinghy: 4, speedboat: 6, trawler: 8, patrol: 15, corvette: 26, frigate: 42, freighter: 0, raft: 0 };
+const FIRST: Record<ShipId, number> = { dinghy: 14, speedboat: 20, trawler: 28, patrol: 44, corvette: 66, frigate: 100, cruiser: 150, carrier: 230, freighter: 0, raft: 0 };
+const AGAIN: Record<ShipId, number> = { dinghy: 4, speedboat: 6, trawler: 8, patrol: 15, corvette: 26, frigate: 42, cruiser: 60, carrier: 90, freighter: 0, raft: 0 };
 /** part = Anteil des Schadens; auch ein Fehlschuss lehrt etwas */
 export const sortieScience = (ship: ShipId, sunkBefore: number, part: number, shots: number): number =>
   part >= 1 ? (sunkBefore ? AGAIN[ship] : FIRST[ship]) : Math.round(AGAIN[ship] * 0.6 * part) + Math.min(3, shots);
