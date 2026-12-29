@@ -204,8 +204,11 @@ export function createCentral(hooks: Hooks): Central {
   };
 
   // ————— Wache einrichten —————
-  const fresh = () => {
-    watch = newWatch(DUTIES[level]!, (Math.random() * 2 ** 31) | 0, hooks.gear?.() ?? BASIC_GEAR);
+  let seed = 0;
+  /** again = dieselbe Wache nochmals aufsetzen, damit neue Ausrüstung und Satelliten gleich zählen */
+  const fresh = (again = false) => {
+    if (!again) seed = (Math.random() * 2 ** 31) | 0;
+    watch = newWatch(DUTIES[level]!, seed, hooks.gear?.() ?? BASIC_GEAR);
     chosen = null;
     time = heardLines = nextBoard = alarm = 0;
     room.ppi.clear();
@@ -484,10 +487,9 @@ export function createCentral(hooks: Hooks): Central {
     brief: goal,
     noted: (id) => room.status.text(id),
     plan() {
-      if (!watch || mode !== 'plan') {
-        level = Math.min(level, save.grades.length, DUTIES.length - 1);
-        fresh();
-      }
+      const kept = !!watch && mode === 'plan';
+      if (!kept) level = Math.min(level, save.grades.length, DUTIES.length - 1);
+      fresh(kept);
       setMode('plan');
       drawPlan();
       room.resize(innerWidth, innerHeight, free());

@@ -1,6 +1,6 @@
 /**
  * Prüft die Kommandozentrale in einem eigenen, leeren Browser: node tools/check-cic.mjs [teil…] [breite x höhe]
- * Teile: plan maus tasten hand auto spaet innocent englisch zeit
+ * Teile: plan maus tasten hand auto spaet innocent englisch zeit satellit
  */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
@@ -200,6 +200,19 @@ const tests = {
     await p.waitForSelector('.box.log');
     assert.equal(await p.textContent('.log h2'), 'Relieved of duty');
     assert.equal(await p.textContent('.log footer b'), '$0K');
+  },
+  /** geplante Wache, dann bauen und einen Satelliten starten: dieselbe Wache, aber mit seiner Hilfe */
+  async satellit() {
+    const p = await open();
+    await p.evaluate(() => { game.renderer.setAnimationLoop(null); game.build('4333'); game.rocket('sat-3 comp-1 tank-1[s-1] bell-4 ring-1 tank-2 tank-1 bell-2', 'T'); game.watch(5); });
+    const state = () => p.evaluate(() => { const w = game.central.watch; return { reply: w.reply, cast: w.waiting.map((c) => c.ship + c.act).join(), recon: w.gear.recon, strikes: w.strikes }; });
+    const before = await state();
+    await p.click('[data-build]');
+    await p.evaluate(() => { game.startLaunch(); const l = game.launcher; l.act(); const until = (phase) => { for (let i = 0; i < 12000 && l.readout.phase !== phase; i++) l.update(1 / 30); }; until('orbit'); l.act(); until('over'); });
+    await p.click('.ascent [data-primary]');
+    const after = await state();
+    assert.deepEqual([after.reply, after.cast], [before.reply, before.cast]);
+    assert.ok(after.recon >= 4 && before.recon < 4, JSON.stringify([before, after]));
   },
   /** läuft alle Ansichten durch: kein deutsches Wort, nichts abgeschnitten */
   async englisch() {
