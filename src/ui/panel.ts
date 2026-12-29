@@ -27,6 +27,7 @@ import { courseOf, figuresOf, goalOf, needFor, payloadOf, rocketMissing, rocketR
 import { circle } from '../core/ascent.ts';
 import { BONUS, isSat, SERVICE } from '../core/satellites.ts';
 import { isLand, LAND, shipById, SHIPS, type ShipDef, type TargetId } from '../core/ships.ts';
+import { createTunnelHud, type TunnelHud } from './tunnel.ts';
 import { createBuilder, degrees, type Builder, type Desk } from './builder.ts';
 import { feet, fps, knots, nmi, pounds, range, yards } from '../core/units.ts';
 import { coins, h, icons, money, typing } from './dom.ts';
@@ -37,6 +38,7 @@ const shown = (key: string, v: number): number => (key === 'speed' ? knots(v) : 
 export interface Panel {
   root: HTMLElement;
   builder: Builder;
+  tunnel: TunnelHud;
   /** jeden Frame: Teil in der Hand, Zeichen für Schwerpunkt und Druckpunkt */
   frame(): void;
   /** alles neu zeichnen (nach Kauf, Rückkehr aus dem Einsatz …) */
@@ -65,6 +67,8 @@ interface Hooks {
   /** Versuchsbau: was für die echte Rakete noch fehlt, und Bestellung */
   order(): Bill;
   build(): void;
+  /** der freie Platz hat sich geändert */
+  fitted(): void;
   /** Bauplan von aussen in die Mappe legen und öffnen; false = geht nicht */
   receive(plan: Craft & { space: boolean }): boolean;
   /** Befehle, Personalakte, Erkennungsbuch */
@@ -94,7 +98,7 @@ interface Hooks {
   leaveDuty(): void;
   steering(): void;
   sound(): void;
-  heard(kind: 'mount' | 'coins' | 'click'): void;
+  heard(kind: 'mount' | 'coins' | 'click' | 'breaker'): void;
 }
 type Piece = { readonly id: PartId } & Trim;
 
@@ -219,13 +223,15 @@ export function createPanel(hooks: Hooks): Panel {
   const snapButton = h('button.wide', { type: 'button', title: 'Snap to 5 cm steps (C)', onclick: () => builder.toggleSnap() });
   const markButton = h('button.wide', { type: 'button', title: 'Center of mass and center of pressure', onclick: () => { markers = !markers; draw(); } });
   const reportButton = h('button.wide', { type: 'button', title: 'Engineer’s report', onclick: () => toggle('report') });
-  const dock = h('div.dock', null, ringButton, snapButton, markButton, reportButton);
+  const tunnel = createTunnelHud({ workshop: hooks.workshop, heard: hooks.heard, note: (text) => note(text), changed: () => { hooks.fitted(); draw(); } });
+  const windButton = h('button.wide', { type: 'button', 'data-wind': '', title: 'Wind tunnel (W)', onclick: () => { hooks.heard('click'); tunnel.toggle(); } });
+  const dock = h('div.dock', null, ringButton, snapButton, markButton, windButton, reportButton);
   const weight = h('i.point.weight', { 'aria-hidden': 'true' });
   const air = h('i.point.air', { 'aria-hidden': 'true' });
   const pick = h('section.pick', { hidden: true, 'aria-label': 'Selected part' });
   const sheet = h('section.popup', { hidden: true });
   const toast = h('p.toast', { role: 'status', hidden: true });
-  const root = h('div.workshop', null, tags, weight, air, top, catalog, side, dock, pick, sheet, leaflet, toast);
+  const root = h('div.workshop', null, tags, weight, air, top, catalog, side, dock, pick, sheet, leaflet, tunnel.root, toast);
   let toastTimer = 0;
 
   const toggle = (which: 'report' | 'plans') => {
@@ -762,6 +768,9 @@ export function createPanel(hooks: Hooks): Panel {
     ringButton.replaceChildren(icons.ring(), h('span', null, 'Symmetry'), h('b', null, builder.ring ? `${builder.ring} ×` : 'auto'));
     snapButton.replaceChildren(icons.snap(), h('span', null, 'Snap'), h('b', null, builder.snap ? 'on' : 'off'));
     markButton.replaceChildren(icons.radar(), h('span', null, 'Balance'), h('b', null, markers ? 'on' : 'off'));
+    windButton.hidden = space;
+    windButton.setAttribute('aria-pressed', String(tunnel.on));
+    windButton.replaceChildren(icons.wind(), h('span', null, 'Wind tunnel'), h('b', null, tunnel.on ? 'on' : 'off'));
     reportButton.replaceChildren(icons.check(), h('span', null, 'Advice'), h('b', null, 'ask'));
   };
 
@@ -985,15 +994,21 @@ export function createPanel(hooks: Hooks): Panel {
   window.addEventListener('keydown', (e) => {
     if (e.key.toLowerCase() === 'v' && hooks.open() && !builder.holding && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(e)) apartButton.click();
     if (e.key.toLowerCase() === 't' && hooks.open() && !builder.holding && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(e)) fly();
+    if (!space && hooks.open() && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(e)) {
+      if (e.key.toLowerCase() === 'w' && !builder.holding) windButton.click();
+      if (e.key.toLowerCase() === 'g') tunnel.nudge();
+    }
   });
   draw();
 
   return {
     root,
     builder,
+    tunnel,
     draw,
     frame() {
       builder.frame();
+      tunnel.frame();
       const { weight: w, air: a } = hooks.workshop.marks();
       // beim Umstecken rückt alles von selbst zusammen
       if (hooks.workshop.apart === tags.hidden) draw();
@@ -1017,7 +1032,7 @@ export function createPanel(hooks: Hooks): Panel {
       const left = catalog.getBoundingClientRect().right;
       const right = side.getBoundingClientRect().left;
       const y = top.getBoundingClientRect().bottom;
-      return { x: left, y, width: Math.max(80, right - left), height: Math.max(80, dock.getBoundingClientRect().top - y) };
+      return { x: left, y, width: Math.max(80, right - left), height: Math.max(80, (tunnel.on ? tunnel.root : dock).getBoundingClientRect().top - y) };
     },
     note,
     reveal(id) {

@@ -1,0 +1,27 @@
+/* Windkanal: Schreiber mit Papier links, Widerstand rechts */
+.gale { position: absolute; right: calc(var(--right) + 10px); bottom: 74px; display: flex; background: var(--plate); border-radius: var(--cut); pointer-events: auto; }
+.gale[hidden] { display: none; }
+.recorder { width: 326px; padding: 10px; display: grid; gap: 8px; }
+.recorder canvas { display: block; width: 306px; height: 64px; border-radius: 1px; }
+.blow { display: grid; grid-template-columns: auto 1fr 118px; align-items: center; gap: 10px; font-size: 13px; color: var(--dim); }
+.blow b { font: 400 19px/1 var(--label); color: var(--text); text-align: right; white-space: nowrap; padding-top: 2px; }
+.recorder .chip { width: auto; padding-inline: 9px; background: rgb(214 226 232 / 0.07); }
+.recorder .chip[data-on] { background: var(--text); }
+.recorder > div:last-child { display: flex; gap: 6px; }
+.gale input[type='range'] { appearance: none; width: 100%; height: 22px; margin: 0; cursor: ew-resize; }
+.gale input[type='range']::-webkit-slider-runnable-track { height: 3px; background: rgb(214 226 232 / 0.24); border-radius: 2px; }
+.gale input[type='range']::-moz-range-track { height: 3px; background: rgb(214 226 232 / 0.24); border-radius: 2px; }
+.gale input[type='range']::-webkit-slider-thumb { appearance: none; width: 11px; height: 20px; margin-top: -8.5px; background: var(--text); border-radius: 2px; }
+.gale input[type='range']::-moz-range-thumb { width: 11px; height: 20px; border: 0; background: var(--text); border-radius: 2px; }
+.pulls { width: 196px; padding: 10px 14px 10px 10px; border-left: 1px solid var(--line); }
+.pulls p { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 7px; font-size: 13px; color: var(--dim); }
+.pulls p b { font: 400 22px/1 var(--label); color: var(--text); }
+.pulls ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.pulls li { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; font-size: 12.5px; line-height: 1.1; }
+.pulls li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pulls li b { font: 400 15px/1 var(--label); color: var(--dim); }
+.pulls li i { grid-column: 1 / -1; height: 2px; margin-top: 2px; background: linear-gradient(90deg, var(--text) var(--n), rgb(214 226 232 / 0.13) 0); }
+/* neben dem Datenblatt ist unten nicht für alles Platz */
+@media (max-width: 1450px) { .workshop:has(.pick:not([hidden])) .pulls { display: none; } }
+@media (max-width: 1250px) { .pulls { display: none; } .workshop:has(.gale:not([hidden])) .pick { bottom: 232px; } }
+@media (max-width: 959px) { .gale { display: none; } }

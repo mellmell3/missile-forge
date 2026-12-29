@@ -64,6 +64,8 @@ export function plumbing(design: Design, from = 0): Pipes {
 export const WEAK = 0.095;
 /** Abstand Druckpunkt zu Schwerpunkt in Durchmessern, ab dem sie sich überschlägt; Kreisel eingerechnet */
 export const FLIP = -0.35;
+/** Ein Lenkcomputer hält sie etwas länger auf Kurs. Gilt für den Flug und den Windkanal gleich */
+export const holdOf = (margin: number, smart: boolean): number => margin + (smart ? 0.9 : 0) - FLIP;
 const REF_MASS = 270;
 /** Grad je Sekunde, um die ein einseitiger Booster die Rakete herumdrückt */
 const LEVER = 1.55;
@@ -148,7 +150,7 @@ export function faultOf(design: Design, k: Known): Fault | null {
     return motor < 0 ? { cause: 'none', after: 0, section: design.length - 1, text: 'Nothing pushed. It just fell.' }
       : { cause: 'dry', after: 0, section: motor, text: `${nameOf(design[motor]!.id)} never lit. No tank feeds it.` };
   }
-  if (k.margin + (k.smart ? 0.9 : 0) < FLIP) return { cause: 'tumble', after: 0.8, section: 0, text: 'The air pushed ahead of the center of mass.' };
+  if (holdOf(k.margin, k.smart) < 0) return { cause: 'tumble', after: 0.8, section: 0, text: 'The air pushed ahead of the center of mass.' };
   if (k.tilt && Math.hypot(k.tilt.x, k.tilt.y) > k.agility * 0.92) return { cause: 'spin', after: 0.55, section: from, text: k.side === 'boost' ? 'The booster pushed on one side only.' : k.racks?.length ? 'The side stack pushed on one side only.' : 'The drag sat on one side only.' };
   if (k.side === 'boost') {
     const hot = scorched(design, from, k.z);

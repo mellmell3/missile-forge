@@ -300,7 +300,9 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
   .side { gap: 9px; padding-block: 14px 12px; }
   .card:not(.sheet) img, .card .blank { max-width: 58px; }
 }
-@media (max-width: 1270px) { .pick { bottom: 74px; } .craft { width: 116px; font-size: 20px; } .tool { width: 34px; } }
+@media (max-width: 1400px) { .pick { bottom: 74px; } }
+@media (max-width: 1270px) { .craft { width: 116px; font-size: 20px; } .tool { width: 34px; } }
+@media (max-width: 1100px) { .wide { padding: 6px 7px; gap: 0; } .wide .icon { display: none; } }
 @media (min-width: 1700px) { .workshop { --left: 316px; --right: 372px; } .card:not(.sheet) img, .card .blank { max-width: 86px; } }
 /* für kleine Bildschirme noch nicht gebaut: nur starten */
 @media (max-width: 959px) {

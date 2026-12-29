@@ -299,8 +299,9 @@ Lassen wir weg: Besatzung, Andocken, Landebeine, Fallschirme, Treibstoffleitunge
 | 2.28 | Seitenstapel, Leitungen und Streben für Grossraketen (fertig) | 199 |
 | 2.29 | Mann im All: Kapsel, Hitzeschild, Bremsraketen, Fallschirm, Rettungsturm (fertig) | 200 |
 | 2.30 | Schalttafel im CIC und sowjetischer Satellit (fertig) | 169, 191 |
+| 2.31 | Windkanal in der Werkstatt (fertig) | 192 |
 
-Noch nicht eingeplant: 6, 26, 27, 101, 121, 141, 192.
+Noch nicht eingeplant: 6, 26, 27, 101, 121, 141.
 Schon enthalten: 17 (Antriebe seit 1.3), 50 (Flugzeuge über die Forschung), 128 (Rakete vor jedem Schuss wählen, seit 2.11), 140 (Zentrale in 3D, seit 2.0).
 Nur fürs Handy, später ein eigenes Projekt: 4, 62, 70.
 Boris entscheidet später: 64 (braucht einen Server) und der Name (72 bis 75).

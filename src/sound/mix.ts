@@ -59,7 +59,8 @@ export function levels(s: Scene): Record<LoopName, Level> {
     jet: { gain: air && s.tier > 0 && Number.isFinite(s.jet) ? 0.3 / (1 + (s.jet / 45) ** 1.5) : 0, pitch: 0.72 + 0.1 * s.tier },
     prop: { gain: air && s.tier === 0 && Number.isFinite(s.jet) ? 0.34 / (1 + (s.jet / 45) ** 1.5) : 0, pitch: 1 },
     engine: { gain: air ? 0.21 * s.thrust * (1 - 0.45 * s.nose) : 0, pitch: 0.86 + 0.16 * fast },
-    wind: { gain: air && s.speed > 0 ? 0.11 * fast * (0.35 + 0.9 * s.nose) : 0.035 * gale, pitch: air ? 0.8 + 0.3 * fast : 0.5 },
+    // in der Werkstatt bläst nur der Windkanal
+    wind: s.place === 'workshop' ? { gain: 0.075 * fast, pitch: 0.55 + 0.35 * fast } : { gain: air && s.speed > 0 ? 0.11 * fast * (0.35 + 0.9 * s.nose) : 0.035 * gale, pitch: air ? 0.8 + 0.3 * fast : 0.5 },
     sea: { gain: air ? (s.speed > 0 ? 0.04 : 0.17) : 0.09 * gale, pitch: air ? 1 : 0.55 },
     // in der Zentrale trägt der Raum, die Musik ist kaum mehr da
     room: { gain: s.place === 'central' ? (s.phones ? 0.02 : 0.05) : 0, pitch: 1 },

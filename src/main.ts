@@ -1,5 +1,6 @@
 import './ui/style.css';
 import './ui/workshop.css';
+import './ui/tunnel.css';
 import './ui/launch.css';
 import { type Craft, lacking } from './core/blueprint.ts';
 import { crownAt, grounded, statsOf, type Design } from './core/design.ts';
@@ -159,6 +160,7 @@ const yard = (own: Bench) => createPanel({
     panel.note(price ? `Ordered for ${coins(price)}` : `${save.protoName} is ready`);
   },
   receive: (plan) => receive(plan),
+  fitted: () => resize(),
   open: () => screen === 'workshop' && bench === own,
   changed: () => {
     persist();
@@ -237,6 +239,7 @@ function receive({ space, ...plan }: Craft & { space: boolean }): boolean {
 }
 function swapBench(next: Bench): void {
   if (next === bench || (next === 'rockets' && !knows(save, techOf('sat-1')))) return;
+  benches[bench].tunnel.toggle(false);
   bench = next;
   for (const [id, b] of Object.entries(benches)) b.root.hidden = id !== next;
   sound.tap('mount');
@@ -1182,7 +1185,7 @@ function draw(now: number, dt: number): void {
   if (photo.active && screen !== 'battle' && screen !== 'launch' && screen !== 'air') togglePhoto();
   const still = paused || photo.active;
   if (sound.held !== still) sound.held = still;
-  sound.update(screen === 'battle' ? battle.ear() : screen === 'launch' ? launcher.ear() : screen === 'air' && snatch.active ? snatch.ear() : screen === 'central' ? { ...inside, phones: central.phones, storm: central.watch?.duty.storm ? 1 : central.watch?.duty.rough ? 0.45 : 0 } : quiet);
+  sound.update(screen === 'battle' ? battle.ear() : screen === 'launch' ? launcher.ear() : screen === 'air' && snatch.active ? snatch.ear() : screen === 'central' ? { ...inside, phones: central.phones, storm: central.watch?.duty.storm ? 1 : central.watch?.duty.rough ? 0.45 : 0 } : screen === 'workshop' && workshop.air ? { ...quiet, speed: workshop.air.wind } : quiet);
   if (screen === 'central') {
     if (!paused) adapt(dt);
     central.update(dt);

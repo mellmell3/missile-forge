@@ -400,10 +400,11 @@ export function createBuilder(hooks: Hooks): Builder {
       const at = press.spot;
       // Rumpfteile quer herausziehen; längs wischen dreht. Flossen und Gewähltes folgen in jede Richtung.
       const mine = sameSpot(at, spot);
-      if (at && (mine || (at.fin !== undefined && at.sub === undefined) || e.shiftKey || e.altKey || Math.abs(dy) > Math.abs(dx) * 0.8)) return lift(e, at);
+      // im Windkanal hält man die Rakete fest, statt sie zu zerlegen
+      if (at && !workshop.air && (mine || (at.fin !== undefined && at.sub === undefined) || e.shiftKey || e.altKey || Math.abs(dy) > Math.abs(dx) * 0.8)) return lift(e, at);
       press.mode = 'turn';
     }
-    workshop.drag(e.clientX - press.lastX, e.clientY - press.lastY);
+    workshop.drag(e.clientX - press.lastX, e.clientY - press.lastY, press.x);
     press.lastX = e.clientX;
     press.lastY = e.clientY;
   });

@@ -702,6 +702,26 @@ const FLAT = 0.35;
 /** Schub eines ganzen Bündels: über diesem Wert zählt nur noch ein Teil */
 const PLENTY = 300;
 const tame = (power: number): number => (power > PLENTY ? PLENTY + (power - PLENTY) * 0.45 : power);
+/** Widerstand Stück für Stück; spot null = die flache Stirn ohne Spitze. Die Summe ist der Widerstand im Flug */
+export function dragOf(design: Design): { spot: Spot | null; drag: number }[] {
+  const out: { spot: Spot | null; drag: number }[] = [];
+  if (design[0] && kindOf(design[0]) !== 'nose') out.push({ spot: null, drag: BLUNT });
+  design.forEach((s, section) => out.push({ spot: { section }, drag: wake(sectionOf(s), section === design.length - 1) }));
+  for (const f of layout(design).fins) {
+    out.push({ spot: f.spot, drag: finOf(f.item).drag });
+    const stack = stackOf(f.item);
+    if (!stack.length) continue;
+    const n = ringOf(f.item);
+    stack.forEach((s, sub) => out.push({ spot: { ...f.spot, sub }, drag: wake(sectionOf(s), sub === stack.length - 1) * n * BESIDE }));
+    if (kindOf(stack[0]) !== 'nose') out.push({ spot: { ...f.spot, sub: 0 }, drag: FLAT * n });
+  }
+  return out;
+}
+/** Zug zur Seite ohne jeden Schub, nur durch die Luft: So steht sie im Windkanal */
+export function dragTilt(design: Design): { x: number; y: number } | null {
+  const lone = racksOf(design, layout(design).starts).filter((q) => q.n === 1).map((q) => ({ angle: q.angle, n: -4 - 4 * q.length }));
+  return tiltOf(design, 0, undefined, balanceOf(design).mass, lone);
+}
 /** design = was noch dranhängt, ab from brennt es; side = zusätzlich diese Kränze */
 function measure(design: Design, from: number, side?: 'boost' | 'pod', burn?: Burn): Stats & Trouble {
   const { mass, weight, margin } = balanceOf(design);
@@ -712,7 +732,7 @@ function measure(design: Design, from: number, side?: 'boost' | 'pod', burn?: Bu
   let damage = 0;
   let range = 0;
   let power = 0;
-  let drag = design[0] && kindOf(design[0]) !== 'nose' ? BLUNT : 0;
+  const drag = dragOf(design).reduce((n, q) => n + q.drag, 0);
   let turn = 0;
   let lift = 0;
   let smart = false;
@@ -740,7 +760,6 @@ function measure(design: Design, from: number, side?: 'boost' | 'pod', burn?: Bu
   design.forEach((s, i) => {
     const p = sectionOf(s);
     damage += p.damage ?? 0;
-    drag += wake(p, i === design.length - 1);
     smart ||= p.kind === 'brain';
     if (p.kind === 'gyro') turn = Math.hypot(turn, p.turn!);
     if (p.seek && p.seek > (eye?.seek ?? 0)) {
@@ -764,7 +783,6 @@ function measure(design: Design, from: number, side?: 'boost' | 'pod', burn?: Bu
   });
   for (const f of fins) {
     const p = finOf(f.item);
-    drag += p.drag;
     lift += p.lift;
     glide = Math.max(glide, p.glide ?? 0);
     if (p.brake) open *= 1 - p.brake;
@@ -775,7 +793,6 @@ function measure(design: Design, from: number, side?: 'boost' | 'pod', burn?: Bu
       for (const s of stack) {
         const q = sectionOf(s);
         damage += (q.damage ?? 0) * n;
-        drag += wake(q, s === stack.at(-1)) * n * BESIDE;
         smart ||= q.kind === 'brain';
         if (q.kind === 'gyro') turn = Math.hypot(turn, q.turn! * Math.sqrt(n));
         if (q.jam) quiet *= 1 - q.jam;
@@ -785,7 +802,6 @@ function measure(design: Design, from: number, side?: 'boost' | 'pod', burn?: Bu
         }
         skin(s.metal, q.length * 0.5);
       }
-      if (kindOf(stack[0]) !== 'nose') drag += FLAT * n;
     }
     if (side && p.kind === side && f.spot.section >= from) {
       power += p.power ?? 0;

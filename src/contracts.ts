@@ -6,6 +6,7 @@
 import type { Camera, Color, Group, Object3D, PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderer } from 'three';
 import type { Box } from './core/flight.ts';
 import type { Design, Loose, Section, Spot } from './core/design.ts';
+import type { Model } from './core/tunnel.ts';
 import type { PartId, SectionId, Trim } from './core/parts.ts';
 import type { JetTier } from './core/jets.ts';
 import type { JetLook } from './core/livery.ts';
@@ -177,6 +178,19 @@ export interface Touch {
 /** src/models/workshop.ts → createWorkshop(renderer) */
 /** Naht zum Anstecken, in Metern ab der Spitze; angle = am Seitenstapel in dieser Richtung */
 export interface Joint { z: number; angle?: number }
+/** Stand im Windkanal */
+export interface Air {
+  /** eingestellt und gerade, in m/s */
+  goal: number; wind: number;
+  /** Nase hoch = plus, in rad */
+  angle: number;
+  /** Widerstand in Newton */
+  drag: number;
+  model: Model;
+  torn: boolean;
+  /** seit dem letzten Fragen passiert */
+  take(): 'bang' | 'snap' | null;
+}
 export interface Workshop {
   scene: Scene;
   camera: PerspectiveCamera;
@@ -208,10 +222,15 @@ export interface Workshop {
   readonly apart: boolean;
   /** Mitte jedes Teils in CSS-Pixeln, für die Schilder */
   parts(): { spot: Spot; at: Point }[];
-  /** Rakete drehen, in Pixeln (von der Oberfläche gemeldet) */
-  drag(dx: number, dy: number): void;
+  /** Rakete drehen, in Pixeln (von der Oberfläche gemeldet); x = Zeiger, im Windkanal zählt, an welchem Ende man zieht */
+  drag(dx: number, dy: number, x?: number): void;
   /** Losgelassen: Schwung läuft aus */
   release(): void;
+  /** Windkanal: Wind in m/s, null = aus. Die Rakete hängt dann in ihrem Schwerpunkt und richtet sich selbst aus */
+  blow(wind: number | null): void;
+  /** Stoss gegen die Nase */
+  nudge(): void;
+  readonly air: Air | null;
   /** Bildbereich, der nicht von Bedienfeldern verdeckt ist, in CSS-Pixeln der Leinwand width × height */
   resize(width: number, height: number, free: { x: number; y: number; width: number; height: number }): void;
   update(time: number, dt: number): void;
