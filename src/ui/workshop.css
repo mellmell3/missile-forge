@@ -141,6 +141,14 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
 .point { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
 .point::before { content: ''; position: absolute; left: -8px; top: -8px; width: 16px; height: 16px; border-radius: 50%; }
 .weight::before { background: conic-gradient(var(--brass) 25%, var(--ink) 0 50%, var(--brass) 0 75%, var(--ink) 0); box-shadow: 0 0 0 1.5px var(--brass), 0 0 6px rgb(0 0 0 / 0.6); }
+.callouts { position: absolute; inset: 0; overflow: hidden; }
+.callout { position: absolute; left: 0; top: 0; display: grid; justify-items: center; gap: 1px; height: 38px; padding: 4px 8px 0; background: var(--plate); border-radius: 3px; white-space: nowrap; pointer-events: auto; }
+.callout b { font: 400 17px/1 var(--label); }
+.callout small { font-size: 11px; line-height: 1; color: var(--dim); }
+.callout:hover b { color: var(--brass); }
+/* Strich zum Teil */
+.callout::after { content: ''; position: absolute; left: 50%; top: 100%; width: 1px; height: var(--stem); background: linear-gradient(rgb(214 226 232 / 0.6), rgb(214 226 232 / 0)); pointer-events: none; }
+.callout[data-low]::after { top: auto; bottom: 100%; background: linear-gradient(rgb(214 226 232 / 0), rgb(214 226 232 / 0.6)); }
 .air::before { left: -10px; top: -10px; width: 20px; height: 20px; border: 2px solid var(--up); box-shadow: 0 0 6px rgb(0 0 0 / 0.5); }
 .air[data-mood='stiff']::before { border-color: var(--brass); }
 .air[data-mood='wild']::before { border-color: var(--warn); }

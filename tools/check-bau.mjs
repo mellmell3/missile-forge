@@ -21,7 +21,7 @@ const stack = async (p) => (await design(p)).map((s) => s.id).join(' ');
 const fins = async (p) => (await design(p)).flatMap((s) => s.fins.map((f) => f.id)).join(' ');
 /** Zeichen für Schwerpunkt und Druckpunkt: liegen auf der Raketenachse */
 const point = (p, name) => p.evaluate((n) => { const r = document.querySelector(n).getBoundingClientRect(); return { x: r.x, y: r.y }; }, name);
-const middle = async (p, sel) => { const r = await p.locator(sel).boundingBox(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
+const middle = async (p, sel) => { const r = await p.locator(sel).filter({ visible: true }).first().boundingBox(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
 const tab = (p, name) => p.click(`.tabs button:has-text("${name}")`);
 const old = { coins: 4504, owned: ALL, loadout: { nose: 'nose-1', body: 'body-1', wings: 'wings-1', engine: 'engine-1' } };
 
@@ -354,8 +354,59 @@ async function exact() {
   return `Anfassen: ${count} Teile bei drei Drehungen, von null gebaut`;
 }
 
+/** Auseinandergezogen: jedes Teil ein Schild, Schilder decken sich nicht, anfassen und umstecken rückt alles zusammen */
+async function views() {
+  const { p, close } = await open({ viewport: { width: 1280, height: 720 } }, old);
+  await p.evaluate(() => game.build('nose-2 seek-3 charge-1 body-2 engine-2 split-1 body-2 engine-1 | fin-2@2.9 boost-1@4.6 fin-2@5.8'));
+  const card = await middle(p, '[data-part=nose-1] .tag');
+  const built = () => p.evaluate(() => game.save.design.map((s) => s.id).join(' '));
+  const apart = () => p.evaluate(() => game.workshop.apart);
+  assert.equal(await p.locator('.callout').count(), 0);
+  await p.keyboard.press('v'); await p.waitForTimeout(900);
+  assert.equal(await apart(), true);
+  assert.equal(await p.locator('[aria-label^="Exploded view"]').filter({ visible: true }).getAttribute('aria-pressed'), 'true');
+  assert.deepEqual((await p.locator('.callout b').allTextContents()).sort(), ['Booster S', 'Broad Fins', 'Broad Fins', 'Charge S', 'Decoupler', 'Gale', 'Image Seeker', 'Spark', 'Tank M', 'Tank M', 'Wedge'].sort());
+  assert.deepEqual(await middle(p, '[data-part=nose-1] .tag'), card, 'Karten im Regal bleiben, wie sie sind');
+  const boxes = await p.evaluate(() => [...document.querySelectorAll('.callout')].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom, e.textContent]; }));
+  for (const [i, a] of boxes.entries()) {
+    assert.ok(a[0] > 262 && a[2] < 972 && a[1] > 56 && a[3] < 660, `Schild ausserhalb: ${a}`);
+    for (const b of boxes.slice(i + 1)) assert.ok(a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1], `${a[4]} deckt ${b[4]}`);
+  }
+  assert.ok(!(await p.isVisible('.workshop > .weight')), 'Schwerpunkt gehört zur ganzen Rakete');
+  await p.screenshot({ path: '.shots/bau/v-auseinander.png' });
+  // Schild wählt das Teil
+  await p.locator('.callout', { hasText: 'Charge S' }).click();
+  assert.equal(await p.evaluate(() => document.querySelector('.pick').hidden), false);
+  assert.match(await p.textContent('.pick'), /Charge S/);
+  assert.equal(await p.locator('.callout').count(), 11);
+  // ein Teil dazu: rückt zusammen und wieder zurück ist nichts verändert
+  await p.keyboard.press('Escape');
+  const from = await middle(p, '[data-part=nose-1]');
+  await p.mouse.move(from.x, from.y); await p.mouse.down(); await p.mouse.move(420, 420, { steps: 8 }); await p.waitForTimeout(150);
+  assert.equal(await apart(), false, 'beim Umstecken zusammen');
+  assert.equal(await p.locator('.callout').count(), 0);
+  await p.mouse.move(from.x, from.y, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(200);
+  assert.equal(await built(), 'nose-2 seek-3 charge-1 body-2 engine-2 split-1 body-2 engine-1');
+  // ein montiertes Teil ins Regal gelegt ist weg
+  const wedge = await p.evaluate(() => { const s = game.workshop.parts().find((q) => q.spot.section === 2 && q.spot.fin === undefined); return s.at; });
+  await p.mouse.move(wedge.x, wedge.y); await p.mouse.down(); await p.mouse.move(wedge.x, wedge.y + 40, { steps: 5 }); await p.mouse.move(130, 350, { steps: 8 }); await p.waitForTimeout(150); await p.mouse.up(); await p.waitForTimeout(150);
+  assert.equal(await built(), 'nose-2 seek-3 body-2 engine-2 split-1 body-2 engine-1', 'ins Regal zurückgelegt');
+  await p.keyboard.press('ControlOrMeta+z');
+  assert.equal(await built(), 'nose-2 seek-3 charge-1 body-2 engine-2 split-1 body-2 engine-1');
+  await p.waitForTimeout(400);
+  // Knopf, einmal hin und zurück
+  const kept = await p.evaluate(() => localStorage.getItem('missile-forge'));
+  await p.locator('[aria-label^="Exploded view"]').filter({ visible: true }).click(); assert.equal(await apart(), true);
+  await p.locator('[aria-label^="Exploded view"]').filter({ visible: true }).click(); assert.equal(await apart(), false);
+  assert.equal(await p.evaluate(() => localStorage.getItem('missile-forge')), kept, 'nur Ansicht, nichts gespeichert');
+  // tippen im Suchfeld schaltet nicht um
+  await p.click('.search'); await p.keyboard.type('v'); assert.equal(await apart(), false);
+  await close();
+  return 'Auseinandergezogen: Schilder, wählen, umstecken, Knopf und Taste';
+}
+
 const stop = setTimeout(() => { console.log('Zeit um'); process.exit(1); }, 45000);
-const done = await Promise.allSettled((process.env.TEIL ?? 'maus,stufen,genau,gruppen,test').split(',').map((n) => ({ maus: mouse, stufen: staged, genau: exact, gruppen: kits, test: range })[n]()));
+const done = await Promise.allSettled((process.env.TEIL ?? 'maus,stufen,genau,gruppen,test,ansicht').split(',').map((n) => ({ maus: mouse, stufen: staged, genau: exact, gruppen: kits, test: range, ansicht: views })[n]()));
 clearTimeout(stop);
 for (const d of done) console.log(d.status === 'fulfilled' ? `ok: ${d.value}` : `FEHLER ${d.reason.stack}`);
 console.log(errors.length ? `Seitenfehler:\n${errors.join('\n')}` : 'keine Seitenfehler');

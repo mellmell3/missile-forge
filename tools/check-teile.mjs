@@ -94,15 +94,53 @@ async function mouse() {
   return 'Maus: Farbe, Muster, Material kaufen, Länge, Füllung, Schub, Kranz, rückgängig, neu laden';
 }
 
+/** Zünder, Zielpunkt, Abwurf, zweite Farbe und Aufschrift; danach neu laden und als Text weitergeben */
+async function extras() {
+  const { p, close } = await open({ viewport: { width: 1280, height: 720 } }, { coins: 1000, owned: FREE, tech: [] });
+  await p.evaluate(() => game.build('nose-1 seek-3 body-2 engine-1 split-1 body-2 engine-1 | fin-1@2.6 fin-1@5.6'));
+  const at = (n) => p.evaluate((section) => game.panel.builder.pick({ section }), n);
+  const item = (n) => p.evaluate((i) => { const { fins, ...s } = game.save.design[i]; return s; }, n);
+  const before = await values(p);
+  await at(0); await pick(p, 'fuze-1'); assert.deepEqual(await item(0), { id: 'nose-1', fuze: 1 }); await tidy(p, 'Fuze');
+  await pick(p, 'fuze-2'); assert.equal((await item(0)).fuze, 2);
+  await at(1); await pick(p, 'aim-2'); assert.equal((await item(1)).aim, 2); await tidy(p, 'Aims at');
+  await at(4); await pick(p, 'drop-3'); assert.equal((await item(4)).drop, 3); await tidy(p, 'Drops');
+  await p.screenshot({ path: '.shots/teile/x1-abwurf.png' });
+  await at(2); await pick(p, 'wrap-2');
+  const tint = await p.evaluate(() => [...document.querySelectorAll('[data-option^=tint-]')].map((e) => e.dataset.option));
+  assert.ok(tint.length > 4, `zweite Farbe: ${tint}`);
+  await pick(p, tint[3]); assert.equal((await item(2)).tint, Number(tint[3].slice(5)));
+  await p.click('[aria-label="Next marking"]'); assert.equal((await item(2)).decal, 1);
+  await p.click('[aria-label="Lower number"]'); assert.equal((await item(2)).serial, 99);
+  await p.click('[aria-label="Higher number"]'); await p.click('[aria-label="Higher number"]'); assert.equal((await item(2)).serial, 2);
+  await p.waitForTimeout(300); await tidy(p, 'Marking'); await p.screenshot({ path: '.shots/teile/x2-nummer.png' });
+  assert.deepEqual(await values(p), before, 'nichts davon ändert die vier Werte');
+  await p.click('[aria-label="Previous marking"]'); await p.click('[aria-label="Previous marking"]');
+  assert.equal((await item(2)).decal, 6); assert.equal(await p.locator('[aria-label="Lower number"]').count(), 0);
+  // ohne Muster gibt es keine zweite Farbe
+  await pick(p, 'wrap-0'); assert.equal((await item(2)).tint, undefined); assert.equal(await p.locator('[data-option^=tint-]').count(), 0);
+  const kept = await p.evaluate(() => JSON.stringify(game.save.design));
+  await p.reload(); await p.waitForSelector('#loading', { state: 'detached' });
+  assert.equal(await p.evaluate(() => JSON.stringify(game.save.design)), kept, 'nach dem Neuladen gleich');
+  await close();
+  return 'Zünder, Zielpunkt, Abwurf, zweite Farbe, Aufschrift';
+}
+
 /** jede Ansicht in den üblichen Fenstergrössen, mit der längsten Rakete */
 async function sizes() {
   const { p, close } = await open({ viewport: { width: 1280, height: 720 } }, { coins: 9000, owned: FREE, metals: ['steel'], tech: [] });
   for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080], [1024, 700]]) {
     await p.setViewportSize({ width, height });
     await p.evaluate(() => game.build('nose-6 body-1 engine-3 split-1 body-1 engine-4 split-1 body-2 engine-2 | fin-2@2.0 boost-1@5.0 fin-1@5.8'));
-    for (const at of ['{ section: 7 }', '{ section: 7, fin: 0 }', '{ section: 8 }']) {
-      await p.evaluate(`game.panel.builder.pick(${at})`); await p.waitForTimeout(150);
+    // jede Teilesorte einmal
+    const spots = await p.evaluate(() => { const seen = new Set(); return game.save.design.flatMap((s, section) => [[s.id, { section }], ...s.fins.map((f, fin) => [f.id, { section, fin }])]).filter(([id]) => !seen.has(id) && seen.add(id)).map(([, s]) => JSON.stringify(s)); });
+    assert.ok(spots.length > 6, spots.join());
+    for (const at of spots) {
+      await p.evaluate(`game.panel.builder.pick(${at})`); await p.waitForTimeout(80);
+      assert.ok(await p.isVisible('.pick'), `${at} ist gewählt`);
       await tidy(p, `${width} ${at}`);
+      const other = p.locator('.pages [aria-selected=false]');
+      if (await other.count()) { await other.click(); await p.waitForTimeout(40); await tidy(p, `${width} ${at}, andere Seite`); }
     }
     await p.screenshot({ path: `.shots/teile/g-${width}.png` });
   }
@@ -111,7 +149,7 @@ async function sizes() {
 }
 
 const stop = setTimeout(() => { console.log('Zeit um'); process.exit(1); }, 28000);
-const parts = { maus: mouse, groessen: sizes };
+const parts = { maus: mouse, extras, groessen: sizes };
 const only = process.env.TEIL ? process.env.TEIL.split(',') : Object.keys(parts);
 const done = await Promise.allSettled(only.map((n) => { const t = Date.now(); return parts[n]().then((r) => `${r} (${((Date.now() - t) / 1000).toFixed(0)} s)`); }));
 clearTimeout(stop);

@@ -2518,6 +2518,26 @@ export function createSatellite(id: string, cells = 0): { group: Group; dispose(
   return { group, dispose: () => { group.removeFromParent(); kit.dispose(); } };
 }
 
+/** Anschlussplatten, damit man nicht in ein einzelnes Rumpfteil hineinsieht */
+function caps(kit: Kit, id: SectionId, long: number): Mesh {
+  const { kind } = sectionPart(id);
+  return kit.mesh(`${kind === 'nose' || kind === 'engine' || kind === 'split' ? kind : 'body'}/${long.toFixed(2)}/cap`, (b) => {
+    const plate = (z: number, s: number) => {
+      const pts: P[] = [[0, z - s * 0.012], [R * 0.5, z - s * 0.012], [R * 0.55, z - s * 0.002], [R - 0.013, z - s * 0.002]];
+      b.turn([DARK_IRON, ...(s < 0 ? pts : pts.reverse())], 48);
+      b.around(8, 0, () => b.at(new Matrix4().makeRotationX(s < 0 ? -Math.PI / 2 : Math.PI / 2).setPosition(0, R * 0.75, z), () => b.bolt(0, 0, 0, 0.012)));
+    };
+    if (kind !== 'nose' && kind !== 'split') plate(0, -1);
+    if (kind !== 'engine') plate(long, 1);
+  });
+}
+/** Platten für ein Rumpfteil in seiner angepassten Länge */
+export function createCaps(id: SectionId, trim: Trim): { mesh: Mesh; dispose(): void } {
+  const kit = new Kit();
+  const mesh = caps(kit, id, sectionOf({ id, ...trim }).length);
+  return { mesh, dispose: () => { mesh.removeFromParent(); kit.dispose(); } };
+}
+
 /** Einzelteil um den Ursprung, fürs Vorschaubild. Freigeben mit part.userData.dispose(). */
 export const createPart: CreatePart = (partId) => {
   const module = createModule(partId);
@@ -2535,17 +2555,8 @@ export const createPart: CreatePart = (partId) => {
       paint(0x2c3134, 0.55, 0.4), [R, z1], [R - 0.05, z1], [R - 0.05, z1 - 0.03], [0, z1 - 0.03]], 64)));
     inner.position.z = -(z0 + z1) / 2;
   } else {
-    const { kind, length: long } = sectionPart(partId);
-    // Anschlussplatten, damit man nicht hineinsieht
-    inner.add(kit.mesh(`${kind === 'nose' || kind === 'engine' || kind === 'split' ? kind : 'body'}/${long}/cap`, (b) => {
-      const plate = (z: number, s: number) => {
-        const pts: P[] = [[0, z - s * 0.012], [R * 0.5, z - s * 0.012], [R * 0.55, z - s * 0.002], [R - 0.013, z - s * 0.002]];
-        b.turn([DARK_IRON, ...(s < 0 ? pts : pts.reverse())], 48);
-        b.around(8, 0, () => b.at(new Matrix4().makeRotationX(s < 0 ? -Math.PI / 2 : Math.PI / 2).setPosition(0, R * 0.75, z), () => b.bolt(0, 0, 0, 0.012)));
-      };
-      if (kind !== 'nose' && kind !== 'split') plate(0, -1);
-      if (kind !== 'engine') plate(long, 1);
-    }));
+    const { length: long } = sectionPart(partId);
+    inner.add(caps(kit, partId, long));
     inner.position.z = -long / 2;
   }
   group.userData.dispose = () => {

@@ -1,7 +1,7 @@
 /** Werkstatt am Computer: links das Regal, rechts Werte und Stufen, unten Werkzeuge, dazwischen die Rakete. */
 import type { Workshop } from '../contracts.ts';
 import { cleanName, design as planOf, kitName, lacking, wareName, NAME_MAX, ROCKETS, silhouette, STOCK } from '../core/blueprint.ts';
-import { balanceOf, legsOf, lengthOf, missing, partsIn, report, stagesOf, statsOf, STARTER, type Design, type Leg } from '../core/design.ts';
+import { balanceOf, itemAt, legsOf, lengthOf, missing, partsIn, report, stagesOf, statsOf, STARTER, type Design, type Leg } from '../core/design.ts';
 import { punch } from '../core/damage.ts';
 import { hitsFor } from '../core/mission.ts';
 import {
@@ -131,7 +131,10 @@ export function createPanel(hooks: Hooks): Panel {
   });
   const plansButton = tool('Open blueprint', icons.folder(), () => toggle('plans'));
   const newButton = tool(space ? 'New rocket' : 'New missile', icons.file(), () => builder.load([], 'Untitled'));
-  const papers = h('div.desk', null, newButton, plansButton, storeButton, title, undoButton, redoButton);
+  /** Teile auseinandergezogen, jedes mit Schild */
+  const apartButton = tool('Exploded view (V)', icons.apart(), () => { hooks.workshop.explode(!hooks.workshop.apart); hooks.heard('mount'); draw(); });
+  const tags = h('div.callouts', { hidden: true });
+  const papers = h('div.desk', null, newButton, plansButton, storeButton, title, undoButton, redoButton, apartButton);
   const top = h('header.top', null, purse, labButton, papers, h('div.tools', null, hooks.touch && steerButton, soundButton));
 
   // ───────────── Regal ─────────────
@@ -178,7 +181,7 @@ export function createPanel(hooks: Hooks): Panel {
   const pick = h('section.pick', { hidden: true, 'aria-label': 'Selected part' });
   const sheet = h('section.popup', { hidden: true });
   const toast = h('p.toast', { role: 'status', hidden: true });
-  const root = h('div.workshop', null, weight, air, top, catalog, side, dock, pick, sheet, leaflet, toast);
+  const root = h('div.workshop', null, tags, weight, air, top, catalog, side, dock, pick, sheet, leaflet, toast);
   let toastTimer = 0;
 
   const toggle = (which: 'report' | 'plans') => {
@@ -360,7 +363,7 @@ export function createPanel(hooks: Hooks): Panel {
     balance.replaceChildren(h('i'), h('span', null, `${coins(pounds(mass))} lb · ${space ? feet(lengthOf(builder.shown) * SCALE).toFixed(0) : feet(lengthOf(builder.shown)).toFixed(1)} ft`),
       h('b', null, stop?.text ?? (space ? (f && f.dv < f.need ? payloadOf(builder.shown)?.range ? 'short of the area' : 'short of orbit' : 'ready') : MOODS[mood])));
     testButton.hidden = space || proto || !!stop;
-    const off = !!stop || !markers || space;
+    const off = !!stop || !markers || space || hooks.workshop.apart;
     for (const el of [weight, air]) el.hidden = off;
     const { focus } = { focus: peek ?? (builder.spot ? null : builder.stage) };
     hooks.workshop.focus(focus !== null && stagesOf(builder.shown).length > 1 ? focus : null);
@@ -497,6 +500,40 @@ export function createPanel(hooks: Hooks): Panel {
       h('p.gist', null, sheetOf(item).map(([a, b]) => `${a} ${b}`).join(' · ')),
       h('div.pages', { role: 'tablist' }, ...(tuned.length ? (['tune', 'paint'] as const) : (['paint'] as const)).map((x) => h('button', { type: 'button', role: 'tab', 'data-page': x, 'aria-selected': String(x === now), onclick: () => { page = x; draw(); } }, x === 'tune' ? 'Tune' : 'Paint'))),
       ...(now === 'tune' ? tuned : [...paints, h('label.whole', null, h('input', { type: 'checkbox', checked: all, onchange: () => { all = !all; draw(); } }), `Same look for the whole ${space ? 'rocket' : 'missile'}`)]));
+  };
+
+  /** Schilder: Rumpfteile oben, Kränze unten, abwechselnd hoch, damit sie sich nicht decken */
+  const drawTags = () => {
+    const { apart } = hooks.workshop;
+    apartButton.setAttribute('aria-pressed', String(apart));
+    tags.hidden = !apart;
+    if (!apart) return tags.replaceChildren();
+    tags.replaceChildren(...hooks.workshop.parts().map(({ spot }) => {
+      const item = itemAt(builder.shown, spot);
+      if (!item) return h('span');
+      const p = isFin(item.id) ? finOf(item as Piece & { id: FinId }) : sectionOf(item as Piece & { id: SectionId });
+      return h('button.callout', { type: 'button', 'data-low': isFin(item.id) ? '' : undefined, onclick: () => builder.pick(spot) }, h('b', null, p.name), h('small', null, `${coins(pounds(p.mass + (p.fuel ?? 0)))} lb`));
+    }));
+  };
+  const placeTags = () => {
+    const spots = hooks.workshop.parts();
+    const sorted = spots.map((s, i) => ({ ...s, i })).sort((a, b) => a.at.x - b.at.x);
+    const reach = Math.max(70, hooks.workshop.scale * 0.42);
+    // je Reihe das Ende des letzten Schilds
+    const ends: Record<string, number[]> = { up: [], low: [] };
+    for (const { at, i } of sorted) {
+      const el = tags.children[i] as HTMLElement | undefined;
+      if (!el) continue;
+      const low = el.hasAttribute('data-low');
+      const half = el.offsetWidth / 2;
+      const rows = ends[low ? 'low' : 'up']!;
+      let row = 0;
+      while ((rows[row] ?? -Infinity) > at.x - half - 6) row++;
+      rows[row] = at.x + half;
+      const y = reach + row * 40;
+      el.style.setProperty('--stem', `${(y - 24).toFixed(0)}px`);
+      el.style.transform = `translate(${(at.x - half).toFixed(1)}px, ${(at.y + (low ? y - 18 : -y - 20)).toFixed(1)}px)`;
+    }
   };
 
   const picture = (d: Design, least = 460): HTMLElement => {
@@ -749,6 +786,7 @@ export function createPanel(hooks: Hooks): Panel {
     drawStats();
     drawStages();
     drawPick();
+    drawTags();
     drawDock();
     drawPopup();
     root.toggleAttribute('data-holding', builder.holding);
@@ -757,6 +795,7 @@ export function createPanel(hooks: Hooks): Panel {
     drawGoal();
   };
   window.addEventListener('keydown', (e) => {
+    if (e.key.toLowerCase() === 'v' && hooks.open() && !builder.holding && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(e)) apartButton.click();
     if (e.key.toLowerCase() === 't' && hooks.open() && !builder.holding && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(e)) fly();
   });
   draw();
@@ -768,6 +807,9 @@ export function createPanel(hooks: Hooks): Panel {
     frame() {
       builder.frame();
       const { weight: w, air: a } = hooks.workshop.marks();
+      // beim Umstecken rückt alles von selbst zusammen
+      if (hooks.workshop.apart === tags.hidden) draw();
+      if (!tags.hidden) placeTags();
       weight.style.transform = `translate(${w.x.toFixed(1)}px, ${w.y.toFixed(1)}px)`;
       air.style.transform = `translate(${a.x.toFixed(1)}px, ${a.y.toFixed(1)}px)`;
     },

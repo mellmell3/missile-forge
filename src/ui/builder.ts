@@ -198,7 +198,9 @@ export function createBuilder(hooks: Hooks): Builder {
     const wide = loose ? 0.8 : 0.45;
     // einmal eingerastet, braucht es etwas mehr Zug
     // kurze Raketen füllen das Bild: trotzdem muss man das Teil noch wegziehen können
-    const near = at.off < Math.min(wide * scale, loose ? 130 : 80) + (h.fit ? 62 : 40);
+    // über dem Regal losgelassen heisst: zurücklegen
+    const back = !!document.elementFromPoint(h.x, h.y)?.closest('.catalog');
+    const near = !back && at.off < Math.min(wide * scale, loose ? 130 : 80) + (h.fit ? 62 : 40);
     const z = at.z - h.grip;
     let fit: Placed | null = null;
     let key = '';

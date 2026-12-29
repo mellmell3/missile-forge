@@ -11,7 +11,7 @@ import {
 import type { CreateWorkshop, Module, Point, Workshop } from '../contracts.ts';
 import { balanceOf, layout, stagesOf, type Design, type Spot } from '../core/design.ts';
 import { finPart, isFin, partById, PARTS, sectionOf, sectionPart, trimKey, type Part, type PartId, type SectionId, type Shelf, type Trim } from '../core/parts.ts';
-import { acquireSkin, Builder, createModule, createPart, RADIUS, skirtOf, tone, type Tone } from './missiles.ts';
+import { acquireSkin, Builder, createCaps, createModule, createPart, RADIUS, skirtOf, tone, type Tone } from './missiles.ts';
 
 const PI = Math.PI;
 /** halber Blickwinkel über die Breite des freien Bereichs */
@@ -811,7 +811,11 @@ interface View {
   speed: Vector3;
   /** Flossen fliegen von aussen ein: 0.6 → 0 */
   spread: number;
+  /** Platten an den offenen Enden, solange alles auseinandergezogen ist */
+  caps?: ReturnType<typeof createCaps> | undefined;
 }
+/** Lücke zwischen auseinandergezogenen Teilen in m */
+const APART = 0.3;
 interface Place { item: Item; spot: Spot | null; z: number; /** Teil davor, für die Verkleidung am Trennring */ behind?: SectionId | undefined }
 
 export const createWorkshop: CreateWorkshop = (renderer): Workshop => {
@@ -1034,7 +1038,10 @@ void main() {
         used.add(have[i]!.view);
       }
     }
-    for (const view of views) if (!used.has(view)) view.module.dispose();
+    for (const view of views) if (!used.has(view)) {
+      view.caps?.dispose();
+      view.module.dispose();
+    }
     views = places.map((place) => {
       let view = kept.get(place);
       const { item } = place;
@@ -1042,6 +1049,8 @@ void main() {
       const look = `${trimKey(item)}${behind ?? ''}/${item.decal ?? 0}.${item.serial ?? 0}`;
       if (view && view.look !== look) {
         // angepasst: neues Modell am gleichen Ort
+        view.caps?.dispose();
+        view.caps = undefined;
         view.module.dispose();
         view.module = createModule(item.id, item, behind);
         view.look = look;
@@ -1079,9 +1088,24 @@ void main() {
     for (const view of views) {
       if (!view.spot) continue;
       const points = outline(view.item, view.module.group);
-      for (let i = 0; i < points.length; i += 3) all.push(points[i]!, points[i + 1]!, points[i + 2]! + view.goal.z);
+      for (let i = 0; i < points.length; i += 3) all.push(points[i]!, points[i + 1]!, points[i + 2]! + view.goal.z + gap(view));
     }
     hull = new Float32Array(all);
+  }
+
+  let apart = false;
+  const gap = (view: View): number => (apart && view.spot ? (view.spot.section - (shown.length - 1) / 2) * APART : 0);
+  /** Platten an die offenen Enden setzen oder wegnehmen */
+  function cap(): void {
+    for (const view of views) {
+      if (isFin(view.item.id)) continue;
+      if (apart && !view.caps && view.spot) view.module.group.add((view.caps = createCaps(view.item.id, view.item)).mesh);
+      // erst wenn die Teile wieder beisammen sind, sieht man die Platten nicht mehr
+      if (!apart && view.caps && Math.abs(view.at.z - view.goal.z) < 0.004) {
+        view.caps.dispose();
+        view.caps = undefined;
+      }
+    }
   }
 
   /** Teile federn an ihren Platz */
@@ -1091,6 +1115,7 @@ void main() {
     for (const view of views) {
       const free = view.spot === null;
       w.copy(view.goal);
+      w.z += gap(view);
       if (free) w.add(loose);
       const k = free ? 900 : 460;
       const c = 2 * Math.sqrt(k) * (free ? 1 : 0.72);
@@ -1104,12 +1129,13 @@ void main() {
       // Klappflügel gehen beim Anstecken auf
       view.module.unfold(1 - Math.min(1, view.spread / 0.5));
     }
+    cap();
     const ease = dt > 0 ? 1 - Math.exp(-dt / 0.08) : 1;
     smooth.weight += (origin + balance.weight - smooth.weight) * ease;
     smooth.air += (origin + balance.air - smooth.air) * ease;
     // Ringe an beiden Enden des gewählten Teils, bei Spitze und Antrieb nur an der Naht
     const view = mark && views.find((x) => x.spot?.section === mark!.section && x.spot.fin === mark!.fin);
-    const stage = !view && focus !== null && !still ? stagesOf(shown)[focus] : undefined;
+    const stage = !view && focus !== null && !still && !apart ? stagesOf(shown)[focus] : undefined;
     glows.forEach((mesh, i) => {
       if (stage) {
         const { starts, length: all } = layout(shown);
@@ -1181,6 +1207,7 @@ void main() {
     },
     hold(next, extra = 0) {
       if (next) {
+        workshop.explode(false);
         const { hull: seam, length: long } = layout(next);
         // die vorderste Naht bleibt, wo sie ist
         if (!still) anchor = origin + layout(shown).hull[0];
@@ -1214,6 +1241,14 @@ void main() {
       }
       return { z, off, spot };
     },
+    explode(on) {
+      if (on === apart) return;
+      apart = on;
+      frameHull();
+      if (hull.length) goal = fit();
+    },
+    get apart() { return apart; },
+    parts: () => views.flatMap((view) => (view.spot ? [{ spot: view.spot, at: project(view.at.z + (isFin(view.item.id) ? 0 : long(view.item) / 2)) }] : [])),
     focus(stage) {
       if (stage === focus) return;
       focus = stage;
@@ -1292,7 +1327,10 @@ void main() {
     },
     thumbnails: (size) => renderThumbnails(renderer, env.texture, size),
     dispose() {
-      for (const view of views) view.module.dispose();
+      for (const view of views) {
+        view.caps?.dispose();
+        view.module.dispose();
+      }
       views = [];
       shown = [];
       for (const x of owned) x.dispose();

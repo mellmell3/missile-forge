@@ -181,6 +181,11 @@ export interface Workshop {
   readonly scale: number;
   /** Schwerpunkt und Druckpunkt in CSS-Pixeln */
   marks(): { weight: Point; air: Point };
+  /** Teile auseinandergezogen zeigen; beim Umstecken rücken sie von selbst zusammen */
+  explode(on: boolean): void;
+  readonly apart: boolean;
+  /** Mitte jedes Teils in CSS-Pixeln, für die Schilder */
+  parts(): { spot: Spot; at: Point }[];
   /** Rakete drehen, in Pixeln (von der Oberfläche gemeldet) */
   drag(dx: number, dy: number): void;
   /** Losgelassen: Schwung läuft aus */
