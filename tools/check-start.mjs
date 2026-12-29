@@ -1,5 +1,5 @@
 /**
- * Prüft den Raketenstart in einem eigenen, leeren Browser: TEIL=auto,hand,abbruch,bank,meer,platz node tools/check-start.mjs [breite x höhe]
+ * Prüft den Raketenstart in einem eigenen, leeren Browser: TEIL=auto,hand,abbruch,bank,meer,platz,pannen,leer,fest node tools/check-start.mjs [breite x höhe]
  */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
@@ -184,6 +184,55 @@ const tests = {
     const save = await p.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => /missile|forge/i.test(k)))));
     assert.deepEqual([save.site, save.sats[0].id, save.firsts.includes('x-polar')], ['west', 'sat-7', true]);
     return 'gekauft und über den Pol';
+  },
+  // schlecht gebaut: darf aufs Pult, scheitert auf seine Art, und die Karte nennt den Grund
+  async pannen() {
+    const p = await open();
+    const seen = [];
+    for (const [text, title, why, science] of [
+      ['sat-1 tank-1[s-3] bell-4 tank-1 bell-1', 'Blew up', /fired straight into Tank A/, 1],
+      ['sat-1 tank-1', 'Nothing lit', /no engine/, 0],
+      ['sat-3 tank-2 tank-2 tank-1 bell-1', 'Burned on the pad', /Too heavy/, 1]
+    ]) {
+      await p.evaluate((plan) => { game.save.science = 0; game.rocket(plan, 'Test'); }, text);
+      const go = '.workshop:not([hidden]) .launch .go';
+      assert.match(await p.textContent(go), /Roll out/, text);
+      await p.click(go);
+      await p.evaluate(() => { game.launcher.act(); until("r.phase === 'over'", 60); });
+      assert.equal(await p.textContent('.ascent .sheet h2'), title);
+      assert.match(await p.textContent('.ascent .sheet .why'), why);
+      assert.equal(await p.evaluate(() => game.save.science), science, title);
+      seen.push(title);
+      await p.click('.ascent .sheet .quiet');
+      await p.waitForSelector(go);
+    }
+    return seen.join(', ');
+  },
+  // nichts an Bord: kommt in die Bahn, und das steht dann auch so da
+  async leer() {
+    const p = await open();
+    await p.evaluate(() => { game.rocket('cone-1 comp-1 tank-1[s-3] bell-4 ring-1 tank-1 bell-1', 'Test'); });
+    await p.click('.workshop:not([hidden]) .launch .go');
+    await p.evaluate(() => { game.launcher.act(); until("r.phase === 'orbit'"); });
+    assert.equal(await p.evaluate(() => game.launcher.readout.next), null);
+    await p.evaluate(() => until("r.phase === 'over'", 60));
+    assert.equal(await p.textContent('.ascent .sheet h2'), 'In orbit with nothing aboard');
+    assert.equal(await p.locator('.ascent .sheet .why').count(), 0);
+    assert.deepEqual(await p.evaluate(() => game.save.sats), []);
+    return 'leer in der Bahn';
+  },
+  // Feststoff: kein Drosseln, einmal abschalten, trotzdem ins Ziel
+  async fest() {
+    const p = await open();
+    await p.evaluate(() => { game.rocket('cap-1 comp-1 can-2 ring-1 can-1', 'Test'); });
+    await p.click('.workshop:not([hidden]) .launch .go');
+    const low = await p.evaluate(() => { game.launcher.act(); let low = 1; until("r.phase === 'orbit'"); low = Math.min(low, game.launcher.readout.throttle); return low; });
+    assert.equal(low, 1);
+    await p.keyboard.press('Space');
+    await p.evaluate(() => { until("r.phase === 'splash'"); until("r.phase === 'over'", 60); });
+    assert.match(await p.textContent('.ascent .sheet h2'), /center|area/);
+    assert.equal(await p.locator('.ascent .sheet .why').count(), 0);
+    return p.textContent('.ascent .sheet h2');
   }
 };
 try {

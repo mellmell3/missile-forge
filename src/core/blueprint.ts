@@ -67,6 +67,7 @@ export const ROCKETS: readonly { name: string; note: string; text: string; site?
   { name: 'Tradewind', note: 'Puts an eye on the weather', text: 'sat-2 tank-1[s-2] bell-4 ring-1 tank-1[s2] bell-1 | strap-1@2.5' },
   { name: 'Longshot', note: 'Lifts the big camera', text: 'sat-3 tank-1[s-1] bell-4 ring-1 tank-2 tank-1 bell-2' },
   { name: 'Long Drop', note: 'Across the ocean, no orbit', text: 'cap-1 tank-1[s-3] bell-4 ring-1 tank-1 bell-1' },
+  { name: 'Longbow', note: 'All solid, ready in a minute', text: 'cap-1 can-2 ring-1 can-1' },
   { name: 'Lodestar', note: 'A lighthouse for missiles', text: 'sat-4 tank-1[s-2] bell-4 ring-1 tank-1[s2] bell-1 | strap-1@2.5' },
   { name: 'Nightjar', note: 'South over the pole', text: 'sat-7 tank-1[s-1] bell-4 ring-1 tank-2 tank-1 bell-2', site: 'west' },
   { name: 'Skyhook', note: 'Hydrogen for a high orbit', text: 'sat-5 tank-2 bell-5 ring-1 tank-2 tank-1 bell-2', site: 'sea' },
@@ -122,12 +123,12 @@ export function silhouette(d: Design): { body: string; fins: string; length: num
     for (const s of [-1, 1]) {
       const y = (v: number) => (s * (R + v * span)).toFixed(1);
       if (f.id.startsWith('boost') || f.id.startsWith('strap') || f.id === 'pod-1') {
-        const half = f.id === 'boost-3' ? 0.27 : f.id === 'strap-2' ? 0.92 : f.id === 'strap-1' ? 0.38 : f.id === 'boost-2' ? 0.66 : 0.45;
+        const half = f.id === 'boost-3' ? 0.27 : f.id === 'strap-2' ? 0.92 : f.id === 'strap-1' ? 0.38 : f.id === 'strap-3' ? 0.22 : f.id === 'boost-2' ? 0.66 : 0.45;
         out += `M${n(f.z - half)} ${y(16)}Q${n(f.z - half * 0.6)} ${y(3)} ${n(f.z - half * 0.4)} ${y(3)}H${n(f.z + half)}V${y(28)}H${n(f.z - half * 0.4)}Q${n(f.z - half * 0.6)} ${y(28)} ${n(f.z - half)} ${y(16)}Z`;
       } else if (f.id === 'rcs-1') out += `M${n(f.z - 0.07)} ${y(0)}H${n(f.z + 0.07)}V${y(9)}H${n(f.z - 0.07)}Z`;
       else if (f.id === 'wing-4') out += `M${n(f.z - 0.18)} ${y(33)}H${n(f.z + 0.18)}V${y(37)}H${n(f.z - 0.18)}Z`;
       else {
-        const long = f.id === 'wing-1' ? 0.6 : f.id === 'wing-2' ? 0.72 : f.id === 'wing-3' ? 0.4 : f.id === 'wing-5' ? 0.1 : 0.18;
+        const long = f.id === 'wing-1' ? 0.6 : f.id === 'wing-2' ? 0.72 : f.id === 'wing-3' ? 0.4 : f.id === 'wing-5' ? 0.1 : f.id === 'vane-2' ? 0.32 : 0.18;
         const tall = f.id === 'wing-1' ? 13 : f.id === 'wing-3' ? 56 : f.id === 'wing-5' ? 56 : f.id === 'wing-2' ? 37 : 28;
         out += `M${n(f.z - long)} ${y(0)}L${n(f.z + long * 0.35)} ${y(tall)}H${n(f.z + long * 0.95)}L${n(f.z + long)} ${y(0)}Z`;
       }

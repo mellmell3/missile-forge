@@ -17,13 +17,14 @@ export type SectionId =
   | 'seek-1' | 'seek-2' | 'seek-3' | 'seek-4' | 'seek-5' | 'jam-1'
   | 'engine-1' | 'engine-2' | 'engine-3' | 'engine-4' | 'engine-5' | 'engine-6' | 'engine-7' | 'engine-8' | 'engine-9'
   | 'split-1' | 'split-2' | 'truss-1' | 'truss-2' | 'tail-1' | 'shield-1' | 'gyro-1' | 'engine-10' | 'mount-2' | 'mount-3' | 'mount-4'
-  | 'sat-1' | 'sat-2' | 'sat-3' | 'sat-4' | 'sat-5' | 'sat-6' | 'sat-7' | 'cap-1' | 'moon-1' | 'tank-1' | 'tank-2' | 'tank-3' | 'comp-1' | 'ring-1' | 'bell-1' | 'bell-2' | 'bell-3' | 'bell-4' | 'bell-5';
+  | 'sat-1' | 'sat-2' | 'sat-3' | 'sat-4' | 'sat-5' | 'sat-6' | 'sat-7' | 'cap-1' | 'moon-1' | 'tank-1' | 'tank-2' | 'tank-3' | 'comp-1' | 'ring-1' | 'bell-1' | 'bell-2' | 'bell-3' | 'bell-4' | 'bell-5'
+  | 'cone-1' | 'tank-4' | 'can-1' | 'can-2' | 'bell-6' | 'bell-7' | 'ring-2' | 'truss-3' | 'gyro-2';
 /** Was eine Spitze ausser Sprengen kann: Panzer durchschlagen, viele kleine Ladungen streuen, auf Radar zufliegen, Elektronik lahmlegen */
 export type Effect = 'pierce' | 'cluster' | 'hunt' | 'pulse' | 'torpedo';
 export const EFFECT_NAMES: Record<Effect, string> = { pierce: 'Armor piercing', cluster: 'Bomblets', hunt: 'Radar hunter', pulse: 'Blackout', torpedo: 'Torpedo' };
 /** Teile, die im Kreis aussen am Rumpf sitzen: fin = bewegliche Ruder, wing = feste Flügel, boost = Zusatzraketen, pod = Abwurftanks,
  * arm = trägt einen eigenen Stapel, line und strut = Leitung und Strebe, die man an einen solchen Träger legt, rcs = kleine Lenkdüsen */
-export type FinId = 'fin-1' | 'fin-2' | 'fin-3' | 'fin-4' | 'wing-1' | 'wing-2' | 'wing-3' | 'wing-4' | 'wing-5' | 'wing-6' | 'boost-1' | 'boost-2' | 'pod-1' | 'strap-1' | 'strap-2' | 'vane-1' | 'brake-1' | 'arm-1' | 'arm-2' | 'line-1' | 'strut-1' | 'rcs-1' | 'boost-3';
+export type FinId = 'fin-1' | 'fin-2' | 'fin-3' | 'fin-4' | 'wing-1' | 'wing-2' | 'wing-3' | 'wing-4' | 'wing-5' | 'wing-6' | 'boost-1' | 'boost-2' | 'pod-1' | 'strap-1' | 'strap-2' | 'vane-1' | 'brake-1' | 'arm-1' | 'arm-2' | 'line-1' | 'strut-1' | 'rcs-1' | 'boost-3' | 'vane-2' | 'strap-3';
 export type PartId = SectionId | FinId;
 
 /** Material: Alu ist normal, Stahl hält mehr Flak aus, Carbon ist leicht und heikel, Titan beides ein wenig, Tarnhaut sieht das Radar spät */
@@ -128,6 +129,8 @@ export interface SectionPart extends Common {
   hold?: number;
   /** Antrieb mit eigenem Treibstoff: braucht keinen Tank und teilt nicht */
   solid?: true;
+  /** offener Trennring: Die obere Stufe zündet, ohne zu warten */
+  hot?: true;
   /** Halter: so viele Antriebe sitzen dahinter */
   count?: number;
   /** Sucher: lenkt selbst mit, 0…1, und ab welcher Entfernung in m */
@@ -264,7 +267,18 @@ export const PARTS: readonly Part[] = [
   { id: 'mount-3', shelf: 'engine', kind: 'mount', name: 'Triple Mount', extra: true, price: 700, mass: 18, drag: 0.06, length: 0.22, count: 3 },
   { id: 'mount-4', shelf: 'engine', kind: 'mount', name: 'Quad Mount', extra: true, price: 1500, mass: 25, drag: 0.08, length: 0.22, count: 4 },
   { id: 'rcs-1', shelf: 'wings', kind: 'rcs', name: 'Thruster Quad', extra: true, price: 1100, mass: 20, drag: 0.03, reach: [0.1, 0.1], lift: 0, turn: 24 },
-  { id: 'boost-3', shelf: 'stage', kind: 'boost', name: 'Kicker', extra: true, price: 120, mass: 34, drag: 0.07, reach: [0.27, 0.27], lift: 2, turn: 0, count: 4, power: 42, range: 260 }
+  { id: 'boost-3', shelf: 'stage', kind: 'boost', name: 'Kicker', extra: true, price: 120, mass: 34, drag: 0.07, reach: [0.27, 0.27], lift: 2, turn: 0, count: 4, power: 42, range: 260 },
+  { id: 'cone-1', space: true, shelf: 'nose', kind: 'nose', name: 'Empty Cone', price: 0, mass: 160, drag: 3, length: 0.6 },
+  { id: 'tank-4', space: true, shelf: 'body', kind: 'tank', name: 'Long Tank', price: 1900, mass: 17_000, drag: 0.5, length: 2, fuel: 276_000, steps: [-6, 6] },
+  { id: 'truss-3', space: true, shelf: 'wings', kind: 'frame', name: 'Tower Truss', price: 0, mass: 700, drag: 0.7, length: 0.5, hold: 1.5e6, steps: [0, 5] },
+  { id: 'gyro-2', space: true, shelf: 'wings', kind: 'gyro', name: 'Big Wheels', price: 900, mass: 1100, drag: 0.1, length: 0.24, turn: 90 },
+  { id: 'vane-2', space: true, shelf: 'wings', kind: 'fin', name: 'Tail Fins', price: 700, mass: 2400, drag: 1.8, reach: [0.32, 0.32], lift: 30, turn: 34, steps: [-2, 3] },
+  { id: 'can-1', space: true, shelf: 'engine', kind: 'engine', name: 'Solid Stage', price: 2600, mass: 11_800, drag: 0.4, length: 1.3, solid: true, fuel: 122_000, thrust: { sea: 3.2e6, vac: 3.6e6, isp: 268 } },
+  { id: 'can-2', space: true, shelf: 'engine', kind: 'engine', name: 'Upper Solid', price: 1500, mass: 2100, drag: 0.2, length: 0.74, solid: true, fuel: 24_000, thrust: { sea: 2.6e5, vac: 7e5, isp: 289 } },
+  { id: 'bell-6', space: true, shelf: 'engine', kind: 'engine', name: 'Twin Bell', price: 1200, mass: 4600, drag: 0.4, length: 0.54, thrust: { sea: 3.1e6, vac: 3.45e6, isp: 290 } },
+  { id: 'bell-7', space: true, shelf: 'engine', kind: 'engine', name: 'Pip', price: 300, mass: 210, drag: 0.1, length: 0.34, thrust: { sea: 1.5e4, vac: 1.2e5, isp: 318 } },
+  { id: 'ring-2', space: true, shelf: 'stage', kind: 'split', name: 'Hot Ring', price: 600, mass: 460, drag: 0.4, length: 0.2, hot: true },
+  { id: 'strap-3', space: true, shelf: 'stage', kind: 'boost', name: 'Strap-On XS', price: 300, mass: 2100, drag: 0.7, reach: [0.24, 0.24], lift: 2, turn: 0, count: 3, fuel: 13_000, thrust: { sea: 4.8e5, vac: 5.4e5, isp: 254 } }
 ];
 
 /** Baujahr (für die Forschung) und ein Satz für das Regal */
@@ -361,7 +375,18 @@ export const LORE: Record<PartId, readonly [year: number, about: string]> = {
   'bell-3': [2010, 'Nine small engines. One may fail.'],
   'ring-1': [1957, 'Holds two stages together until it does not.'],
   'strap-1': [1958, 'Solid rockets on the side. They fall off empty.'],
-  'strap-2': [1973, 'Once lit, nothing stops them.']
+  'strap-2': [1973, 'Once lit, nothing stops them.'],
+  'cone-1': [1957, 'Paint, tin and air. For flights that carry nothing.'],
+  'tank-4': [1973, 'One very long tank. Bends less than two short ones.'],
+  'can-1': [1962, 'Fuel cast like rubber. No tank, no throttle, no second try.'],
+  'can-2': [1962, 'The small one for thin air. Shut it down once and it is done.'],
+  'bell-6': [1959, 'Two chambers share one pump.'],
+  'bell-7': [1959, 'Size of a bucket. For the last little push.'],
+  'ring-2': [1959, 'Open truss. The next stage lights before the old one is gone.'],
+  'truss-3': [1957, 'Red steel from the launch tower. Fuel does not pass, and it folds.'],
+  'gyro-2': [1962, 'Heavy wheels turn the whole rocket, even without air.'],
+  'vane-2': [1964, 'Big steel fins. At the tail they steady, at the nose they kill.'],
+  'strap-3': [1958, 'Small solids, three at a time.']
 };
 
 const BY_ID = new Map<string, Part>(PARTS.map((p) => [p.id, p]));

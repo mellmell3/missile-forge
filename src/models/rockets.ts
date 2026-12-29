@@ -7,14 +7,14 @@ export interface RocketShapes {
   nose: Record<string, (b: Builder) => void>;
   body: Record<string, (b: Builder, L: number, at: Along) => void>;
   engine: Record<string, (b: Builder) => void>;
-  fins: Record<'strap-1' | 'strap-2' | 'vane-1', FinPlan>;
+  fins: Record<'strap-1' | 'strap-2' | 'strap-3' | 'vane-1' | 'vane-2', FinPlan>;
   /** Satelliten ohne Verkleidung, um ihre Mitte, in echten Metern; cells = Stufe der Solarflügel */
   sats: Record<string, (b: Builder, cells: number) => void>;
 }
 
 /** Die Werkzeuge kommen von missiles.ts, damit sich die beiden Dateien nicht im Kreis brauchen */
 export function rocketShapes(k: Tools): RocketShapes {
-  const { R, paint, tone, curve, hoop, studs, strut, rod, heat, strapOn, JOINT_IN, jointOut, STEEL, IRON, DARK_IRON, VOID, SOOT, GLASS } = k;
+  const { R, paint, tone, curve, hoop, studs, strut, rod, heat, strapOn, lattice, JOINT_IN, jointOut, STEEL, IRON, DARK_IRON, VOID, SOOT, GLASS } = k;
   const WHITE = paint(0xb3b4ac, 0.5, 0.45);
   const SHADE = paint(0x8f928d, 0.52, 0.4);
   const BLACK = paint(0x202427, 0.55, 0.3);
@@ -147,6 +147,16 @@ export function rocketShapes(k: Tools): RocketShapes {
       for (const a of [Q, -Q]) b.decal('star', a, 0.53, 0.09, WHITE, wide);
       b.decal('panel', Q + 0.8, 0.56, 0.1, WHITE, wide);
     },
+    // leerer Blechkegel: Spanten, zwei Nähte, sonst nichts
+    'cone-1': (b, L = 0.6) => {
+      const r = (t: number) => 0.016 + (R - 0.016) * t ** 0.94;
+      const z = (t: number) => 0.012 + t * (L - 0.1);
+      b.turn([STEEL, [0, 0], [0.012, 0.004], [0.016, 0.012], BLACK, ...curve(4, (t) => [r(t * 0.3), z(t * 0.3)] as const), WHITE, ...curve(9, (t) => [r(0.3 + t * 0.7), z(0.3 + t * 0.7)] as const),
+        IRON, [R + 0.005, L - 0.086], [R + 0.005, L - 0.05], WHITE, [R, L - 0.05], ...jointOut(L)], 72, 0.003);
+      for (const t of [0.48, 0.74]) hoop(b, SHADE, r(t), z(t), 0.014, 0.003, 60);
+      for (const a of [0, Math.PI]) b.at(new Matrix4().makeRotationZ(a), () => strut(b, r(0.32) + 0.001, z(0.32), R + 0.001, z(0.98), 0.02, DARK_IRON));
+      studs(b, L - 0.068, 24, 0.006);
+    },
     // stumpfe Kapsel, Hitzeschild unten, auf einem kurzen Ring
     'cap-1': (b) => {
       capsule(b, 1, 0);
@@ -184,6 +194,53 @@ export function rocketShapes(k: Tools): RocketShapes {
         b.box(0, R + 0.012, (at(0.44) + L) / 2, 0.042, 0.036, L - at(0.44) - 0.02, SHADE, 0.014);
         for (const z of [at(0.46), at(0.8), L - 0.08]) b.box(0, R + 0.012, z, 0.058, 0.042, 0.02, IRON, 0.004);
       });
+    },
+    // langer Tank: gerippte Nahtstelle, Spanten in gleichem Abstand, Leitung über die ganze Länge
+    'tank-4': (b, L, at) => {
+      const [m, n] = [at(0.42), at(0.49)];
+      b.turn([WHITE, ...JOINT_IN, [R, 0.03], SHADE, [R + 0.003, 0.03], [R + 0.003, 0.05], WHITE, [R, 0.05], [R, m], SHADE, [R - 0.004, m + 0.004], [R - 0.004, n - 0.004], WHITE, [R, n],
+        [R, L - 0.05], SHADE, [R + 0.003, L - 0.05], [R + 0.003, L - 0.03], WHITE, [R, L - 0.03], ...jointOut(L)], 72, 0.002);
+      ribs(b, m + 0.006, n - 0.006, 60, SHADE, R - 0.004);
+      for (const z of [at(0.14), at(0.28), m, n, at(0.66), at(0.83)]) hoop(b, SHADE, R, z, 0.012, 0.004, 72);
+      quarters(b, 0.052, at(0.14) - 0.008, 0);
+      quarters(b, at(0.83) + 0.008, L - 0.052, 1);
+      for (const a of [Q, -Q]) b.decal('navy', a, at(0.285), 0.4, WHITE);
+      for (const a of [0, Math.PI]) b.decal('star', a, at(0.58), 0.2, WHITE);
+      b.at(new Matrix4().makeRotationZ(-Q), () => {
+        b.box(0, R + 0.012, (at(0.36) + L) / 2, 0.042, 0.036, L - at(0.36) - 0.02, SHADE, 0.014);
+        for (const z of [at(0.38), at(0.6), at(0.78), L - 0.08]) b.box(0, R + 0.012, z, 0.058, 0.042, 0.02, IRON, 0.004);
+      });
+    },
+    // ein Stück Startturm, rot gestrichen
+    'truss-3': (b, L) => lattice(b, L, paint(0x8a3f2a, 0.5, 0.35), 0.03, 0.017),
+    // drei schwere Räder hinter runden Fenstern
+    'gyro-2': (b, L) => {
+      const wheel = { ...tone(0xa58a55, 1, 0.3), bare: true as const };
+      b.turn([IRON, ...JOINT_IN, [R + 0.004, 0.005], [R + 0.004, 0.022], WHITE, [R, 0.024], [R, L - 0.024], IRON, [R + 0.004, L - 0.022], [R + 0.004, L - 0.005], ...jointOut(L)], 72, 0.002);
+      b.around(6, Q / 2, (i) => {
+        if (i % 2) {
+          b.box(0, R + 0.002, L / 2, 0.09, 0.014, 0.11, BLACK, 0.006);
+          for (const x of [-0.034, 0.034]) for (const z of [-0.044, 0.044]) b.bolt(x, R + 0.009, L / 2 + z, 0.0045);
+          return;
+        }
+        b.at(new Matrix4().makeRotationX(Q).setPosition(0, R, L / 2), () => {
+          b.turn([IRON, [0.092, 0.03], [0.092, -0.014], [0.078, -0.014], DARK_IRON, [0.076, -0.004], [0, -0.004]], 40, 0.002);
+          b.turn([wheel, [0.07, -0.004], [0.07, -0.012], [0.05, -0.014], STEEL, [0.048, -0.008], [0.02, -0.008], wheel, [0.018, -0.02], [0, -0.02]], 40, 0.002);
+        });
+      });
+    },
+    // offener Ring: Der Strahl der oberen Stufe schlägt seitlich hinaus
+    'ring-2': (b, L) => {
+      const bar = { ...tone(0x6d7377, 1, 0.4), bare: true as const };
+      b.turn([VOID, [0, 0.016], [R - 0.03, 0.016], IRON, [R - 0.03, 0.002], [R - 0.012, -0.004], [R, 0.003], WHITE, [R + 0.006, 0.006], [R + 0.006, 0.03], IRON, [R - 0.03, 0.03], [R - 0.03, 0.02], VOID, [0, 0.02]], 72, 0.002);
+      b.turn([heat(0.7), [0, L - 0.05], [R - 0.04, L - 0.036], IRON, [R - 0.03, L - 0.036], WHITE, [R + 0.006, L - 0.036], [R + 0.006, L - 0.008], IRON, ...jointOut(L)], 72, 0.002);
+      const n = 12;
+      const r = R - 0.012;
+      for (let i = 0; i < n; i++) for (const s of [-1, 1]) {
+        const [p, q] = [(i / n) * 4 * Q, ((i + s * 0.5) / n) * 4 * Q];
+        rod(b, bar, [r * Math.cos(p), r * Math.sin(p), 0.024], [r * Math.cos(q), r * Math.sin(q), L - 0.032], 0.013);
+      }
+      studs(b, 0.018, 32, 0.0055);
     },
     // hauchdünner Stahl: die Haut wirft leichte Kissen zwischen den Schweissnähten
     'tank-3': (b, L) => {
@@ -259,6 +316,52 @@ export function rocketShapes(k: Tools): RocketShapes {
       small();
       b.around(8, Q / 4, () => b.at(new Matrix4().makeTranslation(0, 0.166, 0), small));
     },
+    'bell-6': (b) => {
+      tail(b, 0.19, 0.01);
+      for (const s of [-1, 1]) {
+        b.at(new Matrix4().makeTranslation(s * 0.109, 0, 0), () => {
+          bell(b, 0.235, 0.54, 0.034, 0.103, 56);
+          for (const t of [0.35, 0.65, 0.9]) hoop(b, IRON, 0.034 + 0.069 * t ** 0.62, 0.235 + t * 0.305, 0.008, 0.004, 40);
+        });
+        // Auspuff der Pumpe und kleine Steuerdüse
+        b.at(new Matrix4().makeTranslation(0, s * 0.15, 0), () => (s > 0 ? pipe(b, 0, 0.16, 0.3, 0.022) : bell(b, 0.2, 0.28, 0.011, 0.028, 24)));
+      }
+      b.box(0, 0, 0.2, 0.1, 0.05, 0.05, IRON, 0.008);
+    },
+    // kleiner Antrieb unter einem runden Tankboden, mit vier Kugeltanks
+    'bell-7': (b) => {
+      b.turn([WHITE, ...JOINT_IN, [R, 0.022], IRON, [R, 0.022], [R - 0.012, 0.03], SHADE, ...curve(8, (t) => [(R - 0.014) * Math.cos(t * 1.4), 0.03 + 0.06 * Math.sin(t * 1.4)] as const), [0, 0.09]], 64, 0.002);
+      b.around(4, 0, () => b.at(new Matrix4().makeTranslation(0, 0.122, 0.098), () => b.turn([FOIL, ...curve(8, (t) => [0.042 * Math.sin(t * Math.PI), -0.042 * Math.cos(t * Math.PI)] as const)], 24, 0)));
+      b.around(4, Q / 2, () => strut(b, 0.12, 0.066, 0.03, 0.15, 0.009, STEEL));
+      bell(b, 0.165, 0.34, 0.014, 0.078, 48, true);
+      hoop(b, IRON, 0.014 + 0.064 * 0.4 ** 0.62, 0.165 + 0.07, 0.008, 0.004, 36);
+    },
+    // Feststoffstufe: gewickelte Hülle in drei Schüssen, hinten eine kurze Düse
+    'can-1': (b) => {
+      const CASE = paint(0x6a6e60, 0.62, 0.4);
+      const long = 1.06;
+      b.turn([IRON, ...JOINT_IN, [R + 0.005, 0.006], [R + 0.005, 0.034], CASE, [R, 0.036], [R, long - 0.05], IRON, [R + 0.005, long - 0.048], [R + 0.005, long], [R - 0.012, long + 0.004],
+        DARK_IRON, ...curve(6, (t) => [(R - 0.014) * Math.cos(t * 1.1), long + 0.004 + 0.05 * Math.sin(t * 1.1)] as const), [0.07, long + 0.054], SOOT, [0, long + 0.05]], 72, 0.002);
+      for (const z of [0.36, 0.7]) { hoop(b, IRON, R, z, 0.034, 0.005, 72); studs(b, z, 36, 0.005); }
+      patch(b, 0, 4 * Q, 0.4, 0.44, BLACK);
+      for (const a of [Q, -Q]) b.decal('navy', a, 0.54, 0.26, CASE);
+      b.at(new Matrix4().makeRotationZ(-Q / 3), () => b.box(0, R + 0.006, long / 2, 0.036, 0.02, long - 0.1, BLACK, 0.006));
+      bell(b, 1.13, 1.3, 0.055, 0.14, 64);
+      // vier Stellmotoren für die Düse
+      b.around(4, Q / 2, () => { strut(b, 0.17, long + 0.02, 0.105, 1.2, 0.014, STEEL); b.box(0, 0.165, long + 0.035, 0.034, 0.034, 0.05, BLACK, 0.006); });
+      studs(b, 0.02, 32, 0.0055);
+    },
+    // obere Feststoffstufe: Hülle aus gewickeltem Glasfaden, lange dunkle Düse
+    'can-2': (b) => {
+      const WOUND = paint(0x7d6a48, 0.5, 0.35);
+      const LINE = tone(0x6a5839, 0.1, 0.55);
+      const long = 0.49;
+      b.turn([IRON, ...JOINT_IN, [R + 0.004, 0.005], [R + 0.004, 0.028], WOUND, [R, 0.03], ...Array.from({ length: 9 }, (_, i) => [LINE, [R, 0.07 + i * 0.042] as const, [R, 0.076 + i * 0.042] as const, WOUND, [R, 0.077 + i * 0.042] as const]).flat(), [R, long - 0.03],
+        IRON, [R + 0.004, long - 0.028], [R + 0.004, long], WOUND, ...curve(7, (t) => [(R - 0.006) * Math.cos(t * 1.25), long + 0.002 + 0.055 * Math.sin(t * 1.25)] as const), DARK_IRON, [0.05, long + 0.057], [0, long + 0.05]], 72, 0.002);
+      b.at(new Matrix4().makeRotationZ(-Q / 3), () => b.box(0, R + 0.005, long / 2, 0.03, 0.016, long - 0.07, BLACK, 0.005));
+      bell(b, 0.565, 0.74, 0.03, 0.128, 64, true);
+      studs(b, 0.017, 28, 0.005);
+    },
     // Oberstufe: Tankboden, Schubgerüst, lange Düse aus dunklem Metall
     'bell-4': (b) => {
       b.turn([WHITE, ...JOINT_IN, [R, 0.025], IRON, [R, 0.025], [R - 0.012, 0.035], SHADE, ...curve(8, (t) => [(R - 0.014) * Math.cos(t * 1.36), 0.034 + 0.09 * Math.sin(t * 1.36)] as const), [0, 0.124]], 64, 0.002);
@@ -287,6 +390,16 @@ export function rocketShapes(k: Tools): RocketShapes {
   const fins: RocketShapes['fins'] = {
     'strap-1': { pod: [R + 0.13, 0.39], blade: (b) => strapOn(b, 0.09, 0.8, 0xa9aaa3, 0x202427) },
     'strap-2': { pod: [R + 0.185, 0.94], blade: (b) => strapOn(b, 0.145, 1.9, 0xa9aaa3, 0x202427) },
+    'strap-3': { pod: [R + 0.1, 0.23], blade: (b) => strapOn(b, 0.06, 0.48, 0xa9aaa3, 0x202427) },
+    // grosse Stahlflossen mit Rippen und Beschlägen
+    'vane-2': {
+      fixed: (b) => { for (const z of [-0.24, 0.02, 0.26]) hoop(b, SHADE, R, z, 0.034, 0.006, 72); },
+      blade: (b, y) => {
+        b.fin([[R - 0.004, -0.3, 0.3, 0.044], [R + 0.05, -0.25, 0.3, 0.036], [y(0.24), -0.05, 0.31, 0.024], [y(0.44), 0.14, 0.315, 0.012]], WHITE, 0.05, 0.02);
+        b.box(0, R + 0.008, 0.01, 0.07, 0.024, 0.54, IRON, 0.008);
+        for (const z of [-0.2, -0.04, 0.12, 0.26]) for (const x of [-0.026, 0.026]) b.bolt(x, R + 0.021, z, 0.006);
+      }
+    },
     'vane-1': {
       fixed: (b) => {
         hoop(b, SHADE, R, -0.12, 0.03, 0.005, 72);

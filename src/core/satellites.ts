@@ -110,9 +110,12 @@ export interface Launch {
   apo: number;
   end: End | null;
   orbit: 'good' | 'off' | null;
-  id: LoadId;
+  /** null = nichts an Bord */
+  id: LoadId | null;
   site: SiteId;
   g: number;
+  /** woran es lag, in einem Satz */
+  why?: string | null;
   hand: boolean;
   /** Testflug: so weit neben der Mitte des Zielgebiets, in km */
   miss: number | null;
@@ -146,7 +149,7 @@ export function markCatch(done: string[]): SpaceFirst[] {
   return SPACE_FIRSTS.filter((f) => f.id === 'x-catch');
 }
 /** Punkte ohne Bestmarke: auch ein Fehlstart lehrt etwas */
-export const launchScience = (l: Launch): number => (typeof l.moon === 'number' ? (l.moon <= SPOT ? 20 : 14) : l.orbit === 'good' || (l.miss !== null && l.miss <= BULLSEYE) ? 10 : l.orbit || (l.miss !== null && l.miss <= IN_AREA) ? 7 : l.top >= 100 ? 5 : l.top > 1 ? 3 : 1);
+export const launchScience = (l: Launch): number => (l.end === 'dud' ? 0 : typeof l.moon === 'number' ? (l.moon <= SPOT ? 20 : 14) : l.orbit === 'good' || (l.miss !== null && l.miss <= BULLSEYE) ? 10 : l.orbit || (l.miss !== null && l.miss <= IN_AREA) ? 7 : l.top >= 100 ? 5 : l.top > 1 ? 3 : 1);
 export function newSpaceFirsts(done: string[], l: Launch): SpaceFirst[] {
   const out = SPACE_FIRSTS.filter((f) => !done.includes(f.id) && f.test(l));
   done.push(...out.map((f) => f.id));

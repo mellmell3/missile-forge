@@ -238,7 +238,7 @@ export function createPanel(hooks: Hooks): Panel {
     toastTimer = window.setTimeout(() => (toast.hidden = true), 2600);
   };
   const builder = createBuilder({
-    save, desk, free: !space, workshop: hooks.workshop, canvas: hooks.canvas, open: hooks.open, changed: hooks.changed, heard: hooks.heard, note,
+    save, desk, free: true, workshop: hooks.workshop, canvas: hooks.canvas, open: hooks.open, changed: hooks.changed, heard: hooks.heard, note,
     draw: () => draw()
   });
 
@@ -288,12 +288,13 @@ export function createPanel(hooks: Hooks): Panel {
   const gist = (id: PartId): string => {
     const part = partById(id)!;
     if (part.space) {
-      if (part.thrust) return `${thrust(part.thrust.vac)}`;
+      if (part.thrust) return 'solid' in part ? `${thrust(part.thrust.vac).split(' ')[0]!} · solid` : thrust(part.thrust.vac);
       if (part.fuel) return `${tons(part.fuel)} t fuel`;
       if ('orbit' in part && part.orbit) return `${coins(nmi(part.far ?? part.orbit))} nmi`;
       if (id === 'cap-1') return 'ocean test';
       if (id === 'moon-1') return 'the moon';
-      return part.kind === 'brain' ? 'flies itself' : part.kind === 'fin' ? 'steadies' : 'separates';
+      if (part.kind === 'frame') return `${coins(Math.round(pounds((part as { hold?: number }).hold! / 90) / 500) * 500)} lb`;
+      return part.kind === 'nose' ? 'carries nothing' : part.kind === 'gyro' ? 'turns' : part.kind === 'brain' ? 'flies itself' : part.kind === 'fin' ? 'steadies' : id === 'ring-2' ? 'lights early' : 'separates';
     }
     if (isFin(id)) return part.kind === 'fin' ? 'steers' : part.kind === 'brake' ? 'slows down' : part.kind === 'boost' ? `+${knots((part as { power?: number }).power!)} kn` : part.kind === 'pod' ? `${range((part as { range?: number }).range!)} yd` : id === 'arm-1' ? 'holds a stack' : id === 'arm-2' ? 'drops a stack' : id === 'line-1' ? 'feeds the core' : id === 'strut-1' ? 'stiffens' : part.kind === 'rcs' ? 'turns' : 'lifts';
     const p = sectionPart(id);
@@ -326,6 +327,9 @@ export function createPanel(hooks: Hooks): Panel {
       if (p.fuel) out.push(['Propellant', `${tons(p.fuel)} tons`]);
       if (p.thrust) out.push(['Sea level', thrust(p.thrust.sea)], ['Vacuum', thrust(p.thrust.vac)], ['Impulse', `${p.thrust.isp} s`]);
       if (p.thrust?.thin) out.push(['Fuel', 'hydrogen, 40 % weight']);
+      if ('solid' in p) out.push(['Fuel', 'built in'], ['Throttle', 'none'], ['Relight', 'no']);
+      if ('hold' in p && p.hold) out.push(['Holds', `${coins(Math.round(pounds(p.hold / 90) / 500) * 500)} lb`]);
+      if (p.kind === 'gyro') out.push(['Steering', String(Math.round(p.turn! / 2))]);
       if ('orbit' in p && (p.orbit || p.range)) {
         const from = isSat(id) && SERVICE[id].only ? siteById(SERVICE[id].only) : site();
         const aim = goalOf(p, from);
@@ -412,18 +416,18 @@ export function createPanel(hooks: Hooks): Panel {
           h('b', { style: `width:${Math.min(100, low * 100)}%` }),
           need ? h('u', { style: `left:${Math.min(100, (need / max) * 100)}%` }) : null));
     }));
-    const issues = space ? check(builder.shown) : [];
     const empty = !builder.shown.length;
-    const stop = issues.find((i) => i.level === 'stop');
+    // nur Regeln des Startplatzes; was sonst nicht passt, muss man selbst merken
+    const lock = space && !empty ? unfit(builder.shown) : null;
     const { mood, margin } = balanceOf(builder.shown);
     const f = space ? figuresOf(builder.shown, site()) : null;
     const mass = space ? f?.mass ?? 0 : balanceOf(builder.shown).mass;
     // frei gebaut: nur Zahlen, kein Urteil
-    balance.dataset.mood = stop ? 'lack' : space && issues.length ? 'wild' : 'calm';
+    balance.dataset.mood = lock ? 'lack' : 'calm';
     balance.replaceChildren(h('i'), h('span', null, `${coins(pounds(mass))} lb · ${space ? feet(lengthOf(builder.shown) * SCALE).toFixed(0) : feet(lengthOf(builder.shown)).toFixed(0)} ft`),
-      h('b', null, stop?.text ?? (space ? (f && f.dv < f.need ? payloadOf(builder.shown)?.range ? 'short of the area' : 'short of orbit' : 'ready') : empty ? 'empty' : `stability ${margin.toFixed(1)}`)));
+      h('b', null, lock ?? (empty ? 'empty' : space ? `${stagesOf(builder.shown).length} stage${stagesOf(builder.shown).length > 1 ? 's' : ''}` : `stability ${margin.toFixed(1)}`)));
     testButton.hidden = space || proto || empty;
-    const off = !!stop || empty || !markers || space || hooks.workshop.apart;
+    const off = empty || !markers || space || hooks.workshop.apart;
     for (const el of [weight, air]) el.hidden = off;
     const { focus } = { focus: peek ?? (builder.spot ? null : builder.stage) };
     hooks.workshop.focus(focus !== null && stagesOf(builder.shown).length > 1 ? focus : null);
@@ -743,14 +747,11 @@ export function createPanel(hooks: Hooks): Panel {
   };
 
   const drawDock = () => {
-    const issues = space ? check(builder.shown) : [];
     markButton.hidden = space;
-    const stop = issues.filter((i) => i.level === 'stop').length;
     ringButton.replaceChildren(icons.ring(), h('span', null, 'Symmetry'), h('b', null, builder.ring ? `${builder.ring} ×` : 'auto'));
     snapButton.replaceChildren(icons.snap(), h('span', null, 'Snap'), h('b', null, builder.snap ? 'on' : 'off'));
     markButton.replaceChildren(icons.radar(), h('span', null, 'Balance'), h('b', null, markers ? 'on' : 'off'));
-    if (!space) return void reportButton.replaceChildren(icons.check(), h('span', null, 'Advice'), h('b', null, 'ask'));
-    reportButton.replaceChildren(icons.check(), h('span', null, 'Report'), h('b', { 'data-level': stop ? 'stop' : issues.length ? 'warn' : 'good' }, issues.length ? String(issues.length) : 'ok'));
+    reportButton.replaceChildren(icons.check(), h('span', null, 'Advice'), h('b', null, 'ask'));
   };
 
   /** Flugzeug und was es tragen kann */

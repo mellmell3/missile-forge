@@ -15,11 +15,26 @@ export const SPACE = 100_000;
 
 /** Was eine Stufe mitbringt; side = Seitenbooster, die mit ihr brennen und einzeln abfallen */
 export interface Tank { dry: number; fuel: number; /** Schub in N am Meer und im Vakuum */ sea: number; vac: number; /** Ausströmtempo im Vakuum in m/s */ flow: number }
-export interface Stage extends Tank { side?: Tank }
+export interface Stage extends Tank {
+  side?: Tank;
+  /** Feststoff: nicht drosselbar, einmal aus ist aus */
+  solid?: true;
+  /** zündet nicht sauber: Der Strahl trifft das Teil dahinter, text sagt welches */
+  blast?: string;
+  /** warum diese Stufe nie schiebt */
+  dead?: string;
+  /** Seitenbooster stehen nur auf einer Seite: So schnell drückt es die Nase weg, in rad/s */
+  lean?: number;
+  /** schwächstes Gitterstück: trägt above kg und hält hold N aus */
+  weak?: { above: number; hold: number; name: string };
+  /** ohne Verzögerung zünden: offener Trennring */
+  hot?: true;
+}
 /** von unten nach oben: [0] zündet am Boden */
-export interface Vehicle { stages: readonly Stage[]; payload: number; /** cw · Fläche in m² */ drag: number; /** Drehen in rad/s */ turn: number; /** so viel Schrägwind hält sie aus: Staudruck × Winkel */ tough: number }
+export interface Vehicle { stages: readonly Stage[]; payload: number; /** cw · Fläche in m² */ drag: number; /** Drehen in rad/s */ turn: number; /** so viel Schrägwind hält sie aus: Staudruck × Winkel */ tough: number; /** Flossen vor dem Schwerpunkt: Der Fahrtwind dreht sie immer weiter weg, rad/s je 10 kPa. Fehlt = stabil */ upset?: number }
 
-export type End = 'orbit' | 'broke' | 'crash' | 'reentry';
+/** blast = Strahl trifft die eigene Rakete · pad = brennt am Startplatz durch · dud = zündet nicht · snap = Gitterstück knickt ein */
+export type End = 'orbit' | 'broke' | 'crash' | 'reentry' | 'blast' | 'pad' | 'dud' | 'snap';
 export interface Ascent {
   t: number;
   x: number; y: number;
@@ -45,6 +60,8 @@ export interface Ascent {
   /** Beschleunigung durch Schub in g */
   g: number;
   end: End | null;
+  /** Sekunden, die der Strahl schon auf den Starttisch brennt oder nichts zündet */
+  wait?: number;
 }
 
 export const altitude = (a: Pick<Ascent, 'x' | 'y'>): number => Math.hypot(a.x, a.y) - EARTH;
@@ -94,6 +111,7 @@ export function thrustOf(v: Vehicle, a: Ascent, h = altitude(a)): { main: number
   const at = (t: Tank) => Math.max(0, t.vac + (t.sea - t.vac) * p);
   const side = s.side && a.strapped && a.side > 0 ? at(s.side) : 0;
   if (a.fuel[a.stage]! <= 0) return { main: 0, side };
+  if (s.solid) return { main: at(s), side };
   return { main: Math.min(at(s) * a.throttle, Math.max(at(s) * 0.15, MAX_G * G0 * massOf(v, a) - side)), side };
 }
 export const ignite = (a: Ascent): void => { a.burning = true; };
@@ -110,7 +128,7 @@ export function drop(v: Vehicle, a: Ascent): 'side' | 'stage' | null {
   a.stage++;
   a.strapped = !!v.stages[a.stage]!.side;
   a.side = v.stages[a.stage]!.side?.fuel ?? 0;
-  a.coast = 1.6;
+  a.coast = v.stages[a.stage]!.hot ? 0.25 : 1.6;
   return 'stage';
 }
 /** Winkel zwischen Nase und Flugrichtung in der Luft */
@@ -160,6 +178,9 @@ export function impactOf(a: Ascent): { angle: number; time: number } | null {
 }
 export const circular = (h: number): number => Math.sqrt(MU / (EARTH + h));
 
+/** So lange hält der Starttisch den Strahl aus, und so lange wartet man auf eine Zündung, in s */
+export const PAD_TIME = 9;
+const DUD_TIME = 4;
 /** Ein fester Schritt. steer = −1 … 1: Nase nach unten oder oben */
 export function stepAscent(a: Ascent, v: Vehicle, steer: number, dt = STEP): void {
   if (a.end) return;
@@ -171,6 +192,12 @@ export function stepAscent(a: Ascent, v: Vehicle, steer: number, dt = STEP): voi
   const mass = massOf(v, a);
   const { main, side } = a.coast > 0 ? { main: 0, side: 0 } : thrustOf(v, a, h);
   const s = v.stages[a.stage]!;
+  // eine Feststoffstufe lässt sich ausblasen, aber nicht wieder anzünden
+  if (s.solid && !a.burning && a.fuel[a.stage]! < s.fuel) a.fuel[a.stage] = 0;
+  if (s.blast && main) {
+    a.end = 'blast';
+    return;
+  }
   if (main) a.fuel[a.stage] = Math.max(0, a.fuel[a.stage]! - (s.vac / s.flow) * (main / Math.max(1, s.vac + (s.sea - s.vac) * Math.exp(-Math.max(0, h) / 7_600))) * dt);
   if (side) a.side = Math.max(0, a.side - (s.side!.vac / s.side!.flow) * dt);
   a.g = (main + side) / mass / G0;
@@ -179,15 +206,31 @@ export function stepAscent(a: Ascent, v: Vehicle, steer: number, dt = STEP): voi
       // steht noch am Turm und dreht mit der Erde mit
       const turn = a.spin * a.t;
       Object.assign(a, { x: Math.sin(turn) * EARTH, y: Math.cos(turn) * EARTH, vx: Math.cos(turn) * a.spin * EARTH, vy: -Math.sin(turn) * a.spin * EARTH });
+      if (a.burning) a.wait = (a.wait ?? 0) + dt;
+      if ((a.wait ?? 0) > (main + side ? PAD_TIME : DUD_TIME)) a.end = main + side ? 'pad' : 'dud';
       return;
     }
     a.held = false;
   }
-  a.pitch = Math.min(Math.PI * 0.75, Math.max(-Math.PI / 2, a.pitch + Math.min(1, Math.max(-1, steer)) * v.turn * dt));
+  // was unter dem Gitterstück schiebt, drückt alles darüber dagegen
+  for (let i = a.stage; i < v.stages.length; i++) {
+    const { weak } = v.stages[i]!;
+    if (weak && weak.above * a.g * G0 > weak.hold) {
+      a.end = 'snap';
+      return;
+    }
+  }
+  const w = airspeed(a);
+  let kick = side && s.lean ? s.lean : 0;
+  if (v.upset && w.speed > 30) {
+    const path = Math.atan2(w.vx * ux + w.vy * uy, w.vx * uy - w.vy * ux);
+    // eine Böe genügt für den Anfang
+    kick += (v.upset * Math.sin(a.pitch - path) + 0.004 * Math.sin(a.t * 1.3)) * (a.q / 10_000);
+  }
+  a.pitch = Math.min(Math.PI * 0.75, Math.max(-Math.PI / 2, a.pitch + (Math.min(1, Math.max(-1, steer)) * v.turn + kick) * dt));
   // Nase in Raumkoordinaten: hoch · sin + entlang · cos
   const [c, n] = [Math.cos(a.pitch), Math.sin(a.pitch)];
   const [nx, ny] = [ux * n + uy * c, uy * n - ux * c];
-  const w = airspeed(a);
   const rho = air(h);
   a.q = 0.5 * rho * w.speed ** 2;
   a.maxQ = Math.max(a.maxQ, a.q);
@@ -217,6 +260,13 @@ export function timeFor(v: Vehicle, a: Ascent, dv: number): number {
     const rate = s.vac / s.flow;
     const fuel = a.fuel[i]!;
     const last = i === v.stages.length - 1;
+    // tote Stufe: nur Ballast
+    if (!rate) {
+      if (last) return time + 30;
+      time += 1.6;
+      mass -= fuel + s.dry;
+      continue;
+    }
     const can = s.flow * Math.log(mass / Math.max(1, mass - fuel));
     if (need <= can || last) return time + (mass * (1 - Math.exp(-need / s.flow))) / rate;
     need -= can;

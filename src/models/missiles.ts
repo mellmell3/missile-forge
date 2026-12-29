@@ -1708,7 +1708,8 @@ function rod(b: Builder, t: Tone, a: V, c: V, size: number): void {
 const SKIRTS: Record<string, readonly [length: number, front: number, wide: number]> = {
   'engine-1': [0.46, R, R], 'engine-2': [0.6, R, R + 0.058], 'engine-3': [0.3, 0.286, 0.27], 'engine-4': [0.25, 0.244, 0.236], 'engine-5': [0.42, 0.262, 0.275],
   'engine-6': [0.55, 0.2, R], 'engine-7': [0.44, R, R + 0.03], 'engine-8': [0.34, 0.27, 0.285], 'engine-9': [0.46, R, R + 0.036],
-  'bell-1': [0.32, R, R], 'bell-2': [0.35, 0.249, 0.249], 'bell-3': [0.25, 0.237, 0.237], 'bell-4': [0.47, R, R], 'bell-5': [0.57, R, R]
+  'bell-1': [0.32, R, R], 'bell-2': [0.35, 0.249, 0.249], 'bell-3': [0.25, 0.237, 0.237], 'bell-4': [0.47, R, R], 'bell-5': [0.57, R, R],
+  'bell-6': [0.35, 0.236, 0.236], 'bell-7': [0.31, R, R], 'can-1': [0.24, R, R], 'can-2': [0.24, R, R]
 };
 export const skirtOf = (id: SectionId | undefined) => (id ? SKIRTS[id] : undefined);
 /** endet hinten bei z = 0 am Trennring */
@@ -1764,7 +1765,7 @@ const boss = (b: Builder, ring: Ring, z: number, size = 0.055): void => {
     b.at(m, () => b.turn([IRON, [0, -0.02], [size * 0.8, -0.02], [size, -0.006], [size, 0.02]], 24, 0.003));
   });
 };
-const FINS: Record<Exclude<FinId, 'strap-1' | 'strap-2' | 'vane-1' | 'wing-6'>, FinPlan> = {
+const FINS: Record<Exclude<FinId, 'strap-1' | 'strap-2' | 'strap-3' | 'vane-1' | 'vane-2' | 'wing-6'>, FinPlan> = {
   'fin-1': {
     fixed: (b, y, ring) => {
       hoop(b, WING_TONES.klein, R, -0.01, 0.36, 0.009);
@@ -2326,7 +2327,7 @@ function intake(b: Builder, skin: Tone, dark: Tone): void {
 }
 
 // Trägerraketen
-const TOOLS = { R, paint, tone, curve, hoop, studs, strut, rod, heat, strapOn, JOINT_IN, jointOut, STEEL, IRON, DARK_IRON, VOID, SOOT, GLASS };
+const TOOLS = { R, paint, tone, curve, hoop, studs, strut, rod, heat, strapOn, lattice, JOINT_IN, jointOut, STEEL, IRON, DARK_IRON, VOID, SOOT, GLASS };
 export type Tools = typeof TOOLS;
 const SPACE = rocketShapes(TOOLS);
 Object.assign(NOSE, SPACE.nose);
@@ -2367,6 +2368,11 @@ const FLAMES: Record<string, FlameLook> = {
   'bell-3': { length: 5.8, radius: 0.26, diamonds: 4, outer: [1.0, 0.33, 0.08], inner: [1.0, 0.66, 0.3], core: [1.0, 0.92, 0.74] },
   'bell-4': { length: 2.6, radius: 0.19, diamonds: 0, outer: [0.42, 0.24, 0.16], inner: [0.6, 0.46, 0.36], core: [0.9, 0.8, 0.66] },
   'bell-5': { length: 2.8, radius: 0.2, diamonds: 2, outer: [0.16, 0.2, 0.34], inner: [0.3, 0.4, 0.62], core: [0.62, 0.76, 1.0] },
+  'bell-6': { length: 5.0, radius: 0.22, diamonds: 3, outer: [1.0, 0.3, 0.05], inner: [1.0, 0.6, 0.2], core: [1.0, 0.9, 0.66] },
+  'bell-7': { length: 1.4, radius: 0.1, diamonds: 0, outer: [0.42, 0.24, 0.16], inner: [0.6, 0.46, 0.36], core: [0.9, 0.8, 0.66] },
+  'can-1': { length: 5.4, radius: 0.2, diamonds: 1, outer: [1.0, 0.36, 0.08], inner: [1.0, 0.74, 0.36], core: [1.0, 0.96, 0.8] },
+  'can-2': { length: 2.8, radius: 0.17, diamonds: 0, outer: [0.7, 0.36, 0.14], inner: [0.9, 0.66, 0.36], core: [1.0, 0.92, 0.74] },
+  'strap-3': { length: 2.0, radius: 0.07, diamonds: 1, outer: [1.0, 0.34, 0.06], inner: [1.0, 0.7, 0.3], core: [1.0, 0.94, 0.74] },
   'strap-1': { length: 3.0, radius: 0.1, diamonds: 1, outer: [1.0, 0.34, 0.06], inner: [1.0, 0.7, 0.3], core: [1.0, 0.94, 0.74] },
   'strap-2': { length: 4.6, radius: 0.16, diamonds: 1, outer: [1.0, 0.34, 0.06], inner: [1.0, 0.7, 0.3], core: [1.0, 0.94, 0.74] },
   'engine-9': { length: 3.9, radius: 0.21, diamonds: 6, outer: [1.0, 0.36, 0.1], inner: [1.0, 0.76, 0.46], core: [1.0, 0.97, 0.88] },
@@ -2730,7 +2736,7 @@ export const createModule: CreateModule = (id, trim = {}, behind): Module => {
       swivels.push(swivel);
     } else if (sectionPart(id).kind === 'engine') for (const seat of seats) flames.push(addFlame(id, kit, seat, lengthOf(id) - 0.03));
     const cover = sectionPart(id).kind === 'split' && skirtOf(behind);
-    if (cover) group.add(kit.mesh(`${id}/${behind}`, skirt(id === 'split-2', ...cover, id === 'ring-1'), trim));
+    if (cover) group.add(kit.mesh(`${id}/${behind}`, skirt(id === 'split-2' || id === 'ring-2', ...cover, id === 'ring-1'), trim));
   }
   let alive = true;
   return {

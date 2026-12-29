@@ -69,7 +69,9 @@ test('Mitgelieferte Raketen: gültig, ohne Mängel, in der Umlaufbahn von Hand u
     for (const hand of [false, true]) {
       const { a, v } = climbOut(text, hand, site);
       const label = `${name} ${hand ? 'von Hand' : 'automatisch'}`;
-      assert.ok(reserve(v, a) > 100, `${label}: Reserve ${reserve(v, a)}`);
+      // Feststoff ist nach dem Abschalten weg: Da zählt, wie früh sie fertig war
+      const spare = v.stages.at(-1)!.solid ? figuresOf(d, site)!.dv - figuresOf(d, site)!.need : reserve(v, a);
+      assert.ok(spare > 100, `${label}: Reserve ${spare}`);
       assert.ok(!a.end && a.t < 700, `${label}: ${a.end} ${a.t} s`);
       if (goal.range) {
         near(impactOf(a)!.angle, goal.range, 0.003, label);
@@ -141,12 +143,15 @@ test('Einschlagpunkt: vorausgerechnet wie geflogen', () => {
 
 test('Zu schwache Raketen scheitern sauber', () => {
   const heavy = design('sat-3 tank-2 tank-2 bell-1');
-  assert.equal(rocketMissing(heavy), 'Too heavy to lift off');
+  assert.equal(rocketMissing(heavy), null, 'fliegen darf man sie trotzdem');
+  assert.ok(rocketReport(heavy).some((i) => i.text === 'Too heavy to lift off' && i.level === 'stop'));
   const v = vehicleOf(heavy)!;
   const a = onPad(v, SPIN_CAPE);
   ignite(a);
+  for (let i = 0; i < 5 / STEP; i++) stepAscent(a, v, 0);
+  assert.ok(a.held && !a.end && Math.abs(altitude(a)) < 1, 'steht noch auf dem Startplatz');
   for (let i = 0; i < 30 / STEP; i++) stepAscent(a, v, 0);
-  assert.ok(a.held && Math.abs(altitude(a)) < 1, 'steht noch auf dem Startplatz');
+  assert.equal(a.end, 'pad');
   const single = 'sat-1 tank-1 bell-1';
   assert.ok(rocketReport(design(single)).some((i) => i.text === 'Not enough delta-v for orbit'));
   const hop = climbOut(single).a;
@@ -198,10 +203,14 @@ test('Zahlen der Werkstatt: Stufen zählen zusammen, mehr Treibstoff bringt mehr
 });
 
 test('Bericht nennt, was fehlt', () => {
-  assert.equal(rocketMissing([]), 'No payload');
-  assert.equal(rocketMissing(design('sat-1 tank-1')), 'No engine');
-  assert.equal(rocketMissing(design('sat-1 bell-1')), 'No tank');
-  assert.equal(rocketMissing(design('sat-1 tank-1 bell-4 ring-1 tank-1')), 'Stage 1: no engine');
+  assert.equal(rocketMissing([]), 'Nothing on the bench');
+  const says = (text: string) => rocketReport(design(text))[0]!.text;
+  assert.equal(says('tank-1 bell-1'), 'No payload');
+  assert.equal(says('sat-1 tank-1'), 'No engine');
+  assert.equal(says('sat-1 bell-1'), 'No fuel for the engine');
+  assert.equal(says('sat-1 tank-1 bell-4 ring-1 tank-1'), 'Stage 1: no engine');
+  // alles nur Rat: starten darf man das trotzdem
+  for (const text of ['tank-1 bell-1', 'sat-1 tank-1', 'sat-1 bell-1']) assert.equal(rocketMissing(design(text)), null);
   assert.equal(stagesOf(design(ROCKETS[0]!.text)).length, 2);
 });
 

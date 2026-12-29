@@ -1,7 +1,7 @@
 /** Anzeige beim Raketenstart: Missionsuhr, Lageplan, Kurszeiger, Stufen, Durchsagen, Ergebnis */
 import type { Launcher, LaunchReadout } from '../game/launch.ts';
 import type { MoonResult } from '../game/moonshot.ts';
-import type { Orbit } from '../core/ascent.ts';
+import { LOW_ORBIT, type End, type Orbit } from '../core/ascent.ts';
 import { AREA, SPOT } from '../core/moon.ts';
 import { miles } from './moon.ts';
 import { partById } from '../core/parts.ts';
@@ -10,6 +10,9 @@ import { nmi } from '../core/units.ts';
 import { drawCoasts, drawLand } from '../world/land.ts';
 import { h, icons, money } from './dom.ts';
 import { carriedRow } from './honors.ts';
+
+/** Überschrift nach einem verlorenen Flug */
+const ENDS: Record<End, string> = { orbit: '', broke: 'Vehicle lost', crash: 'Crashed', reentry: 'Burned up', blast: 'Blew up', pad: 'Burned on the pad', dud: 'Nothing lit', snap: 'Folded up' };
 
 export interface LaunchHud {
   root: HTMLElement;
@@ -223,7 +226,7 @@ export function createLaunchHud(launcher: Launcher, hooks: { quit(): void; photo
       error.toggleAttribute('data-off', steering && Math.abs(off) >= 6);
       const { next } = r;
       go.disabled = !next;
-      set(go, next?.label ?? (r.phase === 'climb' ? 'Climbing' : '–'));
+      set(go, next?.label ?? (r.phase !== 'climb' ? '–' : r.height < 2 ? 'Held down' : 'Climbing'));
       go.toggleAttribute('data-hot', !!next?.hot);
       autoButton.setAttribute('aria-pressed', String(r.auto));
       cutButton.setAttribute('aria-pressed', String(r.burning));
@@ -266,14 +269,15 @@ export function createLaunchHud(launcher: Launcher, hooks: { quit(): void; photo
     result({ flown, orbit, sat, firsts, science, orders, news, moon, again, workshop, central }) {
       root.hidden = false;
       root.toggleAttribute('data-moon', !!moon);
-      const name = partById(flown.id)!.name;
+      const name = flown.id ? partById(flown.id)!.name : 'Nothing';
       const row = (a: string, b: string) => h('li', null, h('span', null, a), h('b', null, b));
       banner.className = 'banner';
       const { miss } = flown;
-      const title = moon ? (moon.miss <= SPOT ? 'On the marked spot' : moon.miss <= AREA ? 'On the moon, in the area' : 'On the moon') : flown.id === 'moon-1' && !flown.end ? (orbit.apo > r.goal.far ? 'Flew past the moon' : 'Short of the moon') : miss !== null ? (miss <= BULLSEYE ? 'Dead center' : miss <= IN_AREA ? 'Splashdown in the area' : 'Splashdown, wide of the area') : sat ? `${name} in orbit` : flown.end === 'broke' ? 'Vehicle lost' : flown.end ? 'Crashed' : flown.orbit ? `${name} in orbit` : flown.top >= 100 ? 'Reached space, no orbit' : 'Fell short';
+      const title = moon ? (moon.miss <= SPOT ? 'On the marked spot' : moon.miss <= AREA ? 'On the moon, in the area' : 'On the moon') : flown.id === 'moon-1' && !flown.end ? (orbit.apo > r.goal.far ? 'Flew past the moon' : 'Short of the moon') : miss !== null ? (miss <= BULLSEYE ? 'Dead center' : miss <= IN_AREA ? 'Splashdown in the area' : 'Splashdown, wide of the area') : sat ? `${name} in orbit` : flown.end ? ENDS[flown.end] : flown.orbit ? `${name} in orbit` : !flown.id && orbit.peri >= LOW_ORBIT ? 'In orbit with nothing aboard' : flown.top >= 100 ? 'Reached space, no orbit' : 'Fell short';
       sheet.className = 'sheet on card';
       sheet.replaceChildren(
         h('h2', null, title),
+        ...(flown.why ? [h('p.why', null, flown.why)] : []),
         ...(moon?.photos.length ? [h('div.contacts', null, ...moon.photos.map((p) => p.sheet))] : []),
         h('ul', null,
           moon && row('Pictures received', comma(moon.frames)),

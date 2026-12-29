@@ -680,7 +680,7 @@ moonshot.onPhoto = (photo) => {
 };
 launcher.onEnd = (flown, orbit) => {
   // noch gar nicht abgehoben: einfach zurück
-  if (flown.top <= 0) return toWorkshop();
+  if (flown.top <= 0 && !flown.end) return toWorkshop();
   if (!toMoon(flown, orbit)) landed(flown, orbit);
 };
 function landed(flown: Flown, orbit: Orbit, moon?: MoonResult): void {
