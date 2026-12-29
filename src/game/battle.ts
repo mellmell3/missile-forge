@@ -1232,11 +1232,11 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       track = startTrack(shipDef, side, (Math.random() - 0.5) * 0.7);
       tape = range ? newTape() : null;
       if (range) {
-        mission.left = 1;
+        mission.left = mission.issued = 1;
         track.speed = 0;
       }
       if (post) {
-        Object.assign(mission, { hp: post.hp, left: 1, ...(post.hurt && { damage: copyDamage(post.hurt) }) });
+        Object.assign(mission, { hp: post.hp, left: 1, issued: 1, ...(post.hurt && { damage: copyDamage(post.hurt) }) });
         Object.assign(track, { x: post.x, z: post.z, heading: post.heading, course: post.heading, speed: post.speed });
         const yard = JSON.stringify(post.refits ?? {});
         if (own && yard !== built) {

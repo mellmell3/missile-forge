@@ -521,7 +521,7 @@ function book(mission: Mission): void {
     gain += c.science;
   }
   save.coins += payout(mission).total;
-  const points = sortieScience(id, save.sunk[id] ?? 0, 1 - mission.hp / mission.ship.hp, mission.ship.missiles - mission.left);
+  const points = sortieScience(id, save.sunk[id] ?? 0, 1 - mission.hp / mission.ship.hp, mission.issued - mission.left);
   save.science += points;
   gain += points;
   if (mission.hp <= 0) {

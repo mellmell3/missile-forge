@@ -23,8 +23,8 @@ export const LOW = {
   turn: 0.75, aside: 0.5
 };
 export const FAR = { stretch: 1.35, height: 480 };
-/** Zulage je Treffer, Anteil an der Belohnung; Verlust des Flugzeugs */
-export const PAY = { close: 0.1, far: 0.05, lost: 0.1 };
+/** Zulage je Treffer, Anteil an der Belohnung, für höchstens so viele Treffer; Verlust des Flugzeugs */
+export const PAY = { close: 0.1, far: 0.05, most: 3, lost: 0.1 };
 
 /** Tief lohnt sich nur, wo jemand schiesst */
 export const runsFor = (id: TargetId): RunId[] => RUN_IDS.filter((r) => r !== 'low' || !!GUNS[id]);

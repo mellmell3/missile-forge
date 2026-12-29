@@ -1,9 +1,10 @@
-/** Angriffsplan und Salve von Hand gespielt: TEIL=wahl,tief,verlust,salve,wrack,abschuss,flut,esc,speicher node tools/check-salvo.mjs */
+/** Angriffsplan und Salve von Hand gespielt: TEIL=wahl,tief,verlust,salve,wrack,abschuss,flut,esc,speicher,weit,holz,geleit,land node tools/check-salvo.mjs */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 const only = process.env.TEIL?.split(',');
 const errors = [];
 const HEAVY = 'nose-6 charge-1 body-2 body-2 engine-3 | fin-2@3.4';
+const LONG = 'nose-7 body-1 body-4 body-4 engine-4 | fin-2@4.6';
 const LIGHT = 'nose-2 charge-1 body-2 body-2 engine-2 | fin-2@3.6';
 const open = async (width = 1280, height = 720) => {
   const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
@@ -23,6 +24,13 @@ const start = async (p, id, { design = HEAVY, run: how = 'level', salvo = 1, jet
   await p.evaluate(`game.build('${design}'); game.save.tech = game.everything(); game.save.run = '${how}'; game.save.salvo = ${salvo}; ${jet === undefined ? 'delete game.save.plane' : `game.save.plane = ${jet}`}; game.battle.peace = ${peace}; game.pilot.on = true; log.length = 0; game.go('${id}')`);
   await p.waitForFunction("game.battle.phase !== 'idle'");
   await run(p, 'true', 0.02);
+};
+/** Bilder überspringen und den echten Platz oder eine Attrappe wählen */
+const pick = async (p, real) => {
+  await p.keyboard.press('Enter');
+  await run(p, 'true', 0.02);
+  await p.waitForSelector('.lighttable:not([hidden])');
+  await p.keyboard.press(`Digit${1 + (await p.evaluate(`game.battle.sites.findIndex((s) => s.real === ${real})`))}`);
 };
 const banner = (p) => p.textContent('.hud .banner');
 const seen = (p, sel) => p.evaluate(`(() => { const e = document.querySelector('${sel}'); return !!e && getComputedStyle(e).visibility === 'visible' && getComputedStyle(e).display !== 'none'; })()`);
@@ -222,6 +230,79 @@ const PARTS = {
     assert.equal((await state(p)).wing, 0);
     await close();
     return 'Esc: sauber abgebrochen, der nächste Einsatz fliegt einzeln';
+  },
+  /** weit: vom hohen Abwurf bis zum Schlachtschiff, mit Zulage in der Abrechnung */
+  async weit() {
+    const { p, close } = await open();
+    await start(p, 'battleship', { design: LONG, run: 'far' });
+    await run(p, 'game.battle.carry === 0', 6);
+    const { gap, high } = await p.evaluate('(() => { const { flight: f, marked: m } = game.battle.state(); return { gap: Math.hypot(f.pos.x - m.x, f.pos.z - m.z), high: f.pos.y }; })()');
+    assert.ok(gap > 4700 && gap < 4900 && high > 440, `${gap} m, ${high} m hoch`);
+    await p.evaluate('game.battle.mission.hp = 60');
+    await run(p, "game.battle.phase === 'impact'", 60);
+    const s = await state(p);
+    assert.deepEqual(s.shots, ['sunk']);
+    await run(p, 'false', 1);
+    await p.waitForSelector('.hud .card', { timeout: 9000 });
+    const text = await p.textContent('.hud .card');
+    assert.match(text, /Long shot|bonuses/);
+    await close();
+    return `weit: Treffer aus ${Math.round(gap)} m, ${text.match(/Long shot[^A-Z]*|\d+ bonuses[^A-Z]*/)?.[0]}`;
+  },
+  /** die erste trifft eine Attrappe: die zweite fliegt hinterher, danach liegen die Bilder wieder da */
+  async holz() {
+    const { p, close } = await open();
+    await start(p, 'station', { salvo: 2 });
+    await pick(p, false);
+    // der Autopilot setzt sonst manchmal kurz davor im Boden auf
+    await p.evaluate('game.pilot.missY = 1.5');
+    await run(p, 'game.battle.wing === 0', 40);
+    assert.match(await banner(p), /^Plywood!.*Next one is yours$/);
+    await run(p, "game.battle.phase === 'impact'", 40);
+    const s = await state(p);
+    assert.equal(s.shots[0], 'mock');
+    assert.equal(s.shots.length, 2);
+    await p.waitForSelector('.lighttable:not([hidden])', { timeout: 6000 });
+    await close();
+    return `Sperrholz: ${s.shots.join(', ')}, danach die Bilder`;
+  },
+  /** die erste erwischt ein Begleitschiff, die zweite geht weiter auf das Ziel */
+  async geleit() {
+    const { p, close } = await open();
+    await start(p, 'cruiser', { design: LONG, salvo: 2 });
+    await p.evaluate('game.pilot.guard = 0');
+    await run(p, 'game.battle.wing === 0', 60);
+    assert.match(await banner(p), /^Patrol Boat (hit|silenced|sunk).*Next one is yours$/);
+    await p.evaluate('game.pilot.guard = -1');
+    await run(p, "game.battle.phase === 'impact'", 40);
+    const s = await state(p);
+    assert.equal(s.shots[0], 'guard');
+    assert.equal(s.shots.length, 2);
+    await close();
+    return `Begleitschiff: ${s.shots.join(', ')}`;
+  },
+  /** tief über Land: Anflug, Abwurf und wie das Flugzeug über die Hügel wegfliegt */
+  async land() {
+    const { p, close } = await open();
+    await start(p, 'station', { run: 'low' });
+    await pick(p, true);
+    const shot = (n) => p.screenshot({ path: `.shots/z/salvo-land-${n}.png` });
+    await run(p, 'false', 1);
+    assert.equal(await seen(p, '.hud .hull'), true);
+    await shot(1);
+    await run(p, 'game.battle.carry < 0.5', 12);
+    await shot(2);
+    await run(p, 'game.battle.carry === 0', 3);
+    await run(p, 'false', 0.8);
+    await shot(3);
+    await run(p, 'false', 1.2);
+    await shot(4);
+    await run(p, "game.battle.phase === 'impact'", 20);
+    await shot(5);
+    const s = await state(p);
+    assert.deepEqual(s.shots, ['hit']);
+    await close();
+    return `Land: ${s.shots}`;
   },
   async speicher() {
     const { p, close } = await open(900, 600);

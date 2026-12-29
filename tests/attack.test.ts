@@ -77,6 +77,17 @@ test('Zulagen: nur Treffer zählen, tief und dicht über dem Wasser gibt beides'
   assert.equal(pay['Low run'], Math.round((m.ship.reward * PAY.close) / 10) * 10);
   assert.equal(pay['Long shot'], Math.round((m.ship.reward * PAY.far) / 10) * 10);
 });
+test('viele Kratzer aus der Nähe zahlen nicht mehr als drei', () => {
+  for (const run of ['low', 'far'] as const) {
+    const pay = (n: number): number => {
+      const m = newMission(shipById('battleship'));
+      for (let i = 0; i < n; i++) m.shots.push(shot({ run, from: LOW.near }));
+      return bonuses(m, 0).find((e) => /^(Low run|Long shot|\d+ long shots)$/.test(e.label))!.coins;
+    };
+    assert.ok(pay(2) > pay(1) && pay(3) > pay(2));
+    assert.equal(pay(9), pay(3));
+  }
+});
 test('ein verlorenes Flugzeug kostet, aber nie mehr als der Einsatz bringt', () => {
   const m = newMission(shipById('battleship'));
   award(m, 'Aircraft lost', -500);

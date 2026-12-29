@@ -24,6 +24,8 @@ export interface Mission {
   ship: ShipDef;
   hp: number;
   left: number;
+  /** so viele gab es zu Beginn */
+  issued: number;
   hits: number;
   dealt: number;
   /** wo es getroffen ist und was ausgefallen ist */
@@ -36,7 +38,7 @@ export interface Mission {
 export interface Extra { label: string; coins: number; /** erfüllter Befehl, eigene Zeile auf der Abrechnung */ order?: true }
 export interface Payout { ship: number; hits: number; spare: number; extra: readonly Extra[]; total: number }
 
-export const newMission = (ship: ShipDef): Mission => ({ ship, hp: ship.hp, left: ship.missiles, hits: 0, dealt: 0, damage: newDamage(), shots: [], extra: [] });
+export const newMission = (ship: ShipDef): Mission => ({ ship, hp: ship.hp, left: ship.missiles, issued: ship.missiles, hits: 0, dealt: 0, damage: newDamage(), shots: [], extra: [] });
 
 /** n = Raketen auf einmal */
 export function fire(m: Mission, n = 1): boolean {
@@ -77,7 +79,7 @@ export const SKIM = { meters: 700, height: 22 };
 export const skimPay = (ship: ShipDef): number => Math.max(10, Math.round((ship.reward * 0.08) / 10) * 10);
 
 /** verbrauchte Raketen; aus einer Salve zählen auch jene, die niemand mehr gebraucht hat */
-export const spent = (m: Mission): number => Math.max(m.shots.length, m.ship.missiles - m.left);
+export const spent = (m: Mission): number => Math.max(m.shots.length, m.issued - m.left);
 export const isOver = (m: Mission): boolean => m.hp <= 0 || m.left <= 0;
 
 /** Coins nach Schiffsgrösse, Treffern und übrigen Raketen */
@@ -121,8 +123,8 @@ export function bonuses(m: Mission, before: number): Extra[] {
   return [
     { label: vital > 1 ? `${vital} direct hits` : 'Direct hit', coins: tens(vital * reward * 0.03) },
     { label: `${Math.max(now, best)} hits in a row`, coins: tens(paid * reward * 0.02) },
-    { label: 'Low run', coins: tens(close * reward * PAY.close) },
-    { label: far > 1 ? `${far} long shots` : 'Long shot', coins: tens(far * reward * PAY.far) },
+    { label: 'Low run', coins: tens(Math.min(close, PAY.most) * reward * PAY.close) },
+    { label: far > 1 ? `${far} long shots` : 'Long shot', coins: tens(Math.min(far, PAY.most) * reward * PAY.far) },
     { label: 'Near miss', coins: tens(near * reward * 0.03) }
   ].filter((e) => e.coins > 0);
 }

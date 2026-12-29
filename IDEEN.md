@@ -266,7 +266,7 @@ Lassen wir weg: Besatzung, Andocken, Landebeine, Fallschirme, Treibstoffleitunge
 | 2.12 | Aufträge und Laufbahn (fertig) | 10, 11, 24 (Volltreffer, Serien), 55, 59, 60, 61 |
 | 2.13 | U-Boot-Jagd und Raketentorpedo (fertig) | 35, 167 |
 | 2.14 | Ziele an Land, Aufklärungsdrohne (fertig) | 57, 109 |
-| 2.15 | Angriffsplan, Salve, Wärmebild | 24 (Weitschuss), 49, 51, 83, 126 |
+| 2.15 | Angriffsplan, Salve, Wärmebild (fertig) | 24 (Weitschuss), 49, 51, 83, 126 |
 | 2.16 | Seekarte, Regionen, Endlosmodus | 52, 53, 58 |
 | 2.17 | Hangar, Wiederholung, Bauplan teilen, Beute | 22, 63, 71, 81 |
 
