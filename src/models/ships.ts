@@ -8,7 +8,7 @@ import type { Box } from '../core/flight.ts';
 import { shipById, type ShipId } from '../core/ships.ts';
 import { waveHeight } from '../core/waves.ts';
 import { clamp, random, smooth } from './ship-build.ts';
-import { createLamps, createShipMaterials, MAX_HITS } from './ship-material.ts';
+import { createLamps, createShipMaterials, MAX_HITS, warmth } from './ship-material.ts';
 import { planHalf, poseHalf, sinkTime, type HalfPlan, type HalfPose } from './ship-sink.ts';
 import type { ShipModel } from './ship-types.ts';
 import { mountGuns } from './ship-guns.ts';
@@ -97,6 +97,7 @@ export const createShip: CreateShip = (id, dress): Ship => {
   const height = geometry.boundingBox!.max.y;
   const mats = createShipMaterials(look);
   const { uniforms } = mats;
+  warmth(id, uniforms.uWarm.value);
 
   const group = new Group();
   const body = new Group();

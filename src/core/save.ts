@@ -1,3 +1,5 @@
+import { RUN_IDS, SALVOS, type RunId, type Salvo } from './attack.ts';
+import { ALL_JETS, type JetTier } from './jets.ts';
 import { NAVY_FISH, type Fish } from './sonar.ts';
 import { cleanName, design as planOf, lacking, ROCKETS, type Craft } from './blueprint.ts';
 import { fromLoadout, missing, parseDesign, STARTER, statsOf, type Design } from './design.ts';
@@ -72,6 +74,10 @@ export interface Save extends Progress {
   kills: Partial<Record<Trophy, number>>;
   steering: Steering;
   sound: boolean;
+  /** Angriffsplan: Anflug, Raketen auf einmal, Flugzeug (fehlt = das neueste) */
+  run: RunId;
+  salvo: Salvo;
+  plane?: JetTier;
 }
 
 const KEY = 'missile-forge';
@@ -88,7 +94,7 @@ export const FIRST_ROCKET: Design = planOf(ROCKETS[0]!.text);
 export const newSave = (): Save => ({
   version: 1, coins: 0, owned: PARTS.filter((p) => p.price === 0 && !p.space).map((p) => p.id),
   metals: [], design: STARTER, sam: '', fish: '', craft: 'Trainer', crafts: [], proto: STARTER, protoName: 'Prototype', rocket: FIRST_ROCKET, rocketName: ROCKETS[0]!.name, rockets: [], kits: [], rocketKits: [], sats: [], sites: ['cape'], site: 'cape', refits: {}, sunk: {}, target: 'dinghy', science: 0, tech: [], firsts: [], marks: {},
-  orders: [], orderNo: 0, daily: { day: '', id: '', done: false }, ordersDone: 0, dailies: 0, streak: 0, best: 0, ribbons: [], rank: 0, kills: {}, steering: 'finger', sound: true
+  orders: [], orderNo: 0, daily: { day: '', id: '', done: false }, ordersDone: 0, dailies: 0, streak: 0, best: 0, ribbons: [], rank: 0, kills: {}, steering: 'finger', sound: true, run: 'level', salvo: 1
 });
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -213,6 +219,9 @@ export function parseSave(text: string | null): Save {
     save.rank = rankOf(save);
   } else save.rank = Math.min(RANKS.length - 1, count(raw.rank));
   if (raw.steering === 'tilt') save.steering = 'tilt';
+  if (RUN_IDS.includes(raw.run as RunId)) save.run = raw.run as RunId;
+  if (SALVOS.includes(raw.salvo as Salvo)) save.salvo = raw.salvo as Salvo;
+  if (ALL_JETS.includes(raw.plane as JetTier)) save.plane = raw.plane as JetTier;
   // ältere Spielstände kennen das Feld nicht: Ton an
   if (raw.sound === false) save.sound = false;
   return save;

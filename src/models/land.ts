@@ -9,7 +9,7 @@ import { levelOf } from '../core/shore.ts';
 import { Builder, clamp, mix, random, smooth, type P2, type Paint, type Place, type V3, type WindowRow } from './ship-build.ts';
 import { mountGuns } from './ship-guns.ts';
 import { door, gun, lattice, louvre, pointGun, rail, stairs, STEEL, vent, whip } from './ship-kit.ts';
-import { createLamps, createShipMaterials, MAX_HITS, type Lamp } from './ship-material.ts';
+import { createLamps, createShipMaterials, MAX_HITS, warmth, type Lamp } from './ship-material.ts';
 import { RED, WARM, type Turret } from './ship-types.ts';
 
 export interface Fort extends Ship {
@@ -537,6 +537,7 @@ export function createFort(id: LandId, mock: 0 | 1 | 2 = 0): Fort {
   const plan = PLANS[id](L, mock);
   const mats = createShipMaterials({ bottom: 0x6b675d, bootTop: -60, frame: 6, tear: 1 });
   const { uniforms } = mats;
+  warmth(id, uniforms.uWarm.value, !!mock);
   const { material } = mats.halves[0];
   const group = new Group();
   const owned: BufferGeometry[] = [];

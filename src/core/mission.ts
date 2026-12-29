@@ -1,9 +1,10 @@
+import { closeness, PAY, type RunId } from './attack.ts';
 import { newDamage, type Damage, type Zone } from './damage.ts';
 import type { ShipDef } from './ships.ts';
 
 /** Was aus einer Rakete geworden ist */
 export interface Shot {
-  outcome: 'hit' | 'sunk' | 'miss' | 'shot' | 'abort' | 'guard' | 'mock';
+  outcome: 'hit' | 'sunk' | 'miss' | 'shot' | 'abort' | 'guard' | 'mock' | 'jet';
   zone: Zone | null;
   /** so nah kam sie an die Bordwand, in Metern */
   near: number;
@@ -14,6 +15,9 @@ export interface Shot {
   low: boolean;
   /** Begleitschiff ausser Gefecht gesetzt oder versenkt */
   silenced: boolean;
+  /** wie angeflogen und aus welchem Abstand abgeworfen, in m */
+  run?: RunId;
+  from?: number;
 }
 
 export interface Mission {
@@ -34,9 +38,10 @@ export interface Payout { ship: number; hits: number; spare: number; extra: read
 
 export const newMission = (ship: ShipDef): Mission => ({ ship, hp: ship.hp, left: ship.missiles, hits: 0, dealt: 0, damage: newDamage(), shots: [], extra: [] });
 
-export function fire(m: Mission): boolean {
-  if (m.left <= 0 || m.hp <= 0) return false;
-  m.left--;
+/** n = Raketen auf einmal */
+export function fire(m: Mission, n = 1): boolean {
+  if (m.left < n || m.hp <= 0) return false;
+  m.left -= n;
   return true;
 }
 
@@ -71,6 +76,8 @@ export function award(m: Mission, label: string, coins: number, order = false): 
 export const SKIM = { meters: 700, height: 22 };
 export const skimPay = (ship: ShipDef): number => Math.max(10, Math.round((ship.reward * 0.08) / 10) * 10);
 
+/** verbrauchte Raketen; aus einer Salve zählen auch jene, die niemand mehr gebraucht hat */
+export const spent = (m: Mission): number => Math.max(m.shots.length, m.ship.missiles - m.left);
 export const isOver = (m: Mission): boolean => m.hp <= 0 || m.left <= 0;
 
 /** Coins nach Schiffsgrösse, Treffern und übrigen Raketen */
@@ -79,7 +86,8 @@ export function payout(m: Mission): Payout {
   const ship = sunk ? Math.round(m.ship.reward * 0.7) : 0;
   const hits = Math.round((m.ship.reward * 0.3 * m.dealt) / m.ship.hp);
   const spare = sunk ? Math.round(m.ship.reward * 0.15 * m.left) : 0;
-  return { ship, hits, spare, extra: m.extra, total: ship + hits + spare + m.extra.reduce((n, e) => n + e.coins, 0) };
+  // verlorene Flugzeuge kosten, aber nie mehr, als der Einsatz bringt
+  return { ship, hits, spare, extra: m.extra, total: Math.max(0, ship + hits + spare + m.extra.reduce((n, e) => n + e.coins, 0)) };
 }
 
 /** Volltreffer: Räume, die weh tun */
@@ -106,10 +114,15 @@ export function bonuses(m: Mission, before: number): Extra[] {
   const { reward } = m.ship;
   const vital = m.shots.filter((s) => VITAL.includes(s.zone) && s.outcome !== 'guard').length;
   const { now, best, paid } = streakOver(m.shots, before);
+  const struck = m.shots.filter((s) => s.outcome === 'hit' || s.outcome === 'sunk');
+  const close = struck.reduce((n, s) => n + (s.run === 'low' ? closeness(s.from ?? Infinity) : 0), 0);
+  const far = struck.filter((s) => s.run === 'far').length;
   const near = m.shots.reduce((n, s) => n + (s.outcome === 'miss' ? Math.max(0, 1 - s.near / CLOSE) : 0), 0);
   return [
     { label: vital > 1 ? `${vital} direct hits` : 'Direct hit', coins: tens(vital * reward * 0.03) },
     { label: `${Math.max(now, best)} hits in a row`, coins: tens(paid * reward * 0.02) },
+    { label: 'Low run', coins: tens(close * reward * PAY.close) },
+    { label: far > 1 ? `${far} long shots` : 'Long shot', coins: tens(far * reward * PAY.far) },
     { label: 'Near miss', coins: tens(near * reward * 0.03) }
   ].filter((e) => e.coins > 0);
 }

@@ -4,6 +4,8 @@ import {
   MeshDepthMaterial, MeshStandardMaterial, Points, RepeatWrapping, RGBAFormat, ShaderMaterial, UniformsLib, UniformsUtils,
   Vector2, Vector4, type WebGLProgramParametersWithUniforms
 } from 'three';
+import { planOf } from '../core/damage.ts';
+import type { TargetId } from '../core/ships.ts';
 import { random } from './ship-build.ts';
 
 const N = 256;
@@ -159,6 +161,16 @@ export interface ShipLook {
   tear: number;
 }
 
+/** Wärmebild aus der Raketenspitze, für alle Schiffe gemeinsam: Stärke 0…1 und Helligkeit (gleicht die Belichtung aus) */
+export const thermal = { value: new Vector2(0, 1) };
+
+/** wärmste Stelle aus dem Schadenplan */
+export function warmth(id: TargetId, out: Vector4, cold = false): void {
+  const e = planOf(id).engine;
+  if (e) out.set((e.x0 + e.x1) / 2, Math.max(2, (e.y0 + e.y1) / 2), 0, 1);
+  if (cold) out.w = 0.16;
+}
+
 /** Uniforms eines Schiffs; beide Hälften teilen alles ausser uCut */
 export interface ShipUniforms {
   uGrime: { value: DataTexture };
@@ -170,6 +182,8 @@ export interface ShipUniforms {
   uPad: { value: Vector4 };
   /** Wasserpass, Spantenabstand, Zackenweite, Kachel des Risses */
   uShape: { value: Vector4 };
+  /** wärmste Stelle (Maschine) und Wärme des Ganzen: Sperrholz bleibt kalt */
+  uWarm: { value: Vector4 };
 }
 export interface HalfMaterial {
   material: MeshStandardMaterial;
@@ -235,6 +249,8 @@ uniform vec4 uHits[${MAX_HITS}];
 uniform vec4 uHeat;
 uniform vec3 uBottom;
 uniform vec4 uPad;
+uniform vec2 uThermal;
+uniform vec4 uWarm;
 ${TEAR}
 vec3 ember(float t) {
   return mix(vec3(0.7, 0.045, 0.004), vec3(2.3, 0.72, 0.11), t * t) * t;
@@ -389,6 +405,15 @@ function patch(shader: WebGLProgramParametersWithUniforms, own: Record<string, {
       vec3 mapN = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
       mapN.xy *= normalScale * vSurf.w;
       normal = normalize(tbn * mapN);`)
+    .replace('#include <fog_fragment>', `#include <fog_fragment>
+      if (uThermal.x > 0.0) {
+        // Wärmebild: Maschine und Aufbauten heller als der Rumpf am Wasser, Kanten bleiben lesbar
+        vec3 off = (vShip - uWarm.xyz) * vec3(0.045, 0.1, 0.1);
+        float heat = 0.5 + 1.7 * exp(-dot(off, off)) + 0.22 * smoothstep(2.0, 9.0, vShip.y) - 0.24 * (1.0 - smoothstep(0.0, 2.2, vShip.y));
+        heat *= (0.3 + 0.7 * clamp(vExtra.y, 0.0, 1.0)) * (0.45 + 0.55 * abs(normal.z)) * (0.8 + 0.4 * mid.r);
+        heat = heat * uWarm.w + 3.0 * min(1.0, dot(shipGlow, vec3(0.3)));
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(max(heat, 0.05) * uThermal.y), uThermal.x);
+      }`)
     .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += shipGlow;')
     .replace('#include <aomap_fragment>', `
       float shade = inside ? 0.35 : vExtra.y;
@@ -413,11 +438,12 @@ export function createShipMaterials(look: ShipLook): ShipMaterials {
     uHeat: { value: new Vector4(0, 0, 0, 0) },
     uBottom: { value: new Color(look.bottom) },
     uPad: { value: new Vector4(...(look.pad ?? [0, 0, 0, 0])) },
-    uShape: { value: new Vector4(look.bootTop, look.frame, look.tear, 1 / (look.tear * 13)) }
+    uShape: { value: new Vector4(look.bootTop, look.frame, look.tear, 1 / (look.tear * 13)) },
+    uWarm: { value: new Vector4(0, 4, 0, 1) }
   };
   const half = (): HalfMaterial => {
     const cut = { value: new Vector4(0, 0, 0, 0) };
-    const own = { ...uniforms, uCut: cut };
+    const own = { ...uniforms, uCut: cut, uThermal: thermal };
     const material = new MeshStandardMaterial({
       vertexColors: true, normalMap: plates, normalScale: new Vector2(1, 1), side: DoubleSide, shadowSide: BackSide
     });

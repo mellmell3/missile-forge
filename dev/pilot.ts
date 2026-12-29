@@ -19,10 +19,12 @@ interface Game { central: Central; resize?(): void; toCentral(): void; panel: { 
 
 export function attach(game: Game) {
   const human = game.input.read;
-  const pilot = { on: false, /** Zielfehler in Metern */ missX: 0, missY: 0, /** Schlangenlinie 0…1, solange geschossen wird */ dodge: 0, /** Höhe in m bis kurz vor dem Ziel, 0 = direkter Weg */ low: 0, /** Begleitschiff statt Ziel ansteuern, -1 = keines */ guard: -1 };
+  let waved = 0;
+  const pilot = { on: false, /** im tiefen Anflug schlängeln 0…1 */ weave: 1, /** Zielfehler in Metern */ missX: 0, missY: 0, /** Schlangenlinie 0…1, solange geschossen wird */ dodge: 0, /** Höhe in m bis kurz vor dem Ziel, 0 = direkter Weg */ low: 0, /** Begleitschiff statt Ziel ansteuern, -1 = keines */ guard: -1 };
   game.input.read = (dt) => {
     const s = game.battle.state();
     if (!pilot.on || !s) return human(dt);
+    if (game.battle.readout.run) return { x: pilot.weave * Math.sign(Math.sin((waved += dt * 1.7))), y: 0 };
     const { flight: f, stats, guards } = s;
     const other = guards[pilot.guard];
     const def = other?.def ?? s.def;

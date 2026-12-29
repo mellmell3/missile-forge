@@ -3,7 +3,7 @@ import { planOf } from './damage.ts';
 import { DUTIES, levelOf, type DutyId } from './duties.ts';
 import { GUARDS } from './escort.ts';
 import { GUNS } from './flak.ts';
-import type { Mission } from './mission.ts';
+import { spent, type Mission } from './mission.ts';
 import { AGAIN, knows, techOf, type Progress } from './research.ts';
 import { findShip, isLand, shipById, type TargetId } from './ships.ts';
 import { mark } from './units.ts';
@@ -39,7 +39,7 @@ export const RULES: Record<RuleId, Rule> = {
   few: {
     fits: (ship) => FEW[ship] ?? null, pay: 0.5,
     text: (n) => some(n, 'One missile only.', '# missiles or fewer.'), short: (n) => some(n, 'one missile only', '# missiles or fewer').toLowerCase(),
-    done: (m, n) => m.shots.length <= n
+    done: (m, n) => spent(m) <= n
   },
   clean: {
     fits: (ship) => yes(shipById(ship).missiles > 3), pay: 0.35,

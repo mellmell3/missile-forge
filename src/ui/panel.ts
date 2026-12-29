@@ -9,8 +9,9 @@ import {
   aimsOf, COLORS, DECALS, DROPS, finOf, FUZES, hasDecal, hasMetal, isFin, LORE, METALS, partById, PARTS, partsOf, ringOf, RINGS, sectionOf, sectionPart, SHELF_NAMES, SHELVES, SPACE_NAMES, spanOf, STAT_KEYS, STAT_MAX,
   STAT_NAMES, STAT_UNITS, WRAPS, type FinId, type Metal, type PartId, type SectionId, type Shelf, type Trim
 } from '../core/parts.ts';
-import { tooMuch, type JetDef } from '../core/jets.ts';
-import { affordable, knows, techOf, techOfMetal } from '../core/research.ts';
+import { dropOf, LOW, RUN_IDS, runFor, RUNS, SALVOS, salvoFor } from '../core/attack.ts';
+import { JETS, tooMuch, type JetDef } from '../core/jets.ts';
+import { affordable, jetsOf, knows, techOf, techOfMetal } from '../core/research.ts';
 import { buySite, isUnlocked, keep, type Bill, type Save } from '../core/save.ts';
 import { DAILY, parseOrder, reward, RULES, type Order } from '../core/orders.ts';
 import { reachOf } from '../core/watch.ts';
@@ -172,7 +173,18 @@ export function createPanel(hooks: Hooks): Panel {
   const start = h('button.go', { type: 'button', onclick: () => (proto ? fly() : hooks.duty() ? hooks.central() : space && !save.sites.includes(site().id) ? settle() : hooks.start()) }, 'Launch');
   const centralButton = h('button.quiet.post', { type: 'button', onclick: () => (proto ? hooks.build() : hooks.duty() ? hooks.leaveDuty() : hooks.central()) });
   const launch = h('div.row.launch', null, centralButton, start);
-  const side = h('section.side', null, stats, h('div.verdict', null, balance, testButton), stages, goal, plane, launch);
+  /** ältere Flugzeuge wählen: Sie tragen weniger, haben aber vielleicht mehr Aufhängungen */
+  const other = (d: number) => () => {
+    const mine = JETS.filter((j) => jetsOf(save).includes(j.tier));
+    const next = mine[mine.indexOf(hooks.carrier()) + d];
+    if (!next) return;
+    if (next === mine.at(-1)) delete save.plane;
+    else save.plane = next.tier;
+    hooks.changed();
+    drawGoal();
+  };
+  const fleet = h('div.fleet', null, h('button', { type: 'button', hidden: true, 'aria-label': 'Older aircraft', onclick: other(-1) }, icons.left()), plane, h('button', { type: 'button', hidden: true, 'aria-label': 'Newer aircraft', onclick: other(1) }, icons.right()));
+  const side = h('section.side', null, stats, h('div.verdict', null, balance, testButton), stages, goal, fleet, launch);
 
   // ───────────── Unten ─────────────
   const ringButton = h('button.wide', { type: 'button', title: 'Symmetry for new rings (X)', onclick: () => builder.mirror() });
@@ -660,11 +672,16 @@ export function createPanel(hooks: Hooks): Panel {
       return plane.replaceChildren(h('b', null, n ? `${n} part${n > 1 ? 's' : ''} missing` : 'All parts in stock'), h('span', null, n ? money(price) : ''));
     }
     const jet = hooks.carrier();
+    const mine = jetsOf(save);
+    [fleet.firstElementChild, fleet.lastElementChild].forEach((b, i) => {
+      (b as HTMLButtonElement).hidden = mine.length < 2 || !!hooks.duty();
+      (b as HTMLButtonElement).disabled = (i ? mine.at(-1) : mine[0]) === jet.tier;
+    });
     const over = desk.design.length ? tooMuch(jet, builder.shown) : null;
     const { mass, length } = jet.carry;
     plane.hidden = !!hooks.duty();
     plane.toggleAttribute('data-over', !!over);
-    plane.replaceChildren(h('b', null, jet.name), h('span', null, over === 'wide' ? 'warhead too big' : Number.isFinite(mass) ? `carries ${coins(pounds(mass))} lb, ${feet(length).toFixed(1)} ft` : 'carries anything'));
+    plane.replaceChildren(h('b', null, jet.name), h('span', null, over === 'wide' ? 'warhead too big' : Number.isFinite(mass) ? `${jet.rails > 1 ? `${jet.rails} × ` : ''}${coins(pounds(mass))} lb, ${feet(length).toFixed(1)} ft` : `${jet.rails} × any size`));
   };
   /** Bahn, Nutzen des Satelliten und was schon oben ist */
   /** Zettel unter dem Ziel: der Befehl dafür, sonst wie viele am Brett hängen */
@@ -769,6 +786,20 @@ export function createPanel(hooks: Hooks): Panel {
       }
       drawGoal();
     };
+    // Angriffsplan: Anflug und Salve
+    const run = runFor(ship.id, save.run);
+    const drop = run === 'low' ? LOW.from : dropOf(run, ship).distance;
+    const { rails } = hooks.carrier();
+    const torpedo = force.effect === 'torpedo';
+    const salvo = torpedo ? 1 : salvoFor(save.salvo, hooks.carrier(), ship.missiles);
+    const set = (change: Partial<Pick<Save, 'run' | 'salvo'>>) => () => {
+      Object.assign(save, change);
+      hooks.changed();
+      drawGoal();
+    };
+    const attack = !proto && open && h('div.attack', null,
+      h('span', { role: 'group', 'aria-label': 'Approach' }, ...RUN_IDS.map((r) => h('button', { type: 'button', 'aria-pressed': String(r === run), disabled: runFor(ship.id, r) !== r, title: runFor(ship.id, r) === r ? RUNS[r].note : 'Only pays against armed targets', onclick: set({ run: r }) }, RUNS[r].name))),
+      h('span', { role: 'group', 'aria-label': 'Salvo' }, ...SALVOS.map((n) => h('button', { type: 'button', 'aria-pressed': String(n === salvo), 'aria-label': `Salvo of ${n}`, disabled: n > 1 && (torpedo || n > rails || n > ship.missiles), title: n === 1 ? 'One at a time' : torpedo ? 'Torpedoes drop one by one' : n > rails ? `Needs an aircraft with ${n} racks` : `${n} missiles, one behind the other. When one is gone, you fly the next`, onclick: set({ salvo: n }) }, `×${n}`))));
     goal.replaceChildren(
       realm,
       h('button.step', { type: 'button', 'aria-label': land ? 'Previous target' : 'Smaller ship', disabled: at === 0, onclick: take(list[at - 1] ?? ship) }, icons.left()),
@@ -777,10 +808,11 @@ export function createPanel(hooks: Hooks): Panel {
         h('strong', null, ship.name, ARMOR[ship.id] ? h('em', { title: land ? 'Thick concrete: pierce it or dive at the roof' : 'Pierce the belt or dive at the deck' }, 'armored') : null),
         open
           ? h('small', null, h('span', { class: enough && !(land && force.effect === 'torpedo') ? '' : 'far' }, land && force.effect === 'torpedo' ? 'Torpedoes stop at the beach' : !Number.isFinite(hits) ? 'No explosives' : enough ? `${hits} hit${hits > 1 ? 's' : ''} to ${land ? 'destroy' : 'sink'}` : `${hits} hits, only ${ship.missiles} missiles`),
-            ' · ', h('span', { class: far < ship.distance ? 'far' : '' }, `${range(ship.distance)} yd`))
+            ' · ', h('span', { class: far < drop ? 'far' : '' }, `${range(drop)} yd`))
           : h('small', null, icons.lock(), `First: ${ship.opens ? shipById(ship.opens).name : SHIPS[at - 1]!.name}`),
         h('span.pips', null, ...list.map((s) => h('i', { 'data-now': s === ship ? '' : undefined, 'data-done': save.sunk[s.id] ? '' : undefined })))),
       h('button.step', { type: 'button', 'aria-label': land ? 'Next target' : 'Larger ship', disabled: at === list.length - 1, onclick: take(list[at + 1] ?? ship) }, icons.right()),
+      ...(attack ? [attack] : []),
       ...(proto ? [] : [memo((o) => (o.kind === 'ship' && o.ship === ship.id ? RULES[o.rule].short(o.n) : null))]));
     if (proto) {
       start.disabled = !!lack;

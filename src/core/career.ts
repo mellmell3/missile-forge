@@ -1,7 +1,7 @@
 /** Laufbahn: Dienstgrad und Ordensbänder. Beides kommt aus dem, was im Spielstand steht, nie aus Geld oder Forschungspunkten. */
 import type { DutyId } from './duties.ts';
 import { DUTIES } from './duties.ts';
-import type { Mission } from './mission.ts';
+import { spent, type Mission } from './mission.ts';
 import { SHIPS, type TargetId } from './ships.ts';
 
 export interface Service {
@@ -58,7 +58,7 @@ export const RIBBONS: readonly Ribbon[] = [
   { id: 'dread', name: 'Dreadnought', about: 'Sink a battleship.', bars: [['red', 4], ['white', 1], ['navy', 6]], test: (s) => !!s.sunk.battleship },
   { id: 'cross', name: 'Command Star', about: 'Pass every watch.', bars: [['navy', 7], ['white', 3]], test: (s) => passed(s) === DUTIES.length },
   { id: 'perfect', name: 'Perfect Watch', about: 'Stand a watch with a perfect mark.', bars: [['white', 2], ['navy', 3], ['gold', 5]], test: (s) => Object.values(s.marks).some((g) => g >= 6) },
-  { id: 'marksman', name: 'One Shot', about: 'Sink a patrol boat or larger with one missile.', bars: [['olive', 7], ['white', 2], ['red', 1]], test: (_, m) => !!m && m.hp <= 0 && m.shots.length === 1 && m.ship.hp >= 300 },
+  { id: 'marksman', name: 'One Shot', about: 'Sink a patrol boat or larger with one missile.', bars: [['olive', 7], ['white', 2], ['red', 1]], test: (_, m) => !!m && m.hp <= 0 && spent(m) === 1 && m.ship.hp >= 300 },
   { id: 'gunner', name: 'Expert Gunner', about: 'Ten hits in a row.', bars: [['navy', 4], ['olive', 2], ['white', 1], ['olive', 3]], test: (s) => s.best >= 10 },
   { id: 'skimmer', name: 'Wave Rider', about: 'Score a hit after a run just above the sea.', bars: [['grey', 3], ['navy', 5], ['white', 2]], test: (_, m) => !!m?.shots.some((x) => x.low && x.outcome !== 'miss' && x.outcome !== 'shot' && x.outcome !== 'abort') },
   { id: 'weasel', name: 'Radar Hunter', about: 'Destroy a ship’s radar.', bars: [['red', 2], ['grey', 4], ['navy', 4]], test: (_, m) => !!m?.damage.dark },

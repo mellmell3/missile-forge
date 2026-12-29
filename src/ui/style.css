@@ -81,6 +81,16 @@ button:disabled { cursor: default; }
 .tools { display: flex; gap: 8px; justify-content: flex-end; }
 .hud .tools { width: 96px; }
 .hud:is(:not([data-flying]), [data-carried]) :is(.mark, .arrow, .aim, .gauges, .tools button:first-child) { visibility: hidden; }
+/* tiefer Anflug: Entfernung, Zustand des Flugzeugs und was der nahe Abwurf bringt */
+.hud.hud[data-flying][data-run] :is(.mark, .arrow, .gauges) { visibility: visible; }
+.hud[data-run] .fuel { display: none; }
+.bonus { position: absolute; left: 0; right: 0; bottom: calc(88px + var(--sab)); text-align: center; font: 400 30px/1 var(--label); color: var(--brass); text-shadow: 0 1px 6px rgb(0 0 0 / 0.7); }
+.hud:not([data-run]) .bonus { display: none; }
+.ammo [data-air] { color: var(--brass); }
+.salvo { display: flex; }
+.salvo button { min-width: 40px; height: 100%; min-height: 44px; font: 400 21px/1 var(--label); color: var(--dim); background: rgb(12 16 19 / 0.72); box-shadow: inset 0 0 0 1px var(--line); margin-left: -1px; }
+.salvo [aria-pressed='true'] { color: var(--text); background: rgb(52 60 62 / 0.86); }
+.card .loss b { color: var(--warn); }
 .mark, .arrow, .aim, .stick { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
 .mark { --r: 20px; }
 .mark::before {

@@ -1,3 +1,4 @@
+import { closeness, PAY, SALVOS, type Salvo } from '../core/attack.ts';
 import { hiddenAt } from '../core/flak.ts';
 import type { Design } from '../core/design.ts';
 import type { Outcome, Readout } from '../game/battle.ts';
@@ -23,8 +24,10 @@ export interface Hud {
   frame(data: Readout, input: Input, flying: boolean): void;
   /** row = Treffer hintereinander */
   impact(outcome: Outcome, damage: number, mission: Mission, zone: Zone | null, guard?: Escort, row?: number): void;
+  /** Salve: kurz melden, was die vorige Rakete getan hat; gelenkt wird schon die nächste */
+  next(outcome: Outcome, damage: number, mission: Mission, zone: Zone | null, guard?: Escort): void;
   /** «Nächste Rakete» anbieten; photos = nochmals die Bilder der Drohne ansehen */
-  offerNext(left: number, rack: readonly Shot[], go: (shot: Shot | null) => void, photos?: () => void): void;
+  offerNext(left: number, rack: readonly Shot[], go: (shot: Shot | null, salvo: Salvo) => void, photos?: () => void, salvo?: { now: Salvo; most: number }): void;
   /** zurück ans Radar, statt zu warten */
   offerBack(go: () => void, mission: Mission): void;
   /** science = Forschungspunkte samt Bestmarken, news = was neu frei ist */
@@ -71,6 +74,9 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
   const fuelText = fuel.lastElementChild as HTMLElement;
   const hullBar = h('b');
   const hull = h('div.hull', null, h('span.bar', null, hullBar), h('small', null, 'Airframe'));
+  const hullText = hull.lastElementChild as HTMLElement;
+  /** was ein Abwurf aus dieser Nähe je Treffer einbringt */
+  const bonus = h('p.bonus');
   const height = h('b');
   const heightText = h('small', null, 'Altitude');
   const alt = h('div.alt', null, height, heightText);
@@ -82,7 +88,7 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
   const banner = h('p.banner', { role: 'status' });
   const flash = h('div.flash');
   const sheet = h('div.sheet');
-  const root = h('div.hud', { hidden: true }, flash, hurt, mark, hunter, arrow, aim, ring, h('header.top', null, ammo, head, h('div.tools', null, camera, quit)), gauges, hint, banner, sheet);
+  const root = h('div.hud', { hidden: true }, flash, hurt, mark, hunter, arrow, aim, ring, h('header.top', null, ammo, head, h('div.tools', null, camera, quit)), gauges, bonus, hint, banner, sheet);
 
   let hinting = false;
   let torn = false;
@@ -94,9 +100,11 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
   let warned = '';
   const safe = { t: 0, r: 0, b: 0, l: 0 };
 
-  const drawAmmo = (left: number, all: number) => ammo.replaceChildren(...Array.from({ length: all }, (_, i) => {
+  /** air = Raketen, die gerade fliegen */
+  const drawAmmo = (left: number, all: number, air = 0) => ammo.replaceChildren(...Array.from({ length: all }, (_, i) => {
     const icon = icons.missile();
-    if (i >= left) icon.dataset.used = '';
+    if (i >= left + air) icon.dataset.used = '';
+    else if (i >= left) icon.dataset.air = '';
     return icon;
   }));
   const move = (node: HTMLElement, x: number, y: number) => (node.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`);
@@ -107,6 +115,22 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
     banner.className = 'banner';
     banner.textContent = '';
   };
+
+  /** Überschrift und kleine Zeile zu einem Einschlag */
+  const say = (outcome: Outcome, damage: number, mission: Mission, zone: Zone | null, guard?: Escort): [string, string] => [
+    outcome === 'mock' ? 'Plywood!' : outcome === 'miss' ? 'Miss' : outcome === 'shot' ? 'Shot down' : outcome === 'jet' ? 'Aircraft lost' : outcome === 'abort' ? 'Destroyed' : outcome === 'sunk' ? `Target ${isLand(mission.ship.id) ? 'destroyed' : 'sunk'}` : guard ? `${guard.def.name} ${guard.sunk ? 'sunk' : guard.quiet ? 'silenced' : 'hit'}` : damage ? `Hit −${coins(damage)}` : 'Hit',
+    (!guard && outcome === 'hit' && mission.damage.hits.at(-1)?.note) || (zone && zone !== 'hull' ? zoneName(guard ? guard.def.id : mission.ship.id, zone) : outcome === 'mock' ? 'A decoy site' : outcome === 'jet' ? 'Crew picked up' : '')
+  ];
+  const spark = (outcome: Outcome) => {
+    flash.classList.remove('on');
+    void flash.offsetWidth;
+    if (outcome === 'hit' || outcome === 'sunk' || outcome === 'guard') flash.classList.add('on');
+  };
+  let ending = 0;
+  /** was gerade fliegt, für die Anzeige oben links; und was der nahe Abwurf wert ist */
+  let aloft: { left: number; all: number; reward: number } | null = null;
+  let airborne = -1;
+  let worth = -1;
 
   /** Trefferkarte: Seitenansicht mit den Einschlägen, der letzte ist hell */
   const hitMap = (mission: Mission): HTMLElement | false => {
@@ -134,6 +158,10 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
       if (from === 'range') ammo.replaceChildren(h('span', null, 'Test range'));
       else if (post) ammo.replaceChildren(icons.missile(), String(post.left));
       else drawAmmo(mission.left, mission.ship.missiles);
+      aloft = from ? null : { left: mission.left, all: mission.ship.missiles, reward: mission.ship.reward };
+      airborne = worth = -1;
+      clearTimeout(ending);
+      root.removeAttribute('data-run');
       name.textContent = post ? post.name : mission.ship.name;
       root.toggleAttribute('data-post', !!post);
       quit.replaceChildren(...(post ? ['Abort'] : [icons.close()]));
@@ -234,6 +262,24 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
         }
       }
       root.toggleAttribute('data-carried', data.carried);
+      if (aloft && data.wing !== airborne) {
+        airborne = data.wing;
+        drawAmmo(aloft.left, aloft.all, airborne + 1);
+      }
+      if (data.run !== root.hasAttribute('data-run')) {
+        root.toggleAttribute('data-run', data.run);
+        hullText.textContent = data.run ? 'Aircraft' : 'Airframe';
+        hint.textContent = data.run ? 'A and D to weave. Space drops' : '';
+        hint.hidden = !data.run;
+        hinting = false;
+      }
+      if (data.run && aloft) {
+        const pay = Math.round((closeness(data.distance) * PAY.close * aloft.reward) / 10) * 10;
+        if (pay !== worth) {
+          worth = pay;
+          bonus.textContent = pay ? `+${money(pay)}` : '';
+        }
+      }
       const s = input.stick;
       ring.hidden = !s;
       if (s) {
@@ -249,18 +295,19 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
     impact(outcome, damage, mission, zone, guard, row = 0) {
       // Abbruch aus der Pause: «Weiter» weg
       calm();
+      clearTimeout(ending);
+      root.removeAttribute('data-run');
+      if (aloft) drawAmmo(aloft.left, aloft.all);
       delete root.dataset.flying;
       for (const x of ['data-nose', 'data-lock', 'data-fooled']) root.removeAttribute(x);
       warned = '';
       hunter.hidden = true;
       hint.hidden = true;
       ring.hidden = true;
-      flash.classList.remove('on');
-      void flash.offsetWidth;
-      if (outcome === 'hit' || outcome === 'sunk' || outcome === 'guard') flash.classList.add('on');
+      spark(outcome);
       life.style.width = `${(mission.hp / mission.ship.hp) * 100}%`;
-      banner.textContent = outcome === 'mock' ? 'Plywood!' : outcome === 'miss' ? 'Miss' : outcome === 'shot' ? 'Shot down' : outcome === 'abort' ? 'Destroyed' : outcome === 'sunk' ? `Target ${isLand(mission.ship.id) ? 'destroyed' : 'sunk'}` : guard ? `${guard.def.name} ${guard.sunk ? 'sunk' : guard.quiet ? 'silenced' : 'hit'}` : damage ? `Hit −${coins(damage)}` : 'Hit';
-      const small = (!guard && outcome === 'hit' && mission.damage.hits.at(-1)?.note) || (zone && zone !== 'hull' ? zoneName(guard ? guard.def.id : mission.ship.id, zone) : outcome === 'mock' ? 'A decoy site' : '');
+      const [text, small] = say(outcome, damage, mission, zone, guard);
+      banner.textContent = text;
       const streak = row >= STREAK ? `${row} in a row` : '';
       if (small || streak) banner.append(h('small', null, [small, streak].filter(Boolean).join(' · ')));
       banner.className = `banner on ${outcome}`;
@@ -270,7 +317,30 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
       if (hint.textContent !== text || hint.hidden) hint.textContent = text;
       hint.hidden = !text;
     },
-    offerNext(left, rack, go, photos) {
+    next(outcome, damage, mission, zone, guard) {
+      // kein Blitz: Die nächste Rakete muss sofort gelenkt werden
+      life.style.width = `${(mission.hp / mission.ship.hp) * 100}%`;
+      const [text, small] = say(outcome, damage, mission, zone, guard);
+      banner.textContent = text;
+      banner.append(h('small', null, [small, 'Next one is yours'].filter(Boolean).join(' · ')));
+      banner.className = `banner on ${outcome}`;
+      lastHull = 1;
+      clearTimeout(ending);
+      ending = window.setTimeout(() => (banner.className = 'banner'), 1500);
+    },
+    offerNext(left, rack, go, photos, salvo = { now: 1, most: 1 }) {
+      let many = salvo.now;
+      const sizes = SALVOS.filter((n) => n <= salvo.most);
+      if (!sizes.includes(many)) many = sizes.at(-1)!;
+      const label = () => (many > 1 ? `Fire ${many}` : left === 1 ? 'Last missile' : 'Next missile');
+      const fire = primary(label(), () => go(rack[chosen] ?? null, many));
+      const pick = sizes.length > 1 && h('span.salvo', { role: 'group', 'aria-label': 'Salvo' }, ...sizes.map((n) => h('button', { type: 'button', 'aria-pressed': String(n === many), 'aria-label': `Salvo of ${n}`, onclick: (e: Event) => {
+        many = n;
+        const own = e.currentTarget as HTMLButtonElement;
+        own.blur();
+        own.parentElement!.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === own)));
+        fire.textContent = label();
+      } }, `×${n}`)));
       let chosen = Math.max(0, rack.findIndex((r) => r.now));
       const cards = rack.length < 2 ? [] : rack.map((r, i) => h('button', {
         type: 'button', 'aria-pressed': String(i === chosen), title: `${r.name} (${i + 1})`, onclick: () => {
@@ -281,7 +351,7 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
         }
       }, h('strong', null, r.name), h('small', null, r.note)));
       sheet.className = `sheet on${cards.length ? ' racked' : ''}`;
-      sheet.replaceChildren(...(cards.length ? [h('div.rack', { role: 'group', 'aria-label': 'Missile' }, ...cards)] : []), h('div.row', null, photos ? h('button.quiet', { type: 'button', onclick: photos }, 'Photos') : false, primary(left === 1 ? 'Last missile' : 'Next missile', () => go(rack[chosen] ?? null))));
+      sheet.replaceChildren(...(cards.length ? [h('div.rack', { role: 'group', 'aria-label': 'Missile' }, ...cards)] : []), h('div.row', null, photos ? h('button.quiet', { type: 'button', onclick: photos }, 'Photos') : false, pick, fire));
     },
     offerBack(go, mission) {
       const map = hitMap(mission);
@@ -302,9 +372,10 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
         h('h2', null, `${mission.ship.name} ${isLand(mission.ship.id) ? (sunk ? 'destroyed' : 'still standing') : sunk ? 'sunk' : 'escaped'}`),
         hitMap(mission) || '',
         h('ul', null, line(isLand(mission.ship.id) ? 'Target' : 'Ship', pay.ship), line('Hits', pay.hits), line('Missiles left', pay.spare),
+          ...pay.extra.filter((e) => e.coins < 0).map((e) => h('li.loss', null, h('span', null, e.label), h('b', null, `−${money(-e.coins)}`))),
           ...pay.extra.filter((e) => e.order).map((e) => carriedRow(e.label, `+${money(e.coins)}`)),
           // mehrere Zulagen oder Bestmarken in einer Zeile, sonst passt die Karte nicht auf kleine Schirme
-          bundle(pay.extra.filter((e) => !e.order), 'bonuses', (e) => e.label, (list) => [`+${money(list.reduce((n, e) => n + e.coins, 0))}`]),
+          bundle(pay.extra.filter((e) => !e.order && e.coins > 0), 'bonuses', (e) => e.label, (list) => [`+${money(list.reduce((n, e) => n + e.coins, 0))}`]),
           bundle(firsts, 'records', (f) => f.name, (list) => [`+${list.reduce((n, f) => n + f.science, 0)}`, icons.flask()], 'first')),
         h('p.sum', null, money(pay.total), science > 0 && h('span.gain', { title: 'Research points' }, `+${science}`, icons.flask())),
         ...news,

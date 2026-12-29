@@ -21,6 +21,8 @@ export interface Film {
   /** Fernsehbild aus der Raketenspitze, 0…1; torn = Bild reisst ab */
   tv?: number;
   torn?: number;
+  /** Wärmebild: Himmel und Meer sind kalt, 0…1 */
+  heat?: number;
 }
 export interface Post {
   render(scene: Scene, camera: Camera, film: Film, time: number): void;
@@ -101,6 +103,7 @@ uniform vec2 uSize;
 uniform float uTime;
 uniform vec4 uFilm;   // Glühen, Rand, Korn, Sättigung
 uniform vec4 uMore;   // Strahlen, Regen, Fernsehbild, abgerissen
+uniform float uCold;
 varying vec2 vUv;
 float hash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -141,6 +144,8 @@ void main() {
     float l = dot(texture2D(uGlow, uv).rgb + col * 0.7, vec3(0.3333));
     col += d * uMore.y * (0.05 + 0.5 * l);
   }
+  // Wärmebild: Himmel und Meer dunkel, heiss bleibt nur, was viel heller ist
+  col *= 1.0 - 0.72 * uCold;
   vec2 c = vUv - 0.5;
   float edge = dot(c, c) * 2.0;
   col *= 1.0 - uFilm.y * edge * (0.55 + 0.45 * edge);
@@ -186,7 +191,7 @@ export function createPost(renderer: WebGLRenderer): Post {
   const shine = pass(RAYS, { uFrom: { value: null }, uSun: { value: new Vector2() } });
   const finish = pass(FINISH, {
     uScene: { value: picture.texture }, uGlow: { value: wide[0]!.texture }, uRays: { value: rays.texture }, uSize: { value: new Vector2(1, 1) },
-    uTime: { value: 0 }, uFilm: { value: new Vector4() }, uMore: { value: new Vector4() }
+    uTime: { value: 0 }, uFilm: { value: new Vector4() }, uMore: { value: new Vector4() }, uCold: { value: 0 }
   }, true);
   const size = new Vector2();
 
@@ -238,6 +243,7 @@ export function createPost(renderer: WebGLRenderer): Post {
       }
       (finish.uniforms.uFilm!.value as Vector4).set(film.bloom, film.edge, film.grain, film.color);
       (finish.uniforms.uMore!.value as Vector4).set(sun ? sun.z : 0, film.rain ?? 0, film.tv ?? 0, film.torn ?? 0);
+      finish.uniforms.uCold!.value = film.heat ?? 0;
       finish.uniforms.uTime!.value = time % 1000;
       const before = renderer.toneMappingExposure;
       renderer.toneMappingExposure = film.exposure;

@@ -24,7 +24,9 @@ import { DUTIES, levelOf, type DutyId } from './core/duties.ts';
 import { defended } from './core/sam.ts';
 import { isLand, LAND, SHIPS, shipById, type ShipDef, type TargetId } from './core/ships.ts';
 import { domain, fireAt, settle, title, type Contact } from './core/watch.ts';
-import { createBattle } from './game/battle.ts';
+import { createBattle, type Outcome } from './game/battle.ts';
+import type { Escort } from './game/guards.ts';
+import { salvoFor } from './core/attack.ts';
 import { allowTilt, createInput } from './game/input.ts';
 import { createLauncher } from './game/launch.ts';
 import { createPost, type Film } from './game/post.ts';
@@ -97,7 +99,7 @@ const persist = () => {
 };
 
 /** Das neueste erforschte Flugzeug trägt die Rakete */
-const carrier = () => jetFor(jetsOf(save));
+const carrier = () => jetFor(jetsOf(save), save.plane);
 let preparing = 0;
 /** Zwei Werkbänke teilen sich eine Halle: Raketen fürs Flugzeug und Trägerraketen */
 const desks: Record<Bench, Desk> = {
@@ -198,11 +200,16 @@ function toggleSound(): void {
 }
 /** Teilebilder, sobald sie gerechnet sind */
 let thumbs: ReturnType<typeof workshop.thumbnails> | null = null;
+let newest = jetsOf(save).at(-1);
 const research = createResearch({
   save,
   thumb: (id) => thumbs?.[id],
   jet: (tier) => jetThumb(renderer, battle.envMap, tier),
   changed: () => {
+    // ein neues Flugzeug fliegt gleich mit
+    const best = jetsOf(save).at(-1);
+    if (best !== newest) delete save.plane;
+    newest = best;
     grantFree(save);
     persist();
     battle.prepare(carrier());
@@ -369,7 +376,7 @@ async function startMission(def: ShipDef): Promise<void> {
   contact = null;
   lookout.clear();
   flying = save.design;
-  battle.begin(def, save.design, carrier(), undefined, moodOf(def.id));
+  battle.begin(def, save.design, carrier(), undefined, moodOf(def.id), false, { run: save.run, salvo: save.salvo });
   recon.begin();
   if (battle.phase !== 'recon') return hud.begin(battle.mission!, hint());
   hud.begin(battle.mission!, '');
@@ -585,14 +592,9 @@ const rack = (): Shot[] => {
   });
 };
 
-battle.onImpact = (outcome, damage, zone, guard) => {
-  const mission = battle.mission!;
-  // sinkt das Schiff am Wassereinbruch, kommt die Meldung ein zweites Mal
-  timers.forEach(clearTimeout);
-  timers = [];
-  hud.impact(outcome, damage, mission, zone, guard, trial || contact ? 0 : streakOver(mission.shots, save.streak).now);
-  if (guard?.sunk && !trial) countKill(save, guard.def.id);
-  if (trial) return void later(outcome === 'sunk' ? 3800 : 2200, finish);
+/** Bestmarken und Begleitschiffe zählen auch mitten in der Salve */
+function tallyShot(outcome: Outcome, guard?: Escort): void {
+  if (guard?.sunk) countKill(save, guard.def.id);
   const fresh = outcome === 'abort' ? [] : newFirsts(save.firsts, battle.telemetry);
   for (const f of fresh) {
     save.science += f.science;
@@ -600,6 +602,19 @@ battle.onImpact = (outcome, damage, zone, guard) => {
   }
   marks.push(...fresh);
   if (fresh.length) persist();
+}
+battle.onNext = (outcome, damage, zone, guard) => {
+  hud.next(outcome, damage, battle.mission!, zone, guard);
+  tallyShot(outcome, guard);
+};
+battle.onImpact = (outcome, damage, zone, guard) => {
+  const mission = battle.mission!;
+  // sinkt das Schiff am Wassereinbruch, kommt die Meldung ein zweites Mal
+  timers.forEach(clearTimeout);
+  timers = [];
+  hud.impact(outcome, damage, mission, zone, guard, trial || contact ? 0 : streakOver(mission.shots, save.streak).now);
+  if (trial) return void later(outcome === 'sunk' ? 3800 : 2200, finish);
+  tallyShot(outcome, guard);
   if (contact) {
     later(900, () => hud.offerBack(backToRadar, mission));
     return void later(outcome === 'sunk' ? 6500 : 4500, backToRadar);
@@ -608,13 +623,14 @@ battle.onImpact = (outcome, damage, zone, guard) => {
     book(mission);
     later(outcome === 'sunk' ? 3800 : 2200, finish);
   } else {
-    const offer = (): void => hud.offerNext(mission.left, rack(), (shot) => {
+    const torpedo = statsOf(flying).effect === 'torpedo';
+    const offer = (): void => hud.offerNext(mission.left, rack(), (shot, salvo) => {
       if (shot) flying = shot.design;
-      battle.shoot(shot?.design);
+      battle.shoot(shot?.design, salvo);
       hud.begin(mission, '');
-    }, battle.sites.length > 1 ? () => recon.table((i) => (battle.mark(i), offer())) : undefined);
+    }, battle.sites.length > 1 ? () => recon.table((i) => (battle.mark(i), offer())) : undefined, { now: battle.salvo, most: torpedo ? 1 : salvoFor(4, carrier(), mission.left) });
     // Attrappe: gleich nochmals die Bilder
-    if (outcome === 'mock') later(1900, () => recon.table((i) => (battle.mark(i), offer())));
+    if (battle.sites[battle.marked]?.gone) later(1900, () => recon.table((i) => (battle.mark(i), offer())));
     else later(1100, offer);
   }
 };
