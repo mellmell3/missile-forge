@@ -238,7 +238,7 @@ function basics(time: { value: number }, center: Vector3, radius: number): { sce
 }
 
 function tile(s: Shot, aspect: number): Tile {
-  const def = shipById(s.id)!;
+  const def = shipById(s.id);
   const L = def.length;
   const time = { value: s.t ?? 5 };
   const { scene, env } = basics(time, new Vector3(), L * 0.75);

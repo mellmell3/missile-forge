@@ -8,7 +8,8 @@ import { jetNeeded } from '../src/core/jets.ts';
 import { techOf, techOfJet, withNeeds } from '../src/core/research.ts';
 import { FLAK_STOP, GUN_TYPES } from '../src/core/flak.ts';
 import { PARTS, partById } from '../src/core/parts.ts';
-import { SHIPS, shipById, type ShipDef } from '../src/core/ships.ts';
+import { SHIPS, shipById, type ShipDef, type ShipId } from '../src/core/ships.ts';
+import { DUTIES, levelOf, type DutyId } from '../src/core/duties.ts';
 import { waveHeight } from '../src/core/waves.ts';
 import { design } from './design.ts';
 
@@ -72,10 +73,11 @@ export function attach(game: Game) {
     },
     guns: GUN_TYPES, flakStop: FLAK_STOP, part: partById,
     stats: () => statsOf(game.save.design),
-    ship: (id: string) => shipById(id)!,
+    ship: shipById,
     /** Schicht i öffnen und beginnen; alle davor gelten als bestanden */
-    watch(level = 0) {
-      game.save.grades = Array.from({ length: level }, () => 5);
+    watch(at: number | DutyId = 0) {
+      const level = typeof at === 'number' ? at : levelOf(at);
+      game.save.marks = Object.fromEntries(DUTIES.slice(0, level).map((d) => [d.id, 5]));
       game.toCentral();
       const next = () => game.central.root.querySelector<HTMLButtonElement>('[data-step="next"]')!;
       while (!next().disabled) next().click();
@@ -91,14 +93,14 @@ export function attach(game: Game) {
       return t;
     },
     /** Schiff starten, auch wenn es noch gesperrt ist; best = beste Rakete montieren */
-    go(id: string, best = false) {
+    go(id: ShipId, best = false) {
       const i = SHIPS.findIndex((s) => s.id === id);
       for (const s of SHIPS.slice(0, i)) game.save.sunk[s.id] ??= 1;
       if (best) {
         grant(design('4333'));
         game.panel.refresh();
       }
-      void game.startMission(shipById(id)!);
+      void game.startMission(shipById(id));
     }
   };
 }

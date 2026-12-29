@@ -2,7 +2,7 @@
 import { jetNeeded, type JetTier } from './jets.ts';
 import { PARTS, type Metal, type PartId } from './parts.ts';
 import type { Design } from './design.ts';
-import { DUTIES } from './duties.ts';
+import { DUTIES, type DutyId } from './duties.ts';
 import { SHIPS, type ShipId } from './ships.ts';
 import { BASIC_GEAR, type Gear } from './watch.ts';
 
@@ -224,5 +224,5 @@ export function newFirsts(done: string[], flight: Telemetry): First[] {
   return out;
 }
 /** Nachträglich für alles, was ein älterer Spielstand schon geschafft hat */
-export const earned = (sunk: Partial<Record<ShipId, number>>, grades: readonly number[]): number =>
-  SHIPS.reduce((n, { id }) => n + (sunk[id] ? FIRST[id] : 0), 0) + grades.slice(0, DUTIES.length).reduce((n, g, i) => n + watchScience(i, g, 0), 0);
+export const earned = (sunk: Partial<Record<ShipId, number>>, marks: Partial<Record<DutyId, number>>): number =>
+  SHIPS.reduce((n, { id }) => n + (sunk[id] ? FIRST[id] : 0), 0) + DUTIES.reduce((n, d, i) => n + (marks[d.id] ? watchScience(i, marks[d.id]!, 0) : 0), 0);

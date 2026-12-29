@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DUTIES, type Duty } from '../src/core/duties.ts';
+import { DUTIES, levelOf, type Duty, type DutyId } from '../src/core/duties.ts';
 import {
   ask, ATTACK, away, callStrike, canAsk, clock, contactById, cpa, designate, emission, fireAt, fireAuto, holdFire, inbound, launchChaff, live, newWatch, PASS, reachOf, REACH, review, seeded, setRadar, settle, sideOf,
   stepWatch, SWEEP, trend, typeName, WAIT, type Contact, type Query, type Review, type Watch
@@ -8,6 +8,7 @@ import {
 import { shipById } from '../src/core/ships.ts';
 import { mark } from '../src/core/units.ts';
 
+const duty = (id: DutyId): Duty => DUTIES[levelOf(id)]!;
 /** Was man im CIC weiss; Entscheide dürfen nur davon abhängen */
 interface Seen { id: number; far: number; to: string; pass: number; shown: Contact['shown']; claim: string; esm: Contact['esm']; sighted: string; knots: number; asked: Contact['asked']; since: number }
 type Verdict = Query | 'fire' | null;
@@ -19,7 +20,7 @@ function play(duty: Duty, seed: number, policy: Policy, rocket = { damage: 0, ai
   const dice = seeded(seed ^ 0x5bd1);
   const range = reachOf(duty.range / 0.88);
   // Schaden so, dass das stärkste Schiff mit zwei Treffern sinkt
-  const damage = rocket.damage || shipById(duty.toughest)!.hp / 2;
+  const damage = rocket.damage || shipById(duty.toughest).hp / 2;
   let next = 0;
   for (let i = 0; i < 9000 && !s.over; i++) {
     stepWatch(s, 1 / 12);
@@ -43,7 +44,7 @@ function play(duty: Duty, seed: number, policy: Policy, rocket = { damage: 0, ai
         if (holdFire(s, c, range)) continue;
         fireAt(s, c);
         // während des Flugs fährt das Schiff weiter
-        const way = (c.halt > 0 ? 0 : shipById(c.ship)!.speed) * (3 + away(c) / rocket.speed);
+        const way = (c.halt > 0 ? 0 : shipById(c.ship).speed) * (3 + away(c) / rocket.speed);
         settle(s, c, dice() < rocket.aim ? c.hp - damage : c.hp, { x: c.x + Math.cos(c.heading) * way, z: c.z - Math.sin(c.heading) * way });
         break;
       }
@@ -104,12 +105,12 @@ test('Prüfen lohnt sich, Schiessen auf alle und Nichtstun nicht', () => {
 
 test('Zwei grüne Haken auf dem Befehl genügen, die Startrakete schafft die erste Wache', () => {
   for (const duty of DUTIES) {
-    const damage = shipById(duty.toughest)!.hp / duty.hits + 0.01;
+    const damage = shipById(duty.toughest).hp / duty.hits + 0.01;
     const passed = Array.from({ length: N }, (_, i) => play(duty, i * 7919 + 13, careful, { damage, aim: 0.85, speed: 140 }).review.grade >= PASS).filter(Boolean).length / N;
     if (process.env.ZEIGEN) console.log(duty.name.padEnd(18), 'knapp genügend:', Math.round(passed * 100) + '%');
     if (!process.env.NUR) assert.ok(passed > 0.72, `${duty.name}: knapp genügend reicht (${passed})`);
   }
-  assert.ok(shipById(DUTIES[0]!.toughest)!.hp / 60 <= DUTIES[0]!.hits && reachOf(1740) >= DUTIES[0]!.range);
+  assert.ok(shipById(duty('first').toughest).hp / 60 <= duty('first').hits && reachOf(1740) >= duty('first').range);
 });
 
 test('Jeder Gegner verrät sich, bevor er trifft', () => {
@@ -152,7 +153,7 @@ test('Antworten: Freunde kennen das Wort, Neutrale drehen ab, alle Rollen kommen
 
 test('Log: Unschuldige zu treffen heisst schlechteste Note und kein Geld, daneben ist noch gut gegangen', () => {
   for (const side of ['neutral', 'friend'] as const) for (const dealt of [10, 9999, 0]) {
-    const s = newWatch(DUTIES[2]!, 5);
+    const s = newWatch(duty('word'), 5);
     while (!live(s).some((c) => c.side === side)) stepWatch(s, 0.1);
     const c = live(s).find((e) => e.side === side)!;
     const stock = s.missiles;
@@ -172,9 +173,9 @@ test('Log: Unschuldige zu treffen heisst schlechteste Note und kein Geld, danebe
 });
 
 /** Einen Kontakt allein auf den Schirm stellen */
-const alone = (duty: number, act: Contact['act'], seed = 3) => {
+const alone = (id: DutyId, act: Contact['act'], seed = 3) => {
   for (let i = seed; i < seed + 60; i++) {
-    const s = newWatch(DUTIES[duty]!, i);
+    const s = newWatch(duty(id), i);
     const c = s.waiting.find((e) => e.act === act);
     if (!c) continue;
     s.waiting = [];
@@ -189,7 +190,7 @@ const until = (s: Watch, stop: () => boolean, max = 120) => { for (let t = 0; t 
 
 test('Funkstille: Radar aus heisst keine neuen Orte, und der Gegner muss näher heran', () => {
   const far = [true, false].map((on) => {
-    const { s, c } = alone(3, 'boat');
+    const { s, c } = alone('vampire', 'boat');
     until(s, () => !!c.mark);
     setRadar(s, on);
     const at = c.mark!.at;
@@ -206,7 +207,7 @@ test('Düppel lenken ab, wenn sie zur rechten Zeit kommen', () => {
     let hits = 0;
     let n = 0;
     for (let i = 0; i < 160; i++) {
-      const { s, c } = alone(3, 'boat', i);
+      const { s, c } = alone('vampire', 'boat', i);
       s.gear = { ...s.gear, guns: 0 };
       until(s, () => s.vampires.length > 0);
       const v = s.vampires[0];
@@ -225,7 +226,7 @@ test('Düppel lenken ab, wenn sie zur rechten Zeit kommen', () => {
 });
 
 test('Störer verdecken sich und andere, bis sie durchbrennen', () => {
-  const { s, c } = alone(5, 'jam');
+  const { s, c } = alone('strobe', 'jam');
   until(s, () => away(c) < 3200);
   assert.equal(c.mark, null);
   assert.equal(c.esm, 'jam');
@@ -239,7 +240,7 @@ test('Selbstlenkend: nur auf Feinde, Korvetten holen einzelne herunter, Salven k
   const rate = (salvo: number) => {
     let sunk = 0;
     for (let i = 0; i < 120; i++) {
-      const { s, c } = alone(8, 'boat', i);
+      const { s, c } = alone('heavy', 'boat', i);
       s.random = seeded(i);
       until(s, () => away(c) < 3000);
       assert.equal(holdFire(s, c, 9999, 'auto', salvo), 'Not hostile');
@@ -256,7 +257,7 @@ test('Selbstlenkend: nur auf Feinde, Korvetten holen einzelne herunter, Salven k
 });
 
 test('Luftangriff braucht einen Feind und ist nur einmal da', () => {
-  const { s, c } = alone(5, 'raid');
+  const { s, c } = alone('strobe', 'raid');
   until(s, () => !!c.mark);
   assert.equal(callStrike(s, c), false);
   designate(s, c.id, 'hostile');
@@ -267,10 +268,10 @@ test('Luftangriff braucht einen Feind und ist nur einmal da', () => {
 });
 
 test('Gleicher Zufall, gleiche Wache; die Uhr läuft vier Stunden', () => {
-  const a = play(DUTIES[3]!, 77, careful).review;
-  assert.deepEqual(a, play(DUTIES[3]!, 77, careful).review);
-  assert.equal(clock({ duty: DUTIES[0]! }, 0), '0800');
-  assert.equal(clock({ duty: DUTIES[0]! }, 999), '1159');
-  assert.equal(clock({ duty: DUTIES[1]! }, DUTIES[1]!.length / 2), '0159');
+  const a = play(duty('vampire'), 77, careful).review;
+  assert.deepEqual(a, play(duty('vampire'), 77, careful).review);
+  assert.equal(clock({ duty: duty('first') }, 0), '0800');
+  assert.equal(clock({ duty: duty('first') }, 999), '1159');
+  assert.equal(clock({ duty: duty('colors') }, duty('colors').length / 2), '0159');
   assert.ok(SWEEP > 1);
 });

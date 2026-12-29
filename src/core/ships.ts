@@ -27,7 +27,10 @@ export const SHIPS: readonly ShipDef[] = [
   { id: 'frigate', name: 'Frigate', length: 142, beam: 17, hp: 1200, distance: 3100, speed: 10, weave: 0.05, reward: 2400, missiles: 4 }
 ];
 
-export const shipById = (id: string): ShipDef | undefined => SHIPS.find((s) => s.id === id);
+const BY_ID = new Map<string, ShipDef>(SHIPS.map((s) => [s.id, s]));
+export const shipById = (id: ShipId): ShipDef => BY_ID.get(id)!;
+/** für Text von aussen */
+export const findShip = (id: string): ShipDef | undefined => BY_ID.get(id);
 
 export interface ShipPose {
   x: number;

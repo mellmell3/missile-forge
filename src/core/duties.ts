@@ -18,7 +18,13 @@ export type Act =
 /** flank = kommt von dieser Seite: -1 Westen, 1 Osten; late = so viele Sekunden nach Beginn */
 export interface Cast { act: Act; ships: readonly ShipId[]; count: readonly [number, number]; flank?: -1 | 1; late?: number }
 
+/** die ersten zwölf Wachen in ihrer alten Reihenfolge, für ältere Spielstände */
+export const FIRST_TWELVE = ['first', 'colors', 'word', 'vampire', 'ghost', 'strobe', 'shadow', 'diversion', 'heavy', 'mayday', 'night', 'quarters'] as const;
+export type DutyId = (typeof FIRST_TWELVE)[number];
+
 export interface Duty {
+  /** bleibt für immer gleich: Unter diesem Namen steht die Note im Spielstand */
+  id: DutyId;
   name: string;
   /** Beginn der Wache, 0…23 Uhr; dauert auf der Uhr vier Stunden */
   start: number;
@@ -49,73 +55,73 @@ const TRADE = ['trawler', 'trawler', 'speedboat'] as const;
 
 export const DUTIES: readonly Duty[] = [
   {
-    name: 'First Watch', start: 8, night: false, length: 125, missiles: 5, chaff: 2, strikes: 0, range: 1500, toughest: 'speedboat', hits: 2,
+    id: 'first', name: 'First Watch', start: 8, night: false, length: 125, missiles: 5, chaff: 2, strikes: 0, range: 1500, toughest: 'speedboat', hits: 2,
     brief: ['Orange torpedo boats will run straight in.', 'Interrogate, hail, warn. Then fire.'],
     roe: 'Weapons tight. Hostile tracks only.',
     cast: [cast('raid', BOATS, 2), cast('lane', TRADE), cast('fish', ['trawler']), cast('lost', BOATS), cast('home', ['patrol'])]
   },
   {
-    name: 'False Colors', start: 0, night: true, length: 140, missiles: 5, chaff: 2, strikes: 0, range: 1900, toughest: 'trawler', hits: 2,
+    id: 'colors', name: 'False Colors', start: 0, night: true, length: 140, missiles: 5, chaff: 2, strikes: 0, range: 1900, toughest: 'trawler', hits: 2,
     brief: ['One raider is posing as a merchant.', 'Merchants keep to the shipping lane and use commercial radar.'],
     roe: 'Weapons tight. Protect neutral shipping.',
     cast: [cast('mask', ['trawler', 'speedboat']), cast('raid', BOATS, 1, 2), cast('lane', TRADE, 2), cast('fish', ['trawler']), cast('deaf', BOATS), cast('home', ['patrol'])]
   },
   {
-    name: 'Yesterday\u2019s Word', start: 12, night: false, length: 150, missiles: 6, chaff: 2, strikes: 0, range: 2100, toughest: 'patrol', hits: 3,
+    id: 'word', name: 'Yesterday\u2019s Word', start: 12, night: false, length: 150, missiles: 6, chaff: 2, strikes: 0, range: 2100, toughest: 'patrol', hits: 3,
     brief: ['Orange holds yesterday\u2019s reply word.', 'One of ours has a dead IFF set. Authenticate by voice.'],
     roe: 'Weapons tight. No reply is not hostile intent.',
     cast: [cast('spy', ['patrol', 'speedboat']), cast('raid', BOATS, 1, 2), cast('mute', ['patrol']), cast('lane', TRADE, 1, 2), cast('lost', ['trawler', 'speedboat']), cast('patrol', ['patrol'])]
   },
   {
-    name: 'Vampire', start: 20, night: true, length: 155, missiles: 7, chaff: 5, strikes: 0, range: 2400, toughest: 'patrol', hits: 2,
+    id: 'vampire', name: 'Vampire', start: 20, night: true, length: 155, missiles: 7, chaff: 5, strikes: 0, range: 2400, toughest: 'patrol', hits: 2,
     brief: ['Orange missile boats fire from long range.', 'Launch chaff when the missile is halfway in.'],
     roe: 'Weapons tight. Return fire at once.',
     cast: [cast('boat', ['patrol']), cast('raid', ['speedboat']), cast('mask', ['trawler']), cast('deaf', ['speedboat']), cast('lane', TRADE, 1, 2), cast('fish', ['trawler']), cast('home', ['patrol'])]
   },
   {
-    name: 'Ghost Fleet', start: 4, night: true, length: 160, missiles: 6, chaff: 4, strikes: 0, range: 2500, toughest: 'patrol', hits: 2,
+    id: 'ghost', name: 'Ghost Fleet', start: 4, night: true, length: 160, missiles: 6, chaff: 4, strikes: 0, range: 2500, toughest: 'patrol', hits: 2,
     brief: ['Big echoes may be rafts with radar reflectors.', 'Send the helo to look before you shoot.'],
     roe: 'Weapons tight. Do not waste missiles.',
     cast: [cast('decoy', ['corvette', 'patrol'], 2), cast('raid', ['patrol'], 1, 1, { late: 45 }), cast('creep', BOATS), cast('mute', ['corvette']), cast('lane', TRADE, 1, 2), cast('fish', ['trawler']), cast('lost', ['trawler'])]
   },
   {
-    name: 'Strobe', start: 8, night: false, length: 160, missiles: 7, chaff: 4, strikes: 1, range: 2600, toughest: 'patrol', hits: 2,
+    id: 'strobe', name: 'Strobe', start: 8, night: false, length: 160, missiles: 7, chaff: 4, strikes: 1, range: 2600, toughest: 'patrol', hits: 2,
     brief: ['A jammer hides tracks behind a bright strobe.', 'It burns through at close range, or let the helo hold the track.'],
     roe: 'Weapons tight. A jammer is hostile.',
     cast: [cast('jam', ['patrol']), cast('raid', BOATS, 1, 2), cast('spy', ['speedboat']), cast('patrol', ['patrol', 'corvette']), cast('lost', ['trawler']), cast('lane', TRADE, 1, 2), cast('fish', ['trawler'])]
   },
   {
-    name: 'The Shadow', start: 16, night: false, length: 165, missiles: 8, chaff: 6, strikes: 1, range: 2700, toughest: 'corvette', hits: 2,
+    id: 'shadow', name: 'The Shadow', start: 16, night: false, length: 165, missiles: 8, chaff: 6, strikes: 1, range: 2700, toughest: 'corvette', hits: 2,
     brief: ['A snooper in international waters reports our position.', 'Do not sink it. Warn it off, or keep the radar silent.'],
     roe: 'Weapons tight. The snooper is off limits.',
     cast: [cast('tattle', ['trawler']), cast('boat', ['patrol', 'corvette'], 2), cast('raid', BOATS), cast('home', ['corvette']), cast('lane', TRADE, 1, 2), cast('deaf', ['speedboat'])]
   },
   {
-    name: 'Diversion', start: 0, night: true, length: 165, missiles: 9, chaff: 5, strikes: 1, range: 2800, toughest: 'corvette', hits: 2,
+    id: 'diversion', name: 'Diversion', start: 0, night: true, length: 165, missiles: 9, chaff: 5, strikes: 1, range: 2800, toughest: 'corvette', hits: 2,
     brief: ['Orange draws fire on one side and strikes from the other.', 'Watch the quiet side. The real strike keeps its radar off.'],
     roe: 'Weapons tight. Keep missiles in reserve.',
     cast: [cast('raid', BOATS, 3, 3, { flank: -1 }), cast('decoy', ['patrol'], 1, 1, { flank: -1 }), cast('creep', ['corvette', 'patrol'], 1, 1, { flank: 1, late: 30 }), cast('mute', ['patrol'], 1, 1, { flank: 1 }), cast('lane', TRADE, 2), cast('fish', ['trawler'])]
   },
   {
-    name: 'Heavy Echoes', rough: true, start: 12, night: false, length: 170, missiles: 9, chaff: 6, strikes: 1, range: 2900, toughest: 'corvette', hits: 2,
+    id: 'heavy', name: 'Heavy Echoes', rough: true, start: 12, night: false, length: 170, missiles: 9, chaff: 6, strikes: 1, range: 2900, toughest: 'corvette', hits: 2,
     brief: ['Corvettes shoot single missiles down.', 'Fire salvos of two, or fly the missile in yourself.'],
     roe: 'Weapons tight. Our own corvettes are at sea.',
     cast: [cast('boat', ['corvette']), cast('spy', ['corvette', 'patrol']), cast('raid', BOATS, 1, 2), cast('mute', ['corvette']), cast('patrol', ['frigate', 'corvette']), cast('lost', ['trawler']), cast('lane', TRADE, 2)]
   },
   {
-    name: 'Mayday', start: 20, night: true, length: 170, missiles: 9, chaff: 6, strikes: 1, range: 3000, toughest: 'corvette', hits: 2,
+    id: 'mayday', name: 'Mayday', start: 20, night: true, length: 170, missiles: 9, chaff: 6, strikes: 1, range: 3000, toughest: 'corvette', hits: 2,
     brief: ['Orange fakes distress calls to close the range.', 'A ship adrift does not make fifteen knots.'],
     roe: 'Weapons tight. Real mariners need our help.',
     cast: [cast('mayday', ['trawler', 'speedboat', 'patrol'], 2), cast('lost', ['trawler', 'dinghy'], 2), cast('jam', ['patrol', 'corvette']), cast('boat', ['patrol']), cast('home', ['patrol', 'corvette']), cast('lane', TRADE, 1, 2)]
   },
   {
-    name: 'The Long Night', start: 0, night: true, length: 185, missiles: 11, chaff: 8, strikes: 2, range: 3300, toughest: 'frigate', hits: 3,
+    id: 'night', name: 'The Long Night', start: 0, night: true, length: 185, missiles: 11, chaff: 8, strikes: 2, range: 3300, toughest: 'frigate', hits: 3,
     brief: ['A frigate leads the attack under jamming.', 'Break the jammer first, then mass fire on the frigate.'],
     roe: 'Weapons free on tracks that jam or shoot.',
     cast: [cast('boat', ['frigate'], 1, 1, { late: 70 }), cast('jam', ['patrol']), cast('mask', ['trawler']), cast('spy', ['corvette']), cast('raid', BOATS, 1, 2), cast('home', ['frigate', 'corvette']), cast('mute', ['corvette', 'patrol']), cast('lane', TRADE, 2), cast('deaf', ['trawler', 'speedboat'])]
   },
   {
-    name: 'General Quarters', start: 4, night: true, length: 210, missiles: 14, chaff: 10, strikes: 3, range: 3400, toughest: 'frigate', hits: 3,
+    id: 'quarters', name: 'General Quarters', start: 4, night: true, length: 210, missiles: 14, chaff: 10, strikes: 3, range: 3400, toughest: 'frigate', hits: 3,
     brief: ['Orange throws in everything, from every side.', 'Hold the line until relieved. Good luck.'],
     roe: 'Weapons tight. Neutrals are still out there.',
     cast: [
@@ -124,3 +130,4 @@ export const DUTIES: readonly Duty[] = [
     ]
   }
 ];
+export const levelOf = (id: DutyId): number => DUTIES.findIndex((d) => d.id === id);

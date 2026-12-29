@@ -4,7 +4,7 @@ import { design as plan } from '../src/core/blueprint.ts';
 import { STARTER } from '../src/core/design.ts';
 import { PARTS } from '../src/core/parts.ts';
 import { knows, techOf, techOfJet } from '../src/core/research.ts';
-import { BACKUP_2, bookShift, buy, keep, loadSave, newSave, parseSave, storeSave } from '../src/core/save.ts';
+import { BACKUP_2, BACKUP_3, bookShift, buy, keep, loadSave, newSave, parseSave, storeSave } from '../src/core/save.ts';
 
 const box = (start: Record<string, string> = {}) => {
   const data = { ...start };
@@ -28,6 +28,8 @@ test('alter Spielstand ohne Forschung: nichts geht verloren, Gekauftes gilt als 
   const store = box({ 'missile-forge': JSON.stringify(old) });
   loadSave(store);
   assert.equal(store.data[BACKUP_2], JSON.stringify(old), 'Sicherung vor der Forschung');
+  assert.equal(store.data[BACKUP_3], JSON.stringify(old), 'Sicherung, bevor Noten Namen bekamen');
+  assert.deepEqual(s.marks, { first: 5, colors: 4.5 });
 });
 
 test('speichern und laden: alles kommt gleich zurück, Punkte werden nicht zweimal gutgeschrieben', () => {
@@ -38,6 +40,7 @@ test('speichern und laden: alles kommt gleich zurück, Punkte werden nicht zweim
   const store = box();
   storeSave(store, s);
   assert.deepEqual(loadSave(store), s);
+  assert.equal(store.data[BACKUP_3], undefined, 'neue Stände brauchen keine Sicherung');
   assert.deepEqual(loadSave(box({ 'missile-forge': JSON.stringify(newSave()) })), newSave());
 });
 

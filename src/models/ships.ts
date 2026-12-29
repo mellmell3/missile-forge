@@ -74,7 +74,7 @@ function nearest(g: BufferGeometry, count: number, p: Vector3, out: Vector3): Ve
 }
 
 export const createShip: CreateShip = (id): Ship => {
-  const def = shipById(id)!;
+  const def = shipById(id);
   const model = MODELS[id]();
   const { build, hull, look } = model;
   const L = def.length;

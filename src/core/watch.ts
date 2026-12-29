@@ -202,7 +202,7 @@ const TRADE: Partial<Record<ShipId, string>> = { dinghy: 'small craft', speedboa
 const LOOKS: Record<ShipId, string> = { dinghy: 'open skiff', speedboat: 'motor boat', trawler: 'trawler', patrol: 'patrol boat', corvette: 'corvette', frigate: 'frigate' };
 export const typeName = (side: Side, ship: ShipId): string => {
   const trade = side === 'neutral' && TRADE[ship];
-  return trade ? trade[0]!.toUpperCase() + trade.slice(1) : shipById(ship)!.name;
+  return trade ? trade[0]!.toUpperCase() + trade.slice(1) : shipById(ship).name;
 };
 
 export const away = (c: Spot): number => Math.hypot(c.x, c.z);
@@ -245,7 +245,7 @@ export function newWatch(duty: Duty, seed: number, gear: Gear = BASIC_GEAR): Wat
   const order = shuffled(cast).sort((a, b) => Number(isSlow(b.act)) - Number(isSlow(a.act)));
   const slow = order.filter((e) => isSlow(e.act)).length;
   order.forEach((e, i) => {
-    const type = shipById(e.ship)!;
+    const type = shipById(e.ship);
     const who = sideOf(e.act);
     const trade = TRADE[e.ship] ?? 'fishing vessel';
     const name = who === 'neutral' ? names.pop() ?? 'WANDERER' : who === 'friend' ? calls.pop() ?? 'SHORT STOP' : '';
@@ -500,7 +500,7 @@ function answer(s: Watch, c: Contact, query: Query): void {
         return them('auth', `Check fire! Check fire! I authenticate ${s.reply}! Over.`);
       }
       if (c.turned) return quiet();
-      if (first && shipById(c.ship)!.length < 30 && s.random() < 0.3) {
+      if (first && shipById(c.ship).length < 30 && s.random() < 0.3) {
         turnAway(c);
         return say(s, c.id, 'cic', 'flees', `SKUNK ${skunk(c.id)} is turning away, opening.`, 'good', query);
       }
@@ -742,7 +742,7 @@ export function holdFire(s: Watch, c: Contact, reach: number, mode: Mode = 'manu
 export const reachOf = (far: number): number => Math.round((far * 0.88) / 10) * 10;
 /** Trefferchance einer selbstlenkenden Rakete */
 export const hitChance = (stats: { speed: number; agility: number; wobble: number; seek?: number }, ship: ShipId, aim = 0): number =>
-  Math.min(0.95, Math.max(0.15, 0.3 + stats.agility / 160 + stats.speed / 900 + shipById(ship)!.length / 900 - stats.wobble * 0.3 + (stats.seek ?? 0) * 0.12 + aim));
+  Math.min(0.95, Math.max(0.15, 0.3 + stats.agility / 160 + stats.speed / 900 + shipById(ship).length / 900 - stats.wobble * 0.3 + (stats.seek ?? 0) * 0.12 + aim));
 
 const opened = (c: Contact) => {
   if (!c.struck) c.warnedFirst = c.asked.warn !== undefined || c.attacked || c.act === 'jam' || c.act === 'decoy';
@@ -812,7 +812,7 @@ export function review(s: Watch): Review {
   let stopped = 0;
   let known = 0;
   const entries = s.contacts.map((c): Entry => {
-    const { reward } = shipById(c.ship)!;
+    const { reward } = shipById(c.ship);
     /** Anteil 0…1 für die Note und Geld */
     const [deed, tone, part, coins] = ((): [string, Entry['tone'], number, number] => {
       if (c.act === 'decoy') return c.struck ? ['shot at, a waste', 'flat', 0.4, 0] : ['ignored', 'good', 1, 60];
@@ -849,7 +849,7 @@ export function review(s: Watch): Review {
     if (right) known++;
     sum += part * weight(c);
     all += weight(c);
-    const name = c.act === 'decoy' ? c.name : c.side === 'neutral' ? `${typeName('neutral', c.ship)} ${c.name}` : c.side === 'friend' ? `${shipById(c.ship)!.name} ${c.name}` : c.name;
+    const name = c.act === 'decoy' ? c.name : c.side === 'neutral' ? `${typeName('neutral', c.ship)} ${c.name}` : c.side === 'friend' ? `${shipById(c.ship).name} ${c.name}` : c.name;
     return { id: c.id, t: c.born, side: c.side, ship: c.ship, name: c.act === 'tattle' ? 'Intelligence ship' : name, deed, tell: c.tell, tone, coins: Math.round(coins + (right ? 25 : 0)), known: right };
   });
   const lost = s.life <= 0;

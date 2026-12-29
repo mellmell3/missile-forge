@@ -18,7 +18,7 @@ const result = await page.evaluate(({ bau, x, z }) => {
   const { game } = window;
   game.renderer.setAnimationLoop(null);
   game.build(bau);
-  game.watch(2);
+  game.watch('word');
   game.battle.peace = true;
   document.querySelector('.central [data-primary]').click();
   game.tick(() => game.central.watch.contacts.length > 0, 200, 1 / 10);

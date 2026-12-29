@@ -176,7 +176,7 @@ export function drawOrder(s: Sheet, w: Watch, level: number, fit: Fit, sats: rea
     y += 58;
   };
   check(fit.far, `REACH ${range(d.range)} YD`, `${range(fit.reach)} YD`);
-  const top = shipById(d.toughest)!.name.toUpperCase();
+  const top = shipById(d.toughest).name.toUpperCase();
   check(fit.strong, `SINK A ${top} WITH ${d.hits}`, Number.isFinite(fit.hits) ? `TAKES ${fit.hits}` : 'NO WARHEAD');
   s.hand(script('J. Halloran', 46, 9), s.w - x - 330, s.h - 128, BLUE);
   s.hand(stroke(310, -8, 3, 4), s.w - x - 340, s.h - 66, BLUE);

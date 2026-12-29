@@ -105,7 +105,7 @@ const yard = (own: boolean) => createPanel({
     clearTimeout(preparing);
     preparing = window.setTimeout(() => battle.prepare(carrier()), 60);
   },
-  start: () => void (own ? startLaunch() : startMission(shipById(save.target)!)),
+  start: () => void (own ? startLaunch() : startMission(shipById(save.target))),
   central: () => toCentral(),
   research: (id) => research.show(id),
   carrier,
@@ -278,8 +278,8 @@ async function shootAt(target: Contact): Promise<void> {
   enterBattle();
   fireAt(watch, target);
   const { x, z, heading, hp } = target;
-  battle.begin(shipById(target.ship)!, save.design, carrier(), { x, z, heading, hp, speed: target.halt > 0 ? 0 : target.speed, armed: target.side === 'hostile' && target.act !== 'decoy' }, moodAt(watch.duty.start, watch.duty.rough));
-  hud.begin(battle.mission!, Object.keys(save.sunk).length || save.grades.length ? '' : hint(), { name: title(target), left: watch.missiles });
+  battle.begin(shipById(target.ship), save.design, carrier(), { x, z, heading, hp, speed: target.halt > 0 ? 0 : target.speed, armed: target.side === 'hostile' && target.act !== 'decoy' }, moodAt(watch.duty.start, watch.duty.rough));
+  hud.begin(battle.mission!, Object.keys(save.sunk).length || Object.keys(save.marks).length ? '' : hint(), { name: title(target), left: watch.missiles });
 }
 // ───────────── Raketenstart ─────────────
 /** jeder Start zu einer anderen Tageszeit, nie im Dunkeln */

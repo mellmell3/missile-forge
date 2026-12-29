@@ -9,7 +9,7 @@ import {
 } from '../core/watch.ts';
 import { shipById, type ShipId } from '../core/ships.ts';
 import { createAboard, type Cue } from '../core/aboard.ts';
-import type { Save } from '../core/save.ts';
+import { markOf, nextUp, openTo, type Save } from '../core/save.ts';
 import { bearing, knots, letter, mark as gradeText, range as yd, skunk } from '../core/units.ts';
 import { createCicRoom, type Station } from '../cic/room.ts';
 import type { Switch } from '../cic/console.ts';
@@ -88,7 +88,7 @@ export function createCentral(hooks: Hooks): Central {
   const room = createCicRoom(hooks.renderer);
   const aboard = createAboard();
   /** gewählte Wache; frei ist die erste noch nicht bestandene */
-  let level = Math.min(save.grades.length, DUTIES.length - 1);
+  let level = nextUp(save);
   let watch: Watch | null = null;
   let mode: Central['mode'] = 'plan';
   let chosen: number | null = null;
@@ -221,7 +221,7 @@ export function createCentral(hooks: Hooks): Central {
   };
   const goal = (): DutyBrief => {
     const duty = DUTIES[level]!;
-    const ship = shipById(duty.toughest)!;
+    const ship = shipById(duty.toughest);
     return { title: duty.name, range: duty.range, hp: ship.hp, hits: duty.hits, toughest: ship.name };
   };
   const fit = () => {
@@ -252,13 +252,13 @@ export function createCentral(hooks: Hooks): Central {
       fresh();
       drawPlan();
     };
-    const grade = save.grades[level];
+    const grade = markOf(save, level);
     const check = (ok: boolean, text: string, own: string) => h('li', { 'data-ok': ok }, h('i', { 'aria-hidden': 'true' }), h('span', null, text), h('b', null, own));
     strip.replaceChildren(
       h('div.choose', null,
         h('button.step', { type: 'button', 'data-step': 'back', 'aria-label': 'Previous watch', disabled: level === 0, onclick: step(-1) }, icons.left()),
         h('div', null, h('strong', null, duty.name), h('small', null, `Watch ${level + 1} of ${DUTIES.length} · ${duty.night ? 'night' : 'day'}${grade ? ` · mark ${gradeText(grade)}` : ''}`)),
-        h('button.step', { type: 'button', 'data-step': 'next', 'aria-label': 'Next watch', disabled: level >= Math.min(save.grades.length, DUTIES.length - 1), onclick: step(1) }, icons.right())),
+        h('button.step', { type: 'button', 'data-step': 'next', 'aria-label': 'Next watch', disabled: level >= openTo(save), onclick: step(1) }, icons.right())),
       h('ul.checks', null,
         check(f.far, `Reach ${yd(b.range)} yd`, `${yd(f.reach)} yd`),
         check(f.strong, `${b.toughest} in ${b.hits}`, Number.isFinite(f.hits) ? `${f.hits} hit${f.hits === 1 ? '' : 's'}` : 'no warhead')),
@@ -488,7 +488,7 @@ export function createCentral(hooks: Hooks): Central {
     noted: (id) => room.status.text(id),
     plan() {
       const kept = !!watch && mode === 'plan';
-      if (!kept) level = Math.min(level, save.grades.length, DUTIES.length - 1);
+      if (!kept) level = Math.min(level, openTo(save));
       fresh(kept);
       setMode('plan');
       drawPlan();

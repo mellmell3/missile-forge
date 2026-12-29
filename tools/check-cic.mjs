@@ -22,7 +22,7 @@ const open = async () => {
   return p;
 };
 const seed = (p, n) => p.evaluate((k) => { let s = k; Math.random = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; }, n);
-const start = async (p, level = 0, rocket = process.env.ROCKET ?? '4333', n = 4711) => {
+const start = async (p, level = 'first', rocket = process.env.ROCKET ?? '4333', n = 4711) => {
   await seed(p, n);
   await p.evaluate(([l, r]) => { if (r) game.build(r); game.watch(l); }, [level, rocket]);
   await p.click('.central [data-primary]');
@@ -36,7 +36,7 @@ const live = "s.contacts.filter((e) => !e.fate && e.mark)";
 const tests = {
   async plan() {
     const p = await open();
-    await p.evaluate(() => game.watch(2));
+    await p.evaluate(() => game.watch('word'));
     assert.equal(await p.textContent('.choose strong'), 'Yesterday’s Word');
     assert.ok(await p.isDisabled('[data-step=next]'));
     await p.click('[data-step=back]');
@@ -107,7 +107,7 @@ const tests = {
   },
   async tasten() {
     const p = await open();
-    await start(p, 1);
+    await start(p, 'colors');
     await tick(p, `${live}.length >= 2`);
     await p.keyboard.press('Tab');
     const first = await p.textContent('.track strong');
@@ -138,7 +138,7 @@ const tests = {
     await p.keyboard.press('Escape');
     await p.click('.box .quiet');
     await p.waitForSelector('.workshop:not([hidden])', { state: 'attached' });
-    assert.equal(await p.evaluate(() => game.save.grades.length), 1, 'Abbruch wird nicht verbucht');
+    assert.equal(await p.evaluate(() => Object.keys(game.save.marks).length), 1, 'Abbruch wird nicht verbucht');
   },
   async hand() {
     const p = await open();
@@ -165,7 +165,7 @@ const tests = {
   },
   async auto() {
     const p = await open();
-    await start(p, 3);
+    await start(p, 'vampire');
     await tick(p, `${live}.some((e) => e.act === 'boat' && Math.hypot(e.mark.x, e.mark.z) < 2800)`, 300);
     await p.evaluate(() => { const c = game.central.watch.contacts.find((e) => e.act === 'boat'); game.central.select(c.id); });
     await p.keyboard.press('g');
@@ -183,7 +183,7 @@ const tests = {
   },
   async spaet() {
     const p = await open();
-    await start(p, 3);
+    await start(p, 'vampire');
     await tick(p, 'false', 400);
     await p.waitForSelector('.box.log');
     assert.equal(await p.evaluate(() => game.central.mode), 'log');
@@ -193,7 +193,7 @@ const tests = {
   },
   async innocent() {
     const p = await open();
-    await start(p, 2);
+    await start(p, 'word');
     await tick(p, `${live}.some((e) => e.side === 'neutral')`);
     await p.evaluate(() => { const s = game.central.watch; const c = s.contacts.find((e) => e.side === 'neutral' && !e.fate); c.hp = 0; c.fate = 'sunk'; c.struck = 40; });
     await tick(p, 'false', 400);
@@ -204,7 +204,7 @@ const tests = {
   /** geplante Wache, dann bauen und einen Satelliten starten: dieselbe Wache, aber mit seiner Hilfe */
   async satellit() {
     const p = await open();
-    await p.evaluate(() => { game.renderer.setAnimationLoop(null); game.build('4333'); game.rocket('sat-3 comp-1 tank-1[s-1] bell-4 ring-1 tank-2 tank-1 bell-2', 'T'); game.watch(5); });
+    await p.evaluate(() => { game.renderer.setAnimationLoop(null); game.build('4333'); game.rocket('sat-3 comp-1 tank-1[s-1] bell-4 ring-1 tank-2 tank-1 bell-2', 'T'); game.watch('strobe'); });
     const state = () => p.evaluate(() => { const w = game.central.watch; return { reply: w.reply, cast: w.waiting.map((c) => c.ship + c.act).join(), recon: w.gear.recon, strikes: w.strikes }; });
     const before = await state();
     await p.click('[data-build]');
@@ -229,7 +229,7 @@ const tests = {
     await p.evaluate(() => { game.launcher.stop(); for (let i = 0; i < 200; i++) game.launcher.update(1 / 30); });
     await read();
     await p.evaluate(() => { game.toWorkshop(); game.swapBench(false); });
-    await start(p, 7);
+    await start(p, 'diversion');
     await read();
     await p.evaluate(() => {
       let k = 0;
@@ -252,7 +252,7 @@ const tests = {
   },
   async zeit() {
     const p = await open();
-    await start(p, 11);
+    await start(p, 'quarters');
     await tick(p, 's.time > 60', 100);
     const frames = await p.evaluate(async (stations) => {
       const out = {};

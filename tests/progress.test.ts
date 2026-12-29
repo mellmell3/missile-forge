@@ -9,7 +9,7 @@ import { METALS, partById, PARTS, type Metal, type PartId } from '../src/core/pa
 import {
   BASICS, eraOf, eraOpen, FIRSTS, gearOf, knows, newFirsts, sortieScience, stateOf, study, techById, techOf, techOfJet, TECHS, watchScience, withNeeds, yearOf, type Telemetry
 } from '../src/core/research.ts';
-import { buy, newSave, type Save } from '../src/core/save.ts';
+import { buy, markOf, newSave, type Save } from '../src/core/save.ts';
 import { SHIPS, shipById } from '../src/core/ships.ts';
 import { BASIC_GEAR, reachOf } from '../src/core/watch.ts';
 
@@ -116,8 +116,8 @@ test('alle Schiffe und Wachen gehen der Reihe nach, ohne lange zu wiederholen', 
     return part >= 1;
   };
   const stand = (i: number) => {
-    save.science += watchScience(i, 4, save.grades[i] ?? 0);
-    save.grades[i] = Math.max(save.grades[i] ?? 0, 4);
+    save.science += watchScience(i, 4, markOf(save, i));
+    save.marks[DUTIES[i]!.id] = Math.max(markOf(save, i), 4);
     save.coins += 200 + 60 * i;
     rounds++;
   };
@@ -144,7 +144,7 @@ test('alle Schiffe und Wachen gehen der Reihe nach, ohne lange zu wiederholen', 
   };
   const duty = (i: number) => {
     const d = DUTIES[i]!;
-    ready(d.name, (x) => reachOf(x.range) >= d.range && hitsFor(shipById(d.toughest)!.hp, x.damage) <= d.hits, () => (i ? stand(i - 1) : fly(1)));
+    ready(d.name, (x) => reachOf(x.range) >= d.range && hitsFor(shipById(d.toughest).hp, x.damage) <= d.hits, () => (i ? stand(i - 1) : fly(1)));
     stand(i);
   };
   ship(0); ship(1); duty(0); ship(2); duty(1); duty(2); ship(3); duty(3); duty(4); duty(5); ship(4);

@@ -10,7 +10,7 @@ import { design } from '../src/core/blueprint.ts';
 /** fliegt ohne Schwerkraftrechnung gegen ein ruhendes Schiff; gibt den kleinsten Abstand zurück */
 function fly(plan: string, id: ShipId, hand = 0): { near: number; locked: boolean; fooled: boolean } {
   const stats = statsOf(design(plan));
-  const def = shipById(id)!;
+  const def = shipById(id);
   const track = { x: 0, z: 0, heading: 0.9, speed: 0, length: def.length };
   const f: Flight = launch(def.distance, 0.03);
   f.pitch = -Math.atan2(LAUNCH_ALTITUDE, def.distance) * 0.75;

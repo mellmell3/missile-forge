@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { add, fromCode, STARTER, statsOf } from '../src/core/design.ts';
 import { SHIPS } from '../src/core/ships.ts';
-import { DUTIES } from '../src/core/duties.ts';
+import { DUTIES, FIRST_TWELVE, levelOf } from '../src/core/duties.ts';
 import { applyHit, fire, isOver, newMission, payout } from '../src/core/mission.ts';
-import { BACKUP, buy, isUnlocked, loadSave, newSave, parseSave, storeSave, bookShift } from '../src/core/save.ts';
+import { BACKUP, buy, isUnlocked, loadSave, newSave, parseSave, storeSave, bookShift, markOf, nextUp, openTo } from '../src/core/save.ts';
 import { direction, hitMargin, launch, snapToBoxes, STEP, stepFlight, sweepBoxes, toShip, type Box } from '../src/core/flight.ts';
 import { waveHeight, waveSlope, WAVES } from '../src/core/waves.ts';
 
@@ -127,24 +127,33 @@ test('Wellen: Steigung passt zur Höhe', () => {
   assert.ok(WAVES.reduce((n, w) => n + w.a, 0) < 2);
 });
 
-test('Schichten: beste Noten bleiben, alte Spielstände ohne Noten gehen weiter', () => {
+test('Wachen: Noten nach Namen, ältere Spielstände der Reihe nach übernommen', () => {
   const load = (grades: unknown) => parseSave(JSON.stringify({ version: 1, coins: 50, ...(grades !== undefined && { grades }) }));
-  assert.deepEqual(load(undefined).grades, []);
+  assert.deepEqual(load(undefined).marks, {});
   assert.equal(load(undefined).coins, 50);
-  assert.deepEqual(load([5, 4.5]).grades, [5, 4.5]);
+  assert.deepEqual(load([5, 4.5, 6]).marks, { first: 5, colors: 4.5, word: 6 });
   // Unsinn: nur bis zur ersten ungültigen Note
-  assert.deepEqual(load([5, 'x', 6]).grades, [5]);
-  assert.deepEqual(load([5, 3, 6]).grades, [5]);
-  assert.deepEqual(load('6').grades, []);
-  assert.deepEqual(load(Array(DUTIES.length + 3).fill(6)).grades.length, DUTIES.length);
+  assert.deepEqual(load([5, 'x', 6]).marks, { first: 5 });
+  assert.deepEqual(load([5, 3, 6]).marks, { first: 5 });
+  assert.deepEqual(load('6').marks, {});
+  const all = load(Array(FIRST_TWELVE.length + 3).fill(6));
+  assert.deepEqual(Object.keys(all.marks), [...FIRST_TWELVE], 'alle zwölf bestanden');
+  assert.equal(openTo(all), DUTIES.length - 1, 'alles offen, auch später eingefügte Wachen');
+  const added = DUTIES.findIndex((d) => !(FIRST_TWELVE as readonly string[]).includes(d.id));
+  if (added >= 0) assert.equal(nextUp(all), added, 'die neue Wache kommt zuerst dran');
+  // eine Lücke mitten drin überlebt Speichern und Laden
+  const gap = { ...newSave(), marks: { first: 5, vampire: 4 } };
+  assert.deepEqual(parseSave(JSON.stringify(gap)).marks, gap.marks);
+  assert.equal(nextUp(gap), 1);
+  assert.equal(openTo(gap), levelOf('vampire') + 1);
   const save = load([5]);
   assert.equal(bookShift(save, 1, 3, 100), false, 'ungenügend schaltet nichts frei');
-  assert.deepEqual([save.grades, save.coins], [[5], 150]);
+  assert.deepEqual([save.marks, save.coins], [{ first: 5 }, 150]);
   assert.equal(bookShift(save, 1, 4, 10), true);
   assert.equal(bookShift(save, 0, 4, 0), false, 'schlechtere Note ändert nichts');
-  assert.deepEqual(save.grades, [5, 4]);
+  assert.deepEqual([markOf(save, 0), markOf(save, 1), markOf(save, 2)], [5, 4, 0]);
   assert.equal(bookShift(save, 1, 6, -500), false);
-  assert.deepEqual([save.grades, save.coins], [[5, 6], 160], 'gespartes Geld geht nie verloren');
-  assert.equal(bookShift(save, 5, 6, 0), false, 'keine Schicht überspringen');
-  assert.equal(save.grades.length, 2);
+  assert.deepEqual([markOf(save, 1), save.coins], [6, 160], 'gespartes Geld geht nie verloren');
+  assert.equal(bookShift(save, 5, 6, 0), false, 'keine Wache überspringen');
+  assert.equal(Object.keys(save.marks).length, 2);
 });
