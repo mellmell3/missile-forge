@@ -158,9 +158,15 @@ export function draft(slot: number, seed: number, reach: Reach, others: readonly
 
 /** Tag als Text, nach der Uhr des Geräts */
 export const dayOf = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-export function daily(day: string, reach: Reach): Order {
+/** taken = hängt schon am Brett */
+export function daily(day: string, reach: Reach, taken: readonly string[] = []): Order {
   const seed = [...day].reduce((n, c) => (Math.imul(n, 33) + c.charCodeAt(0)) >>> 0, 5381);
   const { ships } = reach;
   const top = Math.max(0, ships.length - 4);
-  return forShip(ships[top + Math.floor(roll(seed + 7)() * (ships.length - top))]!, seed, reach, []);
+  const make = (n: number) => forShip(ships[top + Math.floor(roll(seed + 7 + n)() * (ships.length - top))]!, seed + n, reach, []);
+  for (let n = 0; n < 12; n++) {
+    const o = make(n);
+    if (!taken.includes(idOf(o))) return o;
+  }
+  return make(0);
 }

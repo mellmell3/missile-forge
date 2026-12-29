@@ -12,6 +12,7 @@ import {
 import { tooMuch, type JetDef } from '../core/jets.ts';
 import { affordable, knows, techOf, techOfMetal } from '../core/research.ts';
 import { buySite, isUnlocked, keep, type Bill, type Save } from '../core/save.ts';
+import { DAILY, parseOrder, reward, RULES, type Order } from '../core/orders.ts';
 import { reachOf } from '../core/watch.ts';
 import { SITES, siteById, spinOf } from '../core/sites.ts';
 import { courseOf, figuresOf, goalOf, needFor, payloadOf, rocketMissing, rocketReport, SCALE, type Burn } from '../core/rocket.ts';
@@ -56,6 +57,8 @@ interface Hooks {
   /** Versuchsbau: was für die echte Rakete noch fehlt, und Bestellung */
   order(): Bill;
   build(): void;
+  /** Befehle, Personalakte, Erkennungsbuch */
+  ready(): void;
   workshop: Workshop;
   canvas: HTMLElement;
   touch: boolean;
@@ -664,6 +667,15 @@ export function createPanel(hooks: Hooks): Panel {
     plane.replaceChildren(h('b', null, jet.name), h('span', null, over === 'wide' ? 'warhead too big' : Number.isFinite(mass) ? `carries ${coins(pounds(mass))} lb, ${feet(length).toFixed(1)} ft` : 'carries anything'));
   };
   /** Bahn, Nutzen des Satelliten und was schon oben ist */
+  /** Zettel unter dem Ziel: der Befehl dafür, sonst wie viele am Brett hängen */
+  const memo = (mine: (o: Order) => string | null): HTMLElement => {
+    const all = [save.daily.done ? null : save.daily.id, ...save.orders].map((id, i) => ({ o: parseOrder(id), times: i ? 1 : DAILY }));
+    const open = all.flatMap(({ o, times }) => (o ? [{ o, times }] : []));
+    const hit = open.map(({ o, times }) => ({ text: mine(o), coins: reward(o).coins * times })).filter((x) => x.text);
+    const [first] = hit;
+    return h('button.memo', { type: 'button', title: `${hit.map((x) => x.text).join('\n')}${hit.length ? '\n' : ''}Ready room (O)`, 'data-on': !!first, onclick: () => hooks.ready() },
+      ...(first ? [h('b', null, hit.length > 1 ? `${hit.length} orders` : 'Order'), hit.length > 1 ? null : h('span', null, first.text!), h('em', null, `+${money(hit.reduce((n, x) => n + x.coins, 0))}`)] : [h('span', null, open.length ? `${open.length} orders posted` : 'Ready room')]));
+  };
   const drawOrbit = () => {
     const load = payloadOf(builder.shown);
     const f = figuresOf(builder.shown, site());
@@ -695,7 +707,8 @@ export function createPanel(hooks: Hooks): Panel {
           h('span', { class: needs ? 'far' : '' }, `${coins(fps(needFor(aim, spinOf(here, courseOf(load, here)))))} ft/s`)),
         wish && h('small', null, lost ? h('span.far', null, `Only from ${siteById(wish.only!).name}`) : wish.best === here.id ? `Best site, +${BONUS} watches` : wish.does),
         h('span.pips', null, ...SITES.map((x, i) => h('i', { 'data-now': i === place ? '' : undefined, 'data-done': save.sites.includes(x.id) ? '' : undefined })))),
-      h('button.step', { type: 'button', 'aria-label': 'Next launch site', disabled: place === SITES.length - 1, onclick: step(1) }, icons.right()));
+      h('button.step', { type: 'button', 'aria-label': 'Next launch site', disabled: place === SITES.length - 1, onclick: step(1) }, icons.right()),
+      memo((o) => (o.kind === 'space' ? `orbit a ${partById(o.sat)!.name}` : null)));
     if (!owned) {
       start.disabled = save.coins < here.price;
       start.replaceChildren(...(start.disabled ? [`Site costs ${money(here.price)}`] : [`Buy site ${money(here.price)}`]));
@@ -760,7 +773,8 @@ export function createPanel(hooks: Hooks): Panel {
             ' · ', h('span', { class: far < ship.distance ? 'far' : '' }, `${range(ship.distance)} yd`))
           : h('small', null, icons.lock(), `First: ${SHIPS[target - 1]!.name}`),
         h('span.pips', null, ...SHIPS.map((s, i) => h('i', { 'data-now': i === target ? '' : undefined, 'data-done': save.sunk[s.id] ? '' : undefined })))),
-      h('button.step', { type: 'button', 'aria-label': 'Larger ship', disabled: target === SHIPS.length - 1, onclick: step(1) }, icons.right()));
+      h('button.step', { type: 'button', 'aria-label': 'Larger ship', disabled: target === SHIPS.length - 1, onclick: step(1) }, icons.right()),
+      ...(proto ? [] : [memo((o) => (o.kind === 'ship' && o.ship === ship.id ? RULES[o.rule].short(o.n) : null))]));
     if (proto) {
       start.disabled = !!lack;
       start.textContent = lack ?? 'Test flight';
@@ -774,6 +788,8 @@ export function createPanel(hooks: Hooks): Panel {
   };
 
   const draw = () => {
+    // wer noch nie geschossen hat, übt zuerst
+    testButton.textContent = Object.keys(save.sunk).length || Object.keys(save.marks).length ? 'Test flight' : 'Practice shot';
     purse.replaceChildren(money(save.coins));
     labButton.replaceChildren(icons.flask(), h('span', null, 'Research'), h('b', null, coins(save.science)));
     labButton.toggleAttribute('data-ready', affordable(save) > 0);

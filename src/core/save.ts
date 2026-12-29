@@ -245,22 +245,19 @@ export function countKill(save: Pick<Save, 'kills'>, id: CraftId): void {
 export const openings = (save: Save): Reach => ({
   tech: save.tech, science: save.science, ships: SHIPS.filter((s) => isUnlocked(save, s.id)).map((s) => s.id), duties: DUTIES.slice(0, openTo(save) + 1).map((d) => d.id)
 });
+/** Was ausser diesem Platz noch am Brett hängt, samt Tagesbefehl */
+const others = (save: Save, slot: number): Order[] => [...save.orders.filter((_, i) => i !== slot), save.daily.done ? '' : save.daily.id].flatMap((x) => parseOrder(x) ?? []);
 /** Leere Plätze am Brett füllen, dazu der Befehl des Tages. Nur zwischen zwei Einsätzen, nie mittendrin. */
 export function postOrders(save: Save, day: string): void {
   const reach = openings(save);
-  for (let slot = 0; slot < SLOTS; slot++) {
-    if (parseOrder(save.orders[slot])) continue;
-    const others = save.orders.flatMap((x, i) => (i === slot ? [] : parseOrder(x) ?? []));
-    save.orders[slot] = idOf(draft(slot, ++save.orderNo, reach, others));
-  }
-  if (save.daily.day !== day) save.daily = { day, id: idOf(daily(day, reach)), done: false };
+  if (save.daily.day !== day) save.daily = { day, id: idOf(daily(day, reach, save.orders)), done: false };
+  for (let slot = 0; slot < SLOTS; slot++) if (!parseOrder(save.orders[slot])) save.orders[slot] = idOf(draft(slot, ++save.orderNo, reach, others(save, slot)));
 }
 /** anderen Befehl verlangen */
 export function swapOrder(save: Save, slot: number): void {
   const old = save.orders[slot];
-  const others = save.orders.flatMap((x, i) => (i === slot ? [] : parseOrder(x) ?? []));
   // nie gleich wieder derselbe
-  for (let i = 0; i < 6 && save.orders[slot] === old; i++) save.orders[slot] = idOf(draft(slot, ++save.orderNo, openings(save), others));
+  for (let i = 0; i < 6 && save.orders[slot] === old; i++) save.orders[slot] = idOf(draft(slot, ++save.orderNo, openings(save), others(save, slot)));
 }
 export interface Carried { order: Order; daily: boolean; coins: number; science: number }
 /** Erfüllte Befehle abhaken und die Forschungspunkte gutschreiben; die Coins verbucht, wer abrechnet */

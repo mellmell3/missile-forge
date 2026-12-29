@@ -62,10 +62,10 @@ export function seep(m: Mission, lost: number): boolean {
 export const hitsFor = (hp: number, damage: number): number => (damage > 0 ? Math.ceil(hp / damage) : Infinity);
 
 /** Zulage gutschreiben; gleiche zählen zusammen */
-export function award(m: Mission, label: string, coins: number): void {
-  const same = m.extra.find((e) => e.label === label);
+export function award(m: Mission, label: string, coins: number, order = false): void {
+  const same = !order && m.extra.find((e) => e.label === label);
   if (same) same.coins += coins;
-  else m.extra.push({ label, coins });
+  else m.extra.push({ label, coins, ...(order && { order: true as const }) });
 }
 /** So viele Meter dicht über den Wellen braucht es für die Zulage, und so viel gibt sie je Treffer */
 export const SKIM = { meters: 700, height: 22 };

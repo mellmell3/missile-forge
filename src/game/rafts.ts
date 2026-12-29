@@ -53,7 +53,7 @@ export function createRafts(scene: Scene): Rafts {
         return {
           x: ship.x + c * x + s * z, z: ship.z - s * x + c * z,
           vx: s * dir * out + (Math.random() - 0.5), vz: c * dir * out + (Math.random() - 0.5),
-          turn: Math.random() * 6, born: 0.9 + i * 0.32 + Math.random() * 0.4, size: 5 + Math.random() * 1.4
+          turn: Math.random() * 6, born: 0.9 + i * 0.32 + Math.random() * 0.4, size: 3.8 + Math.random() * 0.8
         };
       });
       mesh.visible = true;

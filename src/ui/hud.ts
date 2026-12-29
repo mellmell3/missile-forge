@@ -7,11 +7,12 @@ import type { Frame } from '../game/ship-thumbs.ts';
 import type { ShipId } from '../core/ships.ts';
 import type { First } from '../core/research.ts';
 import { ZONE_NAMES, type Zone } from '../core/damage.ts';
-import { payout, type Mission } from '../core/mission.ts';
+import { payout, STREAK, type Mission } from '../core/mission.ts';
 import { feet, knots, range as far, yards } from '../core/units.ts';
 import { summary, type Tape } from '../core/recorder.ts';
 import { strip } from './strip.ts';
 import { coins, h, icons, money } from './dom.ts';
+import { carriedRow } from './honors.ts';
 
 /** Rakete, die man als Nächstes nehmen kann; now = die vom letzten Schuss */
 export interface Shot { name: string; note: string; design: Design; now: boolean }
@@ -20,15 +21,18 @@ export interface Hud {
   /** post = Schuss aus der Zentrale: Kontakt statt Schiffsname, Raketen auf Vorrat; 'range' = Testgelände */
   begin(mission: Mission, hint: string, post?: { name: string; left: number } | 'range'): void;
   frame(data: Readout, input: Input, flying: boolean): void;
-  impact(outcome: Outcome, damage: number, mission: Mission, zone: Zone | null, guard?: Escort): void;
+  /** row = Treffer hintereinander */
+  impact(outcome: Outcome, damage: number, mission: Mission, zone: Zone | null, guard?: Escort, row?: number): void;
   /** «Nächste Rakete» anbieten */
   offerNext(left: number, rack: readonly Shot[], go: (shot: Shot | null) => void): void;
   /** zurück ans Radar, statt zu warten */
   offerBack(go: () => void, mission: Mission): void;
   /** science = Forschungspunkte samt Bestmarken, news = was neu frei ist */
-  result(mission: Mission, gain: { science: number; firsts: readonly First[]; news: string }, again: { label: string; go: () => void }, workshop: () => void): void;
+  result(mission: Mission, gain: { science: number; firsts: readonly First[]; news: readonly HTMLElement[] }, again: { label: string; go: () => void }, workshop: () => void): void;
   /** Testflug: Streifen des Flugschreibers, before = der vorige */
   report(mission: Mission, tape: Tape, before: Tape | null, again: () => void, workshop: () => void): void;
+  /** Übungsschiessen: nächster Handgriff */
+  coach(text: string): void;
   pause(resume: () => void): void;
   clear(): void;
   /** Ränder neu messen (Kerbe, Home-Balken) */
@@ -115,6 +119,10 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
       h('div', null, h('img', { src, alt: '' }), ...hits.map((x, i) => h('i', { 'data-last': i === hits.length - 1, style: `left:${(((x.x - f.x) / f.w) * 100).toFixed(1)}%;top:${((1 - (x.y - f.y) / f.h) * 100).toFixed(1)}%` }))),
       zones.length > 0 && h('figcaption', null, zones.map((z) => ZONE_NAMES[z]).join(' · ')));
   };
+
+  /** eine Zeile: der Name, wenn es nur einer ist, sonst wie viele */
+  const bundle = <T>(list: readonly T[], many: string, name: (x: T) => string, amount: (list: readonly T[]) => (string | HTMLElement)[], kind = 'extra'): HTMLElement | false =>
+    list.length > 0 && h(`li.${kind}`, { title: list.length > 1 ? list.map(name).join('\n') : null }, h('span', null, list.length > 1 ? `${list.length} ${many}` : name(list[0]!)), h('b', null, ...amount(list)));
 
   return {
     root,
@@ -238,7 +246,7 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
         hint.hidden = true;
       }
     },
-    impact(outcome, damage, mission, zone, guard) {
+    impact(outcome, damage, mission, zone, guard, row = 0) {
       // Abbruch aus der Pause: «Weiter» weg
       calm();
       delete root.dataset.flying;
@@ -253,8 +261,14 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
       life.style.width = `${(mission.hp / mission.ship.hp) * 100}%`;
       banner.textContent = outcome === 'miss' ? 'Miss' : outcome === 'shot' ? 'Shot down' : outcome === 'abort' ? 'Destroyed' : outcome === 'sunk' ? 'Target sunk' : guard ? `${guard.def.name} ${guard.sunk ? 'sunk' : guard.quiet ? 'silenced' : 'hit'}` : damage ? `Hit −${coins(damage)}` : 'Hit';
       const small = (!guard && outcome === 'hit' && mission.damage.hits.at(-1)?.note) || (zone && zone !== 'hull' ? ZONE_NAMES[zone] : '');
-      if (small) banner.append(h('small', null, small));
+      const streak = row >= STREAK ? `${row} in a row` : '';
+      if (small || streak) banner.append(h('small', null, [small, streak].filter(Boolean).join(' · ')));
       banner.className = `banner on ${outcome}`;
+    },
+    coach(text) {
+      hinting = false;
+      if (hint.textContent !== text || hint.hidden) hint.textContent = text;
+      hint.hidden = !text;
     },
     offerNext(left, rack, go) {
       let chosen = Math.max(0, rack.findIndex((r) => r.now));
@@ -287,9 +301,13 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
       sheet.replaceChildren(
         h('h2', null, sunk ? `${mission.ship.name} sunk` : `${mission.ship.name} escaped`),
         hitMap(mission) || '',
-        h('ul', null, line('Ship', pay.ship), line('Hits', pay.hits), line('Missiles left', pay.spare), ...pay.extra.map((e) => line(e.label, e.coins)), ...firsts.map((f) => h('li.first', null, h('span', null, f.name), h('b', null, `+${f.science}`, icons.flask())))),
+        h('ul', null, line('Ship', pay.ship), line('Hits', pay.hits), line('Missiles left', pay.spare),
+          ...pay.extra.filter((e) => e.order).map((e) => carriedRow(e.label, `+${money(e.coins)}`)),
+          // mehrere Zulagen oder Bestmarken in einer Zeile, sonst passt die Karte nicht auf kleine Schirme
+          bundle(pay.extra.filter((e) => !e.order), 'bonuses', (e) => e.label, (list) => [`+${money(list.reduce((n, e) => n + e.coins, 0))}`]),
+          bundle(firsts, 'records', (f) => f.name, (list) => [`+${list.reduce((n, f) => n + f.science, 0)}`, icons.flask()], 'first')),
         h('p.sum', null, money(pay.total), science > 0 && h('span.gain', { title: 'Research points' }, `+${science}`, icons.flask())),
-        news && h('p.news', null, news),
+        ...news,
         h('div.row', null, h('button.quiet', { type: 'button', onclick: workshop }, 'Workshop'), primary(again.label, again.go)));
     },
     report(mission, tape, before, again, workshop) {

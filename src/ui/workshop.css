@@ -132,6 +132,14 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
 .ship small { display: flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--dim); white-space: pre; }
 .ship .far { color: var(--warn); }
 .need { grid-column: 2; }
+.memo { grid-column: 1 / -1; justify-self: center; display: flex; align-items: baseline; gap: 7px; max-width: 100%; margin-top: 7px; padding: 4px 10px 3px; border-radius: 2px; font-size: 12.5px; color: var(--dim); }
+.memo span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.memo:hover { background: rgb(214 226 232 / 0.09); }
+.memo[data-on] { background: #d8cf9f; color: #2c3032; font: 700 12.5px/1.3 'Courier New', Courier, monospace; }
+.memo[data-on]:hover { background: #e6deb2; }
+.memo b { color: #a8301f; }
+.memo :is(b, em) { flex: none; }
+.memo em { font: 400 17px/1 var(--label); font-style: normal; }
 .pips { display: flex; gap: 5px; margin-top: 6px; }
 .pips i { width: 14px; height: 3px; background: var(--line); }
 .pips i[data-done] { background: var(--dim); }

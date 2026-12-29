@@ -3,6 +3,7 @@ import type { Film } from '../game/post.ts';
 import { hitsFor } from '../core/mission.ts';
 import { punch } from '../core/damage.ts';
 import { DUTIES } from '../core/duties.ts';
+import { parseOrder, reward, wording } from '../core/orders.ts';
 import { missing, statsOf } from '../core/design.ts';
 import {
   ask, away, BASIC_GEAR, callStrike, canAsk, clock, contactById, cpa, designate, EMITTER_NAMES, fireAuto, fireSam, fireShore, headingOf, holdFire, holdShore, inAir, inbound, launchChaff, live, menace, newWatch, PASS, reachOf, review,
@@ -37,7 +38,8 @@ export interface Central {
   /** Filmstufe für den Raum */
   film: Film;
   /** Befehl zeigen; die geplante Wache bleibt beim Bauen erhalten */
-  plan(): void;
+  /** Planung; wanted = gleich zu dieser Wache */
+  plan(wanted?: number): void;
   /** nach dem Flug zurück ins CIC */
   resume(): void;
   update(dt: number): void;
@@ -85,10 +87,10 @@ interface Hooks {
   /** Geräusch an Bord */
   aboard(cue: Cue): void;
   sound(): void;
-  /** Wache verbuchen */
-  /** gibt die Forschungspunkte zurück */
-  booked(level: number, result: Review): number;
+  /** Wache verbuchen: Forschungspunkte, erfüllte Befehle, Beförderung und Bänder */
+  booked(level: number, result: Review): Booked;
 }
+export interface Booked { science: number; orders: readonly { label: string; coins: number }[]; news: readonly HTMLElement[] }
 const QUERIES: readonly (readonly [Query, string])[] = [['iff', 'IFF'], ['hail', 'Hail'], ['advise', 'Advise'], ['warn', 'Warn'], ['helo', 'Helo']];
 const TAGS: readonly (readonly [Tag, string, string])[] = [['friend', 'Friend', 'Y'], ['neutral', 'Neutral', 'N'], ['hostile', 'Hostile', 'H']];
 const STATIONS: readonly (readonly [Station, string, string])[] = [['orders', 'Orders', 'O'], ['chart', 'Chart', 'C'], ['scope', 'Radar', 'R'], ['plot', 'Plot', 'P'], ['status', 'Status', 'B'], ['tv', 'Bridge TV', 'V'], ['weapons', 'Weapons', 'W'], ['log', 'Log', 'L']];
@@ -313,11 +315,12 @@ export function createCentral(hooks: Hooks): Central {
       drawPlan();
     };
     const grade = markOf(save, level);
+    const wish = save.orders.map(parseOrder).find((o) => o?.kind === 'watch' && o.duty === duty.id);
     const check = (ok: boolean, text: string, own: string) => h('li', { 'data-ok': ok }, h('i', { 'aria-hidden': 'true' }), h('span', null, text), h('b', null, own));
     strip.replaceChildren(
       h('div.choose', null,
         h('button.step', { type: 'button', 'data-step': 'back', 'aria-label': 'Previous watch', disabled: level === 0, onclick: step(-1) }, icons.left()),
-        h('div', null, h('strong', null, duty.name), h('small', null, `Watch ${level + 1} of ${DUTIES.length} · ${duty.night ? 'night' : 'day'}${grade ? ` · mark ${gradeText(grade)}` : ''}`)),
+        h('div', null, h('strong', null, duty.name), h('small', null, `Watch ${level + 1} of ${DUTIES.length} · ${duty.night ? 'night' : 'day'}${grade ? ` · mark ${gradeText(grade)}` : ''}`), wish && h('small.wish', null, `Order: ${wording(wish).rule.replace(/\.$/, '').toLowerCase()}, +${money(reward(wish).coins)}`)),
         h('button.step', { type: 'button', 'data-step': 'next', 'aria-label': 'Next watch', disabled: level >= openTo(save), onclick: step(1) }, icons.right())),
       h('ul.checks', null,
         check(f.far, `Reach ${yd(b.range)} yd`, `${yd(f.reach)} yd`),
@@ -510,7 +513,7 @@ export function createCentral(hooks: Hooks): Central {
     for (const l of circle.lines) for (let i = 0; i < l.length; i += 2) { l[i] = l[i]! * 1.18 + 43; l[i + 1] = l[i + 1]! * 0.98 + 43; }
     return sketch({ ...ink, lines: [...ink.lines, ...circle.lines], thick: 4 }, grade >= PASS ? PAPER_GREEN : PAPER_RED, 86, 86, 0, 0);
   };
-  const drawLog = (r: Review, science: number) => {
+  const drawLog = (r: Review, { science, orders, news }: Booked) => {
     if (!watch) return;
     const s = watch;
     const verdict = r.innocents ? 'Relieved of duty' : r.grade >= 5.5 ? 'Outstanding' : r.grade >= PASS ? 'Well done' : 'Unsatisfactory';
@@ -526,6 +529,7 @@ export function createCentral(hooks: Hooks): Central {
         h('div', null, h('b', null, e.name), h('span', null, ` ${e.deed}`), (e.tell && e.side === 'hostile') && h('small', null, e.tell), (e.tone === 'awful') && h('small', null, e.side === 'friend' ? 'Our own people' : 'Civilians aboard')),
         h('em', null, e.coins ? money(e.coins) : ''),
         sketch(tick(13, e.tone === 'good'), e.tone === 'good' ? PAPER_GREEN : PAPER_RED, 18, 18, 3, 3)))),
+      (orders.length > 0 || news.length > 0) && h('div.honors', null, ...orders.map((o) => h('p', null, icons.done(), h('span', null, o.label), h('b', null, `+${money(o.coins)}`))), ...news),
       h('footer', null, h('span', null, 'Budget granted'), h('b', null, money(r.coins)), science > 0 && h('span', null, 'Research'), science > 0 && h('b', null, `+${science}`), sketch(script('J. Halloran', 17, 9), BLUE_PEN, 150, 26, 2, 4)),
       h('div.row', null,
         h('button.quiet', { type: 'button', onclick: hooks.home }, 'Workshop'),
@@ -606,8 +610,9 @@ export function createCentral(hooks: Hooks): Central {
     get station() { return room.at; },
     brief: goal,
     noted: (id) => room.status.text(id),
-    plan() {
-      const kept = !!watch && mode === 'plan';
+    plan(wanted) {
+      const kept = !!watch && mode === 'plan' && (wanted === undefined || wanted === level);
+      if (wanted !== undefined) level = wanted;
       if (!kept) level = Math.min(level, openTo(save));
       fresh(kept);
       setMode('plan');

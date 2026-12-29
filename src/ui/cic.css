@@ -157,3 +157,10 @@
   .stations kbd, .facts small { display: none; }
   .strip { flex-wrap: wrap; }
 }
+.choose .wish { display: block; color: var(--brass); }
+.honors { display: grid; gap: 6px; padding: 10px 0 2px; border-top: 1.5px solid rgb(44 48 50 / 0.3); }
+.honors p:not(.news) { display: flex; align-items: center; gap: 8px; }
+.honors p:not(.news) b { margin-left: auto; }
+.honors .icon { width: 16px; height: 16px; color: #284e38; }
+.honors .news.up { color: inherit; }
+.honors .news.up b, .honors .news.up em { color: inherit; opacity: 0.8; }

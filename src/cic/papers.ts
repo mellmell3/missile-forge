@@ -328,6 +328,16 @@ const OUTLINE: Record<Exclude<PlaneId, 'fighter'>, { color: string; half: readon
   airliner: { color: 'rgb(56 74 66)', half: [[0, 0.01], [0.06, 0.05], [0.33, 0.055], [0.56, 0.48], [0.61, 0.48], [0.55, 0.055], [0.84, 0.04], [0.94, 0.19], [0.98, 0.19], [0.97, 0.02]], pods: [0.18, 0.32] },
   prop: { color: 'rgb(56 74 66)', half: [[0, 0.03], [0.16, 0.06], [0.25, 0.065], [0.26, 0.62], [0.45, 0.62], [0.46, 0.05], [0.84, 0.022], [0.85, 0.22], [0.98, 0.2], [1, 0.012]] }
 };
+/** Umriss von oben als Zeichnung, Nase nach rechts */
+export function planeShape(id: PlaneId): HTMLElement {
+  const span = document.createElement('span');
+  span.className = 'shape';
+  const { half, pods = [] } = OUTLINE[id as keyof typeof OUTLINE] ?? OUTLINE.attack;
+  const at = ([along, out]: readonly [number, number], side: number) => `${((1 - along) * 100).toFixed(1)} ${(60 + side * out * 100).toFixed(1)}`;
+  const line = [...half.map((q) => at(q, 1)), ...[...half].reverse().map((q) => at(q, -1))].join('L');
+  span.innerHTML = `<svg viewBox="-4 0 108 120" aria-hidden="true"><path d="M${line}z"/>${pods.flatMap((q) => [-1, 1].map((s) => `<rect x="${((1 - 0.27 - q * 0.5 - 0.13) * 100).toFixed(1)}" y="${(60 + s * q * 100 - 2.5).toFixed(1)}" width="13" height="5"/>`)).join('')}</svg>`;
+  return span;
+}
 /** Erkennungstafel: schwarze Umrisse der Flugzeuge mit Tempo und Höhe, die zivilen heller */
 function drawPlanes(s: Sheet, x: number, y: number, w: number, h: number): void {
   const { c } = s;

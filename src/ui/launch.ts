@@ -5,7 +5,8 @@ import { partById } from '../core/parts.ts';
 import { BULLSEYE, IN_AREA, SERVICE, type Launch, type Sat, type SpaceFirst } from '../core/satellites.ts';
 import { nmi } from '../core/units.ts';
 import { drawCoasts, drawLand } from '../world/land.ts';
-import { h, icons } from './dom.ts';
+import { h, icons, money } from './dom.ts';
+import { carriedRow } from './honors.ts';
 
 export interface LaunchHud {
   root: HTMLElement;
@@ -22,6 +23,8 @@ export interface LaunchResult {
   sat: Sat | null;
   firsts: SpaceFirst[];
   science: number;
+  orders: readonly { label: string; coins: number }[];
+  news: readonly HTMLElement[];
   again(): void;
   workshop(): void;
   central(): void;
@@ -252,7 +255,7 @@ export function createLaunchHud(launcher: Launcher, hooks: { quit(): void }): La
       clearTimeout(bannerTimer);
       bannerTimer = window.setTimeout(() => (banner.className = 'banner'), 2600);
     },
-    result({ flown, orbit, sat, firsts, science, again, workshop, central }) {
+    result({ flown, orbit, sat, firsts, science, orders, news, again, workshop, central }) {
       const name = partById(flown.id)!.name;
       const row = (a: string, b: string) => h('li', null, h('span', null, a), h('b', null, b));
       banner.className = 'banner';
@@ -267,8 +270,10 @@ export function createLaunchHud(launcher: Launcher, hooks: { quit(): void }): La
           sat && row('In service', `${sat.left} watch${sat.left > 1 ? 'es' : ''}${flown.orbit === 'off' ? ', off target' : ''}`),
           sat && sat.id !== 'sat-1' && row('CIC', SERVICE[sat.id].does),
           flown.g > 0 && row('Peak load', `${flown.g.toFixed(1)} g`),
+          ...orders.map((o) => carriedRow(o.label, `+${money(o.coins)}`)),
           ...firsts.map((f) => h('li.first', null, h('span', null, f.name), h('b', null, `+${f.science}`, icons.flask())))),
         h('p.sum', null, h('span.gain', { title: 'Research points' }, `+${science}`, icons.flask())),
+        ...news,
         h('div.row', null, h('button.quiet', { type: 'button', onclick: workshop }, 'Workshop'), h('button.go', { type: 'button', 'data-primary': '', onclick: sat ? central : again }, sat ? 'To the CIC' : 'Fly again')));
     },
     clear() {

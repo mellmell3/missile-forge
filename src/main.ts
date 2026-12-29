@@ -14,9 +14,13 @@ import { withRefit } from './core/refit.ts';
 import { deploy, isSat, launchScience, newSpaceFirsts, withSats } from './core/satellites.ts';
 import { jetThumb } from './game/jet-thumbs.ts';
 import { createRefit } from './ui/refit.ts';
+import { createReady } from './ui/ready.ts';
 import { createResearch } from './ui/research.ts';
-import { bookShift, grantFree, isUnlocked, loadSave, newSave, orderFor, placeOrder, shiftScience, storeSave, testbed } from './core/save.ts';
-import { isOver, payout, type Mission } from './core/mission.ts';
+import { carriedText, newsLines } from './ui/honors.ts';
+import { bookShift, carryOut, countKill, grantFree, honors, postOrders, type Honors, isUnlocked, loadSave, newSave, orderFor, placeOrder, shiftScience, storeSave, testbed } from './core/save.ts';
+import { award, bonuses, isOver, payout, streakOver, type Mission } from './core/mission.ts';
+import { dayOf, meets, meetsSpace, meetsWatch, type Order } from './core/orders.ts';
+import { DUTIES, levelOf, type DutyId } from './core/duties.ts';
 import { defended } from './core/sam.ts';
 import { SHIPS, shipById, type ShipDef, type ShipId } from './core/ships.ts';
 import { fireAt, settle, title, type Contact } from './core/watch.ts';
@@ -139,6 +143,7 @@ const yard = (own: Bench) => createPanel({
   start: () => void (own === 'rockets' ? startLaunch() : startMission(shipById(save.target))),
   central: () => toCentral(),
   research: (id) => research.show(id),
+  ready: () => ready.show(),
   carrier,
   duty: () => (planning && own === 'missiles' ? central.brief() : null),
   leaveDuty: () => {
@@ -210,6 +215,25 @@ const research = createResearch({
   },
   heard: (kind) => sound.tap(kind)
 });
+/** Befehle, Personalakte, Erkennungsbuch */
+const ready = createReady({
+  save,
+  picture: (id) => (pictures[id] && frames[id] ? { src: pictures[id], frame: frames[id] } : null),
+  changed: persist,
+  closed: () => panel.draw(),
+  pursue: (o) => pursue(o),
+  heard: (kind) => sound.tap(kind)
+});
+/** dorthin, wo der Befehl zu erfüllen ist */
+function pursue(o: Order): void {
+  ready.hide();
+  if (o.kind === 'watch') return toCentral(o.duty);
+  if (o.kind === 'space') return swapBench('rockets');
+  save.target = o.ship;
+  persist();
+  if (bench !== 'missiles') swapBench('missiles');
+  panel.refresh();
+}
 /** Werft: Umbauten am eigenen Schiff */
 const refit = createRefit({
   save,
@@ -250,18 +274,25 @@ const central = createCentral({
   gear: () => withRefit(withSats(gearOf(save), save.sats), save.refits),
   changed: persist,
   booked: (level, result) => {
-    const points = shiftScience(save, level, result.grade);
+    let points = shiftScience(save, level, result.grade);
     bookShift(save, level, result.grade, result.coins);
+    for (const c of central.watch?.contacts ?? []) if (c.fate === 'sunk' && c.side === 'hostile' && c.act !== 'decoy') countKill(save, c.ship);
+    const carried = carryOut(save, (o) => meetsWatch(o, DUTIES[level]!.id, result.grade));
+    for (const c of carried) {
+      save.coins += c.coins;
+      points += c.science;
+    }
+    const news = newsLines('', honors(save));
     persist();
-    if (result.coins) later(500, () => sound.tap('coins'));
-    return points;
+    if (result.coins || carried.length) later(500, () => sound.tap('coins'));
+    return { science: points, orders: carried.map((c) => ({ label: carriedText(c), coins: c.coins })), news };
   }
 });
 const battle = createBattle(renderer, input);
 const lookout = createLookout(renderer, battle.stage, () => battle.phase === 'idle');
 const launcher = createLauncher(renderer, battle);
 const launchHud = createLaunchHud(launcher, { quit: () => launcher.stop() });
-ui.append(panel.root, hud.root, launchHud.root, central.root, research.root, refit.root);
+ui.append(panel.root, hud.root, launchHud.root, central.root, research.root, refit.root, ready.root);
 panel.refresh();
 battle.onNoise = (kind, distance, pan, power) => sound.noise(kind, distance, pan, power);
 document.addEventListener('click', (e) => {
@@ -294,9 +325,17 @@ let news = '';
 /** Forschungspunkte dieses Einsatzes und die neuen Bestmarken */
 let gain = 0;
 let marks: First[] = [];
+/** Beförderung und Bänder */
+let up: Honors = { ribbons: [], rank: null };
 
 /** Testflug: kostet nichts, bringt nichts, ändert nichts am Spielstand */
-let trial: { design: Design; ship: ShipDef } | null = null;
+let trial: { design: Design; ship: ShipDef; /** erster Schuss überhaupt: mit Anleitung */ coach: boolean } | null = null;
+/** Übungsschiessen: ein Handgriff nach dem andern, statt einer Erklärung */
+function teach(): void {
+  const { target, aim, carried, distance } = battle.readout;
+  const off = target.behind ? 1 : Math.hypot(target.x - aim.x, target.y - aim.y) / innerHeight;
+  hud.coach(carried ? (touch ? 'Tap to drop it' : 'Space drops it') : !input.used ? (touch ? 'Drag to steer' : 'W A S D to steer') : off > 0.045 ? 'Circle onto the ship' : distance > 60 ? 'Good. Hold it there' : '');
+}
 /** Streifen des vorigen Testflugs, zum Vergleichen */
 let lastTape: Tape | null = null;
 
@@ -312,6 +351,7 @@ function enterBattle(): void {
   news = '';
   gain = 0;
   marks = [];
+  up = { ribbons: [], rank: null };
   Object.assign(pace, { frames: -10, sum: 0, settled: false });
   panel.root.hidden = true;
   central.hide();
@@ -337,12 +377,12 @@ async function startTest(design: Design, ship: ShipDef): Promise<void> {
   if (battle.tape?.samples.length) lastTape = battle.tape;
   enterBattle();
   contact = null;
-  trial = { design, ship };
+  trial = { design, ship, coach: !Object.keys(save.sunk).length && !Object.keys(save.marks).length };
   lookout.clear();
   // auf dem Testgelände findet sich immer ein Flugzeug, das sie tragen kann
   const jet = tooMuch(carrier(), design) ? jetNeeded(design) : carrier();
   battle.begin(ship, design, jet, undefined, 'day', true);
-  hud.begin(battle.mission!, hint(), 'range');
+  hud.begin(battle.mission!, trial.coach ? '' : hint(), 'range');
 }
 
 /** Schuss aus der Zentrale: gleicher Flug, aber vom Deck des eigenen Schiffs. Verbucht wird erst am Schichtende. */
@@ -392,9 +432,12 @@ launcher.onEnd = (flown, orbit) => {
   const science = launchScience(flown) + firsts.reduce((n, f) => n + f.science, 0);
   save.science += science;
   const sat = flown.orbit && isSat(flown.id) ? deploy(save.sats, flown.id, orbit, flown.site, save.rocket[0]?.cells) : null;
+  const carried = sat ? carryOut(save, (o) => meetsSpace(o, sat.id)) : [];
+  for (const c of carried) save.coins += c.coins;
+  const news = newsLines('', honors(save));
   persist();
   sound.tap(sat ? 'win' : 'type');
-  launchHud.result({ flown, orbit, sat, firsts, science, again: () => startLaunch(), workshop: toWorkshop, central: () => { closeLaunch(); toCentral(); } });
+  launchHud.result({ flown, orbit, sat, firsts, science: science + carried.reduce((n, c) => n + c.science, 0), orders: carried.map((c) => ({ label: carriedText(c), coins: c.coins })), news, again: () => startLaunch(), workshop: toWorkshop, central: () => { closeLaunch(); toCentral(); } });
 };
 function closeLaunch(): void {
   launcher.leave();
@@ -417,12 +460,13 @@ function backToRadar(): void {
   screen = 'central';
   central.resume();
 }
-function toCentral(): void {
+function toCentral(duty?: DutyId): void {
   cancel();
+  postOrders(save, dayOf(new Date()));
   screen = 'central';
   planning = false;
   panel.root.hidden = true;
-  central.plan();
+  central.plan(duty && levelOf(duty));
 }
 
 function toWorkshop(): void {
@@ -436,6 +480,7 @@ function toWorkshop(): void {
   central.hide();
   screen = 'workshop';
   panel.root.hidden = false;
+  postOrders(save, dayOf(new Date()));
   // nach einem Testflug steht die Werkbank da wie vorher
   const tested = !!trial;
   trial = null;
@@ -453,6 +498,14 @@ function book(mission: Mission): void {
   if (booked || trial) return;
   booked = true;
   const { id } = mission.ship;
+  for (const e of bonuses(mission, save.streak)) award(mission, e.label, e.coins);
+  const row = streakOver(mission.shots, save.streak);
+  save.streak = row.now;
+  save.best = Math.max(save.best, row.best);
+  for (const c of carryOut(save, (o) => meets(o, mission))) {
+    award(mission, carriedText(c), c.coins, true);
+    gain += c.science;
+  }
   save.coins += payout(mission).total;
   const points = sortieScience(id, save.sunk[id] ?? 0, 1 - mission.hp / mission.ship.hp, mission.ship.missiles - mission.left);
   save.science += points;
@@ -461,8 +514,10 @@ function book(mission: Mission): void {
     const next = SHIPS[SHIPS.indexOf(mission.ship) + 1];
     if (next && !isUnlocked(save, next.id)) news = `New target: ${next.name}`;
     save.sunk[id] = (save.sunk[id] ?? 0) + 1;
+    countKill(save, id);
     if (next && !save.sunk[next.id]) save.target = next.id;
   }
+  up = honors(save, mission);
   persist();
 }
 
@@ -495,13 +550,13 @@ function finish(): void {
   cancel();
   paused = false;
   book(mission);
-  if (battle.phase === 'fly' && mission.hits === 0) return toWorkshop();
+  if (battle.phase === 'fly' && !payout(mission).total) return toWorkshop();
   battle.endFlight();
   battle.makeRoom();
   cardAt = performance.now();
   if (mission.hp <= 0) sound.tap('win');
   if (payout(mission).total) later(mission.hp <= 0 ? 700 : 100, () => sound.tap('coins'));
-  hud.result(mission, { science: gain, firsts: marks, news }, { label: 'Fly again', go: () => void startMission(mission.ship) }, toWorkshop);
+  hud.result(mission, { science: gain, firsts: marks, news: newsLines(news, up) }, { label: 'Fly again', go: () => void startMission(mission.ship) }, toWorkshop);
 }
 
 /** Regal am Flugzeug: was der Jet tragen kann und bezahlt ist, die Rakete dieses Einsatzes zuerst */
@@ -525,7 +580,8 @@ battle.onImpact = (outcome, damage, zone, guard) => {
   // sinkt das Schiff am Wassereinbruch, kommt die Meldung ein zweites Mal
   timers.forEach(clearTimeout);
   timers = [];
-  hud.impact(outcome, damage, mission, zone, guard);
+  hud.impact(outcome, damage, mission, zone, guard, trial || contact ? 0 : streakOver(mission.shots, save.streak).now);
+  if (guard?.sunk && !trial) countKill(save, guard.def.id);
   if (trial) return void later(outcome === 'sunk' ? 3800 : 2200, finish);
   const fresh = outcome === 'abort' ? [] : newFirsts(save.firsts, battle.telemetry);
   for (const f of fresh) {
@@ -561,6 +617,11 @@ window.addEventListener('keydown', (e) => {
     if (refit.key(codeOf(e))) e.preventDefault();
     return;
   }
+  if (ready.open) {
+    if (!e.metaKey && !e.ctrlKey && !e.altKey && ready.key(codeOf(e))) e.preventDefault();
+    return;
+  }
+  if (screen === 'workshop' && e.key.toLowerCase() === 'o' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) return ready.show();
   if (screen === 'workshop' && e.key.toLowerCase() === 'r' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) return research.show();
   if (screen === 'workshop' && e.code === 'KeyB' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
     const order = (['missiles', 'protos', 'rockets'] as const).filter((x) => x !== 'rockets' || knows(save, techOf('sat-1')));
@@ -726,11 +787,13 @@ function draw(now: number, dt: number): void {
     adapt(dt);
     battle.update(dt * battle.tempo);
     hud.frame(battle.readout, input, battle.phase === 'fly');
+    if (trial?.coach && battle.phase === 'fly') teach();
   }
   post.render(battle.scene, battle.camera, battle.film(), now / 1000);
 }
 
 resize();
+postOrders(save, dayOf(new Date()));
 pictures = shipThumbs(renderer, battle.envMap);
 panel.setThumbs((thumbs = workshop.thumbnails(192)), pictures);
 battle.prepare(carrier());
@@ -744,6 +807,6 @@ setTimeout(() => loading.remove(), 700);
 
 if (import.meta.env.DEV) {
   const { attach } = await import('../dev/pilot.ts');
-  const game = { save, research, refit, launcher, launchHud, battle, central, shootAt, toCentral, workshop, panel, hud, input, renderer, sound, startMission, startLaunch, startTest, swapBench, toWorkshop, finish, draw, post };
+  const game = { save, research, refit, ready, launcher, launchHud, battle, central, shootAt, toCentral, workshop, panel, hud, input, renderer, sound, startMission, startLaunch, startTest, swapBench, toWorkshop, finish, draw, post };
   Object.assign(window, { game: Object.assign(game, attach(game)) });
 }

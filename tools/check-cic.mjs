@@ -447,6 +447,7 @@ const tests = {
     const read = async () => seen.push(...(await p.evaluate(() => [document.body.innerText, ...[...document.querySelectorAll('[aria-label], [title]')].map((e) => `${e.getAttribute('aria-label')} ${e.getAttribute('title') ?? ''}`)])));
     await read();
     for (const t of await p.locator('.tabs button:visible').all()) { await t.click(); await read(); }
+    await p.evaluate(() => game.ready.show()); await read(); await p.evaluate(() => game.ready.hide());
     // Raketen-Werkbank und Start
     await p.evaluate(() => { game.rocket('sat-3 comp-1 tank-1[s-1] bell-4 ring-1 tank-2 tank-1 bell-2', 'Test'); });
     await read();

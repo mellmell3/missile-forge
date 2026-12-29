@@ -38,6 +38,8 @@ export interface Battery { rounds: number; wait: number; from: readonly (readonl
 export interface SamEvents { launch(sam: Sam): void; /** damage 0 = daneben */ end(sam: Sam, damage: number): void }
 
 export const defended = (id: ShipId): boolean => !!RACKS[id];
+/** Abfangraketen an Bord */
+export const racked = (id: ShipId): number => RACKS[id]?.rounds ?? 0;
 export const newBattery = (id: ShipId | null): Battery => {
   const { rounds = 0, from = [] } = (id && RACKS[id]) || {};
   return { rounds, from, wait: 1.2, out: [] };
