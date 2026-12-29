@@ -34,7 +34,7 @@ const tidy = (p, where) => p.evaluate(() => {
 }).then((bad) => assert.deepEqual(bad, [], where));
 
 async function mouse() {
-  const { p, close } = await open({ viewport: { width: 1280, height: 800 } }, { coins: 1000, owned: FREE });
+  const { p, close } = await open({ viewport: { width: 1280, height: 800 } }, { coins: 1000, owned: FREE, tech: ['a2', 'a4', 'a5'] });
   const shot = (n) => p.screenshot({ path: `.shots/teile/${n}.png` });
   const whole = () => p.click('.whole input');
   await tab(p, 'Airframe'); await p.click('[data-part=body-1]'); await p.waitForTimeout(300);
@@ -92,7 +92,7 @@ async function mouse() {
 
 /** jede Ansicht in den üblichen Fenstergrössen, mit der längsten Rakete */
 async function sizes() {
-  const { p, close } = await open({ viewport: { width: 1280, height: 720 } }, { coins: 9000, owned: FREE, metals: ['steel'] });
+  const { p, close } = await open({ viewport: { width: 1280, height: 720 } }, { coins: 9000, owned: FREE, metals: ['steel'], tech: [] });
   for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080], [1024, 700]]) {
     await p.setViewportSize({ width, height });
     await p.evaluate(() => game.build('nose-6 body-1 engine-3 split-1 body-1 engine-4 split-1 body-2 engine-2 | fin-2@2.0 boost-1@5.0 fin-1@5.8'));

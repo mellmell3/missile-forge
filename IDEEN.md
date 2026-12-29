@@ -244,7 +244,7 @@
 | 2.0 | Kommandozentrale in 3D, US Navy, Täuschung und Abwehr (fertig) | 144, 145, 162, 165, 171, 172, 173, 174, 175, 176, 177 |
 | 2.1 | Schönere 3D-Grafik (fertig) | 54, 147, 148, 149, 150 |
 | 2.2 | Raketenbau mit Stufen, frei stapeln (fertig) | 20, 89, 92, 94, 96, 97, 102, 104, 179 |
-| 2.3 | Forschung von 1944 bis heute | 25, 33, 178 |
+| 2.3 | Forschung von 1944 bis heute (fertig) | 25, 33, 178 |
 | 2.4 | Weltraum: Startplätze, Umlaufbahn, Satelliten | 180, 181, 182, 183, 184 |
 | 2.5 | Flugzeuge auf dem Radar, mehr Basis | 86, 87, 88, 137, 138, 163, 166, 168 |
 | 2.6 | Selbst hinschauen und genauer treffen | 37, 48, 78, 82, 106, 107, 127, 139, 142, 146 |

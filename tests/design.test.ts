@@ -224,7 +224,7 @@ test('vierzehntausend Zufallsraketen: immer gültig, nie übermächtig', () => {
     if (d.length && i % 2) d = tinker(tinker(d, r), r);
     check(d);
     const s = statsOf(d);
-    for (const v of Object.values(s)) assert.ok(Number.isFinite(v) && v >= 0);
+    for (const v of Object.values(s)) assert.ok(typeof v === 'string' || (Number.isFinite(v) && v >= 0));
     const again = parseDesign(JSON.parse(JSON.stringify(d)), ALL, ['steel', 'carbon']);
     if (d.length) assert.deepEqual(again, d);
     if (missing(d)) continue;

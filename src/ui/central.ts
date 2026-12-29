@@ -259,6 +259,7 @@ export function createCentral(hooks: Hooks): Central {
         check(f.far, `Reach ${yd(b.range)} yd`, `${yd(f.reach)} yd`),
         check(f.strong, `${b.toughest} in ${b.hits}`, Number.isFinite(f.hits) ? `${f.hits} hit${f.hits === 1 ? '' : 's'}` : 'no warhead')),
       h('div.row', null,
+        hooks.lab && h('button.quiet', { type: 'button', 'data-lab': '', onclick: hooks.lab }, 'Research'),
         h('button.quiet', { type: 'button', 'data-build': '', onclick: hooks.build }, 'Build missile'),
         h('button.go', { type: 'button', 'data-primary': '', disabled: !!lack, onclick: begin }, lack ?? 'Take the watch')));
     drawHead();

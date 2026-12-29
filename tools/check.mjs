@@ -26,9 +26,9 @@ const aim = (p) => p.evaluate(() => {
   return { mark: at('.mark') ?? at('.arrow'), aim: at('.aim'), flying: document.querySelector('.hud')?.dataset.flying === '', carried: document.querySelector('.hud')?.hasAttribute('data-carried') };
 });
 
-/** Neues Spiel mit so viel Geld */
-const rich = async (p, coins) => {
-  await p.evaluate((c) => localStorage.setItem('missile-forge', JSON.stringify({ version: 1, coins: c, sunk: { dinghy: 1 }, target: 'speedboat' })), coins);
+/** Neues Spiel mit so viel Geld und Forschungspunkten */
+const rich = async (p, coins, science = 0) => {
+  await p.evaluate(([c, science]) => localStorage.setItem('missile-forge', JSON.stringify({ version: 1, coins: c, science, tech: [], sunk: { dinghy: 1 }, target: 'speedboat' })), [coins, science]);
   await p.reload();
   await p.waitForSelector('#loading', { state: 'detached' });
 };
@@ -69,24 +69,41 @@ async function touchRun() {
   await p.context().close();
 }
 
-/** Kaufen, neuer Jet, danach mit WASD ein Torpedo Boat treffen; X zahlt nur einmal */
+/** Forschen, kaufen, neues Flugzeug, danach mit WASD ein Torpedo Boat treffen; X zahlt nur einmal */
 async function keysRun() {
   const p = await open({ viewport: { width: 1280, height: 800 } });
-  await rich(p, 260);
-  await p.click('[data-part=nose-3]'); await p.waitForTimeout(450); await p.click('[data-part=nose-3]');
-  assert.equal((await saved(p)).coins, 260);
+  await rich(p, 260, 40);
+  assert.match(await p.textContent('.plane'), /TB-7 Pelican/);
+  // gesperrtes Teil führt zum Forschungsplan, gleich zum richtigen Projekt
+  await p.click('[data-part=nose-3]');
+  assert.equal(await p.textContent('.dossier h2'), 'Heavy Blast');
+  assert.ok(await p.isDisabled('.dossier .go'));
+  await p.screenshot({ path: '.shots/main/check-lab.png' });
+  await p.keyboard.press('Escape');
+  assert.ok(await p.isHidden('.research'));
+  await p.click('[data-part=nose-2]');
+  await p.click('.needs button:has-text("AT-3 Crow")');
+  await p.click('.dossier .go');
+  assert.equal(await p.textContent('.dossier .stamp'), 'Approved');
+  assert.deepEqual([(await saved(p)).science, (await saved(p)).tech.includes('p1')], [24, true]);
+  await p.click('[data-tech=w2]'); await p.keyboard.press('Enter');
+  assert.equal((await saved(p)).science, 24, 'Eingabe auf der gewählten Karte forscht nicht aus Versehen');
+  await p.click('.dossier .go');
+  assert.equal((await saved(p)).science, 8);
+  await p.click('.gives button');
+  assert.ok(await p.isHidden('.research'));
+  assert.match(await p.textContent('.plane'), /AT-3 Crow/);
   await p.click('[data-part=nose-2]'); await p.click('[data-part=nose-2]');
   assert.equal((await saved(p)).coins, 260, 'Doppelklick kauft nicht');
   assert.equal(await p.textContent('.workshop .go'), 'Launch without Wedge');
   await p.waitForTimeout(450); await p.click('[data-part=nose-2]');
-  assert.equal(await p.textContent('.toast'), 'New aircraft: A-24 Buzzard');
   const end = await saved(p);
   assert.equal(end.coins, 10); assert.equal(end.design[0].id, 'nose-2');
   assert.equal(await p.textContent('.ship strong'), 'Torpedo Boat');
   await p.click('[aria-label="Larger ship"]');
   assert.ok(await p.isDisabled('.workshop .go'), 'gesperrtes Schiff');
   await p.click('[aria-label="Smaller ship"]');
-  console.log('Kaufen, neuer Jet, gesperrtes Schiff: ok');
+  console.log('Forschen, kaufen, neues Flugzeug, gesperrtes Schiff: ok');
   await p.click('.workshop .go');
   let hit = '';
   for (let shot = 0; shot < 3 && !(await p.$('.sheet.card')); shot++) {
