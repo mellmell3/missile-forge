@@ -1,0 +1,882 @@
+{
+ "2222": {
+  "d": [
+   {
+    "id": "nose-2",
+    "fins": []
+   },
+   {
+    "id": "body-2",
+    "fins": []
+   },
+   {
+    "id": "body-2",
+    "fins": [
+     {
+      "id": "wing-2",
+      "at": 0.4
+     },
+     {
+      "id": "fin-2",
+      "at": 1.3
+     }
+    ]
+   },
+   {
+    "id": "engine-2",
+    "fins": []
+   }
+  ],
+  "stats": {
+   "speed": 182,
+   "range": 2640,
+   "damage": 110,
+   "agility": 34,
+   "wobble": 0,
+   "soft": 1
+  },
+  "balance": {
+   "mass": 385,
+   "weight": 2.5342857142857143,
+   "air": 3.2045859872611464,
+   "margin": 1.489556162167627,
+   "mood": "calm"
+  },
+  "layout": {
+   "length": 4.9,
+   "starts": [
+    0,
+    1.12,
+    2.62,
+    4.12
+   ],
+   "hull": [
+    1.12,
+    4.12
+   ],
+   "fins": [
+    {
+     "spot": {
+      "section": 2,
+      "fin": 0
+     },
+     "id": "wing-2",
+     "item": {
+      "id": "wing-2",
+      "at": 0.4
+     },
+     "z": 3.02
+    },
+    {
+     "spot": {
+      "section": 2,
+      "fin": 1
+     },
+     "id": "fin-2",
+     "item": {
+      "id": "fin-2",
+      "at": 1.3
+     },
+     "z": 3.92
+    }
+   ]
+  },
+  "missing": null
+ },
+ "3123": {
+  "d": [
+   {
+    "id": "nose-3",
+    "fins": []
+   },
+   {
+    "id": "body-1",
+    "fins": []
+   },
+   {
+    "id": "body-1",
+    "fins": [
+     {
+      "id": "wing-2",
+      "at": 0.7
+     }
+    ]
+   },
+   {
+    "id": "body-1",
+    "fins": [
+     {
+      "id": "fin-2",
+      "at": 0.7
+     }
+    ]
+   },
+   {
+    "id": "engine-3",
+    "fins": []
+   }
+  ],
+  "stats": {
+   "speed": 216,
+   "range": 1670,
+   "damage": 240,
+   "agility": 35,
+   "wobble": 0,
+   "soft": 1
+  },
+  "balance": {
+   "mass": 436,
+   "weight": 1.9858256880733947,
+   "air": 2.73515923566879,
+   "margin": 1.665185661323101,
+   "mood": "calm"
+  },
+  "layout": {
+   "length": 4.5200000000000005,
+   "starts": [
+    0,
+    0.92,
+    1.82,
+    2.72,
+    3.62
+   ],
+   "hull": [
+    0.92,
+    3.62
+   ],
+   "fins": [
+    {
+     "spot": {
+      "section": 2,
+      "fin": 0
+     },
+     "id": "wing-2",
+     "item": {
+      "id": "wing-2",
+      "at": 0.7
+     },
+     "z": 2.52
+    },
+    {
+     "spot": {
+      "section": 3,
+      "fin": 0
+     },
+     "id": "fin-2",
+     "item": {
+      "id": "fin-2",
+      "at": 0.7
+     },
+     "z": 3.42
+    }
+   ]
+  },
+  "missing": null
+ },
+ "4333": {
+  "d": [
+   {
+    "id": "nose-4",
+    "fins": []
+   },
+   {
+    "id": "body-3",
+    "fins": [
+     {
+      "id": "wing-3",
+      "at": 1.5
+     }
+    ]
+   },
+   {
+    "id": "body-2",
+    "fins": [
+     {
+      "id": "fin-3",
+      "at": 1.25
+     }
+    ]
+   },
+   {
+    "id": "engine-3",
+    "fins": []
+   }
+  ],
+  "stats": {
+   "speed": 203,
+   "range": 3390,
+   "damage": 400,
+   "agility": 41,
+   "wobble": 0,
+   "soft": 1
+  },
+  "balance": {
+   "mass": 676,
+   "weight": 2.4457692307692307,
+   "air": 3.461666666666667,
+   "margin": 2.2575498575498583,
+   "mood": "calm"
+  },
+  "layout": {
+   "length": 5.94,
+   "starts": [
+    0,
+    1.24,
+    3.54,
+    5.04
+   ],
+   "hull": [
+    1.24,
+    5.04
+   ],
+   "fins": [
+    {
+     "spot": {
+      "section": 1,
+      "fin": 0
+     },
+     "id": "wing-3",
+     "item": {
+      "id": "wing-3",
+      "at": 1.5
+     },
+     "z": 2.74
+    },
+    {
+     "spot": {
+      "section": 2,
+      "fin": 0
+     },
+     "id": "fin-3",
+     "item": {
+      "id": "fin-3",
+      "at": 1.25
+     },
+     "z": 4.79
+    }
+   ]
+  },
+  "missing": null
+ },
+ "start": {
+  "d": [
+   {
+    "id": "nose-1",
+    "fins": []
+   },
+   {
+    "id": "body-1",
+    "fins": []
+   },
+   {
+    "id": "body-1",
+    "fins": []
+   },
+   {
+    "id": "body-1",
+    "fins": [
+     {
+      "id": "fin-1",
+      "at": 0.55
+     }
+    ]
+   },
+   {
+    "id": "engine-1",
+    "fins": []
+   }
+  ],
+  "stats": {
+   "speed": 130,
+   "range": 1740,
+   "damage": 60,
+   "agility": 30,
+   "wobble": 0,
+   "soft": 1
+  },
+  "balance": {
+   "mass": 270,
+   "weight": 1.884074074074074,
+   "air": 2.400967741935484,
+   "margin": 1.1486525952475772,
+   "mood": "calm"
+  },
+  "layout": {
+   "length": 3.78,
+   "starts": [
+    0,
+    0.56,
+    1.46,
+    2.36,
+    3.26
+   ],
+   "hull": [
+    0.56,
+    3.26
+   ],
+   "fins": [
+    {
+     "spot": {
+      "section": 3,
+      "fin": 0
+     },
+     "id": "fin-1",
+     "item": {
+      "id": "fin-1",
+      "at": 0.55
+     },
+     "z": 2.91
+    }
+   ]
+  },
+  "missing": null
+ },
+ "folding": {
+  "d": [
+   {
+    "id": "nose-6",
+    "fins": []
+   },
+   {
+    "id": "body-2",
+    "fins": [
+     {
+      "id": "wing-5",
+      "at": 1.4
+     }
+    ]
+   },
+   {
+    "id": "body-3",
+    "fins": [
+     {
+      "id": "fin-2",
+      "at": 2.13
+     }
+    ]
+   },
+   {
+    "id": "engine-4",
+    "fins": []
+   }
+  ],
+  "stats": {
+   "speed": 128,
+   "range": 5720,
+   "damage": 320,
+   "agility": 34,
+   "wobble": 0,
+   "soft": 1
+  },
+  "balance": {
+   "mass": 592,
+   "weight": 2.567052364864865,
+   "air": 3.5784671532846724,
+   "margin": 2.2475884187106834,
+   "mood": "calm"
+  },
+  "layout": {
+   "length": 6.05,
+   "starts": [
+    0,
+    1.3,
+    2.8,
+    5.1
+   ],
+   "hull": [
+    1.3,
+    5.1
+   ],
+   "fins": [
+    {
+     "spot": {
+      "section": 1,
+      "fin": 0
+     },
+     "id": "wing-5",
+     "item": {
+      "id": "wing-5",
+      "at": 1.4
+     },
+     "z": 2.7
+    },
+    {
+     "spot": {
+      "section": 2,
+      "fin": 0
+     },
+     "id": "fin-2",
+     "item": {
+      "id": "fin-2",
+      "at": 2.13
+     },
+     "z": 4.93
+    }
+   ]
+  },
+  "missing": null
+ },
+ "charge": {
+  "d": [
+   {
+    "id": "nose-5",
+    "fins": []
+   },
+   {
+    "id": "charge-1",
+    "fins": []
+   },
+   {
+    "id": "body-2",
+    "fins": [
+     {
+      "id": "wing-4",
+      "at": 1.05
+     }
+    ]
+   },
+   {
+    "id": "brain-1",
+    "fins": []
+   },
+   {
+    "id": "body-1",
+    "fins": [
+     {
+      "id": "fin-2",
+      "at": 0.73
+     }
+    ]
+   },
+   {
+    "id": "engine-5",
+    "fins": []
+   }
+  ],
+  "stats": {
+   "speed": 213,
+   "range": 1930,
+   "damage": 120,
+   "agility": 41,
+   "wobble": 0,
+   "soft": 1
+  },
+  "balance": {
+   "mass": 419,
+   "weight": 3.1100238663484485,
+   "air": 3.4049382716049386,
+   "margin": 0.6553653450144223,
+   "mood": "calm"
+  },
+  "layout": {
+   "length": 5.5200000000000005,
+   "starts": [
+    0,
+    1.5,
+    1.9,
+    3.4,
+    3.76,
+    4.66
+   ],
+   "hull": [
+    1.5,
+    4.66
+   ],
+   "fins": [
+    {
+     "spot": {
+      "section": 2,
+      "fin": 0
+     },
+     "id": "wing-4",
+     "item": {
+      "id": "wing-4",
+      "at": 1.05
+     },
+     "z": 2.95
+    },
+    {
+     "spot": {
+      "section": 4,
+      "fin": 0
+     },
+     "id": "fin-2",
+     "item": {
+      "id": "fin-2",
+      "at": 0.73
+     },
+     "z": 4.49
+    }
+   ]
+  },
+  "missing": null
+ },
+ "steel": {
+  "d": [
+   {
+    "id": "nose-4",
+    "metal": "steel",
+    "fins": []
+   },
+   {
+    "id": "body-3",
+    "metal": "steel",
+    "fins": [
+     {
+      "id": "wing-3",
+      "metal": "steel",
+      "at": 1.5
+     }
+    ]
+   },
+   {
+    "id": "body-2",
+    "metal": "steel",
+    "fins": [
+     {
+      "id": "fin-3",
+      "metal": "steel",
+      "at": 1.25
+     }
+    ]
+   },
+   {
+    "id": "engine-3",
+    "metal": "steel",
+    "fins": []
+   }
+  ],
+  "stats": {
+   "speed": 202,
+   "range": 3380,
+   "damage": 400,
+   "agility": 39,
+   "wobble": 0,
+   "soft": 0.72
+  },
+  "balance": {
+   "mass": 765.95,
+   "weight": 2.4740988315164176,
+   "air": 3.461666666666667,
+   "margin": 2.194595189222776,
+   "mood": "calm"
+  },
+  "layout": {
+   "length": 5.94,
+   "starts": [
+    0,
+    1.24,
+    3.54,
+    5.04
+   ],
+   "hull": [
+    1.24,
+    5.04
+   ],
+   "fins": [
+    {
+     "spot": {
+      "section": 1,
+      "fin": 0
+     },
+     "id": "wing-3",
+     "item": {
+      "id": "wing-3",
+      "metal": "steel",
+      "at": 1.5
+     },
+     "z": 2.74
+    },
+    {
+     "spot": {
+      "section": 2,
+      "fin": 0
+     },
+     "id": "fin-3",
+     "item": {
+      "id": "fin-3",
+      "metal": "steel",
+      "at": 1.25
+     },
+     "z": 4.79
+    }
+   ]
+  },
+  "missing": null
+ },
+ "carbon": {
+  "d": [
+   {
+    "id": "nose-6",
+    "metal": "carbon",
+    "fins": []
+   },
+   {
+    "id": "body-2",
+    "metal": "carbon",
+    "fins": [
+     {
+      "id": "wing-5",
+      "metal": "carbon",
+      "at": 1.4
+     }
+    ]
+   },
+   {
+    "id": "body-3",
+    "metal": "carbon",
+    "fins": [
+     {
+      "id": "fin-2",
+      "metal": "carbon",
+      "at": 2.13
+     }
+    ]
+   },
+   {
+    "id": "engine-4",
+    "metal": "carbon",
+    "fins": []
+   }
+  ],
+  "stats": {
+   "speed": 128,
+   "range": 5740,
+   "damage": 320,
+   "agility": 36,
+   "wobble": 0,
+   "soft": 1.3
+  },
+  "balance": {
+   "mass": 522.8,
+   "weight": 2.550284238714614,
+   "air": 3.5784671532846724,
+   "margin": 2.2848509212667967,
+   "mood": "calm"
+  },
+  "layout": {
+   "length": 6.05,
+   "starts": [
+    0,
+    1.3,
+    2.8,
+    5.1
+   ],
+   "hull": [
+    1.3,
+    5.1
+   ],
+   "fins": [
+    {
+     "spot": {
+      "section": 1,
+      "fin": 0
+     },
+     "id": "wing-5",
+     "item": {
+      "id": "wing-5",
+      "metal": "carbon",
+      "at": 1.4
+     },
+     "z": 2.7
+    },
+    {
+     "spot": {
+      "section": 2,
+      "fin": 0
+     },
+     "id": "fin-2",
+     "item": {
+      "id": "fin-2",
+      "metal": "carbon",
+      "at": 2.13
+     },
+     "z": 4.93
+    }
+   ]
+  },
+  "missing": null
+ },
+ "long": {
+  "d": [
+   {
+    "id": "nose-1",
+    "fins": []
+   },
+   {
+    "id": "body-1",
+    "size": 4,
+    "fins": []
+   },
+   {
+    "id": "body-1",
+    "fins": []
+   },
+   {
+    "id": "body-1",
+    "fins": [
+     {
+      "id": "fin-1",
+      "at": 0.55
+     }
+    ]
+   },
+   {
+    "id": "engine-1",
+    "fins": []
+   }
+  ],
+  "stats": {
+   "speed": 129,
+   "range": 1990,
+   "damage": 60,
+   "agility": 30,
+   "wobble": 0,
+   "soft": 1
+  },
+  "balance": {
+   "mass": 296.6666666666667,
+   "weight": 2.0864044943820224,
+   "air": 2.7235483870967747,
+   "margin": 1.415875317143894,
+   "mood": "calm"
+  },
+  "layout": {
+   "length": 4.18,
+   "starts": [
+    0,
+    0.56,
+    1.86,
+    2.7600000000000002,
+    3.66
+   ],
+   "hull": [
+    0.56,
+    3.66
+   ],
+   "fins": [
+    {
+     "spot": {
+      "section": 3,
+      "fin": 0
+     },
+     "id": "fin-1",
+     "item": {
+      "id": "fin-1",
+      "at": 0.55
+     },
+     "z": 3.3100000000000005
+    }
+   ]
+  },
+  "missing": null
+ },
+ "noFins": {
+  "d": [
+   {
+    "id": "nose-1",
+    "fins": []
+   },
+   {
+    "id": "body-1",
+    "fins": []
+   },
+   {
+    "id": "engine-1",
+    "fins": []
+   }
+  ],
+  "stats": {
+   "speed": 139,
+   "range": 600,
+   "damage": 60,
+   "agility": 0,
+   "wobble": 1,
+   "soft": 1
+  },
+  "balance": {
+   "mass": 140,
+   "weight": 0.9528571428571428,
+   "air": 0.28,
+   "margin": -1.495238095238095,
+   "mood": "wild"
+  },
+  "layout": {
+   "length": 1.98,
+   "starts": [
+    0,
+    0.56,
+    1.46
+   ],
+   "hull": [
+    0.56,
+    1.46
+   ],
+   "fins": []
+  },
+  "missing": "No control fins"
+ },
+ "wild": {
+  "d": [
+   {
+    "id": "nose-1",
+    "fins": []
+   },
+   {
+    "id": "body-3",
+    "fins": [
+     {
+      "id": "fin-3",
+      "at": 0.15
+     }
+    ]
+   },
+   {
+    "id": "engine-3",
+    "fins": []
+   }
+  ],
+  "stats": {
+   "speed": 224,
+   "range": 2320,
+   "damage": 60,
+   "agility": 44,
+   "wobble": 1,
+   "soft": 1
+  },
+  "balance": {
+   "mass": 319,
+   "weight": 1.7841379310344827,
+   "air": 0.6539130434782611,
+   "margin": -2.511610861236048,
+   "mood": "wild"
+  },
+  "layout": {
+   "length": 3.76,
+   "starts": [
+    0,
+    0.56,
+    2.86
+   ],
+   "hull": [
+    0.56,
+    2.86
+   ],
+   "fins": [
+    {
+     "spot": {
+      "section": 1,
+      "fin": 0
+     },
+     "id": "fin-3",
+     "item": {
+      "id": "fin-3",
+      "at": 0.15
+     },
+     "z": 0.7100000000000001
+    }
+   ]
+  },
+  "missing": null
+ }
+}
