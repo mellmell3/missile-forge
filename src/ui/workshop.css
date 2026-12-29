@@ -289,6 +289,14 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
 .outline .f { fill: #6b767b; }
 :is(.tabs, .cards, .search, .goal, .go, .stages, .pick) { transition: opacity 0.2s; }
 [data-holding] :is(.cards, .goal, .go) { opacity: 0.4; }
+:is(.inhand, .spares) { position: absolute; left: calc(50% + (var(--left) - var(--right)) / 2); transform: translateX(-50%); margin: 0; background: var(--plate); border-radius: var(--cut); white-space: nowrap; }
+.inhand { bottom: 76px; display: flex; gap: 16px; padding: 7px 14px; font-size: 13px; color: var(--dim); pointer-events: none; }
+.inhand[hidden] { display: none; }
+.inhand kbd { margin-right: 6px; font: 400 17px/1 var(--label); color: var(--text); }
+.spares { top: 74px; padding: 6px 12px; font-size: 13px; color: var(--dim); pointer-events: auto; }
+.spares b { font: 400 18px/1 var(--label); color: var(--text); }
+.spares em { margin-left: 10px; font-style: normal; color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+@media (pointer: coarse) { .inhand { display: none; } }
 
 @media (max-height: 760px) {
   .side { gap: 9px; padding-block: 14px 12px; }

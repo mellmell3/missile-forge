@@ -390,7 +390,22 @@ export function heir(design: Design, id: PartId, stage = stagesOf(design).length
   const { from, to } = stagesOf(design)[stage]!;
   const old = isFin(id) ? layout(design).fins.filter((f) => finPart(f.id).kind === kind && f.spot.section >= from && f.spot.section <= to).at(-1)?.item
     : kind === 'nose' ? design.find((s) => kindOf(s) === kind) : kind === 'engine' ? design.slice(from, to + 1).find((s) => kindOf(s) === kind) : undefined;
-  return cleanTrim(id, { ...old, size: undefined, count: undefined, turn: undefined });
+  return cleanTrim(id, { ...old, size: undefined, count: undefined, turn: undefined, flip: undefined });
+}
+
+/** Rumpfteil um die Längsachse drehen; was daran sitzt, dreht mit */
+export const rolled = (s: Section, by: number): Section => ({
+  id: s.id, ...cleanTrim(s.id, { ...s, turn: (s.turn ?? 0) + by }), fins: s.fins.map((f) => ({ ...swung(f, by), at: f.at }))
+});
+/** dasselbe für einen Kranz */
+export const swung = <T extends Loose>(f: T, by: number): Loose => ({ id: f.id, ...cleanTrim(f.id, { ...f, turn: (f.turn ?? 0) + by }), ...(f.stack && { stack: f.stack }) });
+/** Teil an der Rakete drehen, in Grad; null = stösst irgendwo an */
+export function turnAt(design: Design, spot: Spot, by: number): Design | null {
+  const item = itemAt(design, spot);
+  if (!item) return null;
+  if ('at' in item || spot.sub !== undefined) return trimAt(design, spot, { turn: (item.turn ?? 0) + by });
+  const out = design.map((s, i) => (i === spot.section ? rolled(s, by) : s));
+  return item.fins.some(isArm) && tighter(design, out) ? null : out;
 }
 
 /** Teil anpassen; null = würde zu lang. Flossen in der hinteren Hälfte bleiben hinten. */
@@ -650,7 +665,7 @@ export function report(design: Design): Issue[] {
 /** Hat Teile, denen man die Panne nicht am Stapel ansieht */
 const fussy = (design: Design): boolean => design.some((s) => {
   const p = sectionPart(s.id);
-  return p.kind === 'frame' || p.cooks || p.hold || p.rush || s.fins.some((f) => finPart(f.id).rips);
+  return p.kind === 'frame' || p.cooks || p.hold || p.rush || (s.flip && p.kind === 'engine') || s.fins.some((f) => finPart(f.id).rips);
 });
 /** Was einer Rakete fehlt, die ohne Panne fliegen soll. Selbst gebaute dürfen trotzdem starten, siehe grounded() */
 export const missing = (design: Design): string | null => report(design).find((i) => i.level === 'stop')?.text ?? null;

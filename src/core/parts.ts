@@ -61,8 +61,10 @@ export interface Trim {
   readonly limit?: number;
   /** Kranz: Anzahl rundherum, wenn anders als üblich */
   readonly count?: number;
-  /** Kranz: weitergedreht, in Grad */
+  /** um die Längsachse gedreht, in Grad */
   readonly turn?: number;
+  /** Rumpfteil verkehrt herum eingebaut; ein Antrieb schiebt dann rückwärts */
+  readonly flip?: number;
   /** Seitenträger: Treibstoffleitung zum Rumpf */
   readonly feed?: number;
   /** Seitenträger: mit Streben abgestützt */
@@ -102,6 +104,8 @@ export const CELL_MASS = 160;
 /** Symmetrie: so viele Teile rundherum */
 export const RINGS: readonly number[] = [1, 2, 3, 4, 6];
 export const TURN_STEP = 15;
+/** mit Umschalt */
+export const TURN_FINE = 5;
 export const SPAN_STEP = 0.12;
 export const LENGTH_STEP = 0.1;
 
@@ -568,7 +572,9 @@ export function cleanTrim(id: PartId, t: Trim, metals: readonly Metal[] = Object
   const serial = decal === 1 ? whole(t.serial, 100) : 0;
   const count = ring && RINGS.includes(t.count!) && t.count !== (part.count ?? 4) ? t.count : 0;
   // ein ganzer Schritt weiter sieht gleich aus
-  const turn = ring && typeof t.turn === 'number' && t.turn % TURN_STEP === 0 ? (((t.turn % (360 / (count || (part.count ?? 4)))) + 360) % (360 / (count || (part.count ?? 4)))) : 0;
+  const round = ring ? 360 / (count || ((part as { count?: number }).count ?? 4)) : 'length' in part ? 360 : 0;
+  const turn = round && typeof t.turn === 'number' && t.turn % TURN_FINE === 0 ? ((t.turn % round) + round) % round : 0;
+  const flip = canFlip(id) ? whole(t.flip, 2) : 0;
   return {
     ...(size && { size }),
     ...(t.metal && metals.includes(t.metal) && hasMetal(id) && { metal: t.metal }),
@@ -580,6 +586,7 @@ export function cleanTrim(id: PartId, t: Trim, metals: readonly Metal[] = Object
     ...(high && { high }),
     ...(count && { count }),
     ...(turn && { turn }),
+    ...(flip && { flip }),
     ...(feed && { feed }),
     ...(brace && { brace }),
     ...(drop && { drop }),
@@ -592,10 +599,12 @@ export function cleanTrim(id: PartId, t: Trim, metals: readonly Metal[] = Object
     ...(serial > 1 && { serial })
   };
 }
+/** Rumpfteile, die auch verkehrt herum an die Naht passen */
+export const canFlip = (id: PartId): boolean => ['tank', 'charge', 'brain', 'ballast', 'seek', 'jam', 'engine', 'frame', 'shield', 'gyro'].includes(BY_ID.get(id)!.kind);
 /** glatte Teile mit Platz für eine Aufschrift */
 export const hasDecal = (id: PartId): boolean => id === 'charge-1' || BY_ID.get(id)!.kind === 'tank';
 /** Kürzel für das Aussehen: gleiches Kürzel, gleiche Form */
-export const trimKey = (t: Trim): string => `${t.size ?? 0}${t.metal ?? ''}/${t.color ?? 0}${t.wrap ?? 0}${t.tint ? `.${t.tint}` : ''}${t.decal ? 'd' : ''}${t.count || t.turn ? `/${t.count ?? 0}/${t.turn ?? 0}` : ''}${t.feed ? 'p' : ''}${t.brace ? 'b' : ''}`;
+export const trimKey = (t: Trim): string => `${t.size ?? 0}${t.metal ?? ''}/${t.color ?? 0}${t.wrap ?? 0}${t.tint ? `.${t.tint}` : ''}${t.decal ? 'd' : ''}${t.count || t.turn ? `/${t.count ?? 0}/${t.turn ?? 0}` : ''}${t.flip ? 'r' : ''}${t.feed ? 'p' : ''}${t.brace ? 'b' : ''}`;
 
 /** gehört auf diese Werkbank */
 export const onBench = (p: Part, space: boolean): boolean => !!p.both || !!p.space === space;

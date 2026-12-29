@@ -2830,10 +2830,20 @@ const inkOn = (id: PartId, { color, metal }: Trim): Ink => {
 };
 
 /** Ein Teil zum Zusammenstecken: Rumpfteile mit der Vorderkante bei z = 0, Flossen um ihre Mitte */
-export const createModule: CreateModule = (id, trim = {}, behind): Module => {
+export const createModule: CreateModule = (id, look = {}, behind): Module => {
   const kit = new Kit();
   const group = new Group();
   group.name = id;
+  // gedreht und verkehrt herum: gleiche Form, nur anders eingebaut
+  const { turn: rolled, flip, ...form } = look;
+  const trim: Trim = isFin(id) ? look : form;
+  const roll = isFin(id) ? 0 : ((rolled ?? 0) * Math.PI) / 180;
+  const body = roll || flip ? new Group() : group;
+  if (body !== group) {
+    group.add(body);
+    if (flip) body.position.z = sectionOf({ id: id as SectionId, ...form }).length;
+    body.rotation.set(0, flip ? Math.PI : 0, flip ? -roll : roll);
+  }
   let blades: Blades | null = null;
   let folding: Folding | null = null;
   let flap = false;
@@ -2871,18 +2881,18 @@ export const createModule: CreateModule = (id, trim = {}, behind): Module => {
     // hinter einem Halter sitzt der Antrieb mehrfach, vor einem Mehrfachträger die Spitze, dafür kleiner
     const { kind: role } = sectionPart(id);
     const seats = (role === 'engine' || role === 'nose' ? seatsOf(behind) : [{ x: 0, y: 0, scale: 1 }]).map((seat) => {
-      if (seat.scale === 1) return group;
+      if (seat.scale === 1) return body;
       const own = new Group();
       const deep = 0.5 + seat.scale / 2;
       own.position.set(seat.x, seat.y, role === 'nose' ? lengthOf(id) * (1 - deep) : 0);
       own.scale.set(seat.scale, seat.scale, deep);
-      group.add(own);
+      body.add(own);
       return own;
     });
     for (const seat of seats) seat.add(kit.mesh(id, shape(id, trim), trim));
     if (trim.decal) {
       decal = createDecal(trim.decal, trim.serial ?? 1, id === 'body-4' ? R + 0.009 : R, sectionOf({ id, ...trim }).length, inkOn(id, trim));
-      group.add(decal.group);
+      body.add(decal.group);
     }
     if (id === 'engine-5') for (const seat of seats) {
       const swivel = new Group();
@@ -2902,7 +2912,8 @@ export const createModule: CreateModule = (id, trim = {}, behind): Module => {
     steer(x, y) {
       blades?.steer(x, y);
       // Strahl zeigt zur gewünschten Seite, das Heck wird weggedrückt
-      for (const swivel of swivels) swivel.rotation.set(-y * MAX_SWIVEL, x * MAX_SWIVEL, 0);
+      const [c, s] = [Math.cos(roll), Math.sin(roll)];
+      for (const swivel of swivels) swivel.rotation.set(-(y * c - x * s) * MAX_SWIVEL, (x * c + y * s) * MAX_SWIVEL, 0);
     },
     unfold: (amount) => { if (!flap) folding?.open(amount); },
     brake: (amount) => { if (flap) folding?.open(amount * 0.76); },
@@ -2936,7 +2947,7 @@ function createRack(arm: Fin, motors: readonly number[]): Module {
   const base = createModule(arm.id, arm);
   const stack = stackOf(arm);
   const long = rackLength(stack);
-  const ends = [stack[0]!, stack.at(-1)!].filter((s, i) => !closed(s.id, !i));
+  const ends = [stack[0]!, stack.at(-1)!].filter((s, i) => !closed(s.id, s.flip ? !!i : !i));
   const plates: ReturnType<typeof createCaps>[] = [];
   const copies = anglesOf(arm.id, arm).map((angle, i) => {
     const group = new Group();
@@ -3014,7 +3025,7 @@ export const createMissile: CreateMissile = (design) => {
     pieces.push({ group: module.group, module, way: 1, z: f.z, section: f.spot.section, kind: 'arm', rack: f.spot });
   }
   // offene Enden bekommen eine Platte
-  const plates = [0, design.length - 1].filter((i, k) => design[i] && !sectionPart(design[i]!.id).space && !closed(design[i]!.id, !k)).map((i) => {
+  const plates = [0, design.length - 1].filter((i, k) => design[i] && !sectionPart(design[i]!.id).space && !closed(design[i]!.id, design[i]!.flip ? !!k : !k)).map((i) => {
     const plate = createCaps(design[i]!.id, design[i]!);
     pieces[i]!.group.add(plate.mesh);
     return plate;
@@ -3279,7 +3290,12 @@ function caps(kit: Kit, id: SectionId, long: number): Mesh {
 /** Platten für ein Rumpfteil in seiner angepassten Länge */
 export function createCaps(id: SectionId, trim: Trim): { mesh: Mesh; dispose(): void } {
   const kit = new Kit();
-  const mesh = caps(kit, id, sectionOf({ id, ...trim }).length);
+  const { length } = sectionOf({ id, ...trim });
+  const mesh = caps(kit, id, length);
+  if (trim.flip) {
+    mesh.rotation.y = Math.PI;
+    mesh.position.z = length;
+  }
   return { mesh, dispose: () => { mesh.removeFromParent(); kit.dispose(); } };
 }
 

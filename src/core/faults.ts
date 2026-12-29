@@ -148,6 +148,13 @@ export interface Known { from: number; speed: number; racks?: readonly Burning[]
 /** Die Panne dieses Abschnitts; die schlimmste zuerst. null = fliegt */
 export function faultOf(design: Design, k: Known): Fault | null {
   const { from, pipes, power } = k;
+  // verkehrt herum eingebaut: Der Strahl geht nach vorn
+  for (const i of pipes.lit) if (design[i]!.flip) {
+    const ahead = design[i - 1];
+    const text = `${nameOf(design[i]!.id)} sat backwards`;
+    return ahead ? { cause: 'burn', after: 0.32, section: i - 1, text: `${text} and fired into the ${nameOf(ahead.id)}.` } : { cause: 'tumble', after: 0.4, section: i, text: `${text} and pushed the wrong way.` };
+  }
+  for (const r of k.racks ?? []) for (const i of r.motors) if (r.stack[i]!.flip) return { cause: 'burn', after: 0.38, section: r.section, text: `${nameOf(r.stack[i]!.id)} on the side sat backwards.` };
   // der Strahl trifft, was dahinter hängt; nur ein Trennring am Ende der Stufe ist weit genug weg
   for (const i of pipes.lit) {
     const behind = design[i + 1];

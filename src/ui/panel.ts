@@ -243,7 +243,11 @@ export function createPanel(hooks: Hooks): Panel {
   const pick = h('section.pick', { hidden: true, 'aria-label': 'Selected part' });
   const sheet = h('section.popup', { hidden: true });
   const toast = h('p.toast', { role: 'status', hidden: true });
-  const root = h('div.workshop', null, tags, weight, air, top, catalog, side, dock, pick, sheet, leaflet, tunnel.root, stand.root, toast);
+  /** Tasten für das Teil in der Hand */
+  const keys = h('p.inhand', { hidden: true }, ...([['Q E', 'turn'], ['W S', 'tilt'], ['A', 'flip'], ['Del', 'discard']] as const).map(([key, does]) => h('span', null, h('kbd', null, key), does)));
+  /** lose Teile, solange welche herumschweben */
+  const spares = h('button.spares', { type: 'button', hidden: true, title: 'Take all loose parts away', onclick: () => builder.sweep() });
+  const root = h('div.workshop', null, tags, weight, air, top, catalog, side, dock, pick, sheet, leaflet, tunnel.root, stand.root, keys, spares, toast);
   let toastTimer = 0;
 
   const toggle = (which: 'report' | 'plans') => {
@@ -594,7 +598,8 @@ export function createPanel(hooks: Hooks): Panel {
       const ring = item as Piece & { id: FinId };
       rows.push(line('Symmetry', `${ringOf(ring)} ×`, ...RINGS.map((n) => h('button.chip', { type: 'button', 'data-option': `count-${n}`, 'data-on': ringOf(ring) === n ? '' : undefined, onclick: set({ count: n, turn: undefined }) }, String(n)))));
       rows.push(line('Angle', `${degrees(ring)}°`, small('Turn left (Q)', icons.minus(), () => builder.spin(-1)), small('Turn right (E)', icons.plus(), () => builder.spin(1))));
-    }
+    } else if (!isFin(id)) rows.push(line('Angle', `${item.turn ?? 0}°`, small('Turn left (Q)', icons.minus(), () => builder.spin(-1)), small('Turn right (E)', icons.plus(), () => builder.spin(1)),
+      ...(builder.flips ? [h('button.chip', { type: 'button', 'data-option': 'flip', 'data-on': item.flip ? '' : undefined, title: 'Front to back (A)', onclick: () => builder.flip() }, 'Flip')] : [])));
     /** wenige Möglichkeiten mit Namen, über die ganze Breite */
     const words = (name: string, key: 'fuze' | 'aim', list: readonly number[], text: readonly string[], about: readonly string[]) => rows.push(h('div.line.words', null, h('span.name', null, name), h('span.choice', null,
       ...list.map((v) => h('button.chip', { type: 'button', 'data-option': `${key}-${v}`, 'data-on': (item[key] ?? 0) === v ? '' : undefined, title: about[v]!, onclick: set({ [key]: v }) }, text[v]!)))));
@@ -1047,6 +1052,10 @@ export function createPanel(hooks: Hooks): Panel {
     drawDock();
     drawPopup();
     root.toggleAttribute('data-holding', builder.holding);
+    keys.hidden = !builder.holding;
+    const { length: loose } = builder.strays;
+    spares.hidden = builder.holding || !loose || hooks.workshop.apart || tunnel.on || stand.on;
+    spares.replaceChildren(h('b', null, String(loose)), loose > 1 ? ' loose parts' : ' loose part', h('em', null, 'Clear'));
     // beim Umstecken bleibt das Regal stehen, sonst verliert der Finger seine Karte
     if (!builder.holding) drawCards();
     drawGoal();

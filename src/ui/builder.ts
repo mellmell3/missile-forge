@@ -2,14 +2,14 @@
  * Bauen in der Werkstatt: Teile antippen, ziehen, umstecken, kopieren, abnehmen.
  * Die Regeln stehen in core/design.ts, das Bild macht models/workshop.ts.
  */
-import type { Workshop } from '../contracts.ts';
+import type { Stray, Workshop } from '../contracts.ts';
 import {
-  addAt, armAt, attach, chunkAt, heir, insertAt, itemAt, layout, lengthOf, mountAt, pipe, remove, sameSpot, shift, sideSlots, slots, stackAt, stageAt, stagesOf, trimAll, trimAt,
+  addAt, armAt, attach, chunkAt, heir, insertAt, itemAt, layout, lengthOf, mountAt, pipe, remove, rolled, sameSpot, shift, sideSlots, slots, stackAt, stageAt, stagesOf, swung, trimAll, trimAt, turnAt,
   type Design, type Fin, type Loose, type Placed, type Section, type Spot,
   isLink, LINKS, type LinkId
 } from '../core/design.ts';
 import { autoOrder } from '../core/staging.ts';
-import { angleOf, cleanTrim, finPart, isFin, METALS, partById, ringOf, RINGS, TURN_STEP, type FinId, type Metal, type PartId, type Trim } from '../core/parts.ts';
+import { angleOf, canFlip, cleanTrim, finPart, isFin, METALS, partById, ringOf, RINGS, TURN_FINE, TURN_STEP, type FinId, type Metal, type PartId, type Trim } from '../core/parts.ts';
 import { isArm, isAside, rackLength, stackOf } from '../core/racks.ts';
 import { knows, techOf } from '../core/research.ts';
 import { buy, buyMetal, type Save } from '../core/save.ts';
@@ -40,6 +40,10 @@ export interface Builder {
   tap(id: PartId, at?: MouseEvent): void;
   /** Teil klebt am Zeiger */
   readonly sticky: boolean;
+  /** Teile, die lose neben der Rakete schweben; sie zählen nirgends mit */
+  readonly strays: readonly Stray[];
+  /** alle losen Teile weg */
+  sweep(): void;
   /** Teil aus dem Regal ziehen */
   take(id: PartId, e: PointerEvent): void;
   /** Baugruppe anstecken oder in die Hand nehmen */
@@ -56,8 +60,14 @@ export interface Builder {
   adjust(change: Trim, all: boolean): void;
   /** ganzen Bauplan umstellen, die Auswahl bleibt; für die Zündfolge */
   arrange(change: (design: Design) => Design): void;
-  /** Kranz drehen, in Schritten von 15 Grad; auch in der Hand */
-  spin(way: -1 | 1): void;
+  /** Teil um die Längsachse drehen, in Schritten von 15 Grad, fein von 5; auch in der Hand */
+  spin(way: -1 | 1, fine?: boolean): void;
+  /** Teil in der Hand kippen */
+  tilt(way: -1 | 1, fine?: boolean): void;
+  /** Teil umkehren, vorn wird hinten */
+  flip(): void;
+  /** geht das beim gewählten Teil? */
+  readonly flips: boolean;
   /** nächste Symmetrie: für das Teil in der Hand, das gewählte oder alle neuen */
   mirror(): void;
   toggleSnap(): void;
@@ -78,6 +88,8 @@ export interface Builder {
 export interface Desk {
   design: Design;
   craft: string;
+  /** Teile, die lose daneben schweben */
+  strays?: readonly Stray[];
   /** Teile für eine neue Stufe: Trennring, Tank, Antrieb */
   readonly stage: readonly [PartId, PartId, PartId];
 }
@@ -110,6 +122,10 @@ interface Hold {
   before: Design;
   /** Zeiger minus Mitte des Teils, in Metern */
   grip: number;
+  /** gekippt, in Grad; an der Rakete sitzt es wieder gerade */
+  tilt: number;
+  /** was sonst noch lose schwebt */
+  rest: readonly Stray[];
   pointer: number;
   touch: boolean;
   x: number;
@@ -126,13 +142,16 @@ interface Hold {
   /** kein Platz, und woran es liegt */
   why?: string;
   /** klebt am Zeiger, ohne dass die Taste gedrückt ist: seit wann, und welches Teil aus dem Regal */
-  stuck?: { since: number; id: PartId; spot: Spot | null };
+  stuck?: { since: number; id: PartId | null; spot: Spot | null };
 }
 
 const START = 7;
 /** Am Handy schwebt das Teil über dem Finger */
 const LIFT = 54;
 const FINE = 0.01;
+/** so viele Teile dürfen lose schweben */
+const STRAYS = 12;
+const NONE: readonly Stray[] = [];
 
 export function createBuilder(hooks: Hooks): Builder {
   const { save, desk, workshop, canvas, free } = hooks;
@@ -145,12 +164,13 @@ export function createBuilder(hooks: Hooks): Builder {
   let ring = 0;
   let snap = true;
   /** Bauplan samt Name, damit Rückgängig nicht den falschen Bauplan überschreibt */
-  interface Step { design: Design; craft: string }
-  const now = (): Step => ({ design: desk.design, craft: desk.craft });
+  interface Step { design: Design; craft: string; strays: readonly Stray[] }
+  const strays = () => desk.strays ?? NONE;
+  const now = (): Step => ({ design: desk.design, craft: desk.craft, strays: strays() });
   const past: Step[] = [];
   const future: Step[] = [];
   /** Finger liegt auf, noch nicht entschieden: drehen, antippen oder abziehen */
-  let press: { pointer: number; x: number; y: number; lastX: number; lastY: number; spot: Spot | null; mode: 'wait' | 'turn'; touch: boolean } | null = null;
+  let press: { pointer: number; x: number; y: number; lastX: number; lastY: number; spot: Spot | null; stray: number; mode: 'wait' | 'turn'; touch: boolean } | null = null;
 
   const fitted = (change: Trim, all: boolean): Design | null => (all ? trimAll(desk.design, change) : spot && trimAt(desk.design, spot, change));
   /** Stufe, in die ein angetipptes Teil gehört */
@@ -170,17 +190,18 @@ export function createBuilder(hooks: Hooks): Builder {
 
   const show = () => {
     const mark = hold ? hold.fit?.spot ?? null : preview ? null : spot;
-    workshop.show(shownDesign(), mark, hold && !hold.fit ? hold.item : null);
+    workshop.show(shownDesign(), mark, hold && !hold.fit ? hold.item : null, hold ? hold.rest : strays());
     hooks.draw();
   };
   const same = (a: Design, b: Design) => JSON.stringify(a) === JSON.stringify(b);
-  const commit = (design: Design, next: Spot | null, craft = desk.craft) => {
-    if (!same(design, desk.design) || craft !== desk.craft) {
+  const commit = (design: Design, next: Spot | null, craft = desk.craft, others = strays()) => {
+    if (!same(design, desk.design) || craft !== desk.craft || others !== strays()) {
       past.push(now());
       if (past.length > 60) past.shift();
       future.length = 0;
       desk.design = design;
       desk.craft = craft;
+      desk.strays = others;
       if (stage !== null && stage >= stagesOf(design).length) stage = null;
       hooks.changed();
     }
@@ -225,18 +246,18 @@ export function createBuilder(hooks: Hooks): Builder {
     return Math.hypot(a.x + dx * t - x, a.y + dy * t - y);
   }));
 
-  const grab = (item: Item, base: Design, e: { pointerId: number; clientX: number; clientY: number; pointerType: string }, grip = 0, seat: Placed | null = null) => {
+  const grab = (item: Item, base: Design, e: { pointerId: number; clientX: number; clientY: number; pointerType: string }, grip = 0, seat: Placed | null = null, lay: { tilt: number; rest: readonly Stray[] } = { tilt: 0, rest: strays() }) => {
     press = null;
     preview = null;
     trial = null;
     spot = null;
     hold = {
-      item, base, before: desk.design, grip, pointer: e.pointerId, touch: e.pointerType !== 'mouse',
+      item, base, before: desk.design, grip, ...lay, pointer: e.pointerId, touch: e.pointerType !== 'mouse',
       x: e.clientX, y: e.clientY, way: 0, fit: seat, key: '', full: false, seat
     };
     const arms = [...base.flatMap((s) => s.fins), ...(isChunk(item) ? item.flatMap((s) => s.fins) : [item])].filter(isArm);
     workshop.hold(base, isChunk(item) ? lengthOf(item) : 0, arms.flatMap((f) => Array.from({ length: ringOf(f) }, (_, i) => angleOf(f) + (i / ringOf(f)) * 2 * Math.PI)));
-    workshop.pull(hold.x, hold.y);
+    workshop.pull(hold.x, hold.y, hold.tilt);
     seek();
     show();
   };
@@ -245,7 +266,7 @@ export function createBuilder(hooks: Hooks): Builder {
   const seek = (): boolean => {
     const h = hold!;
     const y = h.y - (h.touch ? Math.min(LIFT, h.way * 0.7) : 0);
-    workshop.pull(h.x, y);
+    workshop.pull(h.x, y, h.tilt);
     if (h.seat && h.way < 55) {
       const fresh = h.key !== 'seat';
       h.fit = h.seat;
@@ -329,21 +350,53 @@ export function createBuilder(hooks: Hooks): Builder {
 
   const letGo = (keep: boolean) => {
     const h = hold!;
+    // neben der Rakete losgelassen: Es bleibt dort schweben. Über dem Regal ist es weg
+    const away = !!document.elementFromPoint(h.x, h.y)?.closest('.catalog');
+    const lie: Stray | null = keep && !h.fit && !away ? { what: h.item, tilt: h.tilt, at: workshop.spare(isChunk(h.item) ? lengthOf(h.item) : 0.5) } : null;
     hold = null;
     workshop.hold(null);
     if (!keep) spot = h.stuck?.spot ?? null;
     else if (h.fit) {
-      commit(h.fit.design, h.fit.spot);
+      commit(h.fit.design, h.fit.spot, desk.craft, h.rest);
       hooks.heard('mount');
-    } else {
+    } else if (lie && h.rest.length >= STRAYS) hooks.note('Too many loose parts');
+    else {
       if (h.full) refuse(isChunk(h.item) ? h.item[0]!.id : h.item.id, h.why);
-      else if (!same(h.base, h.before)) hooks.heard('click');
-      commit(h.base, null);
+      else if (lie || !same(h.base, h.before)) hooks.heard('click');
+      commit(h.base, null, desk.craft, lie ? [...h.rest, lie] : h.rest);
     }
     show();
   };
 
+  /** Teil in der Hand wegwerfen */
+  const toss = () => {
+    const h = hold!;
+    hold = null;
+    workshop.hold(null);
+    commit(h.base, null, desk.craft, h.rest);
+    hooks.heard('click');
+    show();
+  };
+  /** Teil in der Hand austauschen: gleiches Teil, anders gedreht */
+  const swap = (item: Item, tilt = hold!.tilt) => {
+    const h = hold!;
+    h.item = item;
+    h.tilt = tilt > 180 ? tilt - 360 : tilt <= -180 ? tilt + 360 : tilt;
+    h.key = '-';
+    // eben abgezogen: jetzt gilt der neue Zustand, nicht der alte Platz
+    if (h.seat) h.way = 55;
+    hooks.heard('click');
+  };
+  /** nur ein einzelnes Rumpfteil kann man umkehren */
+  const turnable = (item: Item): item is readonly [Section] => isChunk(item) && item.length === 1 && canFlip(item[0]!.id);
+  const flipped = (s: Section): Section => ({ id: s.id, ...cleanTrim(s.id, { ...s, flip: s.flip ? 0 : 1 }), fins: s.fins });
+
   // ───────────── Rakete anfassen ─────────────
+
+  const pickUp = (i: number, e: { pointerId: number; clientX: number; clientY: number; pointerType: string }) => {
+    const { what, tilt } = strays()[i]!;
+    grab(what, desk.design, e, 0, null, { tilt, rest: strays().filter((_, k) => k !== i) });
+  };
 
   const lift = (e: PointerEvent, at: Spot) => {
     const { z } = workshop.touch(press!.x, press!.y);
@@ -376,17 +429,17 @@ export function createBuilder(hooks: Hooks): Builder {
       hold.y = e.clientY;
       seek();
       if (e.button > 0) return letGo(false);
-      // daneben geklickt: Das Teil bleibt in der Hand
-      if (!hold.fit) return hold.full ? refuse(isChunk(hold.item) ? hold.item[0]!.id : hold.item.id, hold.why) : hooks.note('Click a joint. Esc puts it back');
+      // kein Platz: Das Teil bleibt in der Hand
+      if (!hold.fit && hold.full) return refuse(isChunk(hold.item) ? hold.item[0]!.id : hold.item.id, hold.why);
       const { id } = hold.stuck;
       letGo(true);
       // mit Alt gleich das nächste
-      if (e.altKey) stick(id, e);
+      if (e.altKey && id) stick(id, e);
       return;
     }
     if (!hooks.open() || press || hold || e.button > 0) return;
-    const at = workshop.touch(e.clientX, e.clientY).spot;
-    press = { pointer: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, spot: preview ? null : at, mode: 'wait', touch: e.pointerType !== 'mouse' };
+    const { spot: at, stray } = workshop.touch(e.clientX, e.clientY);
+    press = { pointer: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, spot: preview ? null : at, stray, mode: 'wait', touch: e.pointerType !== 'mouse' };
   });
   window.addEventListener('pointermove', (e) => {
     if (hold && (hold.stuck || e.pointerId === hold.pointer)) {
@@ -400,6 +453,7 @@ export function createBuilder(hooks: Hooks): Builder {
     const dy = e.clientY - press.y;
     if (press.mode === 'wait') {
       if (Math.hypot(dx, dy) < START) return;
+      if (press.stray >= 0) return pickUp(press.stray, e);
       const at = press.spot;
       // Rumpfteile quer herausziehen; längs wischen dreht. Flossen und Gewähltes folgen in jede Richtung.
       const mine = sameSpot(at, spot);
@@ -424,6 +478,13 @@ export function createBuilder(hooks: Hooks): Builder {
     press = null;
     if (was.mode === 'turn') return workshop.release();
     if (type === 'pointercancel' || !hooks.open()) return;
+    // loses Teil angetippt: Es klebt am Zeiger, bis man wieder klickt
+    if (was.stray >= 0) {
+      if (was.touch) return;
+      pickUp(was.stray, e);
+      hold!.stuck = { since: performance.now(), id: null, spot };
+      return hooks.heard('click');
+    }
     // antippen: wählen, nochmals oder daneben: Auswahl weg
     const again = sameSpot(was.spot, spot);
     const had = spot ?? preview ?? stage;
@@ -452,8 +513,11 @@ export function createBuilder(hooks: Hooks): Builder {
     if (e.altKey) return;
     if (e.code === 'KeyX') return builder.mirror();
     if (e.code === 'KeyC') return builder.toggleSnap();
-    if (e.code === 'KeyQ' || e.code === 'KeyE') return builder.spin(e.code === 'KeyE' ? 1 : -1);
+    if (e.code === 'KeyQ' || e.code === 'KeyE') return builder.spin(e.code === 'KeyE' ? 1 : -1, e.shiftKey);
+    if (hold && (e.code === 'KeyW' || e.code === 'KeyS')) return builder.tilt(e.code === 'KeyW' ? 1 : -1, e.shiftKey);
+    if (e.code === 'KeyA' || (hold && e.code === 'KeyD')) return builder.flip();
     if (e.code === 'Escape') return builder.clear();
+    if (hold && (e.code === 'Delete' || e.code === 'Backspace')) return toss();
     if (hold || !spot) return;
     if (e.code === 'Delete' || e.code === 'Backspace') builder.drop();
     else if (e.code === 'KeyD') builder.copy();
@@ -512,6 +576,8 @@ export function createBuilder(hooks: Hooks): Builder {
     get trial() { return trial?.metal ?? null; },
     get holding() { return !!hold; },
     get sticky() { return !!hold?.stuck; },
+    get strays() { return hold ? hold.rest : strays(); },
+    get flips() { const item = spot && itemAt(desk.design, spot); return !!item && !isFin(item.id) && canFlip(item.id); },
     get canUndo() { return past.length > 0; },
     get canRedo() { return future.length > 0; },
     get ring() { return ring; },
@@ -643,9 +709,36 @@ export function createBuilder(hooks: Hooks): Builder {
       hooks.heard('click');
       show();
     },
-    spin(way) {
-      const item = ringItem();
-      if (item) retrim({ turn: (item.turn ?? 0) + way * TURN_STEP });
+    spin(way, fine = false) {
+      const by = way * (fine ? TURN_FINE : TURN_STEP);
+      if (hold) return swap(isChunk(hold.item) ? hold.item.map((s) => rolled(s, by)) : swung(hold.item, by));
+      if (!spot) return;
+      const next = turnAt(desk.design, spot, by);
+      if (!next) return hooks.note('No room next to the other parts');
+      commit(next, spot);
+      hooks.heard('click');
+      show();
+    },
+    tilt(way, fine = false) {
+      if (!hold) return;
+      const { item } = hold;
+      const to = hold.tilt + way * (fine ? TURN_FINE : TURN_STEP);
+      // über die Senkrechte hinaus: vorn ist jetzt hinten
+      if (turnable(item) && Math.abs(to) > 90) swap([flipped(item[0])], to - Math.sign(to) * 180);
+      else swap(item, to);
+    },
+    flip() {
+      if (hold) return turnable(hold.item) ? swap([flipped(hold.item[0])]) : swap(hold.item, hold.tilt + 180);
+      const item = spot && itemAt(desk.design, spot);
+      if (!item || !spot) return;
+      if (!builder.flips) return hooks.note('Only fits one way round');
+      retrim({ flip: item.flip ? 0 : 1 });
+    },
+    sweep() {
+      if (hold || !strays().length) return;
+      commit(desk.design, spot, desk.craft, NONE);
+      hooks.heard('click');
+      show();
     },
     mirror() {
       const item = ringItem();
@@ -704,7 +797,7 @@ export function createBuilder(hooks: Hooks): Builder {
     },
     load(design, craft) {
       if (hold) letGo(false);
-      commit(design, null, craft);
+      commit(design, null, craft, NONE);
       stage = null;
       preview = null;
       hooks.heard('mount');

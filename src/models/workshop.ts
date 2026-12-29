@@ -8,8 +8,8 @@ import {
   NoBlending, OrthographicCamera, PerspectiveCamera, PlaneGeometry, SphereGeometry, PMREMGenerator, Points, Raycaster, Scene, ShaderMaterial, SpotLight,
   SRGBColorSpace, Vector2, Vector3, WebGLRenderTarget, type Camera, type DataTexture, type Object3D, type Texture, type WebGLRenderer
 } from 'three';
-import type { Air, CreateWorkshop, Joint, Module, Point, Workshop } from '../contracts.ts';
-import { balanceOf, itemAt, layout, sameSpot, stagesOf, type Design, type Fin, type Section, type Spot } from '../core/design.ts';
+import type { Air, CreateWorkshop, Joint, Module, Point, Stray, Workshop } from '../contracts.ts';
+import { balanceOf, itemAt, layout, lengthOf, sameSpot, stagesOf, type Design, type Fin, type Section, type Spot } from '../core/design.ts';
 import { isArm, rackLength, stackOf } from '../core/racks.ts';
 import { angleOf, finPart, isFin, partById, PARTS, sectionOf, ringOf, sectionPart, trimKey, type FinId, type Part, type PartId, type SectionId, type Shelf, type Trim } from '../core/parts.ts';
 import { dragForce, modelOf, newSwing, stepSwing, tornOff, type Model } from '../core/tunnel.ts';
@@ -18,6 +18,7 @@ import { createTunnel, newOutline, type Tunnel } from './tunnel.ts';
 import { acquireSkin, Builder, createCaps, createModule, createPart, neighbor, RACK_AXIS, RADIUS, skirtOf, tone, type Tone } from './missiles.ts';
 
 const PI = Math.PI;
+const DEG = PI / 180;
 /** halber Blickwinkel über die Breite des freien Bereichs */
 const TAN_WIDE = 0.31;
 /** mindestens so viel Blickwinkel in der Höhe, sonst stünde die Kamera im Breitbild zu weit weg */
@@ -25,6 +26,8 @@ const TAN_HIGH = 0.235;
 /** Kamera schaut leicht nach unten */
 const LOOK_DOWN = 0.115;
 const MARGIN = 1.045;
+/** so weit bleiben lose Teile von der Raketenachse und vom Bildrand weg */
+const ROOM = 0.7;
 const MAX_PITCH = (50 * PI) / 180;
 /** Raketenachse über dem Kippgelenk */
 const SADDLE = 0.47;
@@ -776,6 +779,8 @@ void main() {
 /** Äusserste Punkte eines Teils, für die der Bildausschnitt gerechnet wird (Raum des Teils, einmal je Teil) */
 type Item = { readonly id: PartId } & Trim;
 const long = (item: Item): number => sectionOf(item as Item & { id: SectionId }).length;
+/** Länge eines Stücks; ein Kranz zählt wie ein kurzes Teil */
+const longOf = (what: Stray['what']): number => (Array.isArray(what) ? lengthOf(what as Design) : 0.5);
 const outlines = new Map<string, Float32Array>();
 function outline(item: Item, group: Object3D): Float32Array {
   const { id } = item;
@@ -831,8 +836,13 @@ interface View {
   /** Anpassungen, mit denen das Modell gebaut ist */
   look: string;
   module: Module;
-  /** Teil im Bauplan, null = hängt lose am Zeiger */
+  /** Teil im Bauplan, null = hängt am Zeiger oder schwebt lose daneben */
   spot: Spot | null;
+  /** schwebt lose: Teil n von diesem Stück */
+  lie: Stray | null;
+  n: number;
+  /** gekippt um die Querachse, im Bogenmass; geht an der Rakete auf 0 */
+  lean: number;
   at: Vector3;
   goal: Vector3;
   speed: Vector3;
@@ -858,9 +868,23 @@ interface Place {
   angle?: number;
   copy?: number;
   open?: boolean;
+  lie?: Stray;
+  n?: number;
 }
 const isOpen = (list: readonly Section[], i: number): boolean =>
-  !sectionPart(list[i]!.id).space && ((i === 0 && sectionPart(list[i]!.id).kind !== 'nose') || (i === list.length - 1 && sectionPart(list[i]!.id).kind !== 'engine'));
+  !sectionPart(list[i]!.id).space && ((i === 0 && sectionPart(list[i]!.id).kind !== 'nose') || (i === list.length - 1 && (sectionPart(list[i]!.id).kind !== 'engine' || !!list[i]!.flip)));
+/** Stück, das nicht an der Rakete ist, um seine Mitte */
+function apiece(what: readonly Section[] | Item): Place[] {
+  const out: Place[] = [];
+  if (Array.isArray(what)) {
+    const design = what as Design;
+    const part = layout(design);
+    const mid = part.length / 2;
+    design.forEach((s, i) => out.push({ item: s, spot: null, z: part.starts[i]! - mid, behind: neighbor(design, i), open: isOpen(design, i) }));
+    for (const f of part.fins) out.push({ item: f.item, spot: null, z: f.z - mid }, ...besides(f.item, null, f.z - mid));
+  } else out.push({ item: what as Item, spot: null, z: 0 }, ...besides(what as Fin, null, 0));
+  return out;
+}
 /** Teile an einem Seitenträger bei z, einmal je Kopie */
 function besides(arm: Fin, spot: Spot | null, z: number): Place[] {
   const stack = stackOf(arm);
@@ -1017,7 +1041,9 @@ void main() {
   let origin = 0;
   let length = 4;
   const loose = new Vector3();
-  let looseMid = 0;
+  /** Teil am Zeiger: so weit gekippt, im Bogenmass */
+  let tilted = 0;
+  let strays: readonly Stray[] = [];
   const balance = { weight: 0, air: 0 };
   const smooth = { weight: 0, air: 0 };
   let hull: Float32Array = new Float32Array(0);
@@ -1060,6 +1086,7 @@ void main() {
   const ray = new Raycaster();
   const v = new Vector3();
   const w = new Vector3();
+  const w1 = new Vector3();
 
   /** kleinster Abstand, bei dem die Rakete in jeder Lage im freien Bereich bleibt */
   function fit(): number {
@@ -1086,6 +1113,8 @@ void main() {
     }
     // einzelne Teile nicht riesig zeigen, sonst fehlt der Platz zum Ziehen
     // im Kanal braucht es vorn und hinten Platz für den Wind
+    // lose Teile bleiben von der Seite im Bild
+    if (!stand.on && wind === null && !apart) for (const { what, at } of strays) d = Math.max(d, (Math.abs(at[2]) + longOf(what) / 2) / tanH, (Math.abs(at[1]) + ROOM) / tanV);
     return Math.max(d, 1.6 * Math.hypot(1, 1 / tanH)) * (stand.on ? 1.34 : wind === null ? MARGIN : 1.24);
   }
 
@@ -1149,11 +1178,20 @@ void main() {
   function arrange(places: Place[], first: boolean): void {
     const kept = new Map<Place, View>();
     const used = new Set<View>();
+    const keep = (place: Place, test: (x: View) => boolean) => {
+      const view = !kept.has(place) && views.find((x) => x.item.id === place.item.id && x.copy === (place.copy ?? -1) && !used.has(x) && test(x));
+      if (!view) return;
+      kept.set(place, view);
+      used.add(view);
+    };
+    // lose Teile bleiben, wo sie sind; was eben noch in der Hand war, ist beim Loslassen das gleiche Stück
+    for (const p of places) if (p.lie) keep(p, (x) => x.lie === p.lie && x.n === p.n);
+    for (const p of places) if (!p.spot) keep(p, (x) => !x.spot && x.n === p.n && (!x.lie || !strays.includes(x.lie)));
     for (const id of new Set(places.map((p) => p.item.id))) {
       // erst jede Kopie eines Seitenstapels für sich, dann alles, was übrig ist
       const lanes = [...new Set(places.filter((p) => p.item.id === id).map((p) => p.copy ?? -1))];
       for (const lane of [...lanes, null]) {
-        const spots = places.filter((p) => p.item.id === id && !kept.has(p) && (lane === null || (p.copy ?? -1) === lane)).map((place) => ({ place, z: place.spot ? place.z : loose.z + place.z })).sort((a, b) => a.z - b.z);
+        const spots = places.filter((p) => p.item.id === id && !kept.has(p) && (lane === null || (p.copy ?? -1) === lane)).map((place) => ({ place, z: place.spot ? place.z : (place.lie?.at[2] ?? loose.z) + place.z })).sort((a, b) => a.z - b.z);
         const have = views.filter((x) => x.item.id === id && !used.has(x) && (lane === null || x.copy === lane)).map((view) => ({ view, z: view.spot ? view.goal.z : view.at.z })).sort((a, b) => a.z - b.z);
         for (const [i, k] of pairUp(have.map((x) => x.z), spots.map((x) => x.z))) {
           kept.set(spots[k]!.place, have[i]!.view);
@@ -1172,6 +1210,13 @@ void main() {
       const { kind: role } = partById(item.id)!;
       const behind = (role === 'split' && skirtOf(place.behind)) || (place.behind && { engine: 'mount', nose: 'bus' }[role as string] === partById(place.behind)!.kind) ? place.behind : undefined;
       const look = `${trimKey(item)}${behind ?? ''}/${item.decal ?? 0}.${item.serial ?? 0}`;
+      if (view && !!view.item.flip !== !!item.flip && !isFin(item.id)) {
+        // umgekehrt: Es dreht sich um seine Mitte weiter, statt zu springen
+        const half = long(item) / 2;
+        const mid = v.set(0, -Math.sin(view.lean) * half, Math.cos(view.lean) * half).add(view.at);
+        view.lean += view.lean > 0 ? -PI : PI;
+        view.at.set(mid.x, mid.y + Math.sin(view.lean) * half, mid.z - Math.cos(view.lean) * half);
+      }
       if (view && view.look !== look) {
         // angepasst: neues Modell am gleichen Ort
         view.caps?.dispose();
@@ -1183,7 +1228,7 @@ void main() {
       }
       if (!view) {
         const module = createModule(item.id, item, behind);
-        view = { item, look, module, spot: place.spot, at: new Vector3(x, y, place.z), goal: new Vector3(), speed: new Vector3(), spread: 0, roll, copy: -1, open: false };
+        view = { item, look, module, spot: place.spot, lie: null, n: 0, lean: 0, at: new Vector3(x, y, place.z), goal: new Vector3(), speed: new Vector3(), spread: 0, roll, copy: -1, open: false };
         if (!first && place.spot) {
           const kind = isFin(item.id) ? 'fin' : sectionPart(item.id).kind;
           if (angle !== undefined) view.at.set(x * 2, y * 2, place.z);
@@ -1191,11 +1236,17 @@ void main() {
           else if (kind === 'nose') view.at.z -= 0.5;
           else if (kind === 'engine') view.at.z += 0.5;
           else view.at.y += 0.55;
-        } else if (!place.spot) view.at.set(loose.x + x, loose.y + y, loose.z + place.z);
+        } else if (!place.spot) {
+          view.at.set(x, y, place.z);
+          view.lean = place.lie ? place.lie.tilt * DEG : tilted;
+          afloat(place.lie ?? null, view.at);
+        }
         cradle.add(module.group);
       }
       view.item = item;
       view.spot = place.spot;
+      view.lie = place.lie ?? null;
+      view.n = place.n ?? 0;
       // bei losen Teilen nur die Lage innerhalb der Gruppe
       view.goal.set(x, y, place.z);
       view.roll = roll;
@@ -1291,6 +1342,13 @@ void main() {
     }
   }
 
+  /** von der Lage im Stück zur Lage im Raum der Rakete; lie null = am Zeiger */
+  function afloat(lie: Stray | null, out: Vector3): void {
+    const a = lie ? lie.tilt * DEG : tilted;
+    out.set(out.x, out.y * Math.cos(a) - out.z * Math.sin(a), out.y * Math.sin(a) + out.z * Math.cos(a));
+    if (lie) out.add(w1.set(...lie.at));
+    else out.add(loose);
+  }
   /** Teile federn an ihren Platz */
   function slide(dt: number): void {
     const steps = Math.max(1, Math.ceil(dt / 0.012));
@@ -1306,11 +1364,15 @@ void main() {
         view.module.group.rotation.set(gone.for * (2.2 + (view.spot.section % 3) * 0.7), 0, view.roll);
         continue;
       }
-      if (stand.on && stand.place(view)) continue;
-      if (view.module.group.rotation.x || view.module.group.rotation.y) view.module.group.rotation.set(0, 0, view.roll);
+      if (stand.on && view.spot && stand.place(view)) continue;
+      if (view.lie) view.module.group.visible = !apart && wind === null && !stand.on;
+      const lean = view.spot ? 0 : view.lie ? view.lie.tilt * DEG : tilted;
+      view.lean += (lean - view.lean) * (1 - Math.exp(-dt / 0.06));
+      if (Math.abs(lean - view.lean) < 1e-4) view.lean = lean;
+      view.module.group.rotation.set(view.lean, 0, view.roll);
       w.copy(view.goal);
       aside(view, w);
-      if (free) w.add(loose);
+      if (free) afloat(view.lie, w);
       const k = free ? 900 : 460;
       const c = 2 * Math.sqrt(k) * (free ? 1 : 0.72);
       for (let i = 0; i < steps && dt > 0; i++) {
@@ -1319,7 +1381,6 @@ void main() {
       }
       view.spread *= Math.exp(-dt / 0.07);
       view.module.group.position.copy(view.at);
-      view.module.group.rotation.z = view.roll;
       view.module.group.scale.set(1 + view.spread, 1 + view.spread, 1);
       // Klappflügel gehen beim Anstecken auf
       view.module.unfold(1 - Math.min(1, view.spread / 0.5));
@@ -1378,7 +1439,7 @@ void main() {
   const workshop: Workshop = {
     scene,
     camera,
-    show(design, chosen = null, free = null) {
+    show(design, chosen = null, free = null, others = []) {
       const first = views.length === 0 && shown.length === 0;
       const plan = layout(design);
       if (stand.on && design !== shown) stand.stop(views);
@@ -1391,12 +1452,9 @@ void main() {
         places.push({ item: f.item, spot: f.spot, z: origin + f.z });
         if (isArm(f.item)) places.push(...besides(f.item, f.spot, origin + f.z));
       }
-      if (Array.isArray(free)) {
-        const part = layout(free as Design);
-        looseMid = part.length / 2;
-        (free as Design).forEach((s, i) => places.push({ item: s, spot: null, z: part.starts[i]! - looseMid, behind: neighbor(free as Design, i), open: isOpen(free as Design, i) }));
-        for (const f of part.fins) places.push({ item: f.item, spot: null, z: f.z - looseMid }, ...besides(f.item, null, f.z - looseMid));
-      } else if (free) places.push({ item: free as Item, spot: null, z: 0 }, ...besides(free as Fin, null, 0));
+      strays = others;
+      if (free) places.push(...apiece(free).map((p, n) => ({ ...p, n })));
+      for (const lie of strays) places.push(...apiece(lie.what).map((p, n) => ({ ...p, n, lie })));
       arrange(places, first);
       settle();
       if (focus !== null && focus >= stagesOf(design).length) focus = null;
@@ -1413,13 +1471,24 @@ void main() {
       }
       pose();
     },
-    pull(x, y) {
+    pull(x, y, tilt = 0) {
+      tilted = tilt * DEG;
       // Ebene durch die Rakete, quer zum Blick
       aim(x, y);
       const { origin: from, direction: to } = ray.ray;
       camera.getWorldDirection(v);
       const t = w.copy(target).sub(from).dot(v) / to.dot(v);
       cradle.worldToLocal(loose.copy(from).addScaledVector(to, t));
+    },
+    spare(size) {
+      const [half, top] = [size / 2, Math.max(0.8, (goal * tanV) / MARGIN - ROOM)];
+      const wide = Math.max(half, (goal * tanH) / MARGIN - half);
+      const z = clamp(loose.z, -wide, wide);
+      // nicht im Rumpf und nicht im Gestell darunter
+      const over = z + half > origin - 0.1 && z - half < origin + length + 0.1;
+      const y = clamp(over && Math.abs(loose.y) < ROOM ? (loose.y < 0 ? -ROOM : ROOM) : loose.y, -Math.min(top, REST_HEIGHT - 0.3), top);
+      const post = y < 0 && Math.abs(z) < half + 0.3;
+      return [post ? Math.sign(cradle.worldToLocal(w.copy(camera.position)).x) * 0.5 : 0, y, z].map((q) => Math.round(q * 100) / 100) as [number, number, number];
     },
     hold(next, extra = 0, angles = []) {
       turn.goal = next ? spread(angles) : 0;
@@ -1456,14 +1525,19 @@ void main() {
       const off = Math.abs((x - a.x) * dy - (y - a.y) * dx) / size;
       let spot: Spot | null = null;
       aim(x, y);
-      const hit = ray.intersectObjects(views.filter((q) => q.spot).map((q) => q.module.group), true).find((q) => q.object.name !== 'flame');
-      if (hit) spot = views.find((q) => q.spot && (q.module.group === hit.object.parent || q.module.group === hit.object.parent?.parent))?.spot ?? null;
+      const near = views.filter((q) => (q.spot || q.lie) && q.module.group.visible);
+      const hit = ray.intersectObjects(near.map((q) => q.module.group), true).find((q) => q.object.name !== 'flame');
+      let over: Object3D | null = hit?.object ?? null;
+      while (over && !near.some((q) => q.module.group === over)) over = over.parent;
+      const under = over && near.find((q) => q.module.group === over);
+      if (under) spot = under.spot;
+      if (under && under.lie) return { z, off, spot: null, stray: strays.indexOf(under.lie) };
       // knapp daneben zählt auch, die Rakete ist am Handy dünn
       if (!spot && !still && off < 20 && z >= 0 && z <= long) {
         const { starts } = layout(shown);
         spot = { section: starts.findLastIndex((q) => q <= z) };
       }
-      return { z, off, spot };
+      return { z, off, spot, stray: -1 };
     },
     explode(on) {
       if (on) {

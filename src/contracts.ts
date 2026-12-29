@@ -186,6 +186,14 @@ export interface Touch {
   off: number;
   /** Teil unter dem Zeiger */
   spot: Spot | null;
+  /** loses Teil unter dem Zeiger: Nummer in der Liste, die show() bekommen hat; sonst -1 */
+  stray: number;
+}
+/** Teil, das lose bei der Rakete schwebt: at = seine Mitte im Raum der Rakete in Metern, tilt = gekippt, in Grad */
+export interface Stray {
+  readonly what: readonly Section[] | Loose;
+  readonly at: readonly [number, number, number];
+  readonly tilt: number;
 }
 /** src/models/workshop.ts → createWorkshop(renderer) */
 /** Naht zum Anstecken, in Metern ab der Spitze; angle = am Seitenstapel in dieser Richtung */
@@ -208,15 +216,17 @@ export interface Workshop {
   camera: PerspectiveCamera;
   /**
    * Rakete zeigen; bekannte Teile rutschen an ihren neuen Platz, neue fliegen ein.
-   * mark = hervorgehobenes Teil, loose = Teil, das frei am Zeiger hängt
+   * mark = hervorgehobenes Teil, loose = Teil, das frei am Zeiger hängt, strays = Teile, die lose daneben schweben
    */
-  show(design: Design, mark?: Spot | null, loose?: readonly Section[] | Loose | null): void;
+  show(design: Design, mark?: Spot | null, loose?: readonly Section[] | Loose | null, strays?: readonly Stray[]): void;
   /** Stufe hervorheben (0 = vorderste); Schwerpunkt und Druckpunkt gelten dann für ihren Flug. null = ganze Rakete */
   focus(stage: number | null): void;
   /** Näher heran (factor < 1) oder weiter weg, an der Stelle unter dem Zeiger */
   zoom(factor: number, x: number, y: number): void;
-  /** Zeiger (CSS-Pixel), an dem das lose Teil hängt */
-  pull(x: number, y: number): void;
+  /** Zeiger (CSS-Pixel), an dem das lose Teil hängt; tilt = so weit ist es gekippt, in Grad */
+  pull(x: number, y: number, tilt?: number): void;
+  /** Hier kann ein Teil dieser Länge liegen bleiben, das jetzt am Zeiger hängt: im Bild und neben der Rakete */
+  spare(length: number): [number, number, number];
   /** Umstecken: Seitenansicht, base (Rakete ohne das Teil) bleibt stehen. extra = Platz für das Teil in Metern, angles = Seitenstapel, die man sehen soll; null = fertig */
   hold(base: Design | null, extra?: number, angles?: readonly number[]): void;
   /** freie Nähte zeigen, in Metern ab der Spitze der gezeigten Rakete; on = Nummer der Naht, an der das Teil gerade sitzt */

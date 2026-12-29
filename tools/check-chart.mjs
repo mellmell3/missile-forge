@@ -190,7 +190,7 @@ const PARTS = {
     await p.evaluate("game.go('cruiser')");
     await flying(p);
     await p.evaluate('game.run(() => true, 1); game.draw(1, 0.016)');
-    const look = () => p.evaluate("({ snow: game.battle.stage.env.weather.flakes ?? 0, tint: !!game.battle.stage.env.weather.tint, land: !!game.battle.scene.getObjectByName('scenery') })");
+    const look = () => p.evaluate("({ snow: game.battle.stage.env.weather.flakes ?? 0, tint: game.battle.stage.env.weather.tint?.[0] === 0.8, land: !!game.battle.scene.getObjectByName('scenery') })");
     assert.deepEqual(await look(), { snow: 0.55, tint: true, land: true });
     await p.keyboard.press('Escape');
     await p.waitForFunction("game.battle.phase === 'idle'");

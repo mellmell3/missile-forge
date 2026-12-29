@@ -41,25 +41,29 @@ async function mouse() {
   await drag(await middle(p, '[data-part=charge-2]'), { x: axis.x - 40, y: axis.y + 6 }, 'm1-einrasten');
   assert.match(await stack(p), /charge-2/);
   assert.equal((await stack(p)).split(' ').length, 6);
-  // weg von der Rakete loslassen: nichts passiert
+  // weg von der Rakete loslassen: Es schwebt dort, die Rakete bleibt gleich
   await drag(await middle(p, '[data-part=body-1]'), { x: axis.x, y: 130 }, 'm2-lose');
   assert.equal((await stack(p)).split(' ').length, 6);
-  // rückgängig
+  assert.equal(await p.evaluate(() => game.panel.builder.strays.length), 1);
+  // rückgängig: erst das lose Teil, dann das angesteckte
+  await p.click('[aria-label="Undo"]');
+  assert.equal(await p.evaluate(() => game.panel.builder.strays.length), 0);
   await p.click('[aria-label="Undo"]');
   assert.equal(await stack(p), 'nose-1 body-1 body-1 body-1 engine-1');
-  // Teil aus der Rakete ziehen und wegwerfen
+  // Teil aus der Rakete ziehen, dann das lose wegräumen
   await p.waitForTimeout(500);
   const mid = await point(p, '.weight');
   await drag(mid, { x: mid.x, y: mid.y + 260 }, 'm3-abnehmen');
   assert.equal(await stack(p), 'nose-1 body-1 body-1 engine-1');
+  await p.click('.spares:visible');
+  assert.equal(await p.evaluate(() => game.panel.builder.strays.length), 0);
   // ein Klick: Das Teil klebt am Zeiger, die Nähte leuchten, Esc legt es zurück
   const glue = await middle(p, '[data-part=charge-1]');
   await p.mouse.click(glue.x, glue.y); await p.mouse.move(mid.x, 130, { steps: 5 }); await p.waitForTimeout(150);
   assert.equal(await p.evaluate(() => game.panel.builder.sticky), true);
-  await p.mouse.click(mid.x, 130);
-  assert.match(await p.textContent('.toast'), /joint/);
   await p.keyboard.press('Escape');
   assert.equal(await p.evaluate(() => game.panel.builder.holding), false);
+  assert.equal(await p.evaluate(() => game.panel.builder.strays.length), 0);
   assert.equal(await stack(p), 'nose-1 body-1 body-1 engine-1');
   // ein zweiter Klick auf die Rakete steckt es an
   await p.mouse.click(glue.x, glue.y); await p.mouse.move(mid.x, mid.y, { steps: 10 }); await p.waitForTimeout(350); await p.mouse.click(mid.x, mid.y); await p.waitForTimeout(300);
@@ -104,6 +108,79 @@ async function mouse() {
   await p.screenshot({ path: '.shots/bau/m6.png' });
   await close();
   return 'Maus: ziehen, abnehmen, antippen, verschieben, rückgängig, unfertig';
+}
+
+/** Teile drehen, kippen, umkehren und lose liegen lassen */
+async function loses() {
+  const { p, close } = await open({ viewport: { width: 1440, height: 900 } }, old);
+  const lay = () => p.evaluate(() => game.panel.builder.strays.map(({ what, at, tilt }) => ({ what: what[0] ?? what, at, tilt })));
+  const press = async (...keys) => { for (const k of keys) await p.keyboard.press(k); await p.waitForTimeout(60); };
+  const wait = () => p.waitForTimeout(450);
+  await tab(p, 'Airframe');
+  const mid = await point(p, '.weight');
+  // Klick auf die Karte, Klick daneben: Das Teil bleibt schweben, gekippt wie in der Hand
+  const card = await middle(p, '[data-part=body-1]');
+  await p.mouse.click(card.x, card.y); await p.mouse.move(mid.x - 120, 190, { steps: 6 }); await wait();
+  assert.ok(await p.isVisible('.inhand:visible'));
+  await press('w', 'w', 'e'); await p.waitForTimeout(300);
+  await p.screenshot({ path: '.shots/bau/l1-hand.png' });
+  await p.mouse.click(mid.x - 120, 190); await wait();
+  let [a] = await lay();
+  assert.equal(a.what.id, 'body-1');
+  assert.equal(a.tilt, 30);
+  assert.equal(a.what.turn, 15);
+  assert.equal(await stack(p), 'nose-1 body-1 body-1 body-1 engine-1');
+  await p.screenshot({ path: '.shots/bau/l2-schwebt.png' });
+  // am losen Teil ziehen: Es sitzt am gleichen Ort unter dem Zeiger
+  const find = () => p.evaluate(() => {
+    for (let y = 90; y < 860; y += 6) for (let x = 330; x < 1090; x += 6) if (game.workshop.touch(x, y).stray === 0) return { x: x + 12, y: y + 8 };
+    return null;
+  });
+  const at = await find();
+  assert.ok(at, 'loses Teil ist nicht im Bild');
+  await p.mouse.move(at.x, at.y); await p.mouse.down(); await p.mouse.move(at.x + 60, at.y + 20, { steps: 5 }); await wait();
+  assert.equal(await p.evaluate(() => game.panel.builder.holding), true);
+  await p.mouse.move(mid.x, mid.y, { steps: 8 }); await wait();
+  await p.mouse.up(); await wait();
+  assert.equal((await lay()).length, 0);
+  assert.equal(await stack(p), 'nose-1 body-1 body-1 body-1 body-1 engine-1');
+  assert.ok((await design(p)).some((s) => s.turn === 15), 'gedreht eingebaut');
+  // gewähltes Teil drehen: Die Flossen darauf drehen mit
+  const host = (await design(p)).findIndex((s) => s.fins.length);
+  await p.evaluate((section) => game.panel.builder.pick({ section }), host);
+  const before = (await design(p))[host];
+  await press('e'); await press('Shift+E');
+  const after = (await design(p))[host];
+  assert.equal(((after.turn ?? 0) - (before.turn ?? 0) + 360) % 360, 20);
+  assert.equal(((after.fins[0].turn ?? 0) - (before.fins[0].turn ?? 0) + 90) % 90, 20);
+  // umkehren: Der Antrieb schiesst in die eigene Rakete
+  await p.evaluate(() => game.panel.builder.pick({ section: 5 }));
+  await press('a');
+  assert.equal((await design(p))[5].flip, 1);
+  await p.evaluate(() => game.panel.builder.pick(null)); await wait();
+  await p.screenshot({ path: '.shots/bau/l3-verkehrt.png' });
+  await p.evaluate(() => game.panel.builder.pick({ section: 0 }));
+  await press('a');
+  assert.match(await p.textContent('.toast:visible'), /one way/);
+  await press('Escape');
+  // in der Hand über die Senkrechte gekippt, ist vorn hinten; Delete wirft es weg
+  await p.mouse.click(card.x, card.y); await p.mouse.move(mid.x + 100, 200, { steps: 6 }); await wait();
+  await press('w', 'w', 'w', 'w', 'w', 'w', 'w'); await wait();
+  await p.mouse.click(mid.x + 100, 200); await wait();
+  [a] = await lay();
+  assert.equal(a.what.flip, 1);
+  assert.equal(a.tilt, -75);
+  const again = await find();
+  await p.mouse.click(again.x, again.y); await wait();
+  assert.equal(await p.evaluate(() => game.panel.builder.sticky), true);
+  await press('Delete');
+  assert.equal((await lay()).length, 0);
+  // auf dem Regal losgelassen ist es weg; die Werkbank wechseln verliert nichts
+  await press('Meta+z');
+  assert.equal((await lay()).length, 1);
+  assert.ok(await p.isEnabled('.workshop:not([hidden]) .go'));
+  await close();
+  return 'lose Teile: schweben, greifen, drehen, kippen, umkehren, wegwerfen';
 }
 
 /** Stufen, Kopien, ganze Enden, Symmetrie, Baupläne, Suche, Bericht, Vergrössern */
@@ -424,7 +501,7 @@ async function views() {
 }
 
 const stop = setTimeout(() => { console.log('Zeit um'); process.exit(1); }, 45000);
-const done = await Promise.allSettled((process.env.TEIL ?? 'maus,stufen,genau,gruppen,test,ansicht').split(',').map((n) => ({ maus: mouse, stufen: staged, genau: exact, gruppen: kits, test: range, ansicht: views })[n]()));
+const done = await Promise.allSettled((process.env.TEIL ?? 'maus,lose,stufen,genau,gruppen,test,ansicht').split(',').map((n) => ({ maus: mouse, lose: loses, stufen: staged, genau: exact, gruppen: kits, test: range, ansicht: views })[n]()));
 clearTimeout(stop);
 for (const d of done) console.log(d.status === 'fulfilled' ? `ok: ${d.value}` : `FEHLER ${d.reason.stack}`);
 console.log(errors.length ? `Seitenfehler:\n${errors.join('\n')}` : 'keine Seitenfehler');

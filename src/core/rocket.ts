@@ -72,13 +72,14 @@ function flankOf(f: Fin, spot: { section: number; fin: number }, core: SectionPa
   const motored = !!push && (own > 0 || line);
   const dry = arm.mass + n * (parts.reduce((m, p) => m + p.mass, 0) + (full - own) + (f.brace ? 260 : 0) + (f.feed ? 140 : 0));
   const behind = first >= 0 ? stack[first + 1] : undefined;
+  const wrong = stack.find((s) => s.flip && kindIs(s, 'engine'));
   const t = motored ? push.thrust! : { sea: 0, vac: 0, isp: 300 };
   const at = Array.from({ length: n }, (_, i) => angleOf(f) + (i / n) * 2 * Math.PI);
   return {
     side: {
       dry, fuel: n * own * thin, sea: n * t.sea, vac: n * t.vac, flow: t.isp * G0, name: arm.name, copies: n, drops: !!arm.drops, motor: motored, spot,
       hold: arm.hold! * (f.brace ? BRACE : 1), ...(f.brace && { braced: true as const }), ...(line && { line: true as const }), ...(push?.solid && { solid: true as const }),
-      ...(behind && { blast: `${nameOf(stack[first]!)} on the side fired straight into ${nameOf(behind)}.` })
+      ...(wrong ? { blast: `${nameOf(wrong)} on the side was mounted upside down.` } : behind && { blast: `${nameOf(stack[first]!)} on the side fired straight into ${nameOf(behind)}.` })
     },
     drag: n * (parts.reduce((m, p) => m + p.drag, 0) + (kindIs(stack[0]!, 'nose') ? 0 : BLUNT_SIDE)),
     turn: n * parts.reduce((m, p) => m + (p.kind === 'gyro' ? p.turn! * 0.0004 : 0), 0),
@@ -163,6 +164,7 @@ export function vehicleOf(d: Design): Vehicle | null {
     const fed = !!thrust && wings.some((w) => w.side.line && w.side.fuel);
     const dead = !push ? 'had no engine' : !fuel && !fed ? 'had no fuel for its engine' : undefined;
     const behind = first >= 0 ? mine[first + 1] : undefined;
+    const wrong = mine.find((s) => s.flip && kindIs(s, 'engine'));
     const all = wings.reduce((n, w) => n + w.side.sea, (side?.sea ?? 0) + (fuel || fed ? thrust!.sea : 0));
     const tilt = (q: { x: number; y: number }, k: number) => (Math.hypot(q.x, q.y) * Math.abs(k) > 1e-6 ? { lean: { x: q.x * k, y: q.y * k } } : {});
     const sides: Side[] = side ? [{ ...side, name: 'booster', copies: 1, drops: true, motor: true, solid: true, ...tilt(pull, LEAN / all) }] : [];
@@ -171,7 +173,7 @@ export function vehicleOf(d: Design): Vehicle | null {
     stages.push({
       ...(thrust && (fuel || fed) ? tank(dry, fuel, thrust) : { dry, fuel: 0, sea: 0, vac: 0, flow: 1 }), ...(sides.length && { sides }),
       ...(push?.solid && { solid: true as const }), ...(dead && { dead }), ...(weak && { weak }),
-      ...(behind && { blast: `${nameOf(mine[first]!)} fired straight into ${nameOf(behind)}.` }),
+      ...(wrong ? { blast: `${nameOf(wrong)} was mounted upside down.` } : behind && { blast: `${nameOf(mine[first]!)} fired straight into ${nameOf(behind)}.` }),
       ...(d[to + 1] && sectionPart(d[to + 1]!.id).hot && { hot: true as const })
     });
   }
@@ -229,6 +231,8 @@ const pullOf = (s: Stage, p: Span, mass: number): number => Math.min(p.push / ma
 const worst = (sides: readonly Side[]): Side => sides.reduce((a, b) => (Math.hypot(b.lean?.x ?? 0, b.lean?.y ?? 0) > Math.hypot(a.lean?.x ?? 0, a.lean?.y ?? 0) ? b : a));
 /** ohne diesen Schub hebt sie nicht ab */
 export const LIFTOFF = 1.05;
+/** Bericht von nachher als Warnung vorher */
+const soon = (text: string): string => text.replace('fired', 'fires').replace('was mounted', 'is mounted').replace(/\.$/, '');
 /** Rat des Startleiters: stop = daran scheitert sie, geflogen werden darf sie trotzdem */
 export function rocketReport(d: Design, site: Site = CAPE): Issue[] {
   const out: Issue[] = [];
@@ -248,10 +252,10 @@ export function rocketReport(d: Design, site: Site = CAPE): Issue[] {
     // die unterste Stufe darf auch nur aus Boostern bestehen
     const alone = !s.sides?.some((x) => x.motor && x.fuel);
     if (s.dead && alone) at(i, s.dead.includes('no engine') ? 'No engine' : 'No fuel for the engine');
-    if (s.blast) out.push({ level: 'stop', stage: i, text: `${many ? `Stage ${stages.length - i}: ` : ''}${s.blast.replace('fired', 'fires').replace(/\.$/, '')}` });
+    if (s.blast) out.push({ level: 'stop', stage: i, text: `${many ? `Stage ${stages.length - i}: ` : ''}${soon(s.blast)}` });
     for (const x of s.sides ?? []) {
       const put = (text: string, level: Issue['level'] = 'warn') => out.push({ level, stage: i, ...(x.spot && { spot: x.spot }), text });
-      if (x.blast && x.motor) put(x.blast.replace('fired', 'fires').replace(/\.$/, ''), 'stop');
+      if (x.blast && x.motor) put(soon(x.blast), 'stop');
       if (!x.spot) continue;
       const fin = d[x.spot.section]!.fins[x.spot.fin]!;
       if (stackOf(fin).some((q) => kindIs(q, 'engine')) && !x.motor) put('Side engine has no fuel');
