@@ -137,6 +137,16 @@ button:disabled { cursor: default; }
   width: min(360px, calc(100vw - 28px)); gap: 12px; padding: 18px 18px 18px; border-radius: 8px; background: rgb(12 16 19 / 0.86);
   -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); pointer-events: auto; justify-items: stretch;
 }
+.sheet.racked { gap: 10px; justify-items: center; pointer-events: auto; }
+.rack { display: flex; gap: 6px; }
+.rack button {
+  display: grid; gap: 3px; min-width: 96px; max-width: 150px; padding: 8px 11px 9px; text-align: left; border: 1px solid rgb(200 214 210 / 0.22); border-radius: 4px;
+  background: rgb(12 16 19 / 0.72); color: var(--dim); font: inherit; cursor: pointer;
+}
+.rack strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 18px/1 var(--label); color: var(--text); }
+.rack small { font-size: 12px; white-space: nowrap; }
+.rack button:hover { border-color: rgb(200 214 210 / 0.5); }
+.rack [aria-pressed='true'] { border-color: var(--brass); background: rgb(30 34 32 / 0.86); }
 .sheet.mapped { width: min(330px, calc(100vw - 28px)); gap: 10px; padding: 12px; border-radius: 6px; background: rgb(12 16 19 / 0.82); pointer-events: auto; }
 /* Trefferkarte: Seitenansicht auf Millimeterpapier */
 .hits { margin: 0; }

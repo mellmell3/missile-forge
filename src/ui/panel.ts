@@ -2,9 +2,10 @@
 import type { Workshop } from '../contracts.ts';
 import { cleanName, design as planOf, kitName, lacking, wareName, NAME_MAX, ROCKETS, silhouette, STOCK } from '../core/blueprint.ts';
 import { balanceOf, itemAt, legsOf, lengthOf, missing, partsIn, report, stagesOf, statsOf, STARTER, type Design, type Leg } from '../core/design.ts';
-import { punch } from '../core/damage.ts';
+import { ARMOR, punch } from '../core/damage.ts';
 import { hitsFor } from '../core/mission.ts';
 import {
+  EFFECT_NAMES,
   aimsOf, COLORS, DECALS, DROPS, finOf, FUZES, hasDecal, hasMetal, isFin, LORE, METALS, partById, PARTS, partsOf, ringOf, RINGS, sectionOf, sectionPart, SHELF_NAMES, SHELVES, SPACE_NAMES, spanOf, STAT_KEYS, STAT_MAX,
   STAT_NAMES, STAT_UNITS, WRAPS, type FinId, type Metal, type PartId, type SectionId, type Shelf, type Trim
 } from '../core/parts.ts';
@@ -253,6 +254,7 @@ export function createPanel(hooks: Hooks): Panel {
     }
     if (isFin(id)) return part.kind === 'fin' ? 'steers' : part.kind === 'boost' ? `+${knots((part as { power?: number }).power!)} kn` : part.kind === 'pod' ? `${range((part as { range?: number }).range!)} yd` : 'lifts';
     const p = sectionPart(id);
+    if (p.effect) return EFFECT_NAMES[p.effect].toLowerCase();
     if (p.range) return `${range(p.range)} yd`;
     if (p.kind === 'split') return 'separates';
     if (p.seek) return `${range(p.lock!)} yd`;
@@ -300,6 +302,7 @@ export function createPanel(hooks: Hooks): Panel {
     }
     const p = sectionOf(item as Piece & { id: SectionId });
     out.push(['Weight', `${coins(pounds(p.mass + (p.fuel ?? 0)))} lb`], ['Length', `${feet(p.length).toFixed(1)} ft`]);
+    if (p.effect) out.push(['Effect', EFFECT_NAMES[p.effect]]);
     if (p.damage) out.push(['Damage', String(p.damage)]);
     if (p.range) out.push(['Range', `${range(p.range)} yd`]);
     if (p.power) out.push(['Speed', `${knots(p.power)} kn`]);
@@ -753,7 +756,7 @@ export function createPanel(hooks: Hooks): Panel {
         ships[ship.id] ? h('img', { src: ships[ship.id], alt: '' }) : h('span.blank'),
         h('strong', null, ship.name),
         open
-          ? h('small', null, h('span', { class: enough ? '' : 'far' }, !Number.isFinite(hits) ? 'No warhead' : enough ? `${hits} hit${hits > 1 ? 's' : ''} to sink` : `${hits} hits, only ${ship.missiles} missiles`),
+          ? h('small', null, ARMOR[ship.id] ? h('span', { title: 'Pierce the belt or dive at the deck' }, 'Armored · ') : null, h('span', { class: enough ? '' : 'far' }, !Number.isFinite(hits) ? 'No explosives' : enough ? `${hits} hit${hits > 1 ? 's' : ''} to sink` : `${hits} hits, only ${ship.missiles} missiles`),
             ' · ', h('span', { class: far < ship.distance ? 'far' : '' }, `${range(ship.distance)} yd`))
           : h('small', null, icons.lock(), `First: ${SHIPS[target - 1]!.name}`),
         h('span.pips', null, ...SHIPS.map((s, i) => h('i', { 'data-now': i === target ? '' : undefined, 'data-done': save.sunk[s.id] ? '' : undefined })))),

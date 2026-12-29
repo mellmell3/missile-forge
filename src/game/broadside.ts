@@ -46,7 +46,7 @@ export function createBroadside(fx: Fx, heard: (what: 'big' | 'splash', at: Vect
           heard('big', from);
         },
         splash(c) {
-          fx.splash(at.set(c.x, 0, c.z), WALL.height * 0.72);
+          fx.splash(at.set(c.x, 0, c.z), WALL.height * 0.85);
           heard('splash', at);
         },
         hit: hurt
@@ -59,7 +59,7 @@ export function createBroadside(fx: Fx, heard: (what: 'big' | 'splash', at: Vect
     ahead(pos, vel) {
       return !!state?.out.some((c) => {
         const [dx, dz] = [c.x - pos.x, c.z - pos.z];
-        return c.age < 0.9 && dx * vel.x + dz * vel.z > 0 && Math.hypot(dx, dz) < 420 && pos.y < WALL.height + 6;
+        return c.age < 1.4 && dx * vel.x + dz * vel.z > 0 && Math.hypot(dx, dz) < 560 && pos.y < WALL.height + 6;
       });
     }
   };

@@ -17,7 +17,9 @@ export const WALL = {
   /** höher als das lohnt es sich nicht */
   top: 55,
   /** Sekunden, bis die Granaten einschlagen; so lange steht die Säule */
-  flight: 1.75, stay: 2.3, rise: 0.4,
+  flight: 1.75, stay: 2.6, rise: 0.45,
+  /** so viel früher als die Rakete stehen die Säulen: man sieht sie kommen */
+  ahead: 1.05,
   height: 48, radius: 7, gap: 18, damage: 24
 };
 export interface Column { x: number; z: number; /** < 0 = Granate noch unterwegs */ age: number; hit: boolean }
@@ -53,7 +55,7 @@ export function stepBarrage(b: Barrage, id: ShipId, ship: ShipPose, target: { po
       const wall: Column[] = [];
       // die ganze Salve liegt mal links, mal rechts
       const miss = (rnd() - 0.5) * 30;
-      const time = WALL.flight + WALL.rise;
+      const time = WALL.flight + WALL.ahead;
       const speed = Math.hypot(target.vel.x, target.vel.z) || 1;
       // quer zur Flugbahn nebeneinander
       const [nx, nz] = [-target.vel.z / speed, target.vel.x / speed];

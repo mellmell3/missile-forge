@@ -1,10 +1,11 @@
 import './ui/style.css';
 import './ui/workshop.css';
 import './ui/launch.css';
-import { missing, type Design } from './core/design.ts';
+import { lacking } from './core/blueprint.ts';
+import { missing, statsOf, type Design } from './core/design.ts';
 import { jetFor, jetNeeded, tooMuch } from './core/jets.ts';
 import type { Tape } from './core/recorder.ts';
-import { partById, type PartId } from './core/parts.ts';
+import { EFFECT_NAMES, partById, type PartId } from './core/parts.ts';
 import { gearOf, jetsOf, knows, newFirsts, sortieScience, techOf, type First } from './core/research.ts';
 import { isPlane } from './core/planes.ts';
 import { rocketMissing } from './core/rocket.ts';
@@ -34,7 +35,7 @@ import type { Desk } from './ui/builder.ts';
 import { coins, h, typing } from './ui/dom.ts';
 import { dressOf, hullOf } from './core/dress.ts';
 import { createLookout } from './game/lookout.ts';
-import { createHud } from './ui/hud.ts';
+import { createHud, type Shot } from './ui/hud.ts';
 import { createLaunchHud } from './ui/launch.ts';
 import { moodAt, type Mood } from './world/moods.ts';
 import { createPanel, type Bench } from './ui/panel.ts';
@@ -325,6 +326,7 @@ async function startMission(def: ShipDef): Promise<void> {
   enterBattle();
   contact = null;
   lookout.clear();
+  flying = save.design;
   battle.begin(def, save.design, carrier(), undefined, moodOf(def.id));
   hud.begin(battle.mission!, hint());
 }
@@ -502,6 +504,22 @@ function finish(): void {
   hud.result(mission, { science: gain, firsts: marks, news }, { label: 'Fly again', go: () => void startMission(mission.ship) }, toWorkshop);
 }
 
+/** Regal am Flugzeug: was der Jet tragen kann und bezahlt ist, die Rakete dieses Einsatzes zuerst */
+const RACK = 5;
+let flying: Design = [];
+const rack = (): Shot[] => {
+  const text = JSON.stringify(flying);
+  const list = [{ name: save.craft || 'Missile', design: save.design }, ...save.crafts].filter((c, i, all) =>
+    !missing(c.design) && !tooMuch(carrier(), c.design) && !lacking(c.design, save).length && all.findIndex((o) => JSON.stringify(o.design) === JSON.stringify(c.design)) === i);
+  // die eben geflogene fehlt nie, auch wenn mehr gespeichert sind, als Platz haben
+  const now = list.findIndex((c) => JSON.stringify(c.design) === text);
+  if (now >= RACK) list.splice(1, 0, ...list.splice(now, 1));
+  return list.slice(0, RACK).map(({ name, design }) => {
+    const { effect, damage } = statsOf(design);
+    return { name, design, now: JSON.stringify(design) === text, note: effect && effect !== 'pierce' ? EFFECT_NAMES[effect] : `${effect ? 'Piercing' : 'Blast'} ${damage}` };
+  });
+};
+
 battle.onImpact = (outcome, damage, zone, guard) => {
   const mission = battle.mission!;
   // sinkt das Schiff am Wassereinbruch, kommt die Meldung ein zweites Mal
@@ -523,8 +541,9 @@ battle.onImpact = (outcome, damage, zone, guard) => {
   if (isOver(mission)) {
     book(mission);
     later(outcome === 'sunk' ? 3800 : 2200, finish);
-  } else later(1100, () => hud.offerNext(mission.left, () => {
-    battle.shoot();
+  } else later(1100, () => hud.offerNext(mission.left, rack(), (shot) => {
+    if (shot) flying = shot.design;
+    battle.shoot(shot?.design);
     hud.begin(mission, '');
   }));
 };
@@ -562,6 +581,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (screen !== 'battle' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.code === 'KeyC') battle.toggleCamera();
+  if (/^Digit[1-9]$/.test(e.code)) hud.root.querySelectorAll<HTMLButtonElement>('.rack button')[+e.code.slice(5) - 1]?.click();
   // aus der Zentrale nicht: dort würde Esc die Rakete sprengen
   if (e.code === 'Escape' && !contact) return finish();
   if ((e.code === 'Space' || e.code === 'Enter') && !(document.activeElement instanceof HTMLButtonElement)) {

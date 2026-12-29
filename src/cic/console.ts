@@ -141,7 +141,7 @@ export class Firing {
     if (c) {
       text(`${c.tag === 'unknown' ? (air ? 'BOGEY' : 'SKUNK') : c.tag.toUpperCase()} ${letter(c.id)}`, 72, 350, 72, c.tag === 'hostile' ? '#f08a6a' : 'rgb(238 240 226)');
       text(far === null ? 'NO RADAR TRACK' : `${range(far)} YD`, 72, 425, 44);
-      text(`HIT CHANCE ${Math.round(hitChance(air ? w!.sam.stats : b.stats, c.ship, w!.gear.aim) * 100)}%`, 430, 425, 44);
+      text(`HIT CHANCE ${Math.round(hitChance(air ? w!.sam.stats : b.stats, c.ship, w!.gear.aim, c.emits === 'none') * 100)}%`, 430, 425, 44);
     } else text('NO TARGET', 72, 380, 72, 'rgb(222 230 222 / 0.45)');
     // Entfernung als Bandanzeige
     const top = Math.max(reach * 1.25, 4200);

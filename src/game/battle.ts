@@ -113,7 +113,8 @@ export interface Battle {
   /** Wo das Schiff jetzt ist */
   where(): { x: number; z: number } | null;
   /** nächste Rakete; false, wenn keine übrig ist */
-  shoot(): boolean;
+  /** nächste Rakete abwerfen; other = ein anderer Bauplan als beim letzten Schuss */
+  shoot(other?: Design): boolean;
   /** Noch am Flugzeug: sofort abwerfen. Danach ohne Wirkung. */
   dropNow(): void;
   toggleCamera(): void;
@@ -883,6 +884,13 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     fx.setLight(env.sunDirection, shade.setRGB(...sun).multiplyScalar(power * 0.58), ambient.setRGB(...sky).multiplyScalar(fill * 0.72), floor.setRGB(...ground).multiplyScalar(fill * 0.48));
   };
 
+  /** diese Rakete kommt an den Träger */
+  const load = (parts: Design) => {
+    design = parts;
+    legs = legsOf(design);
+    stats = legs[0]!;
+    reach = legs.reduce((n, l) => n + l.range, 0);
+  };
   const battle: Battle = {
     scene,
     camera,
@@ -913,10 +921,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       jetDef = next;
       if (!post) carrier.prepare(next);
       def = shipDef;
-      design = parts;
-      legs = legsOf(design);
-      stats = legs[0]!;
-      reach = legs.reduce((n, l) => n + l.range, 0);
+      load(parts);
       mission = newMission(shipDef);
       const side = Math.random() < 0.5 ? 1 : -1;
       track = startTrack(shipDef, side, (Math.random() - 0.5) * 0.7);
@@ -963,9 +968,10 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       }
       battle.shoot();
     },
-    shoot() {
+    shoot(other) {
       if (!mission || !def || !track || !design || !fire(mission)) return false;
       dropMissile();
+      if (other) load(other);
       stats = legs[0]!;
       Object.assign(telemetry, { speed: 0, flown: 0, stages: 0, boosts: 0, hit: false, damage: 0, sunk: false, homing: false });
       readout.lock = readout.fooled = false;

@@ -72,7 +72,7 @@ export function aimPoint(id: ShipId, aim = 0): { x: number; y: number } {
   return { x: 0, y: aim === 1 ? Math.max(1, lowOf(length) * 0.6) : length * 0.03 + 1.5 };
 }
 
-export interface ZoneHit { x: number; y: number; z: number; zone: Zone; damage: number }
+export interface ZoneHit { x: number; y: number; z: number; zone: Zone; damage: number; /** was die Spezialspitze angerichtet hat */ note?: string }
 export interface Damage {
   hits: ZoneHit[];
   /** Lebenspunkte, die noch durch Wassereinbruch verloren gehen */
@@ -132,6 +132,9 @@ export function record(d: Damage, id: ShipId, at: { x: number; y: number; z: num
   if ((fuze === PROXIMITY || effect === 'cluster') && zone !== 'bridge' && zone !== 'gun' && !held) zone = 'hull';
   const hit: ZoneHit = { x: at.x, y: at.y, z: at.z, zone, damage: damage * FORCE[zone] * fuzeForce(fuze, length) * thick };
   d.hits.push(hit);
+  if (effect === 'pulse') hit.note = 'Blackout';
+  else if (effect === 'cluster') hit.note = GUNS[id] ? 'Deck swept' : '';
+  else if (effect === 'hunt' && d.dark) hit.note = 'Radar destroyed';
   if (effect === 'cluster') {
     // Teppich über das Deck: leichte Geschütze, Antennen und Fenster, aber kaum der Rumpf
     for (const [i, g] of (GUNS[id] ?? []).entries()) if (Math.abs(g.x - at.x) < 9 + length * 0.17 && !d.dead.includes(i)) d.dead.push(i);

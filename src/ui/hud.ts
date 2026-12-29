@@ -1,4 +1,5 @@
 import { hiddenAt } from '../core/flak.ts';
+import type { Design } from '../core/design.ts';
 import type { Outcome, Readout } from '../game/battle.ts';
 import type { Escort } from '../game/guards.ts';
 import type { Input } from '../game/input.ts';
@@ -12,6 +13,8 @@ import { summary, type Tape } from '../core/recorder.ts';
 import { strip } from './strip.ts';
 import { coins, h, icons, money } from './dom.ts';
 
+/** Rakete, die man als Nächstes nehmen kann; now = die vom letzten Schuss */
+export interface Shot { name: string; note: string; design: Design; now: boolean }
 export interface Hud {
   root: HTMLElement;
   /** post = Schuss aus der Zentrale: Kontakt statt Schiffsname, Raketen auf Vorrat; 'range' = Testgelände */
@@ -19,7 +22,7 @@ export interface Hud {
   frame(data: Readout, input: Input, flying: boolean): void;
   impact(outcome: Outcome, damage: number, mission: Mission, zone: Zone | null, guard?: Escort): void;
   /** «Nächste Rakete» anbieten */
-  offerNext(left: number, go: () => void): void;
+  offerNext(left: number, rack: readonly Shot[], go: (shot: Shot | null) => void): void;
   /** zurück ans Radar, statt zu warten */
   offerBack(go: () => void, mission: Mission): void;
   /** science = Forschungspunkte samt Bestmarken, news = was neu frei ist */
@@ -248,13 +251,23 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
       void flash.offsetWidth;
       if (outcome === 'hit' || outcome === 'sunk' || outcome === 'guard') flash.classList.add('on');
       life.style.width = `${(mission.hp / mission.ship.hp) * 100}%`;
-      banner.textContent = outcome === 'miss' ? 'Miss' : outcome === 'shot' ? 'Shot down' : outcome === 'abort' ? 'Destroyed' : outcome === 'sunk' ? 'Target sunk' : guard ? `${guard.def.name} ${guard.sunk ? 'sunk' : guard.quiet ? 'silenced' : 'hit'}` : `Hit −${coins(damage)}`;
-      if (zone && zone !== 'hull') banner.append(h('small', null, ZONE_NAMES[zone]));
+      banner.textContent = outcome === 'miss' ? 'Miss' : outcome === 'shot' ? 'Shot down' : outcome === 'abort' ? 'Destroyed' : outcome === 'sunk' ? 'Target sunk' : guard ? `${guard.def.name} ${guard.sunk ? 'sunk' : guard.quiet ? 'silenced' : 'hit'}` : damage ? `Hit −${coins(damage)}` : 'Hit';
+      const small = (!guard && outcome === 'hit' && mission.damage.hits.at(-1)?.note) || (zone && zone !== 'hull' ? ZONE_NAMES[zone] : '');
+      if (small) banner.append(h('small', null, small));
       banner.className = `banner on ${outcome}`;
     },
-    offerNext(left, go) {
-      sheet.className = 'sheet on';
-      sheet.replaceChildren(primary(left === 1 ? 'Last missile' : 'Next missile', go));
+    offerNext(left, rack, go) {
+      let chosen = Math.max(0, rack.findIndex((r) => r.now));
+      const cards = rack.length < 2 ? [] : rack.map((r, i) => h('button', {
+        type: 'button', 'aria-pressed': String(i === chosen), title: `${r.name} (${i + 1})`, onclick: () => {
+          chosen = i;
+          // sonst löst die Leertaste nochmals die Karte aus statt den Abschuss
+          cards[i]!.blur();
+          cards.forEach((c, k) => c.setAttribute('aria-pressed', String(k === i)));
+        }
+      }, h('strong', null, r.name), h('small', null, r.note)));
+      sheet.className = `sheet on${cards.length ? ' racked' : ''}`;
+      sheet.replaceChildren(...(cards.length ? [h('div.rack', { role: 'group', 'aria-label': 'Missile' }, ...cards)] : []), primary(left === 1 ? 'Last missile' : 'Next missile', () => go(rack[chosen] ?? null)));
     },
     offerBack(go, mission) {
       const map = hitMap(mission);

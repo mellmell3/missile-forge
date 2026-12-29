@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DUTIES, levelOf, type Duty, type DutyId } from '../src/core/duties.ts';
 import {
-  ask, attackOf, away, bears, courseText, callStrike, canAsk, clock, contactById, cpa, designate, emission, fireAt, fireAuto, fireSam, holdFire, inAir, inbound, launchChaff, live, menace, newWatch, PASS, reachOf, REACH, review, SAM_RELOAD, seeded, setRadar, settle, sideOf, speedOf,
+  ask, attackOf, away, bears, courseText, callStrike, canAsk, clock, contactById, cpa, designate, emission, fireAt, fireAuto, fireSam, hitChance, holdFire, inAir, inbound, launchChaff, live, menace, newWatch, PASS, reachOf, REACH, review, SAM_RELOAD, seeded, setRadar, settle, sideOf, speedOf,
   soundQuarters, stepWatch, SWEEP, trend, turnShip, typeName, WAIT, type Contact, type Query, type Review, type Watch
 } from '../src/core/watch.ts';
 import { isPlane, PLANES } from '../src/core/planes.ts';
@@ -397,4 +397,20 @@ test('Gefechtsalarm: braucht Zeit, hält eine Minute, dann ist die Mannschaft m�
   until(s, () => s.quarters.state === 'set', 8);
   assert.ok(soundQuarters(s), 'früher abblasen');
   assert.ok(s.quarters.state === 'tired' && s.quarters.until - s.time < 5, 'kurz gebraucht, kurz müde');
+});
+
+test('Spezialspitzen im CIC: Radarjäger trifft nur, wer sendet; Bomblets machen die Abwehr stumm', () => {
+  const s = newWatch(duty('heavy'), 5);
+  const c = [...s.contacts, ...s.waiting].find((x) => x.side === 'hostile' && x.ship === 'cruiser' || x.ship === 'frigate')!;
+  const base = { speed: 200, agility: 25, wobble: 0 };
+  assert.ok(hitChance({ ...base, hunts: true }, c.ship, 0, true) < 0.2 && hitChance({ ...base, hunts: true }, c.ship) > 0.4);
+  assert.equal(hitChance(base, c.ship, 0, true), hitChance(base, c.ship));
+  if (!s.contacts.includes(c)) s.contacts.push(c);
+  Object.assign(c, { x: 900, z: -900, tag: 'hostile' });
+  s.missiles = 9;
+  for (let k = 0; k < 9 && !c.muted; k++) {
+    fireAuto(s, c, { ...base, agility: 60, damage: 20, effect: 'cluster', jam: 1 }, 1);
+    for (let i = 0; i < 400; i++) stepWatch(s, 0.05);
+  }
+  assert.ok(c.muted && !c.fate);
 });

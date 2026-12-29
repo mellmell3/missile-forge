@@ -1,7 +1,7 @@
 /** Forschungsplan: ein langer Planungsbogen von 1944 bis heute, rechts die Akte des gewählten Projekts. */
 import { COLUMNS, placeOf, PLACES, WIDTH, WIRES } from '../core/chart.ts';
 import { jetByTier, type JetTier } from '../core/jets.ts';
-import { finPart, isFin, METALS, partById, sectionPart, type PartId } from '../core/parts.ts';
+import { EFFECT_NAMES, finPart, isFin, METALS, partById, sectionPart, type PartId } from '../core/parts.ts';
 import { ERA_NEEDS, eraOf, eraOpen, ERAS, knows, LANES, stateOf, study, techById, TECHS, yearOf, type Tech } from '../core/research.ts';
 import type { Save } from '../core/save.ts';
 import { feet, knots, pounds, range } from '../core/units.ts';
@@ -157,7 +157,7 @@ export function createResearch(hooks: Hooks): Research {
       return p.power ? `+${knots(p.power)} kn` : p.range ? `+${range(p.range)} yd` : p.turn ? `Steering ${p.turn}` : `Lift ${p.lift}`;
     }
     const p = sectionPart(id);
-    return p.damage ? `Damage ${p.damage}` : p.range ? `${range(p.range)} yd` : p.power ? `${knots(p.power)} kn` : p.seek ? `Lock at ${range(p.lock!)} yd` : p.jam ? `Flak −${Math.round(p.jam * 100)} %` : `${coins(pounds(p.mass))} lb`;
+    return p.effect && p.effect !== 'pierce' ? EFFECT_NAMES[p.effect] : p.damage ? `Damage ${p.damage}` : p.range ? `${range(p.range)} yd` : p.power ? `${knots(p.power)} kn` : p.seek ? `Lock at ${range(p.lock!)} yd` : p.jam ? `Flak −${Math.round(p.jam * 100)} %` : `${coins(pounds(p.mass))} lb`;
   };
   const drawFile = () => {
     const tech = techById(chosen)!;
