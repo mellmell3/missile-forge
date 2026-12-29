@@ -29,10 +29,10 @@ test('Ist etwas falsch, fällt nur diese Baugruppe weg; fehlende Teile bleiben a
   const { kits: _, rocketKits: __, ...old } = save;
   assert.deepEqual(parseSave(JSON.stringify(old)), save, 'älterer Spielstand ohne Baugruppen');
 });
-test('Mit einem Trennring darf eine Kampfrakete beginnen, eine Trägerrakete nicht', () => {
+test('Mit einem Trennring darf jede Rakete beginnen', () => {
   const owned = PARTS.map((p) => p.id);
   assert.equal(parseDesign([{ id: 'split-1' }, { id: 'body-1' }], owned)?.length, 2);
-  assert.equal(parseDesign([{ id: 'ring-1' }, { id: 'tank-1' }], owned, [], true), null);
+  assert.equal(parseDesign([{ id: 'ring-1' }, { id: 'tank-1' }], owned, [], true)?.length, 2);
   assert.equal(parseDesign([{ id: 'split-1' }, { id: 'body-1' }], owned, [], false, true)?.length, 2);
 });
 test('Einsetzen: untere Stufe hinten dran, vorderste Stufe löst die alte ab, Flossen kommen mit', () => {

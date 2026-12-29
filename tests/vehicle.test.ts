@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { altitude, arrived, autopilot, drop, dry, ignite, onPad, orbitOf, stepAscent, STEP, type Ascent, type Vehicle } from '../src/core/ascent.ts';
 import { design } from '../src/core/blueprint.ts';
-import { insertAt } from '../src/core/design.ts';
+import { insertAt, parseDesign } from '../src/core/design.ts';
 import { PARTS, type SectionId } from '../src/core/parts.ts';
 import { courseOf, goalOf, payloadOf, rocketReport, vehicleOf, whyOf } from '../src/core/rocket.ts';
+import { newSave, parseSave } from '../src/core/save.ts';
 import { siteById, spinOf } from '../src/core/sites.ts';
 
 const CAPE = siteById('cape');
@@ -41,6 +42,13 @@ test('Ohne Antrieb oder ohne Tank zündet nichts', () => {
     assert.ok(r.top < 0.01);
     assert.match(r.why!, why);
   }
+});
+
+test('Falsch Zusammengestecktes bleibt im Spielstand', () => {
+  const save = newSave();
+  save.owned = PARTS.map((p) => p.id);
+  save.rocket = design('sat-1 tank-1[s-3] bell-4 tank-1 bell-1');
+  assert.deepEqual(parseSave(JSON.stringify(save)).rocket, save.rocket);
 });
 
 test('Zu schwer: die Flamme frisst den Startplatz', () => {
@@ -106,6 +114,7 @@ test('Irgendwas zusammengesteckt: jeder Flug endet mit echten Zahlen', () => {
     if (!d.length) continue;
     flown++;
     const text = d.map((s) => s.id).join(' ');
+    assert.deepEqual(parseDesign(JSON.parse(JSON.stringify(d)), PARTS.map((p) => p.id), [], true), d, `${text}: übersteht das Speichern`);
     const v = vehicleOf(d)!;
     const a = onPad(v, spinOf(CAPE, courseOf(payloadOf(d), CAPE)));
     ignite(a);

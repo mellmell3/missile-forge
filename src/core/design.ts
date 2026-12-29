@@ -107,15 +107,15 @@ export function stagesOf(design: Design): Stage[] {
 export const stageAt = (design: Design, section: number): number => Math.max(0, stagesOf(design).findIndex((s) => section >= s.from && section <= s.to));
 /** Nummer, wie man sie nennt: Stufe 1 brennt zuerst, also ganz hinten */
 export const stageNumber = (design: Design, stage: number): number => stagesOf(design).length - stage;
-/** Spitze zuoberst, je Stufe höchstens ein Antrieb am Ende, danach nur noch ein Trennring. part = Baugruppe: darf mit einem Trennring anfangen */
-function inOrder(design: Design, part = false): boolean {
+/** Spitze zuoberst, je Stufe höchstens ein Antrieb am Ende, danach nur noch ein Trennring */
+function inOrder(design: Design): boolean {
   let motor = false;
   return design.every((s, i) => {
     const kind = kindOf(s);
     if (kind === 'nose') return i === 0;
     if (kind === 'split') {
       motor = false;
-      return i > 0 ? kindOf(design[i - 1]) !== 'split' : part;
+      return i > 0 && kindOf(design[i - 1]) !== 'split';
     }
     if (motor) return false;
     motor = kind === 'engine';
@@ -962,8 +962,8 @@ export function parseDesign(raw: unknown, owned: readonly PartId[], metals: read
     out.push(section);
     z += length;
   }
-  // Kampfraketen dürfen auch falsch zusammengesteckt sein; nur eine Spitze steckt immer vorn
-  if (z > MAX_LENGTH + 1e-6 || (space ? !inOrder(out, part) : out.some((s, i) => i && kindOf(s) === 'nose'))) return null;
+  // auch falsch Zusammengestecktes bleibt, wie es ist; nur eine Spitze steckt immer vorn
+  if (z > MAX_LENGTH + 1e-6 || out.some((s, i) => i && kindOf(s) === 'nose')) return null;
   let design: Design = out;
   for (const f of fins) {
     const z = layout(design).starts[f.host]! + f.at;
