@@ -116,7 +116,7 @@ void main() {
       float glow = clamp(0.6 + d * 0.5 - side * 3.6 - wide * 1.4, 0.12, 1.15);
       // dicht über der Decke zeigen sich einzelne Kuppen
       if (foot < 0.2) glow = clamp(glow - (layers((q + toSun * 0.16) * SQUASH, 46.0, foot) - cover - d) * 6.0 * smoothstep(0.2, 0.05, foot), 0.12, 1.15);
-      vec3 white = (vec3(0.72, 0.73, 0.75) * glow * (0.12 + 0.95 * max(0.0, day)) * light + vec3(0.055, 0.075, 0.1) * smoothstep(-0.1, 0.4, day));
+      vec3 white = (vec3(0.72, 0.73, 0.75) * glow * (0.16 + 0.52 * pow(max(0.0, day), 0.6)) * light + vec3(0.055, 0.075, 0.1) * smoothstep(-0.1, 0.4, day));
       base = mix(base, white, veil * 0.97);
     }
 

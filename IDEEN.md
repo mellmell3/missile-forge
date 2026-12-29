@@ -245,12 +245,13 @@
 | 2.1 | Schönere 3D-Grafik (fertig) | 54, 147, 148, 149, 150 |
 | 2.2 | Raketenbau mit Stufen, frei stapeln (fertig) | 20, 89, 92, 94, 96, 97, 102, 104, 179 |
 | 2.3 | Forschung von 1944 bis heute (fertig) | 25, 33, 178 |
-| 2.4 | Weltraum: Startplätze, Umlaufbahn, Satelliten | 180, 181, 182, 183, 184 |
-| 2.5 | Flugzeuge auf dem Radar, mehr Basis | 86, 87, 88, 137, 138, 163, 166, 168 |
-| 2.6 | Selbst hinschauen und genauer treffen | 37, 48, 78, 82, 106, 107, 127, 139, 142, 146 |
-| 2.7 | Anflug und neue Gegner | 34, 35, 40, 41, 42, 44, 79, 80, 83, 108, 109, 110, 125, 167 |
-| 2.8 | Endgegner, Spezialspitzen, Aufträge | 10, 11, 15, 16, 24, 32, 36, 43, 55, 56, 57, 59, 60, 61 |
-| 2.9 | Werkstatt, Welt und Extras | 4, 6, 17, 19, 22, 26, 27, 49, 50, 51, 52, 53, 58, 62, 63, 70, 71, 81, 126 |
+| 2.4 | Weltraum: Raketen-Werkbank, Umlaufbahn, erste Satelliten (fertig) | 181, 183 |
+| 2.5 | Weltraum: Startplätze, alle Satelliten, Testflug | 180, 182, 184 |
+| 2.6 | Flugzeuge auf dem Radar, mehr Basis | 86, 87, 88, 137, 138, 163, 166, 168 |
+| 2.7 | Selbst hinschauen und genauer treffen | 37, 48, 78, 82, 106, 107, 127, 139, 142, 146 |
+| 2.8 | Anflug und neue Gegner | 34, 35, 40, 41, 42, 44, 79, 80, 83, 108, 109, 110, 125, 167 |
+| 2.9 | Endgegner, Spezialspitzen, Aufträge | 10, 11, 15, 16, 24, 32, 36, 43, 55, 56, 57, 59, 60, 61 |
+| 2.10 | Werkstatt, Welt und Extras | 4, 6, 17, 19, 22, 26, 27, 49, 50, 51, 52, 53, 58, 62, 63, 70, 71, 81, 126 |
 
 Noch nicht eingeplant: 99, 100, 101, 103, 105, 112, 113, 116, 117, 118, 121, 122, 123, 124, 128, 140, 141, 143, 151, 161, 164, 169, 170.
 Boris entscheidet später: 64 (braucht einen Server) und der Name (72 bis 75).

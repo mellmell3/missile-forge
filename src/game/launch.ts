@@ -93,8 +93,8 @@ export interface Launcher {
   onNoise: (kind: Noise, distance: number, power: number) => void;
   /** Flug entschieden */
   onEnd: (flown: Flown, orbit: Orbit) => void;
-  /** Schattierer vorab übersetzen */
-  warmUp(): Promise<void>;
+  /** alle Tasten loslassen */
+  release(): void;
   state(): { a: Ascent; v: Vehicle } | null;
 }
 
@@ -603,8 +603,10 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
         stages: chain.map(({ from, to }): StageLight => ({ name: partById(plan.slice(from, to + 1).find((s) => partById(s.id)!.kind === 'engine')!.id)!.name, left: 1, side: null, seconds: 0, state: 'wait' })).reverse()
       });
       camera.fov = 38;
-      // hohe Bilder schon jetzt vorbereiten, solange die Rakete ruhig steht
-      space();
+      // hohe Bilder schon jetzt übersetzen, solange die Rakete ruhig steht: sonst stockt es in der Wolke
+      const above = space().scene;
+      heights!.update(0, 10, p.set(0, 0, 60), camera, 0);
+      for (const thing of [above, body, plume.mesh]) void renderer.compileAsync(thing, camera, above);
       pose();
       placeCamera(0);
       report();
@@ -673,7 +675,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     toggleAuto() {
       if (!readout.canAuto) return launcher.onCall('No autopilot aboard');
       auto = !auto;
-      if (!auto && phase === 'climb') byHand = false;
+      if (phase === 'climb') byHand = false;
       launcher.onCall(auto ? 'Autopilot on' : 'Autopilot off');
     },
     toggleEngine() {
@@ -880,13 +882,9 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
       const lit = phase === 'count' ? (countdown < 2.4 ? 0.8 : 0) : a && !a.end && a.burning && a.coast <= 0 ? 1 : 0;
       return { place: 'launch', tier: 0, jet: Infinity, thrust: phase === 'idle' || phase === 'over' ? 0 : lit, speed: a && !a.end ? Math.min(400, a.q / 60) : 0, nose: view === 'onboard' ? 1 : 0, tense: false, height: h };
     },
-    async warmUp() {
-      const place = space();
-      place.scene.add(plume.mesh);
-      plume.mesh.visible = true;
-      place.update(0, 5, p.set(0, 0, 0), camera, 0);
-      await renderer.compileAsync(place.scene, camera);
-      plume.mesh.removeFromParent();
+    release() {
+      keys.clear();
+      held = 0;
     },
     state: () => (a && v ? { a, v } : null)
   };

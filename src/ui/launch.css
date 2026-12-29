@@ -5,7 +5,7 @@
 .mission { left: 22px; top: 16px; width: 260px; }
 .mission > div { display: flex; align-items: baseline; gap: 12px; }
 .clock { font: 400 40px/1 var(--label); font-variant-numeric: tabular-nums; }
-.mission strong { font: 400 22px/1 var(--label); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mission strong { font: 400 22px/1 var(--label); opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .calls { list-style: none; width: max-content; margin: 10px 0 0 -8px; padding: 6px 10px; background: var(--plate); border-radius: 3px; display: grid; gap: 3px; font-size: 13.5px; }
 .calls li { display: flex; gap: 9px; color: var(--dim); }
 .calls li:last-child { color: var(--text); }

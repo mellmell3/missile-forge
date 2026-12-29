@@ -98,7 +98,7 @@ async function staged() {
   await eval_(() => game.build('nose-1 body-1 body-1 engine-1 | fin-1@2.2'));
   await p.click('[data-extend]'); await p.waitForTimeout(250);
   assert.equal(await stack(p), 'nose-1 body-1 body-1 engine-1 split-1 body-1 engine-1');
-  assert.equal(await p.locator('.stage').count(), 2);
+  assert.equal(await p.locator('.stage:visible').count(), 2);
   // in die hintere Stufe bauen: sie ist gewählt
   await tab(p, 'Airframe'); await p.click('[data-part=ballast-1]'); await p.waitForTimeout(250);
   assert.match(await stack(p), /split-1 .*ballast-1.* engine-1$/);
@@ -144,7 +144,7 @@ async function staged() {
   await p.screenshot({ path: '.shots/bau/s-nah.png' });
   for (let i = 0; i < 9; i++) await p.mouse.wheel(0, 60);
   // Suche
-  await p.fill('.search', 'jet'); assert.deepEqual(await eval_(() => [...document.querySelectorAll('.card')].map((c) => c.dataset.part)), await eval_(() => [...document.querySelectorAll('.card')].filter((c) => /jet/i.test(c.textContent)).map((c) => c.dataset.part)));
+  await p.fill('.search', 'jet'); assert.deepEqual(await eval_(() => [...document.querySelectorAll('.card')].filter((c) => c.offsetParent).map((c) => c.dataset.part)), await eval_(() => [...document.querySelectorAll('.card')].filter((c) => c.offsetParent && /jet/i.test(c.textContent)).map((c) => c.dataset.part)));
   await p.fill('.search', '');
   // Bauplan benennen, ablegen, leeren, wieder öffnen
   const loud = await eval_(() => game.save.sound);

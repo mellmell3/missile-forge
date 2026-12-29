@@ -464,6 +464,7 @@ window.addEventListener('keyup', (e) => {
   // sonst drückt die Leertaste zusätzlich den Knopf, der gerade den Fokus hat
   if (e.code === 'Space') e.preventDefault();
 });
+window.addEventListener('blur', () => launcher.release());
 // Beim Start dreht Ziehen die Kamera, das Mausrad holt heran
 let grab: { id: number; x: number; y: number } | null = null;
 canvas.addEventListener('pointerdown', (e) => { if (screen === 'launch') grab = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
