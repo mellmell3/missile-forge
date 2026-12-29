@@ -2959,8 +2959,19 @@ export const createMissile: CreateMissile = (design) => {
     unfold: (amount) => pieces.forEach((p) => p.module?.unfold(amount)),
     brake: (amount) => pieces.forEach((p) => p.module?.brake(amount)),
     shed() {
-      const { stage, side: kind, racks: sides } = legs[leg]!;
+      const { stage, side: kind, racks: sides, cut } = legs[leg]!;
       if (leg + 1 >= legs.length) return null;
+      // Folge von Hand: Seitenstapel und alles hinter dem Ring gehen in einem Stück
+      if (cut !== undefined && !kind) {
+        const gone = pieces.filter((p) => (cut !== null && p.section >= cut) || sides!.gone.some((s) => sameSpot(s, p.rack)));
+        pieces = pieces.filter((p) => !gone.includes(p));
+        leg++;
+        aim();
+        if (!gone.length) return null;
+        const [z0, z1] = cut === null ? [gone[0]!.z, gone[0]!.z] : [starts[cut]!, tail];
+        if (cut !== null) tail = z0;
+        return loosen(gone, front + (z0 + z1) / 2, z1 - z0, cut === null);
+      }
       const { from, to } = stagesOf(design)[stage]!;
       // Seitenstapel fallen einzeln ab; fest verschraubte bleiben dran, dann ändert sich nur, was brennt
       const beside = !!sides && !sides.last && !kind;

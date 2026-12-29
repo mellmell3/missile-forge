@@ -7,6 +7,7 @@ import {
   angleOf, cleanTrim, DROPS, finOf, finPart, isFin, METALS, partById, ringOf, sectionOf, sectionPart,
   type FinId, type Metal, type PartId, type SectionId, type Stats, type Trim
 } from './parts.ts';
+import { isManual, manualLegs, qualms } from './staging.ts';
 import { FALLS, faultOf, plumbing, TITLES, tiltOf, WEAK, type Fault } from './faults.ts';
 import { clashes, clusterOf, isArm, isAside, phasesOf, RACK_LENGTH, RACK_PARTS, rackLength, racksOf, stackOf, team, type Rack } from './racks.ts';
 
@@ -564,12 +565,15 @@ export function report(design: Design): Issue[] {
   const last = design.slice(0, stages[0]!.to + 1);
   if (!layout(last).fins.some((f) => finPart(f.id).turn > 0) && !last.some((s) => sectionPart(s.id).turn)) stop('No control fins', 0);
   if (out.length) return out;
+  // je Stufe nur einmal, auch wenn sie in mehreren Abschnitten fliegt
+  const said = new Set<string>();
+  const warn = (stage: number, text: string) => { if (!said.has(text)) out.push({ level: 'warn', stage, text }); said.add(text); };
   for (const leg of legsOf(design)) {
     const name = many ? `Stage ${stages.length - leg.stage}` : 'Missile';
     if (leg.side) continue;
-    if (leg.balance.mood === 'wild') out.push({ level: 'warn', stage: leg.stage, text: `${name} is unstable` });
-    else if (leg.balance.mood === 'stiff') out.push({ level: 'warn', stage: leg.stage, text: `${name} is sluggish` });
-    if (leg.range < 400) out.push({ level: 'warn', stage: leg.stage, text: `${name} burns out quickly` });
+    if (leg.balance.mood === 'wild') warn(leg.stage, `${name} is unstable`);
+    else if (leg.balance.mood === 'stiff') warn(leg.stage, `${name} is sluggish`);
+    if (leg.range < 400 && (leg.range || !isManual(design))) warn(leg.stage, `${name} burns out quickly`);
   }
   for (const { spot, item } of layout(design).fins) if (isArm(item)) {
     const stack = stackOf(item);
@@ -583,6 +587,8 @@ export function report(design: Design): Issue[] {
   design.forEach((s, section) => {
     if (kindOf(s) === 'mount' && kindOf(design[section + 1]) !== 'engine') out.push({ level: 'warn', spot: { section }, text: `${sectionPart(s.id).name} holds no motor` });
   });
+  // Folge von Hand: was nie drankommt oder zu früh abfällt
+  for (const q of qualms(design)) out.push({ level: 'warn', ...q });
   // was in harten Kurven nachgibt, je Stelle einmal
   const loose = new Set<string>();
   for (const { snap, speed, agility } of legsOf(design)) {
@@ -591,7 +597,7 @@ export function report(design: Design): Issue[] {
     out.push({ level: 'warn', spot: snap.spot, text: snap.fault.cause === 'snap' ? 'Side stack tears off in hard turns' : `${sectionPart(design[snap.spot.section]!.id).name} snaps in hard turns` });
   }
   // Pannen an der Seite und hinter Gittern sieht man dem Stapel nicht an
-  const bad = racks.length || design.some((s) => kindOf(s) === 'frame') ? verdict(design) : null;
+  const bad = racks.length || isManual(design) || design.some((s) => kindOf(s) === 'frame') ? verdict(design) : null;
   if (bad) out.push({ level: 'stop', spot: { section: bad.section }, text: TITLES[bad.cause] });
   design.forEach((s, section) => {
     if (section <= stages[0]!.to) return;
@@ -723,7 +729,7 @@ export function dragTilt(design: Design): { x: number; y: number } | null {
   return tiltOf(design, 0, undefined, balanceOf(design).mass, lone);
 }
 /** design = was noch dranhängt, ab from brennt es; side = zusätzlich diese Kränze */
-function measure(design: Design, from: number, side?: 'boost' | 'pod', burn?: Burn): Stats & Trouble {
+export function measure(design: Design, from: number, side?: 'boost' | 'pod', burn?: Burn): Stats & Trouble {
   const { mass, weight, margin } = balanceOf(design);
   const { fins, length, starts } = layout(design);
   const own = plumbing(design, from);
@@ -873,10 +879,15 @@ export interface Leg extends Stats, Trouble {
   lit: readonly number[];
   /** Seitenstapel, die brennen, und die am Ende dieses Abschnitts abfallen. last = danach ist auch die Stufe leer */
   racks?: { lit: readonly Spot[]; gone: readonly Spot[]; last: boolean };
+  /** Folge von Hand: Nummer des Schritts, und ab welchem Teil danach alles abfällt; null = nichts */
+  step?: number;
+  cut?: number | null;
+  /** der nächste Antrieb zündet durch den offenen Ring, ohne Pause */
+  hot?: true;
   balance: Balance;
 }
 /** Tanks und Antriebe im Rumpf dieser Stufe */
-function corePool(design: Design, from: number): { fuel: number; motors: number[]; engines: number; thrift: number } {
+export function corePool(design: Design, from: number): { fuel: number; motors: number[]; engines: number; thrift: number } {
   const { lit, fed } = plumbing(design, from);
   // ohne eigenen Tank kann ihn immer noch eine Leitung füttern
   const motors = lit.length ? lit : design.flatMap((s, i) => (i >= from && kindOf(s) === 'engine' ? [i] : []));
@@ -887,10 +898,11 @@ function corePool(design: Design, from: number): { fuel: number; motors: number[
   };
 }
 /** Kränze einer Stufe weglassen, sobald sie leer sind */
-const strip = (design: Design, from: number, gone: readonly string[]): Design =>
+export const strip = (design: Design, from: number, gone: readonly string[]): Design =>
   design.map((s, i) => (i >= from && s.fins.some((f) => gone.includes(finPart(f.id).kind)) ? { ...s, fins: s.fins.filter((f) => !gone.includes(finPart(f.id).kind)) } : s));
 /** Flug der Reihe nach: hinterste Stufe zuerst, je Stufe zuerst Zusatzraketen, dann Abwurftanks, dann der eigene Tank */
 export function legsOf(design: Design): Leg[] {
+  if (isManual(design)) return manualLegs(design);
   const stages = stagesOf(design);
   const out: Leg[] = [];
   for (let stage = stages.length - 1; stage >= 0; stage--) {
@@ -942,6 +954,8 @@ export function legsOf(design: Design): Leg[] {
     });
     if (!work.length) leg(bare);
   }
+  // durch den offenen Ring zündet die nächste Stufe, bevor er loslässt
+  out.forEach((l, i) => { if (out[i + 1] && out[i + 1]!.stage !== l.stage && design[stages[l.stage]!.from]!.id === 'split-2') l.hot = true; });
   return out;
 }
 /**
@@ -956,7 +970,7 @@ export function verdict(design: Design): Fault | null {
 /** Werte der ganzen Rakete: Reichweite aller Stufen, Schaden und Wendigkeit am Ziel */
 export function statsOf(design: Design): Stats {
   const legs = legsOf(design);
-  const { stage: _, balance: __, side: ___, drop: ____, fault: _____, tilt: ______, sag: _______, lit: ________, racks: _________, snap: __________, ...last } = legs.at(-1)!;
+  const { stage: _, balance: __, side: ___, drop: ____, fault: _____, tilt: ______, sag: _______, lit: ________, racks: _________, snap: __________, step: _s, cut: _c, hot: _h, ...last } = legs.at(-1)!;
   if (legs.length === 1) return last;
   const range = legs.reduce((n, l) => n + l.range, 0);
   const time = legs.reduce((n, l) => n + (l.speed ? l.range / l.speed : 0), 0);

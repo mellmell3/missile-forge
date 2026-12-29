@@ -93,7 +93,7 @@ export function direction(f: Flight): Vec3 {
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** Werte eines Abschnitts; side = nur Zusätze fallen ab, der Antrieb läuft weiter */
-export type LegStats = Stats & Trouble & { readonly side?: string; readonly drop?: number; readonly racks?: { readonly last: boolean } };
+export type LegStats = Stats & Trouble & { readonly side?: string; readonly drop?: number; readonly racks?: { readonly last: boolean }; readonly cut?: number | null; readonly hot?: true };
 /** So lange fliegt die Rakete nach einer Trennung ohne Schub */
 export const COAST = 0.55;
 
@@ -174,7 +174,8 @@ export function stepFlight(f: Flight, legs: LegStats | readonly LegStats[], stee
       f.leg = (f.leg ?? 0) + 1;
       f.lit = 0;
       f.since = f.flown;
-      f.coast = stats.side || (stats.racks && !stats.racks.last) ? 0 : COAST;
+      // eine Pause gibt es nur, wenn sich hinten etwas löst
+      f.coast = stats.hot || stats.side || stats.cut === null || (stats.racks && !stats.racks.last) ? 0 : COAST;
     }
   }
 }

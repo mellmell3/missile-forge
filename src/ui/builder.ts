@@ -8,6 +8,7 @@ import {
   type Design, type Fin, type Loose, type Placed, type Section, type Spot,
   isLink, LINKS, type LinkId
 } from '../core/design.ts';
+import { autoOrder } from '../core/staging.ts';
 import { angleOf, cleanTrim, finPart, isFin, METALS, partById, ringOf, RINGS, TURN_STEP, type FinId, type Metal, type PartId, type Trim } from '../core/parts.ts';
 import { isArm, isAside, rackLength, stackOf } from '../core/racks.ts';
 import { knows, techOf } from '../core/research.ts';
@@ -53,6 +54,8 @@ export interface Builder {
   copy(): void;
   /** gewähltes Teil (oder alle) anpassen; ein neues Material wird erst angesehen, dann gekauft */
   adjust(change: Trim, all: boolean): void;
+  /** ganzen Bauplan umstellen, die Auswahl bleibt; für die Zündfolge */
+  arrange(change: (design: Design) => Design): void;
   /** Kranz drehen, in Schritten von 15 Grad; auch in der Hand */
   spin(way: -1 | 1): void;
   /** nächste Symmetrie: für das Teil in der Hand, das gewählte oder alle neuen */
@@ -576,10 +579,11 @@ export function createBuilder(hooks: Hooks): Builder {
       const { design } = desk;
       if (of !== undefined) {
         const s = stagesOf(design)[of];
-        return s && s.to >= s.from ? design.slice(s.from, s.to + 1) : null;
+        // eine Baugruppe weiss nichts von der Zündfolge ringsum
+        return s && s.to >= s.from ? autoOrder(design.slice(s.from, s.to + 1)) : null;
       }
       if (spot?.sub !== undefined) return [itemAt(design, spot) as Section];
-      return spot && design[spot.section] ? chunkAt(design, spot.section, free) : null;
+      return spot && design[spot.section] ? autoOrder(chunkAt(design, spot.section, free)) : null;
     },
     canNudge: (way) => !!spot && !!shift(desk.design, spot, way, free),
     nudge(way) {
@@ -598,12 +602,14 @@ export function createBuilder(hooks: Hooks): Builder {
     copy() {
       const item = spot && itemAt(desk.design, spot);
       if (!item || !spot) return;
+      // die Kopie reiht sich in der Zündfolge selbst ein
+      const { go: _, cut: __, ...fresh } = item;
       let next: Placed | null;
       if (spot.sub !== undefined) next = stackAt(desk.design, spot, [item as Section], spot.sub + 1);
       else if ('at' in item) {
-        const { at, ...loose } = item;
+        const { at, ...loose } = fresh as Fin;
         next = mountAt(desk.design, loose, layout(desk.design).starts[spot.section]! + at);
-      } else next = insertAt(desk.design, chunkAt(desk.design, spot.section, free), spot.section + 1, free);
+      } else next = insertAt(desk.design, autoOrder(chunkAt(desk.design, spot.section, free)), spot.section + 1, free);
       if (!next) return refuse(item.id);
       commit(next.design, next.spot);
       hooks.heard('mount');
@@ -628,6 +634,12 @@ export function createBuilder(hooks: Hooks): Builder {
         return;
       }
       commit(next, spot);
+      hooks.heard('click');
+      show();
+    },
+    arrange(change) {
+      if (hold) return;
+      commit(change(desk.design), spot);
       hooks.heard('click');
       show();
     },

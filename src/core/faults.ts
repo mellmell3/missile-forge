@@ -134,7 +134,10 @@ export function faultOf(design: Design, k: Known): Fault | null {
   // der Strahl trifft, was dahinter hängt; nur ein Trennring am Ende der Stufe ist weit genug weg
   for (const i of pipes.lit) {
     const behind = design[i + 1];
-    if (behind) return { cause: 'burn', after: 0.32, section: i + 1, text: `${nameOf(design[i]!.id)} fired straight into the ${nameOf(behind.id)}.` };
+    if (!behind) continue;
+    // von Hand zu früh gezündet: Der Gitterring lässt die Flamme einen Moment lang hinaus, der geschlossene nicht
+    if (kindOf(behind) === 'split') return { cause: 'burn', after: behind.id === 'split-2' ? 1.5 : 0.32, section: i + 1, text: `${nameOf(design[i]!.id)} lit while the ${nameOf(behind.id)} still held on.` };
+    return { cause: 'burn', after: 0.32, section: i + 1, text: `${nameOf(design[i]!.id)} fired straight into the ${nameOf(behind.id)}.` };
   }
   for (const r of k.racks ?? []) for (const i of r.motors) {
     const behind = r.stack[i + 1];

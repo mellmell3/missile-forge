@@ -69,6 +69,9 @@ export interface Trim {
   readonly cells?: number;
   /** Trennring: so nah am Ziel fällt die Stufe ab, auch wenn noch Treibstoff da ist (Nummer in DROPS) */
   readonly drop?: number;
+  /** Zündfolge von Hand: in diesem Schritt zündet der Antrieb oder der Seitenstapel, in diesem löst sich der Trennring; 10 = nie, siehe staging.ts */
+  readonly go?: number;
+  readonly cut?: number;
   /** Spitze: Zünder (Nummer in FUZES) */
   readonly fuze?: number;
   /** Suchkopf: wohin er am Schiff zielt (Nummer in AIMS) */
@@ -353,7 +356,7 @@ export const LORE: Record<PartId, readonly [year: number, about: string]> = {
   'engine-8': [2019, 'Burns at supersonic speed. Nothing else keeps up.'],
   'engine-9': [1988, 'Ceramic motor from the Firebrand. Runs white hot and does not melt.'],
   'split-1': [1949, 'Cuts off everything behind it when that stage burns out.'],
-  'split-2': [1959, 'Open truss decoupler. Longer, lighter, looks mean.'],
+  'split-2': [1959, 'Open truss decoupler. The next motor lights right through it.'],
   'nose-14': [1944, 'Just a cone. Cuts the air, does not explode.'],
   'body-6': [1946, 'A sip of fuel for tight spots.'],
   'arm-1': [1946, 'Bolts a whole stack of parts to the side. Stays on.'],
@@ -488,6 +491,8 @@ export function cleanTrim(id: PartId, t: Trim, metals: readonly Metal[] = Object
   const limit = part.kind === 'engine' ? whole(t.limit, 5) : 0;
   const cells = 'orbit' in part && part.orbit ? whole(t.cells, 3) : 0;
   const drop = part.kind === 'split' && !part.space ? whole(t.drop, DROPS.length) : 0;
+  const go = ['engine', 'arm', 'boost'].includes(part.kind) && !part.space ? whole(t.go, 11) : 0;
+  const cut = part.kind === 'split' && !part.space ? whole(t.cut, 11) : 0;
   const fuze = part.kind === 'nose' && !part.space ? whole(t.fuze, FUZES.length) : 0;
   const aim = aimsOf(id).includes(t.aim!) ? t.aim! : 0;
   const tint = wrap ? whole(t.tint, COLORS.length) : 0;
@@ -509,6 +514,8 @@ export function cleanTrim(id: PartId, t: Trim, metals: readonly Metal[] = Object
     ...(feed && { feed }),
     ...(brace && { brace }),
     ...(drop && { drop }),
+    ...(go && { go }),
+    ...(cut && { cut }),
     ...(fuze && { fuze }),
     ...(aim && { aim }),
     ...(tint && { tint }),

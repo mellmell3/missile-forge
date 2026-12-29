@@ -28,6 +28,8 @@ import { courseOf, figuresOf, goalOf, needFor, payloadOf, rocketMissing, rocketR
 import { circle } from '../core/ascent.ts';
 import { BONUS, isSat, SERVICE } from '../core/satellites.ts';
 import { isLand, LAND, shipById, SHIPS, type ShipDef, type TargetId } from '../core/ships.ts';
+import { isManual } from '../core/staging.ts';
+import { autoButton, createFiring, hasOrder } from './firing.ts';
 import { createTunnelHud, type TunnelHud } from './tunnel.ts';
 import { createBuilder, degrees, type Builder, type Desk } from './builder.ts';
 import { feet, fps, knots, nmi, pounds, range, yards } from '../core/units.ts';
@@ -198,6 +200,12 @@ export function createPanel(hooks: Hooks): Panel {
   const fly = () => { if (!space && !unfit(builder.shown)) hooks.test(builder.shown, target); };
   const testButton = h('button.test', { type: 'button', title: 'Fly it at an old hulk. Costs nothing (T)', onclick: fly }, 'Test flight');
   const stages = h('ol.stages');
+  /** Stufen oder Zündfolge */
+  let ordering = false;
+  const orderTabs = h('div.order-tabs', { role: 'tablist', hidden: true });
+  const firing = createFiring({
+    design: () => builder.shown, chosen: () => builder.spot, thumb: (id) => thumbs[id], change: (to) => builder.arrange(to), pick: (spot) => builder.pick(spot)
+  });
   /** Bauauftrag des Bureau of Ordnance; Klick faltet ihn zusammen */
   let folded = false;
   const tender = h('article.tender', { hidden: true, 'aria-label': 'Contract' });
@@ -217,7 +225,7 @@ export function createPanel(hooks: Hooks): Panel {
     drawGoal();
   };
   const fleet = h('div.fleet', null, h('button', { type: 'button', hidden: true, 'aria-label': 'Older aircraft', onclick: other(-1) }, icons.left()), plane, h('button', { type: 'button', hidden: true, 'aria-label': 'Newer aircraft', onclick: other(1) }, icons.right()));
-  const side = h('section.side', null, stats, h('div.verdict', null, balance, testButton), stages, tender, goal, fleet, launch);
+  const side = h('section.side', null, stats, h('div.verdict', null, balance, testButton), h('div.works', null, orderTabs, stages, firing.root), tender, goal, fleet, launch);
 
   // ───────────── Unten ─────────────
   const ringButton = h('button.wide', { type: 'button', title: 'Symmetry for new rings (X)', onclick: () => builder.mirror() });
@@ -452,6 +460,15 @@ export function createPanel(hooks: Hooks): Panel {
   // ───────────── Stufen ─────────────
   const drawStages = () => {
     const design = builder.shown;
+    const can = !space && hasOrder(design);
+    const order = can && ordering;
+    orderTabs.hidden = !can;
+    stages.hidden = order;
+    firing.root.hidden = !order;
+    if (can) orderTabs.replaceChildren(
+      ...([[false, 'Stages'], [true, 'Firing order']] as const).map(([on, name]) => h('button', { type: 'button', role: 'tab', 'data-order': String(on), 'aria-selected': String(on === ordering), onclick: () => { ordering = on; hooks.heard('click'); draw(); } }, name)),
+      autoButton(isManual(design), (to) => builder.arrange(to)));
+    if (order) return firing.draw();
     const list = stagesOf(design);
     const legs = space ? [] : legsOf(design);
     const burns = space ? figuresOf(design, site())?.burns ?? [] : [];
@@ -473,11 +490,16 @@ export function createPanel(hooks: Hooks): Panel {
         return h('span.leg', null, icon(part.id), h('em', null, `${partById(part.id)!.name} ×${ringOf(part)}`), figures(l));
       });
       const flown = own.filter((l) => !l.side);
-      const main = flown.at(-1)!;
+      // von Hand abgeworfen, bevor sie zündet: Dann hat die Stufe keinen eigenen Abschnitt
+      const main = flown.filter((l) => l.range).at(-1) ?? flown.at(-1);
       // solange Seitenstapel mitbrennen, ist es ein eigener Abschnitt
-      for (const l of flown.slice(0, -1)) {
-        const { fin, section } = l.racks!.lit[0] ?? l.racks!.gone[0] ?? { section: 0 };
-        const arm = design[section]?.fins[fin ?? -1] ?? beside[0]!;
+      for (const l of flown.filter((x) => x !== main && x.racks)) {
+        const spot = l.racks!.lit[0] ?? l.racks!.gone[0];
+        const arm = spot ? design[spot.section]?.fins[spot.fin ?? -1] : isManual(design) ? undefined : beside[0];
+        if (!arm) {
+          if (l.range && engine) extra.push(h('span.leg', null, icon(engine.id), h('em', null, partById(engine.id)!.name), figures(l)));
+          continue;
+        }
         const burner = stackOf(arm).find((s) => sectionPart(s.id).kind === 'engine') ?? arm;
         extra.push(h('span.leg', null, icon(burner.id), h('em', null, `Side stacks ×${ringOf(arm)}`), figures(l)));
       }
@@ -494,9 +516,9 @@ export function createPanel(hooks: Hooks): Panel {
           onpointerenter: () => { peek = stage; drawStats(); }, onpointerleave: () => { peek = null; drawStats(); }
         },
         h('i.number', null, String(list.length - stage)),
-        h('span.leg', null, engine ? icon(engine.id) : h('span.blank'), h('em', null, engine ? partById(engine.id)!.name : space ? 'No engine' : 'No motor'), engine && (space ? burn && numbers(burn) : figures(main))),
+        h('span.leg', null, engine ? icon(engine.id) : h('span.blank'), h('em', null, engine ? partById(engine.id)!.name : space ? 'No engine' : 'No motor'), engine && (space ? burn && numbers(burn) : main && figures(main))),
         ...extra.reverse(),
-        h('small', null, `${coins(lbs)} lb at ignition${space ? '' : ` · ${main.agility} °/s`}`)),
+        h('small', null, `${coins(lbs)} lb at ignition${space || !main ? '' : ` · ${main.agility} °/s`}`)),
         builder.stage === stage && h('button.step.stow', { type: 'button', 'aria-label': 'Save stage as assembly', title: 'Save stage as assembly', onclick: () => stow(builder.piece(stage)) }, icons.store()));
     });
     stages.replaceChildren(...rows, h('li.add', null, h('button', { type: 'button', 'data-extend': '', onclick: () => builder.extend() }, icons.plus(), 'Add stage')));

@@ -15,7 +15,7 @@ import { applyHit, award, fire, newMission, seep, SKIM, skimPay, type Mission, t
 import { dropOf, LOW, PAY, runFor, runIn, salvoFor, TRAIL, weave, type RunId, type Salvo } from '../core/attack.ts';
 import { aimPoint, BURST_GAP, copyDamage, lowOf, record, stepDamage, zoneName, type Blow, type Damage, type Zone } from '../core/damage.ts';
 import { closeTape, mark, newTape, tapeStep, type Tape } from '../core/recorder.ts';
-import { balanceOf, legsOf, statsOf, STARTER, type Design, type Leg, type Spot } from '../core/design.ts';
+import { balanceOf, legsOf, sameSpot, statsOf, STARTER, type Design, type Leg, type Spot } from '../core/design.ts';
 import type { Telemetry } from '../core/research.ts';
 import { fooledBy, newLures, stepLures, type Lure, type Lures } from '../core/lures.ts';
 import { homing } from '../core/seeker.ts';
@@ -713,8 +713,11 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
   /** ohne Sprengkopf prallt sie nur ab */
   const dud = () => !stats.damage && !stats.effect;
   /** was nach diesem Abschnitt passiert ist */
-  const partingOf = ({ side, racks }: Leg): string =>
-    side ? (side === 'pod' ? 'Tanks off' : 'Boosters off') : racks && !racks.last ? (racks.gone.length ? 'Side stacks off' : 'Side stacks dry') : 'Staging';
+  const partingOf = ({ side, racks, cut }: Leg): string => {
+    if (side) return side === 'pod' ? 'Tanks off' : 'Boosters off';
+    if (cut || (cut !== null && (!racks || racks.last))) return 'Staging';
+    return racks!.gone.length ? 'Side stacks off' : racks!.last ? 'Next motor' : 'Side stacks dry';
+  };
   const bounce = (at: Vector3) => {
     fx.sparks(at, 26, 18);
     fx.debris(at, 10, 0.4, 14);
@@ -1105,7 +1108,12 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
       closest = Math.min(closest, gapTo(track, def, f.pos, marked.y));
       if (f.pos.y < SKIM.height) skim += Math.hypot(f.pos.x - ax, f.pos.z - az);
     }
-    if ((f.leg ?? 0) !== was) separate(f);
+    if ((f.leg ?? 0) !== was) {
+      separate(f);
+      // ohne Pause gezündet: durch den Gitterring oder als nächster Schritt
+      const [old, now] = [legs[was]!, legs[f.leg ?? 0]!];
+      if (!(f.coast ?? 0) && now.speed && (now.lit.some((i) => !old.lit.includes(i)) || now.racks?.lit.some((s) => !old.racks?.lit.some((o) => sameSpot(o, s))))) noise('ignite', v.set(f.pos.x, f.pos.y, f.pos.z));
+    }
     if (quiet > 0 && (f.coast ?? 0) <= 0 && stats.speed) noise('ignite', v.set(f.pos.x, f.pos.y, f.pos.z));
     if (hanging && isFree(f)) {
       if (rail) {
