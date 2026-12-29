@@ -120,7 +120,7 @@ const parts = {
   },
   async ueben() {
     const p = await open(null);
-    assert.equal(await p.locator('.test:visible').innerText(), 'Practice shot');
+    assert.equal(await p.locator('[data-practice]:visible').innerText(), 'Practice shot');
     await p.keyboard.press('t');
     const hint = () => p.evaluate(() => (document.querySelector('.hint').hidden ? '' : document.querySelector('.hint').textContent));
     await p.waitForFunction(() => document.querySelector('.hint').textContent === 'Space drops it');

@@ -165,7 +165,8 @@ function simpleFx(scene: Scene): Fx & { step(dt: number): void } {
     debris(at, count, size, spread) {
       for (let i = 0; i < count; i++) add(4, at, size, 0, 3, spread * 0.8, spread, 9.8);
     },
-    tracer() {}, muzzle() {}, flak() {},
+    tracer() {}, exhaust() {},
+    muzzle() {}, flak() {},
     sparks(at, count, speed) {
       for (let i = 0; i < count; i++) add(3, at, 0.14, 0, 1.2, speed * 0.7, speed * 0.6, 9.8);
     },

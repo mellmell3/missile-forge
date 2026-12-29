@@ -69,8 +69,11 @@ export class Debris {
   private readonly s = new Vector3();
   private readonly random: () => number;
   private readonly events: DebrisEvents;
+  /** harter Boden bei 0 statt Wasser */
+  private readonly hard: boolean;
 
-  constructor(random: () => number, events: DebrisEvents) {
+  constructor(random: () => number, events: DebrisEvents, hard = false) {
+    this.hard = hard;
     this.random = random;
     this.events = events;
     const material = new MeshStandardMaterial({ color: 0x17191b, metalness: 0.55, roughness: 0.62, flatShading: true });
@@ -150,7 +153,12 @@ export class Debris {
             d.left.copy(d.p);
           }
         }
-        const wet = d.p.y < 1.6 && d.p.y < waveHeight(d.p.x, d.p.z, time);
+        if (this.hard && d.p.y < 0.04 && d.v.y < 0) {
+          d.p.y = 0.04;
+          d.v.set(d.v.x * 0.55, d.v.y < -1 ? d.v.y * -0.3 : 0, d.v.z * 0.55);
+          d.turn *= 0.45;
+        }
+        const wet = !this.hard && d.p.y < 1.6 && d.p.y < waveHeight(d.p.x, d.p.z, time);
         if (wet || d.age > d.life) {
           if (wet) this.events.hitWater(d.p.x, d.p.z, d.size, d.v.length());
           // letztes Stück an diese Stelle, Objekte bleiben erhalten

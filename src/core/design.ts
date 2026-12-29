@@ -675,7 +675,7 @@ const AGILE = 60;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** was beim Fliegen schiefgeht: Panne, Zug zur Seite in Grad je Sekunde, Sinken in m/s */
-export interface Trouble { fault?: Fault; tilt?: { x: number; y: number }; sag?: number; snap?: Snap }
+export interface Trouble { /** Schub je Gewicht, gemessen an dem, was es zum Fliegen braucht; 1 = gerade genug */ push?: number; fault?: Fault; tilt?: { x: number; y: number }; sag?: number; snap?: Snap }
 /** Was zuerst nachgibt: ab limit m/s² quer zum Flug, spot = Seitenträger oder Gitterstück */
 export interface Snap { readonly limit: number; readonly spot: Spot; readonly fault: Fault }
 const RAD = Math.PI / 180;
@@ -859,6 +859,7 @@ export function measure(design: Design, from: number, side?: 'boost' | 'pod', bu
     ...(quiet < 1 && { jam: Math.round((1 - quiet) * 100) / 100 }),
     ...(sneak && { sneak: Math.round((sneak / area) * 100) / 100 }),
     ...(fault && { fault }),
+    push: Math.round((power / mass / WEAK) * 100) / 100,
     ...(tilt && { tilt }),
     ...(fault?.cause === 'weak' && { sag: Math.round((1 - power / mass / WEAK) * 60 + 28) }),
     // was jede Kurve aushält, muss niemand wissen
@@ -970,7 +971,7 @@ export function verdict(design: Design): Fault | null {
 /** Werte der ganzen Rakete: Reichweite aller Stufen, Schaden und Wendigkeit am Ziel */
 export function statsOf(design: Design): Stats {
   const legs = legsOf(design);
-  const { stage: _, balance: __, side: ___, drop: ____, fault: _____, tilt: ______, sag: _______, lit: ________, racks: _________, snap: __________, step: _s, cut: _c, hot: _h, ...last } = legs.at(-1)!;
+  const { stage: _, balance: __, side: ___, drop: ____, fault: _____, tilt: ______, sag: _______, lit: ________, racks: _________, snap: __________, step: _s, cut: _c, hot: _h, push: _p, ...last } = legs.at(-1)!;
   if (legs.length === 1) return last;
   const range = legs.reduce((n, l) => n + l.range, 0);
   const time = legs.reduce((n, l) => n + (l.speed ? l.range / l.speed : 0), 0);

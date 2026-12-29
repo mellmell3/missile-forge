@@ -147,6 +147,7 @@ const yard = (own: Bench) => createPanel({
   save: own === 'protos' ? testbed(save) : save, workshop, canvas, touch, bench: own, desk: desks[own],
   swap: (next) => swapBench(next),
   test: (design, ship) => void startTest(design, ship),
+  fired: (cue) => (cue === 'thud' ? sound.tap('mount') : sound.noise(cue, cue === 'release' ? 12 : 20, 0, 6)),
   hangar: () => toHangar(),
   order: () => orderFor(save, save.proto),
   build: () => {
@@ -240,6 +241,7 @@ function receive({ space, ...plan }: Craft & { space: boolean }): boolean {
 function swapBench(next: Bench): void {
   if (next === bench || (next === 'rockets' && !knows(save, techOf('sat-1')))) return;
   benches[bench].tunnel.toggle(false);
+  benches[bench].stand.toggle(false);
   bench = next;
   for (const [id, b] of Object.entries(benches)) b.root.hidden = id !== next;
   sound.tap('mount');
@@ -1185,7 +1187,9 @@ function draw(now: number, dt: number): void {
   if (photo.active && screen !== 'battle' && screen !== 'launch' && screen !== 'air') togglePhoto();
   const still = paused || photo.active;
   if (sound.held !== still) sound.held = still;
-  sound.update(screen === 'battle' ? battle.ear() : screen === 'launch' ? launcher.ear() : screen === 'air' && snatch.active ? snatch.ear() : screen === 'central' ? { ...inside, phones: central.phones, storm: central.watch?.duty.storm ? 1 : central.watch?.duty.rough ? 0.45 : 0 } : screen === 'workshop' && workshop.air ? { ...quiet, speed: workshop.air.wind } : quiet);
+  sound.update(screen === 'battle' ? battle.ear() : screen === 'launch' ? launcher.ear() : screen === 'air' && snatch.active ? snatch.ear() : screen === 'central' ? { ...inside, phones: central.phones, storm: central.watch?.duty.storm ? 1 : central.watch?.duty.rough ? 0.45 : 0 } : screen === 'workshop' && workshop.air ? { ...quiet, speed: workshop.air.wind } : screen === 'workshop' && workshop.stand ? { ...quiet, thrust: workshop.stand.thrust } : quiet);
+  // wer hinausgeht, stellt den Prüfstand ab
+  if (screen !== 'workshop' && benches[bench].stand.on) benches[bench].stand.toggle(false);
   if (screen === 'central') {
     if (!paused) adapt(dt);
     central.update(dt);

@@ -6,6 +6,7 @@
 import type { Camera, Color, Group, Object3D, PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderer } from 'three';
 import type { Box } from './core/flight.ts';
 import type { Design, Loose, Section, Spot } from './core/design.ts';
+import type { HotFire } from './core/hotfire.ts';
 import type { Model } from './core/tunnel.ts';
 import type { PartId, SectionId, Trim } from './core/parts.ts';
 import type { JetTier } from './core/jets.ts';
@@ -65,6 +66,8 @@ export interface Fx {
   tracer(at: Vector3, velocity: Vector3, life: number, heavy: boolean): void;
   /** Mündungsfeuer in Schussrichtung (Einheitsvektor) */
   muzzle(at: Vector3, direction: Vector3, heavy: boolean): void;
+  /** Abgasstoss eines festgehaltenen Antriebs: count Ballen in Strahlrichtung, w = Breite der Düse */
+  exhaust(at: Vector3, direction: Vector3, w: number, count: number): void;
   /** Granate zerplatzt in der Luft: Blitz und schwarze Wolke */
   flak(at: Vector3, heavy: boolean): void;
   update(time: number, dt: number, camera: Camera): void;
@@ -72,7 +75,8 @@ export interface Fx {
   clear(): void;
   dispose(): void;
 }
-export type CreateFx = (scene: Scene) => Fx;
+/** dry = über festem Boden bei y = 0 statt über dem Meer */
+export type CreateFx = (scene: Scene, dry?: boolean) => Fx;
 
 /** src/models/ships.ts → createShip(id) */
 export interface Ship {
@@ -231,12 +235,27 @@ export interface Workshop {
   /** Stoss gegen die Nase */
   nudge(): void;
   readonly air: Air | null;
+  /** Prüfstand: diesen Ablauf am Boden durchspielen; null = aufhören, alles zurück an seinen Platz */
+  burn(run: HotFire | null): void;
+  readonly stand: Stand | null;
   /** Bildbereich, der nicht von Bedienfeldern verdeckt ist, in CSS-Pixeln der Leinwand width × height */
   resize(width: number, height: number, free: { x: number; y: number; width: number; height: number }): void;
   update(time: number, dt: number): void;
   /** Vorschaubilder aller Teile als data-URL (durchsichtiger Grund) */
   thumbnails(size: number): Record<PartId, string>;
   dispose(): void;
+}
+/** laufender oder eben beendeter Versuch auf dem Prüfstand */
+export interface Stand {
+  readonly run: HotFire;
+  /** Sekunden im Ablauf, mit der Pause davor */
+  readonly time: number;
+  /** Schub 0…1, für den Ton */
+  readonly thrust: number;
+  /** alles liegt wieder an seinem Platz */
+  readonly done: boolean;
+  /** was seit dem letzten Mal zu hören war */
+  take(): readonly ('horn' | 'ignite' | 'release' | 'blast' | 'thud')[];
 }
 export type CreateWorkshop = (renderer: WebGLRenderer) => Workshop;
 

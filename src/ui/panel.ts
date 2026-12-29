@@ -1,5 +1,5 @@
 /** Werkstatt am Computer: links das Regal, rechts Werte und Stufen, unten Werkzeuge, dazwischen die Rakete. */
-import type { Workshop } from '../contracts.ts';
+import type { Stand, Workshop } from '../contracts.ts';
 import { MISFIT, misfit } from '../core/boat.ts';
 import { cleanName, type Craft, design as planOf, kitName, lacking, wareName, NAME_MAX, ROCKETS, silhouette, STOCK } from '../core/blueprint.ts';
 import { regionById, type RegionId } from '../core/regions.ts';
@@ -30,6 +30,7 @@ import { BONUS, isSat, SERVICE } from '../core/satellites.ts';
 import { isLand, LAND, shipById, SHIPS, type ShipDef, type TargetId } from '../core/ships.ts';
 import { isManual } from '../core/staging.ts';
 import { autoButton, createFiring, hasOrder } from './firing.ts';
+import { createStandHud, type StandHud } from './stand.ts';
 import { createTunnelHud, type TunnelHud } from './tunnel.ts';
 import { createBuilder, degrees, type Builder, type Desk } from './builder.ts';
 import { feet, fps, knots, nmi, pounds, range, yards } from '../core/units.ts';
@@ -42,6 +43,7 @@ export interface Panel {
   root: HTMLElement;
   builder: Builder;
   tunnel: TunnelHud;
+  stand: StandHud;
   /** jeden Frame: Teil in der Hand, Zeichen für Schwerpunkt und Druckpunkt */
   frame(): void;
   /** alles neu zeichnen (nach Kauf, Rückkehr aus dem Einsatz …) */
@@ -67,6 +69,8 @@ interface Hooks {
   swap(bench: Bench): void;
   /** Testflug mit dem, was gerade zu sehen ist, auf dieses alte Schiff */
   test(design: Design, ship: ShipDef): void;
+  /** Geräusch vom Prüfstand */
+  fired(cue: ReturnType<Stand['take']>[number]): void;
   /** Versuchsbau: was für die echte Rakete noch fehlt, und Bestellung */
   order(): Bill;
   build(): void;
@@ -198,7 +202,8 @@ export function createPanel(hooks: Hooks): Panel {
   const stats = h('div.stats');
   const balance = h('button.balance', { type: 'button', onclick: () => toggle('report') });
   const fly = () => { if (!space && !unfit(builder.shown)) hooks.test(builder.shown, target); };
-  const testButton = h('button.test', { type: 'button', title: 'Fly it at an old hulk. Costs nothing (T)', onclick: fly }, 'Test flight');
+  const testButton = h('button.test', { type: 'button', 'data-practice': '', title: 'Fly it at an old hulk. Costs nothing (T)', onclick: fly }, 'Test flight');
+  const fireButton = h('button.test', { type: 'button', 'data-hotfire': '', title: 'Clamp it down and run the firing order. Costs nothing (F)', onclick: () => { hooks.heard('click'); stand.toggle(); } }, 'Static fire');
   const stages = h('ol.stages');
   /** Stufen oder Zündfolge */
   let ordering = false;
@@ -225,7 +230,7 @@ export function createPanel(hooks: Hooks): Panel {
     drawGoal();
   };
   const fleet = h('div.fleet', null, h('button', { type: 'button', hidden: true, 'aria-label': 'Older aircraft', onclick: other(-1) }, icons.left()), plane, h('button', { type: 'button', hidden: true, 'aria-label': 'Newer aircraft', onclick: other(1) }, icons.right()));
-  const side = h('section.side', null, stats, h('div.verdict', null, balance, testButton), h('div.works', null, orderTabs, stages, firing.root), tender, goal, fleet, launch);
+  const side = h('section.side', null, stats, h('div.verdict', null, balance, h('div.shots', null, fireButton, testButton)), h('div.works', null, orderTabs, stages, firing.root), tender, goal, fleet, launch);
 
   // ───────────── Unten ─────────────
   const ringButton = h('button.wide', { type: 'button', title: 'Symmetry for new rings (X)', onclick: () => builder.mirror() });
@@ -233,14 +238,19 @@ export function createPanel(hooks: Hooks): Panel {
   const markButton = h('button.wide', { type: 'button', title: 'Center of mass and center of pressure', onclick: () => { markers = !markers; draw(); } });
   const reportButton = h('button.wide', { type: 'button', title: 'Engineer’s report', onclick: () => toggle('report') });
   const tunnel = createTunnelHud({ workshop: hooks.workshop, heard: hooks.heard, note: (text) => note(text), changed: () => { hooks.fitted(); draw(); } });
-  const windButton = h('button.wide', { type: 'button', 'data-wind': '', title: 'Wind tunnel (W)', onclick: () => { hooks.heard('click'); tunnel.toggle(); } });
+  let glowing = false;
+  const stand = createStandHud({
+    workshop: hooks.workshop, design: () => builder.shown, note: (text) => note(text), hear: hooks.fired,
+    changed: () => { if (tunnel.on && stand.on) tunnel.toggle(false); hooks.fitted(); draw(); }
+  });
+  const windButton = h('button.wide', { type: 'button', 'data-wind': '', title: 'Wind tunnel (W)', onclick: () => { hooks.heard('click'); stand.toggle(false); tunnel.toggle(); } });
   const dock = h('div.dock', null, ringButton, snapButton, markButton, windButton, reportButton);
   const weight = h('i.point.weight', { 'aria-hidden': 'true' });
   const air = h('i.point.air', { 'aria-hidden': 'true' });
   const pick = h('section.pick', { hidden: true, 'aria-label': 'Selected part' });
   const sheet = h('section.popup', { hidden: true });
   const toast = h('p.toast', { role: 'status', hidden: true });
-  const root = h('div.workshop', null, tags, weight, air, top, catalog, side, dock, pick, sheet, leaflet, tunnel.root, toast);
+  const root = h('div.workshop', null, tags, weight, air, top, catalog, side, dock, pick, sheet, leaflet, tunnel.root, stand.root, toast);
   let toastTimer = 0;
 
   const toggle = (which: 'report' | 'plans') => {
@@ -450,7 +460,9 @@ export function createPanel(hooks: Hooks): Panel {
     balance.replaceChildren(h('i'), h('span', null, `${coins(pounds(mass))} lb · ${space ? feet(lengthOf(builder.shown) * SCALE).toFixed(0) : feet(lengthOf(builder.shown)).toFixed(0)} ft`),
       h('b', null, lock ?? (empty ? 'empty' : space ? `${stagesOf(builder.shown).length} stage${stagesOf(builder.shown).length > 1 ? 's' : ''}` : `stability ${margin.toFixed(1)}`)));
     testButton.hidden = space || proto || empty;
-    const off = empty || !markers || space || hooks.workshop.apart;
+    fireButton.hidden = space || empty;
+    fireButton.setAttribute('aria-pressed', String(stand.on));
+    const off = empty || !markers || space || hooks.workshop.apart || stand.on;
     for (const el of [weight, air]) el.hidden = off;
     const { focus } = { focus: peek ?? (builder.spot ? null : builder.stage) };
     hooks.workshop.focus(focus !== null && stagesOf(builder.shown).length > 1 ? focus : null);
@@ -1021,6 +1033,7 @@ export function createPanel(hooks: Hooks): Panel {
     if (!space && hooks.open() && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(e)) {
       if (e.key.toLowerCase() === 'w' && !builder.holding) windButton.click();
       if (e.key.toLowerCase() === 'g') tunnel.nudge();
+      if (e.key.toLowerCase() === 'f' && !builder.holding && !fireButton.hidden) fireButton.click();
     }
   });
   draw();
@@ -1029,10 +1042,18 @@ export function createPanel(hooks: Hooks): Panel {
     root,
     builder,
     tunnel,
+    stand,
     draw,
     frame() {
       builder.frame();
       tunnel.frame();
+      stand.frame();
+      // was gerade brennt, leuchtet in der Liste
+      if (stand.on || glowing) {
+        const { live } = stand;
+        glowing = !!live;
+        for (const el of side.querySelectorAll<HTMLElement>('[data-step], [data-stage]')) el.toggleAttribute('data-live', !!live && (el.dataset.step ? Number(el.dataset.step) - 1 === live.step : Number(el.dataset.stage) === live.stage));
+      }
       const { weight: w, air: a } = hooks.workshop.marks();
       // beim Umstecken rückt alles von selbst zusammen
       if (hooks.workshop.apart === tags.hidden) draw();
@@ -1056,7 +1077,7 @@ export function createPanel(hooks: Hooks): Panel {
       const left = catalog.getBoundingClientRect().right;
       const right = side.getBoundingClientRect().left;
       const y = top.getBoundingClientRect().bottom;
-      return { x: left, y, width: Math.max(80, right - left), height: Math.max(80, (tunnel.on ? tunnel.root : dock).getBoundingClientRect().top - y) };
+      return { x: left, y, width: Math.max(80, right - left), height: Math.max(80, (tunnel.on ? tunnel.root : stand.on ? stand.root : dock).getBoundingClientRect().top - y) };
     },
     note,
     reveal(id) {

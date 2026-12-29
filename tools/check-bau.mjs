@@ -247,7 +247,7 @@ async function range() {
   const bench = '.workshop:not([hidden])';
   const fly = (missX) => p.evaluate((m) => { game.pilot.on = true; game.pilot.missX = m; game.run(() => game.battle.phase !== 'fly', 60); return [game.battle.mission.hp, game.battle.readout.armed]; }, missX);
   // angesehen, aber nicht gekauft: fliegt trotzdem mit
-  await p.click(`${bench} .test`);
+  await p.click(`${bench} [data-practice]`);
   await p.waitForFunction(() => game.battle.phase === 'fly');
   assert.deepEqual(await fly(90), [40, false], 'daneben, und niemand schiesst zurück');
   await p.waitForSelector('.trace', { timeout: 6000 });
@@ -265,7 +265,7 @@ async function range() {
   await p.screenshot({ path: '.shots/bau/t-streifen.png' });
   await p.waitForTimeout(100);
   await p.keyboard.press('Escape');
-  await p.waitForSelector(`${bench} .test`, { state: 'visible' });
+  await p.waitForSelector(`${bench} [data-practice]`, { state: 'visible' });
   assert.equal(await both(), before, 'Spielstand unverändert');
   // Versuchsbau: alles da, jedes Ziel offen
   await p.waitForTimeout(400);

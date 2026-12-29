@@ -34,7 +34,9 @@ interface Source extends Emitter {
 interface Column { x: number; y: number; z: number; size: number; age: number; life: number; due: number }
 interface Flash { x: number; y: number; z: number; size: number; age: number; life: number }
 
-export const createFx = ((scene: Scene): LitFx => {
+export const createFx = ((scene: Scene, dry = false): LitFx => {
+  /** Boden für alles, was herunterfällt: das Meer, oder in der Halle der Beton */
+  const level = dry ? (): number => 0 : waveHeight;
   let state = 0x2f6e2b1;
   /** 0…1, wiederholbar */
   const rnd = (): number => {
@@ -55,9 +57,10 @@ export const createFx = ((scene: Scene): LitFx => {
     flash: [new Color(0, 0, 0), new Color(0, 0, 0)]
   };
   const textures = fxTextures();
-  const particles = new Particles(textures, lighting, rnd);
+  const particles = new Particles(textures, lighting, rnd, level);
+  if (dry) particles.gale = 0.12;
   const rings = new Rings(textures, lighting);
-  const debris = new Debris(rnd, { trail: debrisTrail, hitWater });
+  const debris = new Debris(rnd, { trail: debrisTrail, hitWater }, dry);
   const lights = [new PointLight(0xffa45c, 0, 0, 2), new PointLight(0xff8a3c, 0, 0, 2)] as const;
   scene.add(particles.mesh, rings.mesh, debris.mesh, lights[0], lights[1]);
 
@@ -150,7 +153,7 @@ export const createFx = ((scene: Scene): LitFx => {
   function hitWater(x: number, z: number, size: number, speed: number): void {
     const h = Math.min(7, size * (1.2 + speed * 0.05));
     if (h < 0.6) return;
-    const y = waveHeight(x, z, now);
+    const y = level(x, z, now);
     rings.add(x, z, h * 0.15, h * 0.9, 1.6, 1, 0.7, rnd());
     for (let i = 0; i < 4; i++) {
       const s = particles.reset();
@@ -240,7 +243,7 @@ export const createFx = ((scene: Scene): LitFx => {
 
   function splash(at: Vector3, height: number): void {
     const { x, z } = at;
-    const y = waveHeight(x, z, now);
+    const y = level(x, z, now);
     const k = Math.sqrt(height / 18);
     const base = height * 0.13;
     plume(x, y - 0.5, z, height, base, k, 26);
@@ -314,16 +317,16 @@ export const createFx = ((scene: Scene): LitFx => {
     columns.push({ x, y, z, size, age: 0, life: (opts?.brief ? 1.2 : 7) * Math.sqrt(k), due: 0 });
 
     // 5. Druckwelle und Wasser
-    const level = waveHeight(x, z, now);
-    if (y - level < size * 1.4) {
+    const sea = level(x, z, now);
+    if (!dry && y - sea < size * 1.4) {
       rings.add(x, z, size * 0.5, size * 4.6, 1.2 * k, 0, opts?.water ? 0.8 : 0.4, rnd());
       rings.add(x, z, size * 0.6, size * 1.9, 6 * k, 1, opts?.water ? 0.9 : 0.35, rnd());
     }
     if (opts?.water) {
       const height = size * 1.4 + 11;
-      plume(x, level - 0.5, z, height, size * 0.55, k * 1.15, 26);
-      crown(x, level, z, size * 0.8, height * 0.36, k * 1.15, 32);
-      mist(x, level, z, size * 0.7, (size * 3) / k, size * 0.45, k, 16, 0.5);
+      plume(x, sea - 0.5, z, height, size * 0.55, k * 1.15, 26);
+      crown(x, sea, z, size * 0.8, height * 0.36, k * 1.15, 32);
+      mist(x, sea, z, size * 0.7, (size * 3) / k, size * 0.45, k, 16, 0.5);
     }
   }
   const at0 = new Vector3();
@@ -529,6 +532,21 @@ export const createFx = ((scene: Scene): LitFx => {
     }
   }
 
+  function exhaust(at: Vector3, d: Vector3, w: number, count: number): void {
+    for (let i = 0; i < count; i++) {
+      const p = particles.reset();
+      const v = w * range(16, 30);
+      const off = w * 0.5;
+      p.x = at.x + d.x * w * 5 + range(-off, off); p.y = at.y + d.y * w * 5 + range(-off, off); p.z = at.z + d.z * w * 5 + range(-off, off);
+      p.vx = d.x * v + range(-1, 1) * w * 2; p.vy = d.y * v + range(-0.6, 1) * w * 2; p.vz = d.z * v + range(-1, 1) * w * 2;
+      p.drag = 1.5; p.lift = range(0.15, 0.6); p.swirl = 1.1; p.size = w * range(0.5, 0.8); p.sizeEnd = w * range(3.4, 5.6); p.grow = 1.1;
+      p.rot = rnd() * TAU; p.spin = range(-0.4, 0.4); p.tile = i % 3 ? pick(0, PUFFS) : pick(WISP, WISPS); p.warp = 0.35; p.heat = 0.5; p.cool = 9;
+      p.life = range(2.6, 4.4); p.fadeIn = 0.16; p.fadeOut = 0.25; p.erodeEnd = 0.92; p.alpha = 0.42; p.water = 1;
+      white(p, 0.5);
+      particles.add();
+    }
+  }
+
   function flak(at: Vector3, heavy: boolean): void {
     const w = heavy ? 5.2 : 1.7;
     const s = particles.reset();
@@ -643,6 +661,7 @@ export const createFx = ((scene: Scene): LitFx => {
     emitter,
     tracer,
     muzzle,
+    exhaust,
     flak,
     update(time: number, step: number, camera: Camera): void {
       const dt = Math.min(0.1, Math.max(0, step));

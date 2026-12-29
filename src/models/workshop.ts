@@ -13,6 +13,7 @@ import { balanceOf, itemAt, layout, sameSpot, stagesOf, type Design, type Fin, t
 import { isArm, rackLength, stackOf } from '../core/racks.ts';
 import { angleOf, finPart, isFin, partById, PARTS, sectionOf, ringOf, sectionPart, trimKey, type FinId, type Part, type PartId, type SectionId, type Shelf, type Trim } from '../core/parts.ts';
 import { dragForce, modelOf, newSwing, stepSwing, tornOff, type Model } from '../core/tunnel.ts';
+import { TestStand, type Room } from './stand.ts';
 import { createTunnel, newOutline, type Tunnel } from './tunnel.ts';
 import { acquireSkin, Builder, createCaps, createModule, createPart, RACK_AXIS, RADIUS, skirtOf, tone, type Tone } from './missiles.ts';
 
@@ -1048,6 +1049,10 @@ void main() {
   const slip = { now: 0, goal: 0 };
   /** abgerissen: diese Teile fliegen davon und kommen nach einer Weile zurück */
   let gone: { of(spot: Spot): boolean; for: number } | null = null;
+  // Prüfstand
+  const stand = new TestStand(scene);
+  owned.push(stand);
+  const room: Room = { height: 1.6, turn: 0, world: (out) => cradle.localToWorld(out) };
   const target = new Vector3();
   const aimAt = new Vector3();
   const buffer = new Vector2();
@@ -1080,7 +1085,7 @@ void main() {
     }
     // einzelne Teile nicht riesig zeigen, sonst fehlt der Platz zum Ziehen
     // im Kanal braucht es vorn und hinten Platz für den Wind
-    return Math.max(d, 1.6 * Math.hypot(1, 1 / tanH)) * (wind === null ? MARGIN : 1.24);
+    return Math.max(d, 1.6 * Math.hypot(1, 1 / tanH)) * (stand.on ? 1.34 : wind === null ? MARGIN : 1.24);
   }
 
   /** Winkel, bei dem jeder Seitenstapel möglichst weit neben dem Rumpf zu sehen ist */
@@ -1116,6 +1121,8 @@ void main() {
     lift.position.y = joint;
     head.position.y = joint;
     head.rotation.x = pitch;
+    // das Gestell zittert unter dem Schub
+    if (stand.shake) head.position.y += stand.shake * 0.004 * Math.sin(pulse * 71) * Math.sin(pulse * 113 + 1);
     // Mitte der Rakete in der Welt
     const back = saddle * Math.sin(pitch);
     target.set(Math.sin(yaw) * back, height, Math.cos(yaw) * back);
@@ -1298,7 +1305,8 @@ void main() {
         view.module.group.rotation.set(gone.for * (2.2 + (view.spot.section % 3) * 0.7), 0, view.roll);
         continue;
       }
-      if (view.module.group.rotation.x) view.module.group.rotation.x = 0;
+      if (stand.on && stand.place(view)) continue;
+      if (view.module.group.rotation.x || view.module.group.rotation.y) view.module.group.rotation.set(0, 0, view.roll);
       w.copy(view.goal);
       aside(view, w);
       if (free) w.add(loose);
@@ -1372,6 +1380,7 @@ void main() {
     show(design, chosen = null, free = null) {
       const first = views.length === 0 && shown.length === 0;
       const plan = layout(design);
+      if (stand.on && design !== shown) stand.stop(views);
       shown = design;
       mark = chosen;
       length = plan.length;
@@ -1415,6 +1424,7 @@ void main() {
       turn.goal = next ? spread(angles) : 0;
       if (next) {
         workshop.explode(false);
+        workshop.burn(null);
         const { hull: seam, length: long } = layout(next);
         // die vorderste Naht bleibt, wo sie ist
         if (!still) anchor = origin + layout(shown).hull[0];
@@ -1455,7 +1465,10 @@ void main() {
       return { z, off, spot };
     },
     explode(on) {
-      if (on) workshop.blow(null);
+      if (on) {
+        workshop.blow(null);
+        workshop.burn(null);
+      }
       if (on === apart) return;
       apart = on;
       frameHull();
@@ -1484,8 +1497,21 @@ void main() {
       return Math.max(Math.hypot(b.x - a.x, b.y - a.y), screen.height / (2 * a.w * Math.tan((camera.fov * PI) / 360)));
     },
     marks: () => ({ weight: project(smooth.weight), air: project(smooth.air) }),
+    burn(run) {
+      stand.stop(views);
+      if (run && shown.length && !still) {
+        workshop.explode(false);
+        workshop.blow(null);
+        zoom = 1;
+        zoomAt = 0;
+        stand.start(run);
+      }
+      if (hull.length) goal = fit();
+    },
+    get stand() { return stand.void ? null : stand; },
     blow(to) {
       if (to !== null) {
+        workshop.burn(null);
         workshop.explode(false);
         if (!tunnel) {
           tunnel = own(createTunnel());
@@ -1519,6 +1545,7 @@ void main() {
     },
     drag(dx, dy, x) {
       held = true;
+      if (stand.on) return;
       if (wind !== null) {
         // wer am Heck zieht, hebt das Heck
         const tail = x !== undefined && x > project(-slip.now).x;
@@ -1553,7 +1580,12 @@ void main() {
       const step = clamp(dt, 0, 0.1);
       pulse = time;
       inside.goal = wind === null ? 0 : 1;
-      if (step > 0 && wind !== null && model) {
+      if (step > 0 && stand.on) {
+        // eingespannt, Nase links
+        yaw += (facing() - yaw) * (1 - Math.exp(-step / 0.12));
+        pitch += (0 - pitch) * (1 - Math.exp(-step / 0.1));
+        yawSpeed = pitchSpeed = 0;
+      } else if (step > 0 && wind !== null && model) {
         const face = facing();
         yaw += (face - yaw) * (1 - Math.exp(-step / 0.12));
         yawSpeed = pitchSpeed = 0;
@@ -1601,6 +1633,11 @@ void main() {
         distance += (goal * near - distance) * (1 - Math.exp(-step / 0.11));
         look += ((near < 1 ? clamp(zoomAt, origin, origin + length) * Math.min(1, (1 - near) * 2.2) : 0) - look) * (1 - Math.exp(-step / 0.11));
       }
+      const burning = stand.on;
+      room.height = head.position.y + cradle.position.y;
+      room.turn = turn.now;
+      stand.update(step, time, views, room, camera);
+      if (burning && !stand.on && hull.length) goal = fit();
       slide(step);
       pose();
       if (tunnel) {

@@ -305,6 +305,7 @@ Lassen wir weg: Besatzung, Andocken, Landebeine, Fallschirme, Treibstoffleitunge
 | 2.31 | Windkanal in der Werkstatt (fertig) | 192 |
 | 2.32 | U-Boot als vierter Startort (fertig) | 201 |
 | 2.33 | Eigene Zündfolge (fertig) | 202 |
+| 2.34 | Prüfstand in der Werkstatt (fertig) | 203 |
 
 Noch nicht eingeplant: 6, 26, 27, 101, 121, 141.
 Schon enthalten: 17 (Antriebe seit 1.3), 50 (Flugzeuge über die Forschung), 128 (Rakete vor jedem Schuss wählen, seit 2.11), 140 (Zentrale in 3D, seit 2.0).

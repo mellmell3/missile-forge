@@ -1,0 +1,25 @@
+/* Prüfstand: Schreiber links, Protokoll rechts */
+.firestand { position: absolute; right: calc(var(--right) + 10px); bottom: 74px; display: flex; background: var(--plate); border-radius: var(--cut); pointer-events: auto; }
+.firestand[hidden] { display: none; }
+.thrust-pen { padding: 9px 10px 10px; display: grid; gap: 7px; }
+.firestand canvas { display: block; width: 366px; height: 92px; border-radius: 1px; }
+.fire-dials { display: grid; grid-template-columns: 1fr auto 46px; align-items: baseline; gap: 8px; font-size: 13px; color: var(--dim); }
+.fire-dials b { font: 400 22px/1 var(--label); color: var(--text); font-variant-numeric: tabular-nums; }
+.fire-dials .force { text-align: right; }
+.fire-dials .force[data-low] { color: var(--warn); }
+.fire-notes { width: 224px; padding: 10px 12px 10px 10px; border-left: 1px solid var(--line); display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
+.fire-log { list-style: none; margin: 0; padding: 0; height: 84px; overflow: auto; scrollbar-width: none; font-size: 13px; line-height: 1.32; color: var(--text); }
+.fire-log li { display: grid; grid-template-columns: 34px 1fr; }
+.fire-log i { font-style: normal; color: var(--dim); font-variant-numeric: tabular-nums; }
+.fire-log [data-bad] { color: var(--warn); }
+.firestand .row { display: flex; gap: 6px; }
+.firestand .chip { width: auto; padding-inline: 9px; background: rgb(214 226 232 / 0.07); }
+.side .verdict { flex-wrap: wrap; }
+.side .verdict .balance { flex-basis: 100%; }
+.side .shots { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.side .shots:not(:has(> :not([hidden]))) { display: none; }
+.side .shots [aria-pressed='true'] { color: #14181a; background: var(--text); }
+.side [data-live] .number { color: #14110c; background: var(--brass); }
+@media (max-width: 1450px) { .workshop:has(.pick:not([hidden])) .fire-notes { width: 170px; } }
+@media (max-width: 1250px) { .fire-notes { width: 150px; } .firestand canvas { width: 300px; height: 75px; } .workshop:has(.firestand:not([hidden])) .pick { bottom: 250px; } }
+@media (max-width: 959px) { .firestand { display: none; } }

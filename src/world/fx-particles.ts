@@ -7,7 +7,6 @@ import {
   InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, OneFactor, OneMinusSrcAlphaFactor,
   ShaderMaterial, UniformsLib, UniformsUtils, Vector3, type Camera
 } from 'three';
-import { waveHeight } from '../core/waves.ts';
 import { FILL, FLAME, GRID, WISP, type FxTextures } from './fx-atlas.ts';
 
 export const CAPACITY = 1800;
@@ -287,6 +286,8 @@ export class Particles {
   /** Vorlage für add() */
   readonly seed: Seed = { ...DEFAULTS };
   count = 0;
+  /** wie stark der Wind weht: 1 = draussen, in der Halle steht der Rauch fast */
+  gale = 1;
   private readonly data = new Float32Array(CAPACITY * STRIDE);
   private readonly out = new Float32Array(CAPACITY * OUT);
   private readonly buffer = new InstancedInterleavedBuffer(this.out, OUT, 1);
@@ -300,8 +301,11 @@ export class Particles {
   private readonly random: () => number;
   private cursor = 0;
 
-  constructor(textures: FxTextures, lighting: Lighting, random: () => number) {
+  private readonly level: (x: number, z: number, time: number) => number;
+
+  constructor(textures: FxTextures, lighting: Lighting, random: () => number, level: (x: number, z: number, time: number) => number) {
     this.random = random;
+    this.level = level;
     this.lighting = lighting;
     const geometry = new InstancedBufferGeometry();
     // Achteck statt Quadrat: spart in den Ecken ein Sechstel der Fläche
@@ -383,7 +387,7 @@ export class Particles {
       if (age <= 0) continue;
       const step = Math.min(dt, age);
       const slow = Math.exp(-d[o + DRAG]! * step);
-      const wind = d[o + WINDY]!;
+      const wind = d[o + WINDY]! * this.gale;
       let vx = d[o + VX]!;
       let vy = d[o + VY]!;
       let vz = d[o + VZ]!;
@@ -410,7 +414,7 @@ export class Particles {
         const size = this.sizeOf(o, age);
         const reach = water === 1 ? size * 0.45 : -size * 0.3;
         if (y - reach < WAVE_TOP) {
-          const gap = y - reach - waveHeight(x, z, time);
+          const gap = y - reach - this.level(x, z, time);
           if (gap < 0) {
             if (water === 2 && vy < 0) { this.remove(i--); continue; }
             if (water === 1) {
@@ -558,7 +562,7 @@ export class Particles {
       out[w + 13] = d[o + HEAT]! * Math.exp(-d[o + COOL]! * age);
       out[w + 14] = erode;
       out[w + 15] = d[o + GLOWING]!;
-      out[w + 16] = y - size - long < WAVE_TOP ? waveHeight(x, z, time) : -1e4;
+      out[w + 16] = y - size - long < WAVE_TOP ? this.level(x, z, time) : -1e4;
       out[w + 17] = d[o + RANDOM]!;
       out[w + 18] = d[o + WARP]!;
       out[w + 19] = part;
