@@ -494,6 +494,8 @@ function nextWave(): void {
   lookout.clear();
   battle.begin(def, flying, carrier(), undefined, (['day', 'dusk', 'storm', 'night', 'dawn'] as const)[wave % 5]!, false, { run: save.run, salvo: save.salvo, region: regionOf(def).id });
   hud.begin(battle.mission!, wave ? `Resupplied: ${def.missiles} missiles` : `${def.missiles} missiles. Make them count`);
+  // zwischen zwei Wellen weggegangen: die nächste wartet
+  if (document.hidden) hold();
 }
 /** Welle verbuchen, genau einmal; Coins sind sofort sicher */
 function bankWave(): void {
@@ -902,6 +904,16 @@ canvas.addEventListener('pointerup', (e) => {
   if (e.timeStamp - tap.t < 260 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 10) battle.phase === 'recon' ? recon.shutter() : battle.dropNow();
 });
 
+/** hält den Flug an, bis man «Resume» drückt */
+function hold(): void {
+  paused = true;
+  hud.pause(() => {
+    input.reset();
+    paused = false;
+    // gleich hier: iOS will das Wecken direkt aus dem Tippen
+    sound.held = false;
+  });
+}
 // Weg vom Bild: Flug anhalten
 document.addEventListener('visibilitychange', () => {
   if (screen === 'launch') {
@@ -910,13 +922,7 @@ document.addEventListener('visibilitychange', () => {
     return;
   }
   if (!document.hidden || screen !== 'battle' || (battle.phase !== 'fly' && battle.phase !== 'recon') || paused) return;
-  paused = true;
-  hud.pause(() => {
-    input.reset();
-    paused = false;
-    // gleich hier: iOS will das Wecken direkt aus dem Tippen
-    sound.held = false;
-  });
+  hold();
 });
 // Grafikspeicher weg (Handy war lange im Hintergrund): anhalten, danach sauber neu laden
 canvas.addEventListener('webglcontextlost', () => (paused = true));
@@ -1025,8 +1031,10 @@ function draw(now: number, dt: number): void {
     post.render(battle.scene, battle.camera, { ...battle.film(), tv: 0, edge: 0.15, grain: 0.35 }, now / 1000);
     recon.capture(canvas);
   }
-  post.render(battle.scene, battle.camera, battle.film(), now / 1000);
-  if (!paused && !contact) reel.shoot(canvas, now / 1000);
+  const view = battle.film();
+  post.render(battle.scene, battle.camera, view, now / 1000);
+  // reisst das Fernsehbild der Spitze ab, bleibt im Film das letzte klare Bild stehen
+  if (!paused && !contact && (view.torn ?? 0) < 0.5) reel.shoot(canvas, now / 1000);
 }
 
 resize();

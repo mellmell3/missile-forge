@@ -1,5 +1,6 @@
 /** Baupläne teilen, Beute, Hangar, Wiederholung: TEIL=teilen,beute,hangar,film node tools/check-hangar.mjs */
 import { chromium } from 'playwright-core';
+import { statSync } from 'node:fs';
 import assert from 'node:assert/strict';
 const only = process.env.TEIL?.split(',');
 const errors = [];
@@ -200,6 +201,10 @@ const PARTS = {
     const bar = await p.locator('.reel').boundingBox();
     const at = async (k, name) => { await p.mouse.click(bar.x + bar.width * k, bar.y + 14); await p.screenshot({ path: `.shots/z/film-${name}.png` }); };
     await at(0.36, 'a'); await at(0.55, 'b'); await at(0.7, 'c');
+    // als Video speichern: ein Durchlauf, dann eine Datei
+    const [file] = await Promise.all([p.waitForEvent('download', { timeout: 14000 }), p.getByRole('button', { name: 'Save' }).click()]);
+    const size = statSync(await file.path()).size;
+    assert.ok(size > 60000 && /^gun-camera\.(mp4|webm)$/.test(file.suggestedFilename()), `${file.suggestedFilename()} ${size}`);
     await p.keyboard.press('Escape');
     assert.ok(!(await p.locator('.movie').isVisible()));
     assert.ok(await p.locator('.hud .sheet.card').isVisible());
@@ -211,7 +216,7 @@ const PARTS = {
     // was kostet die Aufnahme?
     const cost = await p.evaluate(`(() => { const gl = game.renderer.getContext(); const px = new Uint8Array(4); const c = game.renderer.domElement; const run = (f) => { const t = performance.now(); for (let i = 0; i < 30; i++) { clock += 100; f(); } gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return (performance.now() - t) / 30; }; const film = game.battle.film(); return run(() => game.reel.shoot(c, clock / 1000)).toFixed(2); })()`);
     await close();
-    return `${flown} Schritte, ${film.n} Bilder von ${film.from.toFixed(1)} bis ${film.to.toFixed(1)} s, Aufnahme ${cost} ms je Bild`;
+    return `${flown} Schritte, ${film.n} Bilder von ${film.from.toFixed(1)} bis ${film.to.toFixed(1)} s, Aufnahme ${cost} ms je Bild, ${file.suggestedFilename()} ${(size / 1e6).toFixed(1)} MB`;
   }
 };
 const run = Object.keys(PARTS).filter((k) => !only || only.includes(k));
