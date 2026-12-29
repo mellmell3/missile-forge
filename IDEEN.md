@@ -261,9 +261,9 @@ Lassen wir weg: Besatzung, Andocken, Landebeine, Fallschirme, Treibstoffleitunge
 | 2.7 | Konvoi, Werft, Küstenbatterie (fertig) | 86, 87, 88, 138, 168 |
 | 2.8 | Selbst hinschauen und genauer treffen (fertig) | 37, 48, 78, 82, 106, 107, 127, 139, 142, 146, 164 |
 | 2.9 | Werkbank: Baugruppen, Testgelände, Einstellungen, Ansichten (fertig) | 19, 99, 103, 105, 112, 116, 117, 122, 123, 185, 186, 187 |
-| 2.10 | Anflug und neue Gegner | 34, 35, 40, 41, 42, 44, 79, 80, 83, 108, 109, 110, 125, 167 |
-| 2.11 | Endgegner, Spezialspitzen, Aufträge | 10, 11, 15, 16, 24, 32, 36, 43, 55, 56, 57, 59, 60, 61 |
-| 2.12 | Werkstatt, Welt und Extras | 4, 6, 17, 19, 22, 26, 27, 49, 50, 51, 52, 53, 58, 62, 63, 70, 71, 81, 126 |
+| 2.10 | Anflug und neue Gegner (fertig) | 32, 34, 40, 41, 42, 44, 79, 80, 108, 110, 125 |
+| 2.11 | Endgegner, Spezialspitzen, Aufträge | 10, 11, 15, 16, 24, 35, 36, 43, 55, 56, 57, 59, 60, 61, 109, 167 |
+| 2.12 | Werkstatt, Welt und Extras | 4, 6, 17, 19, 22, 26, 27, 49, 50, 51, 52, 53, 58, 62, 63, 70, 71, 81, 83, 126 |
 
 Noch nicht eingeplant: 100, 101, 113, 118, 121, 124, 128, 140, 141, 143, 151, 161, 169, 170.
 Boris entscheidet später: 64 (braucht einen Server) und der Name (72 bis 75).

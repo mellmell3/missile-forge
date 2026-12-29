@@ -554,7 +554,9 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       if (lure.kind === 'chaff') return fx.chaff(at);
       for (let i = -1; i < 2; i++) {
         const fire = fx.emitter('flare', 2.4);
-        const spot = new Vector3(i * 5, i * 2.4, i * -4);
+        // ungleich verteilt, sonst verschmelzen sie zu einem Lichtbalken
+        const spread = 1 + def!.length / 90;
+        const spot = new Vector3((i * 7 + Math.random() * 3) * spread, (i ? 2.5 + i : -2) * spread, (i * -6 + Math.random() * 4) * spread);
         torches.push({ lure, fire, at: spot });
         fx.sparks(w.copy(at).add(spot), 14, 12);
       }

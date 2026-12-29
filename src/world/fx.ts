@@ -558,7 +558,7 @@ export const createFx = ((scene: Scene): LitFx => {
   function feedFlare(e: Source, dt: number): void {
     const s = particles.reset();
     s.x = e.position.x; s.y = e.position.y; s.z = e.position.z; s.tile = GLOW; s.glow = 1; s.r = 1; s.g = 0.8; s.b = 0.55;
-    s.heat = range(3.4, 5.2); s.cool = 9; s.size = e.size * range(1.6, 2.2); s.sizeEnd = s.size * 0.7; s.life = 0.07;
+    s.heat = range(3.4, 5.2); s.cool = 9; s.size = e.size * range(1.6, 2.2); s.sizeEnd = s.size * 0.7; s.life = Math.min(0.07, dt * 1.6);
     particles.add();
     e.due += 11 * dt;
     while (e.due >= 1) {
