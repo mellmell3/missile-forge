@@ -83,15 +83,15 @@ export function stagesOf(design: Design): Stage[] {
 export const stageAt = (design: Design, section: number): number => Math.max(0, stagesOf(design).findIndex((s) => section >= s.from && section <= s.to));
 /** Nummer, wie man sie nennt: Stufe 1 brennt zuerst, also ganz hinten */
 export const stageNumber = (design: Design, stage: number): number => stagesOf(design).length - stage;
-/** Spitze zuoberst, je Stufe höchstens ein Antrieb am Ende, danach nur noch ein Trennring */
-function inOrder(design: Design): boolean {
+/** Spitze zuoberst, je Stufe höchstens ein Antrieb am Ende, danach nur noch ein Trennring. part = Baugruppe: darf mit einem Trennring anfangen */
+function inOrder(design: Design, part = false): boolean {
   let motor = false;
   return design.every((s, i) => {
     const kind = kindOf(s);
     if (kind === 'nose') return i === 0;
     if (kind === 'split') {
       motor = false;
-      return i > 0 && kindOf(design[i - 1]) !== 'split';
+      return i > 0 ? kindOf(design[i - 1]) !== 'split' : part;
     }
     if (motor) return false;
     motor = kind === 'engine';
@@ -190,6 +190,7 @@ export function slots(design: Design, chunk: readonly Section[]): Slot[] {
     if (kind === 'nose') return [slot(0)];
     if (kind === 'engine') return stagesOf(design).map(({ to }) => slot(kindOf(design[to]) === 'engine' ? to : to + 1));
   }
+  if (kindOf(chunk[0]) === 'nose') return [slot(0)];
   return Array.from({ length: design.length + 1 }, (_, i) => slot(i)).filter(({ index }) => inOrder([...design.slice(0, index), ...chunk, ...design.slice(index)]));
 }
 /** Stellen für ein einfaches Rumpfteil */
@@ -201,7 +202,12 @@ export function insertAt(design: Design, chunk: readonly Section[], index = Infi
   if (!places.length) return null;
   const { index: at } = places.reduce((a, b) => (Math.abs(b.index - index) < Math.abs(a.index - index) || index === Infinity ? b : a));
   const kind = chunk.length === 1 ? kindOf(chunk[0]) : undefined;
-  const swap = (kind === 'nose' || kind === 'engine') && kindOf(design[at]) === kind ? 1 : 0;
+  let swap = (kind === 'nose' || kind === 'engine') && kindOf(design[at]) === kind ? 1 : 0;
+  // eine ganze vorderste Stufe löst die alte ab; ihr Antrieb bleibt, wenn die neue keinen hat
+  if (chunk.length > 1 && kindOf(chunk[0]) === 'nose' && design.length) {
+    const { to } = stagesOf(design)[0]!;
+    swap = to + (kindOf(design[to]) === 'engine' && kindOf(chunk.at(-1)) !== 'engine' ? 0 : 1);
+  }
   const out = [...design.slice(0, at), ...chunk, ...design.slice(at + swap)];
   return lengthOf(out) > MAX_LENGTH + 1e-6 ? null : { design: tidy(out), spot: { section: at } };
 }
@@ -532,17 +538,17 @@ export const STARTER: Design = fromCode('1111');
 /** Alle Teile im Bauplan, jedes einmal */
 export const partsIn = (design: Design): PartId[] => [...new Set(design.flatMap((s) => [s.id, ...s.fins.map((f) => f.id)]))];
 
-/** Gespeicherten Bauplan lesen; owned und metals = was montiert sein darf. null = unbrauchbar */
-export function parseDesign(raw: unknown, owned: readonly PartId[], metals: readonly Metal[] = [], space = false): Design | null {
+/** Gespeicherten Bauplan lesen; owned und metals = was montiert sein darf, part = Baugruppe. null = unbrauchbar */
+export function parseDesign(raw: unknown, owned: readonly PartId[], metals: readonly Metal[] = [], space = false, part = false): Design | null {
   if (!Array.isArray(raw) || raw.length > 24) return null;
   const out: Section[] = [];
   const fins: { item: Loose; host: number; at: number }[] = [];
   let z = 0;
   for (const [i, item] of raw.entries()) {
     const { id, fins: list } = (item ?? {}) as { id?: unknown; fins?: unknown };
-    const part = typeof id === 'string' ? partById(id) : undefined;
-    if (!part || !('length' in part) || !owned.includes(part.id) || !!part.space !== space) return null;
-    const section = plain(part.id, cleanTrim(part.id, item as Trim, metals));
+    const own = typeof id === 'string' ? partById(id) : undefined;
+    if (!own || !('length' in own) || !owned.includes(own.id) || !!own.space !== space) return null;
+    const section = plain(own.id, cleanTrim(own.id, item as Trim, metals));
     const { length } = sectionOf(section);
     for (const f of Array.isArray(list) ? list : []) {
       const { id: fid, at } = (f ?? {}) as { id?: unknown; at?: unknown };
@@ -554,12 +560,12 @@ export function parseDesign(raw: unknown, owned: readonly PartId[], metals: read
     out.push(section);
     z += length;
   }
-  if (z > MAX_LENGTH + 1e-6 || !inOrder(out)) return null;
+  if (z > MAX_LENGTH + 1e-6 || !inOrder(out, part)) return null;
   let design: Design = out;
   for (const f of fins) {
     const z = layout(design).starts[f.host]! + f.at;
-    // nur, wo sie wirklich Platz hat
-    if (freeSpot(design, f.item.id, z) === z) design = hang(design, f.item, z, f.host);
+    // nur, wo sie wirklich Platz hat; bei einer Baugruppe prüft das erst das Einsetzen
+    if (part || freeSpot(design, f.item.id, z) === z) design = hang(design, f.item, z, f.host);
   }
   return design;
 }

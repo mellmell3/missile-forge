@@ -229,6 +229,16 @@
 183. Satelliten helfen in der Zentrale
 184. Interkontinentaler Testflug auf ein Zielgebiet im Meer
 
+## Vergleich mit Kerbal (29.12.2026)
+
+Haben wir: frei stapeln, Stufen mit Zahlen je Stufe, Symmetrie, Einrasten, Winkel, Schwerpunkt und Druckpunkt, Prüfbericht, Baupläne, Suche, Regler für Länge, Füllung und Schub, Lack und Material, Forschung, Startplätze.
+Fehlt noch und passt: Baugruppen speichern, Testflug ohne Kosten, mehr Einstellungen je Teil, eigene Auslöser, Beschriftung, Auseinanderziehen.
+Lassen wir weg: Besatzung, Andocken, Landebeine, Fallschirme, Treibstoffleitungen, Biegen und Brechen der Rakete.
+
+185. Baugruppen: eine Stufe oder ein Teil samt Flossen speichern und in andere Raketen einsetzen
+186. Zünder einstellen: Aufschlag, verzögert (reisst den Rumpf auf) oder Annäherung (gut gegen kleine Boote)
+187. Zielpunkt des Suchkopfs: Mitte, Wasserlinie, Maschinenraum oder Brücke
+
 # Fahrplan: alles, Schritt für Schritt
 
 | Stand | Thema | Nummern |
@@ -249,11 +259,12 @@
 | 2.5 | Weltraum: Startplätze, alle Satelliten, Testflug (fertig) | 180, 182, 184 |
 | 2.6 | Flugzeuge auf dem Radar, Ruder und Gefechtsalarm (fertig) | 137, 163, 166 |
 | 2.7 | Konvoi, Werft, Küstenbatterie (fertig) | 86, 87, 88, 138, 168 |
-| 2.8 | Selbst hinschauen und genauer treffen (fertig) | 37, 48, 78, 82, 106, 107, 127, 139, 142, 146 |
-| 2.9 | Anflug und neue Gegner | 34, 35, 40, 41, 42, 44, 79, 80, 83, 108, 109, 110, 125, 167 |
-| 2.10 | Endgegner, Spezialspitzen, Aufträge | 10, 11, 15, 16, 24, 32, 36, 43, 55, 56, 57, 59, 60, 61 |
-| 2.11 | Werkstatt, Welt und Extras | 4, 6, 17, 19, 22, 26, 27, 49, 50, 51, 52, 53, 58, 62, 63, 70, 71, 81, 126 |
+| 2.8 | Selbst hinschauen und genauer treffen (fertig) | 37, 48, 78, 82, 106, 107, 127, 139, 142, 146, 164 |
+| 2.9 | Werkbank: Baugruppen, Testgelände, Einstellungen, Ansichten | 19, 99, 103, 105, 112, 116, 117, 122, 123, 185, 186, 187 |
+| 2.10 | Anflug und neue Gegner | 34, 35, 40, 41, 42, 44, 79, 80, 83, 108, 109, 110, 125, 167 |
+| 2.11 | Endgegner, Spezialspitzen, Aufträge | 10, 11, 15, 16, 24, 32, 36, 43, 55, 56, 57, 59, 60, 61 |
+| 2.12 | Werkstatt, Welt und Extras | 4, 6, 17, 19, 22, 26, 27, 49, 50, 51, 52, 53, 58, 62, 63, 70, 71, 81, 126 |
 
-Noch nicht eingeplant: 99, 100, 101, 103, 105, 112, 113, 116, 117, 118, 121, 122, 123, 124, 128, 140, 141, 143, 151, 161, 164, 169, 170.
+Noch nicht eingeplant: 100, 101, 113, 118, 121, 124, 128, 140, 141, 143, 151, 161, 169, 170.
 Boris entscheidet später: 64 (braucht einen Server) und der Name (72 bis 75).
 Ersetzt durch eine andere Wahl: 3 (statt 2), 46 (statt 45), 66 und 67 (statt 65).

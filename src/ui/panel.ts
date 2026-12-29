@@ -1,6 +1,6 @@
 /** Werkstatt am Computer: links das Regal, rechts Werte und Stufen, unten Werkzeuge, dazwischen die Rakete. */
 import type { Workshop } from '../contracts.ts';
-import { cleanName, design as planOf, lacking, NAME_MAX, ROCKETS, silhouette, STOCK } from '../core/blueprint.ts';
+import { cleanName, design as planOf, kitName, lacking, NAME_MAX, ROCKETS, silhouette, STOCK } from '../core/blueprint.ts';
 import { balanceOf, legsOf, lengthOf, missing, partsIn, report, stagesOf, statsOf, STARTER, type Design, type Leg } from '../core/design.ts';
 import { hitsFor } from '../core/mission.ts';
 import {
@@ -75,13 +75,14 @@ type Piece = { readonly id: PartId } & Trim;
 export function createPanel(hooks: Hooks): Panel {
   const { save, desk, space } = hooks;
   const folder = space ? 'rockets' : 'crafts';
+  const kits = space ? 'rocketKits' : 'kits';
   const names = space ? SPACE_NAMES : SHELF_NAMES;
   /** angesehener Startplatz; gestartet wird nur von einem eigenen */
   let place = SITES.findIndex((x) => x.id === save.site);
   const site = () => SITES[place]!;
   const check = space ? (d: Design) => rocketReport(d, site()) : report;
   const unfit = space ? (d: Design) => rocketMissing(d, site()) : missing;
-  let shelf: Shelf = 'nose';
+  let shelf: Shelf | 'kits' = 'nose';
   let wanted = '';
   /** Lack, Muster und Material für die ganze Rakete */
   let all = false;
@@ -180,27 +181,42 @@ export function createPanel(hooks: Hooks): Panel {
   });
 
   /** Karte: antippen steckt an, ziehen nimmt das Teil in die Hand */
-  let pull: { id: PartId; pointer: number; x: number; y: number } | null = null;
+  let pull: { what: PartId | Design; pointer: number; x: number; y: number } | null = null;
   /** gezogen: der Klick beim Loslassen zählt nicht */
   let pulled = false;
   window.addEventListener('pointermove', (e) => {
     if (!pull || e.pointerId !== pull.pointer || Math.hypot(e.clientX - pull.x, e.clientY - pull.y) < 8) return;
     pulled = true;
-    const { id } = pull;
+    const { what } = pull;
     pull = null;
     leaflet.hidden = true;
-    builder.take(id, e);
+    if (typeof what === 'string') builder.take(what, e);
+    else builder.takeKit(what, e);
   });
   for (const type of ['pointerup', 'pointercancel'] as const) window.addEventListener(type, () => {
     pull = null;
     // der Klick folgt gleich nach dem Loslassen
     if (pulled) setTimeout(() => { pulled = false; }, 0);
   });
-  const press = (id: PartId) => (e: PointerEvent) => {
+  const press = (what: PartId | Design) => (e: PointerEvent) => {
     if (e.button > 0) return;
-    pull = { id, pointer: e.pointerId, x: e.clientX, y: e.clientY };
+    pull = { what, pointer: e.pointerId, x: e.clientX, y: e.clientY };
     // sonst bleibt der Finger an der Karte hängen, auch wenn sie neu gezeichnet wird
     if (e.target instanceof Element && e.target.hasPointerCapture(e.pointerId)) e.target.releasePointerCapture(e.pointerId);
+  };
+
+  /** Baugruppe in die Schublade legen und dort zeigen */
+  const stow = (chunk: Design | null) => {
+    if (!chunk?.length) return;
+    const name = kitName(chunk, save[kits].map((k) => k.name));
+    if (!keep(save, { name, design: chunk }, kits)) return note('Drawer is full');
+    shelf = 'kits';
+    search.value = wanted = '';
+    hooks.heard('mount');
+    hooks.changed();
+    draw();
+    note(`Saved: ${name}`);
+    cards.lastElementChild?.scrollIntoView({ block: 'nearest' });
   };
 
   /** Schub in tausend Pfund, Treibstoff in amerikanischen Tonnen */
@@ -369,7 +385,8 @@ export function createPanel(hooks: Hooks): Panel {
         h('i.number', null, String(list.length - stage)),
         h('span.leg', null, engine ? icon(engine.id) : h('span.blank'), h('em', null, engine ? partById(engine.id)!.name : space ? 'No engine' : 'No motor'), engine && (space ? burn && numbers(burn) : figures(main))),
         ...extra.reverse(),
-        h('small', null, `${coins(lbs)} lb at ignition${space ? '' : ` · ${main.agility} °/s`}`)));
+        h('small', null, `${coins(lbs)} lb at ignition${space ? '' : ` · ${main.agility} °/s`}`)),
+        builder.stage === stage && h('button.step.stow', { type: 'button', 'aria-label': 'Save stage as assembly', title: 'Save stage as assembly', onclick: () => stow(builder.piece(stage)) }, icons.store()));
     });
     stages.replaceChildren(...rows, h('li.add', null, h('button', { type: 'button', 'data-extend': '', onclick: () => builder.extend() }, icons.plus(), 'Add stage')));
   };
@@ -440,6 +457,7 @@ export function createPanel(hooks: Hooks): Panel {
         h('strong', null, part.name),
         ...(fixed ? [] : [small('Move aft', icons.right(), () => builder.nudge(1), !builder.canNudge(1))]),
         ...(fixed ? [] : [small('Copy (D)', icons.copy(), () => builder.copy())]),
+        ...(isFin(id) ? [] : [small('Save as assembly', icons.store(), () => stow(builder.piece()))]),
         small('Remove', icons.remove(), () => builder.drop()),
         small('Done', icons.close(), () => builder.pick(null))),
       h('p.gist', null, sheetOf(item).map(([a, b]) => `${a} ${b}`).join(' · ')),
@@ -447,6 +465,13 @@ export function createPanel(hooks: Hooks): Panel {
       h('label.whole', null, h('input', { type: 'checkbox', checked: all, onchange: () => { all = !all; draw(); } }), `Same look for the whole ${space ? 'rocket' : 'missile'}`));
   };
 
+  const picture = (d: Design): HTMLElement => {
+    const { body, fins, length } = silhouette(d);
+    const box = h('span.outline');
+    const long = Math.max(460, length * 100);
+    box.innerHTML = `<svg viewBox="-6 -86 ${long + 12} 172" aria-hidden="true"><path d="${fins}" class="f"/><path d="${body}"/></svg>`;
+    return box;
+  };
   // ───────────── Regal ─────────────
   const drawCards = () => {
     drawBenches();
@@ -459,11 +484,29 @@ export function createPanel(hooks: Hooks): Panel {
         if (builder.preview) builder.clear();
         else draw();
       }
-    }, names[s])));
+    }, names[s])), h('button', {
+      type: 'button', role: 'tab', 'data-shelf': 'kits', 'aria-selected': String(!wanted && shelf === 'kits'),
+      onclick: () => {
+        shelf = 'kits';
+        search.value = wanted = '';
+        if (builder.preview) builder.clear();
+        else draw();
+      }
+    }, 'Assemblies'));
+    const kitCards = save[kits].filter((k) => (wanted ? k.name.toLowerCase().includes(wanted) : shelf === 'kits')).map((k) => h('div.kit', null,
+      h('button.card', { type: 'button', 'data-kit': k.name, title: k.name, onpointerdown: press(k.design), onclick: () => { if (!pulled) builder.place(k.design); } },
+        picture(k.design), h('strong', null, k.name),
+        h('span.tag', null, `${coins(pounds(balanceOf(k.design).mass))} lb · ${(feet(lengthOf(k.design)) * (space ? SCALE : 1)).toFixed(space ? 0 : 1)} ft`)),
+      h('button.step', { type: 'button', 'aria-label': `Delete ${k.name}`, title: 'Delete', onclick: () => {
+        save[kits] = save[kits].filter((x) => x !== k);
+        hooks.changed();
+        draw();
+      } }, icons.remove())));
     const used = partsIn(builder.shown);
     const { preview } = builder;
-    const list = wanted ? PARTS.filter((p) => !!p.space === space && `${p.name} ${names[p.shelf]}`.toLowerCase().includes(wanted)) : partsOf(shelf, space);
-    cards.replaceChildren(...list.map((part) => {
+    const list = wanted ? PARTS.filter((p) => !!p.space === space && `${p.name} ${names[p.shelf]}`.toLowerCase().includes(wanted)) : shelf === 'kits' ? [] : partsOf(shelf, space);
+    cards.toggleAttribute('data-kits', !wanted && shelf === 'kits');
+    cards.replaceChildren(...kitCards, ...list.map((part) => {
       const owned = save.owned.includes(part.id);
       const on = owned && used.includes(part.id);
       const viewed = preview === part.id;
@@ -480,17 +523,10 @@ export function createPanel(hooks: Hooks): Panel {
         'data-off': owned ? undefined : '', 'data-locked': locked ? '' : undefined, onpointerdown: press(part.id), onpointerenter: read(part.id), onpointerleave: () => { leaflet.hidden = true; },
         onclick: () => { if (!pulled) locked ? hooks.research(tech.id) : builder.tap(part.id); }
       }, thumbs[part.id] ? h('img', { src: thumbs[part.id], alt: '', draggable: 'false' }) : h('span.blank'), h('strong', null, part.name), tag);
-    }), ...(list.length ? [] : [h('p.none', null, 'No such part')]));
+    }), ...(list.length || kitCards.length ? [] : [h('p.none', null, wanted ? 'No such part' : 'Select a part or a stage and save it here')]));
   };
 
   // ───────────── Bericht und Baupläne ─────────────
-  const picture = (d: Design): HTMLElement => {
-    const { body, fins, length } = silhouette(d);
-    const box = h('span.outline');
-    const long = Math.max(460, length * 100);
-    box.innerHTML = `<svg viewBox="-6 -86 ${long + 12} 172" aria-hidden="true"><path d="${fins}" class="f"/><path d="${body}"/></svg>`;
-    return box;
-  };
   const drawPopup = () => {
     sheet.hidden = !popup;
     sheet.dataset.kind = popup ?? '';

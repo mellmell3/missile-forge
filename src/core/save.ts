@@ -28,6 +28,9 @@ export interface Save extends Progress {
   rocket: Design;
   rocketName: string;
   rockets: Craft[];
+  /** gespeicherte Baugruppen je Werkbank */
+  kits: Craft[];
+  rocketKits: Craft[];
   /** Satelliten im Dienst */
   sats: Sat[];
   /** Startplätze, die uns gehören, und der gewählte */
@@ -58,7 +61,7 @@ type Store = Pick<Storage, 'getItem' | 'setItem'>;
 export const FIRST_ROCKET: Design = planOf(ROCKETS[0]!.text);
 export const newSave = (): Save => ({
   version: 1, coins: 0, owned: PARTS.filter((p) => p.price === 0 && !p.space).map((p) => p.id),
-  metals: [], design: STARTER, sam: '', craft: 'Trainer', crafts: [], rocket: FIRST_ROCKET, rocketName: ROCKETS[0]!.name, rockets: [], sats: [], sites: ['cape'], site: 'cape', refits: {}, sunk: {}, target: 'dinghy', science: 0, tech: [], firsts: [], marks: {}, steering: 'finger', sound: true
+  metals: [], design: STARTER, sam: '', craft: 'Trainer', crafts: [], rocket: FIRST_ROCKET, rocketName: ROCKETS[0]!.name, rockets: [], kits: [], rocketKits: [], sats: [], sites: ['cape'], site: 'cape', refits: {}, sunk: {}, target: 'dinghy', science: 0, tech: [], firsts: [], marks: {}, steering: 'finger', sound: true
 });
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -142,6 +145,13 @@ export function parseSave(text: string | null): Save {
     const plan = parseDesign(design, save.owned, save.metals, true);
     if (plan && cleanName(name)) keep(save, { name: cleanName(name), design: plan }, 'rockets');
   }
+  for (const [folder, own] of [['kits', false], ['rocketKits', true]] as const) {
+    for (const c of Array.isArray(raw[folder]) ? raw[folder].slice(0, CRAFTS_MAX) : []) {
+      const { name, design } = (c ?? {}) as Record<string, unknown>;
+      const chunk = parseDesign(design, save.owned, save.metals, own, true);
+      if (chunk?.length && cleanName(name)) keep(save, { name: cleanName(name), design: chunk }, folder);
+    }
+  }
   save.sam = cleanName(raw.sam);
   save.sats = parseSats(raw.sats);
   if (Array.isArray(raw.sites)) save.sites = SITES.filter((x) => !x.price || (raw.sites as unknown[]).includes(x.id)).map((x) => x.id);
@@ -213,7 +223,7 @@ export function buyRefit(save: Save, id: RefitId): boolean {
 
 export const CRAFTS_MAX = 40;
 /** Bauplan ablegen; gleicher Name ersetzt den alten. false = Mappe voll */
-export function keep(save: Save, craft: Craft, folder: 'crafts' | 'rockets' = 'crafts'): boolean {
+export function keep(save: Save, craft: Craft, folder: 'crafts' | 'rockets' | 'kits' | 'rocketKits' = 'crafts'): boolean {
   const list = save[folder];
   const i = list.findIndex((c) => c.name.toLowerCase() === craft.name.toLowerCase());
   if (i < 0 && list.length >= CRAFTS_MAX) return false;

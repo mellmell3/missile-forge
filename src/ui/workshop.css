@@ -33,7 +33,6 @@ input { font: inherit; color: inherit; background: none; border: 0; outline-offs
 .benches .icon { width: 14px; height: 14px; margin-top: -3px; }
 .tabs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
 .tabs button { grid-column: span 2; height: 32px; padding-top: 2px; font: 400 18px/1 var(--label); color: var(--dim); background: rgb(214 226 232 / 0.05); border-radius: 3px; }
-.tabs button:nth-child(n + 4) { grid-column: span 3; }
 .tabs button:hover { color: var(--text); }
 .tabs button[aria-selected='true'] { color: var(--ink); background: var(--text); }
 .search { height: 32px; padding: 0 10px; font-size: 13px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--line); }
@@ -57,6 +56,16 @@ input { font: inherit; color: inherit; background: none; border: 0; outline-offs
 @keyframes found { 0%, 45% { box-shadow: inset 0 0 0 2px var(--brass); } }
 .tag .icon { width: 13px; height: 13px; margin-right: 3px; }
 .card strong { font-weight: 600; font-size: 11.5px; letter-spacing: -0.025em; white-space: nowrap; }
+.kit { position: relative; }
+.cards .kit .card { width: 100%; padding: 2px 8px 6px; justify-items: start; }
+.cards[data-kits] { grid-template-columns: minmax(0, 1fr); }
+.kit .outline { width: 100%; pointer-events: none; }
+.kit .outline svg { max-height: 62px; }
+.kit > .step { position: absolute; right: 2px; bottom: 2px; width: 30px; height: 30px; }
+.kit > .step .icon { width: 17px; height: 17px; }
+.stages li { position: relative; }
+.stow.step { position: absolute; right: 4px; bottom: 3px; width: 26px; height: 24px; }
+.stow .icon { width: 16px; height: 16px; }
 .none { grid-column: 1 / -1; color: var(--dim); font-size: 13px; }
 .tag { display: inline-flex; align-items: center; height: 18px; font-size: 11px; color: var(--dim); white-space: nowrap; }
 .tag.price { color: var(--brass); font-size: 12px; font-variant-numeric: tabular-nums; }

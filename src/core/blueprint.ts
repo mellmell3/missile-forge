@@ -1,7 +1,7 @@
 /** Baupläne: Kurzschrift, mitgelieferte Entwürfe und Seitenansicht */
 import { insertAt, layout, mount, fromCode, partsIn, type Design, type Section } from './design.ts';
 import type { SiteId } from './sites.ts';
-import { cleanTrim, sectionOf, sectionPart, type FinId, type Metal, type PartId, type SectionId, type Trim } from './parts.ts';
+import { cleanTrim, partById, sectionOf, sectionPart, type FinId, type Metal, type PartId, type SectionId, type Trim } from './parts.ts';
 
 export interface Craft { name: string; design: Design }
 export const NAME_MAX = 22;
@@ -29,6 +29,19 @@ export function design(text: string): Design {
     d = mount(d, trimmed<FinId>(id!), Number(z)) ?? d;
   }
   return d;
+}
+
+/** Name für eine Baugruppe: bei einer Stufe der Antrieb, sonst das Teil und seine Flossen */
+export function kitName(chunk: Design, taken: readonly string[]): string {
+  const name = (id: PartId) => partById(id)!.name;
+  const last = chunk.at(-1)!;
+  const [fin] = chunk.flatMap((s) => s.fins);
+  const base = chunk.length > 1 ? `${name(last.id)} stage` : fin ? `${name(chunk[0]!.id)} + ${name(fin.id)}` : name(chunk[0]!.id);
+  for (let n = 1; ; n++) {
+    const tail = n > 1 ? ` ${n}` : '';
+    const text = cleanName(base.slice(0, NAME_MAX - tail.length) + tail);
+    if (!taken.some((t) => t.toLowerCase() === text.toLowerCase())) return text;
+  }
 }
 
 /** Mitgelieferte Entwürfe, vom einfachsten zum aufwendigsten */

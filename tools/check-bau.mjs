@@ -171,6 +171,54 @@ async function staged() {
   return 'Stufen: anhängen, Symmetrie, Kopie, Ende abziehen, Baupläne, Suche, Vergrössern';
 }
 
+/** Baugruppen: Stufe und Teil speichern, einsetzen, ziehen, neu laden, löschen; dasselbe an der Werkbank für Trägerraketen */
+async function kits() {
+  const { p, close } = await open({ viewport: { width: 1280, height: 720 } }, old);
+  await p.evaluate(() => game.build('nose-2 ballast-1 body-1 engine-2 split-1 body-2 engine-1 | fin-1@1.98 fin-2@4.55'));
+  await p.click('[data-stage="1"]');
+  await p.click('.stow');
+  assert.equal(await p.textContent('.workshop:not([hidden]) .toast'), 'Saved: Spark stage');
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: '.shots/bau/k-gespeichert.png' });
+  // kürzere Rakete, Stufe antippen
+  await p.evaluate(() => game.build('nose-1 body-1 engine-1 | fin-1@1.2'));
+  await p.click('[data-kit="Spark stage"]');
+  assert.equal(await stack(p), 'nose-1 body-1 engine-1 split-1 body-2 engine-1');
+  assert.equal(await fins(p), 'fin-1 fin-2');
+  // ein Teil samt Flossen speichern
+  await p.evaluate(() => game.panel.builder.pick({ section: 1 }));
+  await p.click('.pick [aria-label="Save as assembly"]');
+  assert.equal(await p.locator('.workshop:not([hidden]) .kit').count(), 2);
+  assert.ok(await p.isVisible('[data-kit="Tank S + Tail Fins"]'));
+  // nach dem Neuladen noch da, dann aus dem Regal an die Rakete ziehen
+  await p.reload(); await p.waitForSelector('#loading', { state: 'detached' });
+  await tab(p, 'Assemblies');
+  assert.equal(await p.locator('.workshop:not([hidden]) .kit').count(), 2);
+  await p.evaluate(() => game.build('nose-1 body-1 engine-1 | fin-1@1.2'));
+  await p.waitForTimeout(700);
+  const a = await middle(p, '[data-kit="Spark stage"]');
+  const { x, y } = await point(p, '.weight');
+  await p.mouse.move(a.x, a.y); await p.mouse.down();
+  await p.mouse.move(x + 60, y + 8, { steps: 14 }); await p.waitForTimeout(350);
+  await p.screenshot({ path: '.shots/bau/k-ziehen.png' });
+  await p.mouse.up(); await p.waitForTimeout(300);
+  assert.equal(await stack(p), 'nose-1 body-1 engine-1 split-1 body-2 engine-1');
+  // gezogen heisst nicht auch noch angetippt
+  assert.equal((await design(p)).length, 6);
+  await p.click('[aria-label="Delete Spark stage"]');
+  assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('missile-forge')).kits.length), 1);
+  // Trägerraketen haben ihre eigene Schublade
+  await p.evaluate(() => game.rocket('sat-1 tank-1[s-3] bell-4 ring-1 tank-1 bell-1', 'Pathfinder'));
+  await p.click('.workshop:not([hidden]) .tabs button:has-text("Assemblies")');
+  assert.equal(await p.locator('.workshop:not([hidden]) .kit').count(), 0);
+  await p.click('.workshop:not([hidden]) [data-stage="1"]'); await p.click('.workshop:not([hidden]) .stow');
+  assert.equal(await p.evaluate(() => game.save.rocketKits[0].name), 'Solo stage');
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: '.shots/bau/k-traeger.png' });
+  await close();
+  return 'Baugruppen: Stufe und Teil speichern, antippen, ziehen, neu laden, löschen, beide Werkbänke';
+}
+
 /** Unter dem Zeiger liegt genau das Teil, das man bekommt; danach alles abnehmen und neu bauen */
 async function exact() {
   const { p, close } = await open({ viewport: { width: 1280, height: 800 } }, old);
@@ -242,7 +290,7 @@ async function exact() {
 }
 
 const stop = setTimeout(() => { console.log('Zeit um'); process.exit(1); }, 45000);
-const done = await Promise.allSettled((process.env.TEIL ?? 'maus,stufen,genau').split(',').map((n) => ({ maus: mouse, stufen: staged, genau: exact })[n]()));
+const done = await Promise.allSettled((process.env.TEIL ?? 'maus,stufen,genau,gruppen').split(',').map((n) => ({ maus: mouse, stufen: staged, genau: exact, gruppen: kits })[n]()));
 clearTimeout(stop);
 for (const d of done) console.log(d.status === 'fulfilled' ? `ok: ${d.value}` : `FEHLER ${d.reason.stack}`);
 console.log(errors.length ? `Seitenfehler:\n${errors.join('\n')}` : 'keine Seitenfehler');

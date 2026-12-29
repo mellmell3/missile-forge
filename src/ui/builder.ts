@@ -36,6 +36,11 @@ export interface Builder {
   tap(id: PartId): void;
   /** Teil aus dem Regal ziehen */
   take(id: PartId, e: PointerEvent): void;
+  /** Baugruppe anstecken oder in die Hand nehmen */
+  place(chunk: Design): void;
+  takeKit(chunk: Design, e: PointerEvent): void;
+  /** was als Baugruppe gespeichert würde: das gewählte Teil oder die gewählte Stufe */
+  piece(stage?: number): Design | null;
   nudge(way: -1 | 1): void;
   canNudge(way: -1 | 1): boolean;
   drop(): void;
@@ -420,6 +425,30 @@ export function createBuilder(hooks: Hooks): Builder {
       }
       // Spitze und Antrieb gibt es je Stufe nur einmal: das alte Teil bleibt, bis das neue einrastet
       grab(isFin(id) ? { id, ...(ring && cleanTrim(id, { count: ring })) } : [{ id, ...heir(desk.design, id), fins: [] }], desk.design, e);
+    },
+    place(chunk) {
+      if (hold) return;
+      const at = site();
+      const next = insertAt(desk.design, chunk, at === undefined ? Infinity : stagesOf(desk.design)[at]!.to + 1);
+      preview = null;
+      if (!next) {
+        refuse(chunk[0]!.id);
+        return show();
+      }
+      commit(next.design, next.spot);
+      hooks.heard('mount');
+      show();
+    },
+    takeKit(chunk, e) {
+      if (!hold) grab(chunk, desk.design, e);
+    },
+    piece(of) {
+      const { design } = desk;
+      if (of !== undefined) {
+        const s = stagesOf(design)[of];
+        return s && s.to >= s.from ? design.slice(s.from, s.to + 1) : null;
+      }
+      return spot && design[spot.section] ? chunkAt(design, spot.section) : null;
     },
     canNudge: (way) => !!spot && !!shift(desk.design, spot, way),
     nudge(way) {
