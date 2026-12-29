@@ -3,6 +3,7 @@
  * Achsen: -Z Spitze, Ursprung in der Mitte. Flügel und Ruder stehen im X (45°),
  * damit unten Platz für den Ständer und dazwischen für die Lufteinläufe bleibt.
  */
+import { spoilShapes } from './spoils.ts';
 import { rocketShapes } from './rockets.ts';
 import {
   AddEquation, BufferAttribute, BufferGeometry, Color, CustomBlending, DataTexture, DoubleSide, Group,
@@ -1488,9 +1489,9 @@ Object.assign(BODY, {
   'seek-1': (b: Builder, L: number) => {
     const skin = paint(0x4a5052, 0.5, 0.2);
     b.turn([IRON, ...JOINT_IN, [R + 0.008, 0.006], [R + 0.008, 0.035], skin, [R + 0.002, 0.04], [R + 0.002, L - 0.04], IRON, [R + 0.008, L - 0.035], [R + 0.008, L - 0.006], ...jointOut(L)]);
-    b.around(4, Math.PI / 4, () => b.at(new Matrix4().makeRotationX(-Math.PI / 2 + 0.5).setPosition(0, R - 0.006, L * 0.52), () => {
-      b.turn([DARK_IRON, [0.09, 0.03], [0.086, -0.02], STEEL, [0.076, -0.034], [0.066, -0.034], GLASS, ...curve(7, (t) => [0.066 * Math.cos((t * Math.PI) / 2), -0.034 - 0.05 * Math.sin((t * Math.PI) / 2)] as const)], 28, 0.002);
-      b.turn([PUPIL, [0.03, -0.0835], [0, -0.0855]], 20, 0);
+    b.around(4, Math.PI / 4, () => b.at(new Matrix4().makeRotationX(Math.PI / 2 - 0.5).setPosition(0, R - 0.006, L * 0.52), () => {
+      b.turn([GLASS, ...curve(7, (t) => [0.066 * Math.sin((t * Math.PI) / 2), -0.034 - 0.05 * Math.cos((t * Math.PI) / 2)] as const), STEEL, [0.076, -0.034], DARK_IRON, [0.086, -0.02], [0.09, 0.03]], 28, 0.002);
+      b.turn([PUPIL, [0, -0.0855], [0.03, -0.0835]], 20, 0);
     }));
     b.around(4, 0, () => { b.box(0, R + 0.004, L / 2, 0.08, 0.014, 0.13, DARK_IRON, 0.004); for (const x of [-0.028, 0.028]) b.bolt(x, R + 0.011, L / 2, 0.0065); });
   },
@@ -1538,7 +1539,7 @@ Object.assign(BODY, {
     });
     b.around(4, 0, () => {
       b.box(0, R + 0.006, L / 2, 0.06, 0.02, 0.09, DARK_IRON, 0.005);
-      b.at(new Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, R + 0.014, L / 2), () => b.turn([STEEL, [0.013, 0.004], [0.013, -0.012], RUBBER, [0.007, -0.014], [0.005, -0.09], STEEL, [0.007, -0.092], [0, -0.1]], 14, 0.001));
+      b.at(new Matrix4().makeRotationX(Math.PI / 2).setPosition(0, R + 0.014, L / 2), () => b.turn([STEEL, [0, -0.1], [0.007, -0.092], RUBBER, [0.005, -0.09], [0.007, -0.014], STEEL, [0.013, -0.012], [0.013, 0.004]], 14, 0.001));
     });
     for (const a of [0, Math.PI]) b.decal('warn', a + 0.4, L - 0.075, 0.05, skin);
   },
@@ -1576,7 +1577,7 @@ function rod(b: Builder, t: Tone, a: V, c: V, size: number): void {
 /** Verkleidung zwischen Antrieb und Trennring: so lang, vorne so weit, dazwischen so dick, dass die Düse hineinpasst */
 const SKIRTS: Record<string, readonly [length: number, front: number, wide: number]> = {
   'engine-1': [0.46, R, R], 'engine-2': [0.6, R, R + 0.058], 'engine-3': [0.3, 0.286, 0.27], 'engine-4': [0.25, 0.244, 0.236], 'engine-5': [0.42, 0.262, 0.275],
-  'engine-6': [0.55, 0.2, R], 'engine-7': [0.44, R, R + 0.03], 'engine-8': [0.34, 0.27, 0.285],
+  'engine-6': [0.55, 0.2, R], 'engine-7': [0.44, R, R + 0.03], 'engine-8': [0.34, 0.27, 0.285], 'engine-9': [0.46, R, R + 0.036],
   'bell-1': [0.32, R, R], 'bell-2': [0.35, 0.249, 0.249], 'bell-3': [0.25, 0.237, 0.237], 'bell-4': [0.47, R, R], 'bell-5': [0.57, R, R]
 };
 export const skirtOf = (id: SectionId | undefined) => (id ? SKIRTS[id] : undefined);
@@ -1631,7 +1632,7 @@ const boss = (b: Builder, ring: Ring, z: number, size = 0.055): void => {
     b.at(m, () => b.turn([IRON, [0, -0.02], [size * 0.8, -0.02], [size, -0.006], [size, 0.02]], 24, 0.003));
   });
 };
-const FINS: Record<Exclude<FinId, 'strap-1' | 'strap-2' | 'vane-1'>, FinPlan> = {
+const FINS: Record<Exclude<FinId, 'strap-1' | 'strap-2' | 'vane-1' | 'wing-6'>, FinPlan> = {
   'fin-1': {
     fixed: (b, y, ring) => {
       hoop(b, WING_TONES.klein, R, -0.01, 0.36, 0.009);
@@ -1802,7 +1803,7 @@ const FINS: Record<Exclude<FinId, 'strap-1' | 'strap-2' | 'vane-1'>, FinPlan> = 
         b.turn([STEEL, ...curve(5, (t) => [out(t * 0.05), -0.52 + t * 0.052] as const), skin, ...curve(26, (t) => [out(0.05 + t * 0.95), -0.52 + (0.05 + t * 0.95) * 1.04] as const)], 48, 0.002);
         for (const z of [-0.2, 0.12]) hoop(b, IRON, r * 0.985, z, 0.026, 0.006, 48);
         b.around(3, Math.PI / 2, () => b.fin([[0.03, 0.26, 0.5, 0.014], [0.15, 0.4, 0.52, 0.008]], paint(0x4a5054), 0.03, 0.02));
-        b.at(new Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, r - 0.004, -0.3), () => b.turn([DARK_IRON, [0, -0.014], [0.026, -0.014], [0.03, 0], [0.03, 0.02]], 16, 0.001));
+        b.at(new Matrix4().makeRotationX(Math.PI / 2).setPosition(0, r - 0.004, -0.3), () => b.turn([DARK_IRON, [0, -0.014], [0.026, -0.014], [0.03, 0], [0.03, 0.02]], 16, 0.001));
       });
       saddle(b, y - r, [-0.15, 0.1]);
     }
@@ -2092,7 +2093,12 @@ const SPACE = rocketShapes(TOOLS);
 Object.assign(NOSE, SPACE.nose);
 Object.assign(BODY, SPACE.body);
 Object.assign(ENGINE, SPACE.engine);
-const RINGS_OF: Record<FinId, FinPlan> = { ...FINS, ...SPACE.fins };
+// Beute
+const SPOILS = spoilShapes(TOOLS, lengthOf);
+Object.assign(NOSE, SPOILS.nose);
+Object.assign(BODY, SPOILS.body);
+Object.assign(ENGINE, SPOILS.engine);
+const RINGS_OF: Record<FinId, FinPlan> = { ...FINS, ...SPACE.fins, ...SPOILS.fins };
 
 // ───────────────────────────── Flamme ─────────────────────────────
 
@@ -2122,6 +2128,7 @@ const FLAMES: Record<string, FlameLook> = {
   'bell-5': { length: 2.8, radius: 0.2, diamonds: 2, outer: [0.16, 0.2, 0.34], inner: [0.3, 0.4, 0.62], core: [0.62, 0.76, 1.0] },
   'strap-1': { length: 3.0, radius: 0.1, diamonds: 1, outer: [1.0, 0.34, 0.06], inner: [1.0, 0.7, 0.3], core: [1.0, 0.94, 0.74] },
   'strap-2': { length: 4.6, radius: 0.16, diamonds: 1, outer: [1.0, 0.34, 0.06], inner: [1.0, 0.7, 0.3], core: [1.0, 0.94, 0.74] },
+  'engine-9': { length: 3.9, radius: 0.21, diamonds: 6, outer: [1.0, 0.36, 0.1], inner: [1.0, 0.76, 0.46], core: [1.0, 0.97, 0.88] },
   'engine-8': { length: 4.6, radius: 0.22, diamonds: 7, outer: [0.5, 0.3, 0.3], inner: [0.45, 0.55, 0.75], core: [0.65, 0.85, 1.0] }
 };
 

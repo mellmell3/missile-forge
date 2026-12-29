@@ -1,5 +1,6 @@
 /** Seekarte: Papierkarte des Atlantiks mit den fünf Seegebieten. Gebiet anklicken, Ziel anklicken, schon steht es in der Werkstatt. */
 import { ARMOR } from '../core/damage.ts';
+import { lootOf } from '../core/parts.ts';
 import { flagOpen, flagship, REGIONS, regionOf, type Region, type RegionId } from '../core/regions.ts';
 import { PATROL, patrolOpen } from '../core/patrol.ts';
 import { aimOf, isUnlocked, type Save } from '../core/save.ts';
@@ -8,7 +9,7 @@ import { drawCoasts, drawLand } from '../world/land.ts';
 import { h, icons, money } from './dom.ts';
 import './chart.css';
 
-export interface Chart { root: HTMLElement; readonly open: boolean; show(): void; hide(): void; key(code: string): boolean; resize(): void }
+export interface Chart { root: HTMLElement; readonly open: boolean; show(region?: RegionId): void; hide(): void; key(code: string): boolean; resize(): void }
 interface Hooks {
   save: Save;
   picture(id: TargetId): { src: string } | null;
@@ -187,7 +188,8 @@ export function createChart(hooks: Hooks): Chart {
       src ? h('img', { src, alt: '', draggable: 'false' }) : h('span'),
       h('strong', null, ship.name, flag ? h('em', null, 'Flagship') : ARMOR[ship.id] ? h('em', null, 'Armored') : null),
       h('small', null, !open ? (flag ? 'Sink every ship here first' : `First: ${ship.opens ? shipById(ship.opens).name : SHIPS[at - 1]!.name}`) : n ? `${ship.opens ? 'Destroyed' : 'Sunk'} ${n}×` : ship.opens ? 'Still standing' : 'Not sunk yet'),
-      open && h('span.pay', null, money(ship.reward)));
+      open && h('span.pay', null, money(ship.reward)),
+      ship.flag && h('small.loot', null, icons.anchor(), `${n ? 'Captured' : 'Carries'}: ${lootOf(ship.flag).name}`));
   };
   const drawCard = () => {
     const r = REGIONS.find((x) => x.id === page)!;
@@ -209,10 +211,10 @@ export function createChart(hooks: Hooks): Chart {
   const chart: Chart = {
     root,
     get open() { return shown; },
-    show() {
+    show(region) {
       shown = true;
       root.hidden = false;
-      page = regionOf(aimOf(save)).id;
+      page = region ?? regionOf(aimOf(save)).id;
       fit();
       drawPins();
       drawCard();

@@ -131,7 +131,9 @@ const BY_ID = new Map(TECHS.map((x) => [x.id, x]));
 export const techById = (id: string): Tech | undefined => BY_ID.get(id);
 const PART_TECH = new Map<PartId, Tech>(TECHS.flatMap((x) => (x.parts ?? []).map((p) => [p, x] as const)));
 const METAL_TECH = new Map<Metal, Tech>(TECHS.flatMap((x) => (x.metals ?? []).map((m) => [m, x] as const)));
-export const techOf = (id: PartId): Tech => PART_TECH.get(id)!;
+/** Beute steht in keinem Forschungsplan: nie erforscht, nie zu kaufen */
+export const SPOILS: Tech = { id: 'spoils', lane: 'air', year: 1951, name: 'Captured parts', cost: Infinity, needs: [], about: '' };
+export const techOf = (id: PartId): Tech => PART_TECH.get(id) ?? SPOILS;
 export const techOfMetal = (metal: Metal): Tech => METAL_TECH.get(metal)!;
 export const techOfJet = (tier: JetTier): Tech => TECHS.find((x) => x.jet === tier)!;
 

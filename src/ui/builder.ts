@@ -423,7 +423,7 @@ export function createBuilder(hooks: Hooks): Builder {
       if (hold) return;
       if (!save.owned.includes(id)) {
         if (preview !== id && knows(save, techOf(id))) builder.tap(id);
-        return hooks.note(knows(save, techOf(id)) ? 'Buy it first' : 'Research it first');
+        return hooks.note(partById(id)!.loot ? 'Capture it first' : knows(save, techOf(id)) ? 'Buy it first' : 'Research it first');
       }
       // Spitze und Antrieb gibt es je Stufe nur einmal: das alte Teil bleibt, bis das neue einrastet
       grab(isFin(id) ? { id, ...(ring && cleanTrim(id, { count: ring })) } : [{ id, ...heir(desk.design, id), fins: [] }], desk.design, e);

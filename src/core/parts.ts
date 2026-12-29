@@ -2,6 +2,7 @@
 
 /** Fach im Regal der Werkstatt */
 import type { Bait } from './lures.ts';
+import type { RegionId } from './regions.ts';
 
 export type Shelf = 'nose' | 'body' | 'wings' | 'engine' | 'stage';
 export const SHELVES: readonly Shelf[] = ['nose', 'body', 'wings', 'engine', 'stage'];
@@ -11,17 +12,17 @@ export const SHELF_NAMES: Record<Shelf, string> = { nose: 'Warhead', body: 'Airf
 
 /** Teile, die hintereinander stecken */
 export type SectionId =
-  | 'nose-1' | 'nose-2' | 'nose-3' | 'nose-4' | 'nose-5' | 'nose-6' | 'nose-7' | 'nose-8' | 'nose-9' | 'nose-10' | 'nose-11' | 'nose-12'
-  | 'body-1' | 'body-2' | 'body-3' | 'body-4' | 'charge-1' | 'charge-2' | 'charge-3' | 'brain-1' | 'ballast-1'
-  | 'seek-1' | 'seek-2' | 'seek-3' | 'seek-4' | 'jam-1'
-  | 'engine-1' | 'engine-2' | 'engine-3' | 'engine-4' | 'engine-5' | 'engine-6' | 'engine-7' | 'engine-8'
+  | 'nose-1' | 'nose-2' | 'nose-3' | 'nose-4' | 'nose-5' | 'nose-6' | 'nose-7' | 'nose-8' | 'nose-9' | 'nose-10' | 'nose-11' | 'nose-12' | 'nose-13'
+  | 'body-1' | 'body-2' | 'body-3' | 'body-4' | 'body-5' | 'charge-1' | 'charge-2' | 'charge-3' | 'brain-1' | 'ballast-1'
+  | 'seek-1' | 'seek-2' | 'seek-3' | 'seek-4' | 'seek-5' | 'jam-1'
+  | 'engine-1' | 'engine-2' | 'engine-3' | 'engine-4' | 'engine-5' | 'engine-6' | 'engine-7' | 'engine-8' | 'engine-9'
   | 'split-1' | 'split-2'
   | 'sat-1' | 'sat-2' | 'sat-3' | 'sat-4' | 'sat-5' | 'sat-6' | 'sat-7' | 'cap-1' | 'tank-1' | 'tank-2' | 'tank-3' | 'comp-1' | 'ring-1' | 'bell-1' | 'bell-2' | 'bell-3' | 'bell-4' | 'bell-5';
 /** Was eine Spitze ausser Sprengen kann: Panzer durchschlagen, viele kleine Ladungen streuen, auf Radar zufliegen, Elektronik lahmlegen */
 export type Effect = 'pierce' | 'cluster' | 'hunt' | 'pulse' | 'torpedo';
 export const EFFECT_NAMES: Record<Effect, string> = { pierce: 'Armor piercing', cluster: 'Bomblets', hunt: 'Radar hunter', pulse: 'Blackout', torpedo: 'Torpedo' };
 /** Teile, die im Kreis aussen am Rumpf sitzen: fin = bewegliche Ruder, wing = feste Flügel, boost = Zusatzraketen, pod = Abwurftanks */
-export type FinId = 'fin-1' | 'fin-2' | 'fin-3' | 'fin-4' | 'wing-1' | 'wing-2' | 'wing-3' | 'wing-4' | 'wing-5' | 'boost-1' | 'boost-2' | 'pod-1' | 'strap-1' | 'strap-2' | 'vane-1';
+export type FinId = 'fin-1' | 'fin-2' | 'fin-3' | 'fin-4' | 'wing-1' | 'wing-2' | 'wing-3' | 'wing-4' | 'wing-5' | 'wing-6' | 'boost-1' | 'boost-2' | 'pod-1' | 'strap-1' | 'strap-2' | 'vane-1';
 export type PartId = SectionId | FinId;
 
 /** Material: Alu ist normal, Stahl hält mehr Flak aus, Carbon ist leicht und heikel, Titan beides ein wenig, Tarnhaut sieht das Radar spät */
@@ -92,6 +93,8 @@ interface Common {
   shelf: Shelf; name: string; price: number; /** Gewicht leer in kg */ mass: number; drag: number;
   /** kleinster und grösster Schritt für size */
   steps?: readonly [number, number];
+  /** Beute: gibt es nicht zu kaufen, nur vom Flaggschiff dieses Seegebiets; price ist dann ohne Bedeutung */
+  loot?: RegionId;
   /** Teil einer Trägerrakete: Modell 1:10, Gewicht, Schub und Treibstoff in echten Kilogramm und Newton; drag = cw · Fläche in m² */
   space?: true;
   fuel?: number;
@@ -160,10 +163,12 @@ export const PARTS: readonly Part[] = [
   { id: 'nose-10', shelf: 'nose', kind: 'nose', name: 'Scatter', price: 1500, mass: 165, drag: 0.45, length: 1.28, damage: 150, jet: 3, effect: 'cluster' },
   { id: 'nose-11', shelf: 'nose', kind: 'nose', name: 'Static', price: 5200, mass: 90, drag: 0.32, length: 1.1, damage: 0, jet: 2, effect: 'pulse' },
   { id: 'nose-12', shelf: 'nose', kind: 'nose', name: 'Barracuda', price: 2600, mass: 235, drag: 0.46, length: 1.62, damage: 230, jet: 3, effect: 'torpedo' },
+  { id: 'nose-13', shelf: 'nose', kind: 'nose', name: 'Wolf Tooth', price: 1, loot: 'ocean', mass: 140, drag: 0.36, length: 1.2, damage: 255, jet: 2, effect: 'pierce' },
   { id: 'body-1', shelf: 'body', kind: 'tank', name: 'Tank S', price: 0, mass: 20, drag: 0.03, length: 0.9, fuel: 40, range: 580, steps: [0, 5] },
   { id: 'body-2', shelf: 'body', kind: 'tank', name: 'Tank M', price: 200, mass: 32, drag: 0.05, length: 1.5, fuel: 80, range: 1300, steps: [0, 7] },
   { id: 'body-3', shelf: 'body', kind: 'tank', name: 'Tank L', price: 800, mass: 45, drag: 0.07, length: 2.3, fuel: 135, range: 2360, steps: [0, 7] },
   { id: 'body-4', shelf: 'body', kind: 'tank', name: 'Carbon Tank', price: 2400, mass: 18, drag: 0.04, length: 1.5, fuel: 90, range: 1900, steps: [0, 7] },
+  { id: 'body-5', shelf: 'body', kind: 'tank', name: 'Smuggler Tank', price: 1, loot: 'home', mass: 30, drag: 0.04, length: 1, fuel: 62, range: 1010, steps: [0, 5] },
   { id: 'charge-1', shelf: 'body', kind: 'charge', name: 'Charge S', price: 300, mass: 55, drag: 0.02, length: 0.4, damage: 40, steps: [0, 3] },
   { id: 'charge-2', shelf: 'body', kind: 'charge', name: 'Charge M', price: 1000, mass: 120, drag: 0.03, length: 0.8, damage: 100, steps: [0, 3] },
   { id: 'charge-3', shelf: 'body', kind: 'charge', name: 'Charge L', price: 2200, mass: 205, drag: 0.04, length: 1.2, damage: 165, steps: [0, 3] },
@@ -173,6 +178,7 @@ export const PARTS: readonly Part[] = [
   { id: 'seek-2', shelf: 'body', kind: 'seek', name: 'Radar Seeker', price: 1500, mass: 26, drag: 0.02, length: 0.44, seek: 0.5, lock: 1500, bait: 'chaff' },
   { id: 'seek-3', shelf: 'body', kind: 'seek', name: 'Image Seeker', price: 3000, mass: 13, drag: 0.02, length: 0.32, seek: 0.75, lock: 2200 },
   { id: 'seek-4', shelf: 'body', kind: 'seek', name: 'Network Link', price: 5200, mass: 9, drag: 0.02, length: 0.28, seek: 1, lock: 9000 },
+  { id: 'seek-5', shelf: 'body', kind: 'seek', name: 'Cold Eye', price: 1, loot: 'ice', mass: 30, drag: 0.02, length: 0.4, seek: 0.55, lock: 2800 },
   { id: 'jam-1', shelf: 'body', kind: 'jam', name: 'Jammer', price: 1800, mass: 32, drag: 0.03, length: 0.46, jam: 0.35 },
   { id: 'fin-1', shelf: 'wings', kind: 'fin', name: 'Tail Fins', price: 0, mass: 10, drag: 0.06, reach: [0.2, 0.2], lift: 10, turn: 39, steps: [-2, 3] },
   { id: 'fin-2', shelf: 'wings', kind: 'fin', name: 'Broad Fins', price: 80, mass: 14, drag: 0.06, reach: [0.13, 0.17], lift: 13, turn: 48, steps: [-2, 3] },
@@ -183,6 +189,7 @@ export const PARTS: readonly Part[] = [
   { id: 'wing-3', shelf: 'wings', kind: 'wing', name: 'Cross Wings', price: 350, mass: 30, drag: 0.08, reach: [0.43, 0.43], lift: 20, turn: 0, steps: [-3, 0] },
   { id: 'wing-4', shelf: 'wings', kind: 'wing', name: 'Ring Wing', price: 480, mass: 20, drag: 0.05, reach: [0.2, 0.2], lift: 17, turn: 0, steps: [-2, 2] },
   { id: 'wing-5', shelf: 'wings', kind: 'wing', name: 'Folding Wings', price: 900, mass: 26, drag: 0.03, reach: [0.26, 0.8], lift: 12, turn: 0, glide: 0.16, steps: [-3, 0] },
+  { id: 'wing-6', shelf: 'wings', kind: 'wing', name: 'Typhoon Wings', price: 1, loot: 'reef', mass: 44, drag: 0.05, reach: [0.62, 0.62], lift: 18, turn: 0, glide: 0.22, steps: [-2, 1] },
   { id: 'engine-1', shelf: 'engine', kind: 'engine', name: 'Spark', price: 0, mass: 35, drag: 0, length: 0.52, power: 130 },
   { id: 'engine-2', shelf: 'engine', kind: 'engine', name: 'Gale', price: 300, mass: 50, drag: 0, length: 0.78, power: 178 },
   { id: 'engine-3', shelf: 'engine', kind: 'engine', name: 'Bolt', price: 1100, mass: 70, drag: 0.03, length: 0.9, power: 230 },
@@ -191,6 +198,7 @@ export const PARTS: readonly Part[] = [
   { id: 'engine-6', shelf: 'engine', kind: 'engine', name: 'Pulsejet', price: 120, mass: 40, drag: 0.07, length: 1.05, power: 112, thrift: 1.25 },
   { id: 'engine-7', shelf: 'engine', kind: 'engine', name: 'Twin Pulse', price: 3400, mass: 62, drag: 0, length: 0.72, power: 218, thrift: 1.12 },
   { id: 'engine-8', shelf: 'engine', kind: 'engine', name: 'Scramjet', price: 7200, mass: 90, drag: 0.02, length: 1.2, power: 305, thrift: 0.95 },
+  { id: 'engine-9', shelf: 'engine', kind: 'engine', name: 'Ember', price: 1, loot: 'ash', mass: 112, drag: 0.02, length: 1.02, power: 262, thrift: 1.1 },
   { id: 'split-1', shelf: 'stage', kind: 'split', name: 'Decoupler', price: 150, mass: 14, drag: 0.02, length: 0.14 },
   { id: 'split-2', shelf: 'stage', kind: 'split', name: 'Lattice Ring', price: 420, mass: 8, drag: 0.05, length: 0.3 },
   { id: 'boost-1', shelf: 'stage', kind: 'boost', name: 'Booster S', price: 450, mass: 52, drag: 0.09, reach: [0.46, 0.46], lift: 3, turn: 0, count: 2, power: 55, range: 700 },
@@ -234,10 +242,12 @@ export const LORE: Record<PartId, readonly [year: number, about: string]> = {
   'nose-10': [1971, 'Bursts into dozens of bomblets. Clears guns and antennas off the deck.'],
   'nose-12': [1963, 'A torpedo by airmail. Drop it short of the ship and let it swim. Works on submarines too.'],
   'nose-11': [2012, 'No explosives. One microwave burst, and everything electric goes dark.'],
+  'nose-13': [1972, 'Forged tip out of the Grey Wolf’s magazine. Digs in, and light jets can carry it.'],
   'body-1': [1944, 'Short tank. Good for upper stages.'],
   'body-2': [1947, 'The everyday tank.'],
   'body-3': [1957, 'Most fuel per foot, but one long piece.'],
   'body-4': [1999, 'Wound composite shell. Lighter, holds more.'],
+  'body-5': [1951, 'The Sea Rat hid fuel in these. Short, with a lot inside.'],
   'charge-1': [1945, 'Extra explosive behind the warhead.'],
   'charge-2': [1961, 'Extra explosive, ribbed casing.'],
   'charge-3': [1968, 'Extra explosive, wound casing. Very heavy.'],
@@ -247,6 +257,7 @@ export const LORE: Record<PartId, readonly [year: number, about: string]> = {
   'seek-2': [1970, 'Finds the ship from farther out. Chaff fools it.'],
   'seek-3': [1994, 'Camera and computer. Recognizes the ship and holds on.'],
   'seek-4': [2011, 'Talks to ships and satellites. Flies itself from launch.'],
+  'seek-5': [1983, 'Seeker from the Ice King, chilled with nitrogen. Flares do not fool it.'],
   'jam-1': [1977, 'Confuses enemy fire control. More flak goes wide.'],
   'fin-1': [1944, 'Simple steering fins. Best at the very back.'],
   'fin-2': [1949, 'Wide steering fins with more bite.'],
@@ -257,6 +268,7 @@ export const LORE: Record<PartId, readonly [year: number, about: string]> = {
   'wing-3': [1958, 'Large cross wings for tight turns.'],
   'wing-4': [1966, 'A ring instead of wings. Compact lift.'],
   'wing-5': [1980, 'Fold out after release. More range.'],
+  'wing-6': [1976, 'Long crescents from the Monsoon’s hangar. They carry far.'],
   'engine-1': [1944, 'Small solid motor. Slow but free.'],
   'engine-2': [1950, 'Rocket motor with a proper bell.'],
   'engine-3': [1962, 'Ramjet with four intakes. The fastest.'],
@@ -265,6 +277,7 @@ export const LORE: Record<PartId, readonly [year: number, about: string]> = {
   'engine-6': [1945, 'Loud buzzing pipe. Slow, but goes a long way for its price.'],
   'engine-7': [1987, 'Solid motor with a second burn. Fast and clean.'],
   'engine-8': [2019, 'Burns at supersonic speed. Nothing else keeps up.'],
+  'engine-9': [1988, 'Ceramic motor from the Firebrand. Runs white hot and does not melt.'],
   'split-1': [1949, 'Cuts off everything behind it when that stage burns out.'],
   'split-2': [1959, 'Open truss decoupler. Longer, lighter, looks mean.'],
   'boost-1': [1952, 'Strapped to the side. Extra speed, then falls away.'],
@@ -294,6 +307,8 @@ export const LORE: Record<PartId, readonly [year: number, about: string]> = {
 };
 
 const BY_ID = new Map<string, Part>(PARTS.map((p) => [p.id, p]));
+/** Beute aus diesem Seegebiet */
+export const lootOf = (region: RegionId): Part => PARTS.find((p) => p.loot === region)!;
 export const partById = (id: string): Part | undefined => BY_ID.get(id);
 export const sectionPart = (id: SectionId): SectionPart => BY_ID.get(id) as SectionPart;
 export const finPart = (id: FinId): FinPart => BY_ID.get(id) as FinPart;

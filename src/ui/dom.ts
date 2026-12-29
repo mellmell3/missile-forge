@@ -35,6 +35,8 @@ export const icons = {
   undo: () => svg('<path d="M8.500 5L4.500 9l4 4"/><path d="M4.500 9H14a5 5 0 010 10H9"/>'),
   redo: () => svg('<path d="M15.500 5L19.500 9l-4 4"/><path d="M19.500 9H10a5 5 0 000 10h5"/>'),
   copy: () => svg('<rect x="8.500" y="8.500" width="11" height="11" rx="1.500"/><path d="M15.500 5.500v-1h-11v11h1"/>'),
+  /** Anker: Beute von einem Flaggschiff */
+  anchor: () => svg('<circle cx="12" cy="5" r="2"/><path d="M12 7v13M8 10.500h8M4.500 13.500c.5 4 3.500 6.500 7.500 6.500s7-2.500 7.500-6.500"/>'),
   folder: () => svg('<path d="M3.500 18.500v-13h6l2 2.500h9v10.500z"/>'),
   file: () => svg('<path d="M6 3.500h8l4 4v13H6z"/><path d="M14 3.500v4h4"/>'),
   store: () => svg('<path d="M4.500 4.500h12l3 3v12h-15z"/><path d="M8 4.500v5h7v-5M8 19.500v-6h8v6"/>'),

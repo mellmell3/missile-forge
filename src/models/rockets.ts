@@ -343,7 +343,7 @@ export function rocketShapes(k: Tools): RocketShapes {
         rod(b, STEEL, [s * 0.7, 0, 0], [s * 1.25, 0, 0], 0.06);
         for (let i = 0; i < 2 + cells; i++) panelOf(b, s * (2.05 + i * 1.68), 0, 0, 1.6, 1.5);
       }
-      b.at(new Matrix4().makeRotationX(-Q).setPosition(0, 0.72, -1.2), () => b.turn([SHADE, [0.04, 0], [0.04, -0.3], WHITE, ...curve(8, (t) => [0.42 * t, -0.3 - 0.16 * t * t] as const), SHADE, ...curve(8, (t) => [0.42 * (1 - t), -0.31 - 0.16 * (1 - t) ** 2] as const)], 32, 0));
+      b.at(new Matrix4().makeRotationX(Q).setPosition(0, 0.72, -1.2), () => b.turn([SHADE, [0.04, 0], [0.04, -0.3], WHITE, ...curve(8, (t) => [0.42 * t, -0.3 - 0.16 * t * t] as const), SHADE, ...curve(8, (t) => [0.42 * (1 - t), -0.31 - 0.16 * (1 - t) ** 2] as const)], 32, 0));
     },
     // Achteck mit vier Flügeln wie ein Windrad und einem langen Ausleger
     'sat-4': (b, cells) => {

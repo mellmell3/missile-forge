@@ -15,7 +15,7 @@ import { SHIPS, shipById } from '../src/core/ships.ts';
 import { BASIC_GEAR, reachOf } from '../src/core/watch.ts';
 
 test('Baum: jedes Teil und Material genau einmal, nichts im Kreis, nie vor den Vorgängern', () => {
-  for (const { id } of PARTS) assert.equal(TECHS.filter((x) => x.parts?.includes(id)).length, 1, id);
+  for (const { id, loot } of PARTS) assert.equal(TECHS.filter((x) => x.parts?.includes(id)).length, loot ? 0 : 1, id);
   for (const m of Object.keys(METALS) as Metal[]) assert.equal(TECHS.filter((x) => x.metals?.includes(m)).length, 1, m);
   assert.equal(new Set(TECHS.map((x) => x.id)).size, TECHS.length);
   for (const x of TECHS) for (const n of x.needs) assert.ok(techById(n)!.year <= x.year, `${x.id} vor ${n}`);

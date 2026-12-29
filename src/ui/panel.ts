@@ -1,6 +1,8 @@
 /** Werkstatt am Computer: links das Regal, rechts Werte und Stufen, unten Werkzeuge, dazwischen die Rakete. */
 import type { Workshop } from '../contracts.ts';
-import { cleanName, design as planOf, kitName, lacking, wareName, NAME_MAX, ROCKETS, silhouette, STOCK } from '../core/blueprint.ts';
+import { cleanName, type Craft, design as planOf, kitName, lacking, wareName, NAME_MAX, ROCKETS, silhouette, STOCK } from '../core/blueprint.ts';
+import { regionById, type RegionId } from '../core/regions.ts';
+import { readShared, shareText } from '../core/share.ts';
 import { balanceOf, itemAt, legsOf, lengthOf, missing, partsIn, report, stagesOf, statsOf, STARTER, type Design, type Leg } from '../core/design.ts';
 import { ARMOR, punch } from '../core/damage.ts';
 import { hitsFor } from '../core/mission.ts';
@@ -58,10 +60,12 @@ interface Hooks {
   /** Versuchsbau: was für die echte Rakete noch fehlt, und Bestellung */
   order(): Bill;
   build(): void;
+  /** Bauplan von aussen in die Mappe legen und öffnen; false = geht nicht */
+  receive(plan: Craft & { space: boolean }): boolean;
   /** Befehle, Personalakte, Erkennungsbuch */
   ready(): void;
-  /** Seekarte */
-  chart(): void;
+  /** Seekarte, wenn gewünscht gleich bei einem Gebiet */
+  chart(region?: RegionId): void;
   workshop: Workshop;
   canvas: HTMLElement;
   touch: boolean;
@@ -336,7 +340,8 @@ export function createPanel(hooks: Hooks): Panel {
     if (e.pointerType !== 'mouse' || pull || builder.holding) return;
     const owned = save.owned.includes(id);
     const tech = techOf(id);
-    leaflet.replaceChildren(h('strong', null, partById(id)!.name), h('p', null, LORE[id][1]), table(sheetOf({ id })), ...(owned ? [] : [h('p.price', null, knows(save, tech) ? money(partById(id)!.price) : `Research ${tech.name}`)]));
+    const { loot } = partById(id)!;
+    leaflet.replaceChildren(h('strong', null, partById(id)!.name), h('p', null, LORE[id][1]), table(sheetOf({ id })), ...(owned ? [] : [h('p.price', null, loot ? `Sink ${regionById(loot).boss.name} to capture it` : knows(save, tech) ? money(partById(id)!.price) : `Research ${tech.name}`)]));
     leaflet.hidden = false;
     const card = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const box = catalog.getBoundingClientRect();
@@ -605,14 +610,15 @@ export function createPanel(hooks: Hooks): Panel {
       const tech = techOf(part.id);
       const locked = !owned && !knows(save, tech);
       let tag: HTMLElement;
-      if (locked) tag = h('span.tag', null, icons.lock(), String(tech.year));
+      if (locked && part.loot) tag = h('span.tag', null, icons.anchor(), regionById(part.loot).boss.name);
+      else if (locked) tag = h('span.tag', null, icons.lock(), String(tech.year));
       else if (owned) tag = h('span.tag', null, gist(part.id));
       else if (viewed) tag = h(poor ? 'span.tag.poor' : 'span.tag.buy', null, poor ? `Need ${money(part.price - save.coins)}` : 'Buy');
       else tag = h(poor ? 'span.tag.price.dear' : 'span.tag.price', null, money(part.price));
       return h('button.card', {
         type: 'button', 'data-part': part.id, 'data-on': on ? '' : undefined, 'data-view': viewed ? '' : undefined,
         'data-off': owned ? undefined : '', 'data-locked': locked ? '' : undefined, onpointerdown: press(part.id), onpointerenter: read(part.id), onpointerleave: () => { leaflet.hidden = true; },
-        onclick: () => { if (!pulled) locked ? hooks.research(tech.id) : builder.tap(part.id); }
+        onclick: () => { if (!pulled) locked ? (part.loot ? hooks.chart(part.loot) : hooks.research(tech.id)) : builder.tap(part.id); }
       }, thumbs[part.id] ? h('img', { src: thumbs[part.id], alt: '', draggable: 'false' }) : h('span.blank'), h('strong', null, part.name), tag);
     }), ...(list.length || kitCards.length ? [] : [h('p.none', null, wanted ? 'No such part' : 'Select a part or a stage and save it here')]));
   };
@@ -642,13 +648,44 @@ export function createPanel(hooks: Hooks): Panel {
         }, picture(d), h('strong', null, name),
         h('small', null, lack.length ? `Needs ${lack.slice(0, 3).map(wareName).join(', ')}${lack.length > 3 ? ` +${lack.length - 3}` : ''}` : s ? `${knots(s.speed)} kn · ${range(s.range)} yd · Damage ${s.damage}` : f ? `${coins(fps(f.dv))} ft/s · ${f.push.toFixed(2)} g · ${coins(pounds(f.payload))} lb` : 'Unfinished'),
         noteText ? h('em', null, noteText) : null),
+        own && h('button.step.give', { type: 'button', 'aria-label': `Copy code of ${name}`, title: 'Copy code', onclick: () => void give({ name, design: d }) }, icons.copy()),
         own && h('button.step', { type: 'button', 'aria-label': `Delete ${name}`, title: 'Delete', onclick: () => {
           save[folder] = save[folder].filter((c) => c.name !== name);
           hooks.changed();
           draw();
         } }, icons.remove()));
     };
+    /** Code dieses Entwurfs, und ein Feld für fremde */
+    const code = h('input.code', { type: 'text', spellcheck: 'false', autocomplete: 'off', placeholder: 'Paste a friend’s blueprint code', 'aria-label': 'Blueprint code' });
+    const give = async (craft: Craft) => {
+      const text = shareText(craft, space);
+      try {
+        await navigator.clipboard.writeText(text);
+        note('Code copied');
+      } catch {
+        // dann eben von Hand
+        note('Copy the marked code');
+      }
+      code.value = text;
+      code.select();
+    };
+    code.onkeydown = (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') take(code.value);
+      if (e.key === 'Escape') code.blur();
+    };
+    code.oninput = () => code.removeAttribute('data-bad');
+    const take = (text: string) => {
+      const got = readShared(text);
+      code.toggleAttribute('data-bad', !got);
+      if (!got) return note(text.trim() ? 'That is not a blueprint code' : 'Paste a code first');
+      if (!hooks.receive(got)) return;
+      popup = null;
+      draw();
+    };
     sheet.replaceChildren(head('Blueprints'),
+      h('div.trade', null, code, h('button', { type: 'button', 'data-open': '', onclick: () => take(code.value) }, 'Open'),
+        h('button', { type: 'button', 'data-copy': '', title: 'Copies this design as one line of text', disabled: !desk.design.length, onclick: () => void give({ name: desk.craft, design: desk.design }) }, icons.copy(), 'Copy mine')),
       ...(save[folder].length ? [h('h3', null, space ? 'My rockets' : 'My missiles'), h('ul.plans', null, ...save[folder].map((c) => plan(c.name, c.design, '', true)))] : []),
       h('h3', null, space ? 'From the launch team' : 'From the Navy yard'), h('ul.plans', null, ...(space ? ROCKETS : STOCK).map((c) => plan(c.name, c.text === '1111' ? STARTER : planOf(c.text), c.note, false))));
   };
@@ -667,9 +704,9 @@ export function createPanel(hooks: Hooks): Panel {
   const REASON = { heavy: 'Too heavy', long: 'Too long', wide: 'Warhead too big' } as const;
   const drawPlane = () => {
     if (proto) {
-      const { parts, metals, price, tech } = hooks.order();
+      const { parts, metals, price, tech, loot } = hooks.order();
       const n = parts.length + metals.length;
-      plane.title = tech ? 'Some of it has to be researched first' : 'Buy what is missing and move the design to the Missiles bench';
+      plane.title = loot ? `One part has to be captured from ${regionById(loot).boss.name}` : tech ? 'Some of it has to be researched first' : 'Buy what is missing and move the design to the Missiles bench';
       plane.toggleAttribute('data-over', false);
       return plane.replaceChildren(h('b', null, n ? `${n} part${n > 1 ? 's' : ''} missing` : 'All parts in stock'), h('span', null, n ? money(price) : ''));
     }
@@ -751,10 +788,10 @@ export function createPanel(hooks: Hooks): Panel {
     const duty = hooks.duty();
     const lack = missing(desk.design);
     if (proto) {
-      const { price, tech } = hooks.order();
-      centralButton.replaceChildren(tech ? 'Research' : price ? 'Order' : 'Build');
-      centralButton.title = tech ? 'Research what is missing' : 'Buy what is missing and move the design to the Missiles bench';
-      centralButton.disabled = !!lack || (!tech && save.coins < price);
+      const { price, tech, loot } = hooks.order();
+      centralButton.replaceChildren(loot ? 'Capture' : tech ? 'Research' : price ? 'Order' : 'Build');
+      centralButton.title = loot ? 'Show the flagship that carries the missing part' : tech ? 'Research what is missing' : 'Buy what is missing and move the design to the Missiles bench';
+      centralButton.disabled = !!lack || (!tech && !loot && save.coins < price);
     } else centralButton.replaceChildren(...(duty ? ['Strike missions'] : [icons.radar(), 'CIC']));
     if (duty) {
       const s = statsOf(builder.shown);

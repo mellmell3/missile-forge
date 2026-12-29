@@ -7,7 +7,8 @@ export interface Craft { name: string; design: Design }
 export const NAME_MAX = 22;
 export const cleanName = (text: unknown): string => (typeof text === 'string' ? text.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX) : '');
 
-const SHORT: Record<string, keyof Trim> = { s: 'size', c: 'color', w: 'wrap', f: 'fill', l: 'limit', n: 'count', t: 'turn', e: 'cells', d: 'drop', z: 'fuze', a: 'aim', i: 'tint', m: 'decal', o: 'serial' };
+/** Buchstaben für die Anpassungen */
+export const SHORT: Record<string, keyof Trim> = { s: 'size', c: 'color', w: 'wrap', f: 'fill', l: 'limit', n: 'count', t: 'turn', e: 'cells', d: 'drop', z: 'fuze', a: 'aim', i: 'tint', m: 'decal', o: 'serial' };
 /** «body-3[s2,c4,w1,steel]» → Teil mit Länge, Farbe, Muster, Material */
 function trimmed<T extends PartId>(text: string): { id: T } & Trim {
   const [id, list = ''] = text.replace(']', '').split('[') as [T, string?];

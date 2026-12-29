@@ -1,7 +1,7 @@
 import './ui/style.css';
 import './ui/workshop.css';
 import './ui/launch.css';
-import { lacking } from './core/blueprint.ts';
+import { type Craft, lacking } from './core/blueprint.ts';
 import { missing, statsOf, type Design } from './core/design.ts';
 import { jetFor, jetNeeded, tooMuch } from './core/jets.ts';
 import type { Tape } from './core/recorder.ts';
@@ -18,7 +18,7 @@ import { createReady } from './ui/ready.ts';
 import { createRecon } from './ui/recon.ts';
 import { createResearch } from './ui/research.ts';
 import { carriedText, newsLines } from './ui/honors.ts';
-import { aimOf, bookShift, carryOut, countKill, grantFree, honors, postOrders, type Honors, isUnlocked, loadSave, newSave, orderFor, placeOrder, shiftScience, storeSave, takeAim, testbed } from './core/save.ts';
+import { aimOf, bookShift, capture, carryOut, countKill, freeName, grantFree, honors, postOrders, type Honors, isUnlocked, keep, loadSave, newSave, orderFor, placeOrder, shiftScience, storeSave, takeAim, testbed } from './core/save.ts';
 import { award, bonuses, isOver, payout, streakOver, type Mission } from './core/mission.ts';
 import { dayOf, meets, meetsSpace, meetsWatch, type Order } from './core/orders.ts';
 import { DUTIES, levelOf, type DutyId } from './core/duties.ts';
@@ -129,7 +129,8 @@ const yard = (own: Bench) => createPanel({
   test: (design, ship) => void startTest(design, ship),
   order: () => orderFor(save, save.proto),
   build: () => {
-    const { tech, price } = orderFor(save, save.proto);
+    const { tech, price, loot } = orderFor(save, save.proto);
+    if (loot) return chart.show(loot);
     if (tech) return research.show(tech);
     if (!placeOrder(save, save.proto)) return;
     if (price) sound.tap('coins');
@@ -137,6 +138,7 @@ const yard = (own: Bench) => createPanel({
     panel.builder.load(save.proto, save.protoName);
     panel.note(price ? `Ordered for ${coins(price)}` : `${save.protoName} is ready`);
   },
+  receive: (plan) => receive(plan),
   open: () => screen === 'workshop' && bench === own,
   changed: () => {
     persist();
@@ -149,7 +151,7 @@ const yard = (own: Bench) => createPanel({
   central: () => toCentral(),
   research: (id) => research.show(id),
   ready: () => ready.show(),
-  chart: () => chart.show(),
+  chart: (region) => chart.show(region),
   carrier,
   duty: () => (planning && own === 'missiles' ? central.brief() : null),
   leaveDuty: () => {
@@ -188,6 +190,30 @@ const panel = {
     now().reveal(id);
   }
 };
+/** Bauplan von aussen: kommt in die Mappe und auf die passende Werkbank. Fehlen Teile, dann in den Versuchsbau. */
+function receive({ space, ...plan }: Craft & { space: boolean }): boolean {
+  if (space && !knows(save, techOf('sat-1'))) {
+    panel.note('A rocket: needs the space program first');
+    return false;
+  }
+  const folder = space ? 'rockets' : 'crafts';
+  const craft = { name: freeName(save[folder], plan), design: plan.design };
+  if (!keep(save, craft, folder)) {
+    panel.note('Folder is full');
+    return false;
+  }
+  persist();
+  const lack = lacking(craft.design, save).length;
+  if (space && lack) {
+    swapBench('rockets');
+    panel.note(`Filed: ${craft.name}. ${lack} part${lack > 1 ? 's' : ''} missing`);
+    return true;
+  }
+  swapBench(space ? 'rockets' : lack ? 'protos' : 'missiles');
+  panel.builder.load(craft.design, craft.name);
+  panel.note(lack ? `${craft.name}: parts missing, so it is a prototype` : `Opened: ${craft.name}`);
+  return true;
+}
 function swapBench(next: Bench): void {
   if (next === bench || (next === 'rockets' && !knows(save, techOf('sat-1')))) return;
   bench = next;
@@ -605,6 +631,7 @@ function book(mission: Mission): void {
   if (mission.hp <= 0 && flag) {
     if (!save.flags[flag]) news = `Area clear: ${regionOf(mission.ship).name}`;
     save.flags[flag] = (save.flags[flag] ?? 0) + 1;
+    for (const part of capture(save)) news = [news, `Captured: ${part.name}`].filter(Boolean).join('. ');
     countKill(save, id);
   } else if (mission.hp <= 0) {
     const place = SHIPS.findIndex((s) => s.id === id);

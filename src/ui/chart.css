@@ -41,6 +41,8 @@
 .foe-row em { font: 700 11px/1 var(--type); font-style: normal; color: var(--red); }
 .foe-row small { grid-column: 2; align-self: start; font: 700 12px/1.25 var(--type); color: rgb(44 48 50 / 0.8); }
 .foe-row .pay { align-self: start; display: inline-flex; align-items: center; gap: 3px; font: 400 17px/1 var(--label); }
+.foe-row .loot { grid-column: 1 / -1; display: flex; align-items: center; gap: 5px; margin-top: 3px; color: inherit; }
+.foe-row .loot .icon { width: 14px; height: 14px; }
 .foe-row:disabled { background: rgb(214 205 180 / 0.92); box-shadow: 0 0 0 1px var(--faint); color: rgb(44 48 50 / 0.68); }
 .foe-row:disabled small { grid-column: 2 / -1; }
 .foe-row:disabled img { filter: brightness(0) opacity(0.45); }
