@@ -242,7 +242,7 @@
 | 1.7 | Zentrale im Schiff, Geräusche an Bord (fertig) | 156, 157, 158, 159 |
 | 1.8 | Start vom Deck des eigenen Schiffs (fertig) | 160 |
 | 2.0 | Kommandozentrale in 3D, US Navy, Täuschung und Abwehr (fertig) | 144, 145, 162, 165, 171, 172, 173, 174, 175, 176, 177 |
-| 2.1 | Schönere 3D-Grafik | 54, 147, 148, 149, 150 |
+| 2.1 | Schönere 3D-Grafik (fertig) | 54, 147, 148, 149, 150 |
 | 2.2 | Raketenbau mit Stufen, frei stapeln | 20, 89, 92, 94, 96, 97, 102, 104, 179 |
 | 2.3 | Forschung von 1944 bis heute | 25, 33, 178 |
 | 2.4 | Weltraum: Startplätze, Umlaufbahn, Satelliten | 180, 181, 182, 183, 184 |

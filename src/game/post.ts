@@ -1,0 +1,251 @@
+/**
+ * Filmstufe: das Bild wird zuerst mit vollem Helligkeitsumfang gerechnet, dann kommen Glühen, Lichtstrahlen, Regen,
+ * Belichtung, etwas Entsättigung, Randschatten und Korn dazu. In der Raketenspitze ist es ein Fernsehbild von damals.
+ */
+import {
+  BufferAttribute, BufferGeometry, HalfFloatType, LinearFilter, Mesh, OrthographicCamera, Scene, ShaderMaterial, Vector2, Vector3, Vector4,
+  WebGLRenderTarget, type Camera, type WebGLRenderer
+} from 'three';
+
+export interface Film {
+  /** Belichtung und Sättigung */
+  exposure: number;
+  color: number;
+  /** Glühen heller Stellen, Randschatten, Korn, je 0…1 */
+  bloom: number;
+  edge: number;
+  grain: number;
+  /** Lichtstrahlen von der Sonne: Ort 0…1, Stärke in z */
+  sun?: Vector3 | null;
+  rain?: number;
+  /** Fernsehbild aus der Raketenspitze, 0…1; torn = Bild reisst ab */
+  tv?: number;
+  torn?: number;
+}
+export interface Post {
+  render(scene: Scene, camera: Camera, film: Film, time: number): void;
+  resize(): void;
+}
+
+const LEVELS = 6;
+const VERTEX = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = position.xy * 0.5 + 0.5;
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+}`;
+
+const DOWN = /* glsl */ `
+uniform sampler2D uFrom;
+uniform vec2 uTexel;
+uniform float uFirst;
+varying vec2 vUv;
+vec3 tap(vec2 o) { return max(texture2D(uFrom, vUv + o * uTexel).rgb, 0.0); }
+// nur was heller ist als Papier; ein einzelner heller Punkt soll nicht flackern
+vec4 soft(vec3 c) {
+  float l = max(c.r, max(c.g, c.b));
+  float over = max(l - 0.9, 0.0);
+  c *= over / max(l, 1e-4);
+  return vec4(c, 1.0) / (1.0 + min(l, 40.0));
+}
+void main() {
+  if (uFirst > 0.5) {
+    vec4 s = soft(tap(vec2(-1.0, -1.0))) + soft(tap(vec2(1.0, -1.0))) + soft(tap(vec2(-1.0, 1.0))) + soft(tap(vec2(1.0, 1.0))) + soft(tap(vec2(0.0)));
+    gl_FragColor = vec4(s.rgb / s.w, 1.0);
+    return;
+  }
+  vec3 c = tap(vec2(0.0)) * 0.125;
+  c += (tap(vec2(-1.0, -1.0)) + tap(vec2(1.0, -1.0)) + tap(vec2(-1.0, 1.0)) + tap(vec2(1.0, 1.0))) * 0.125;
+  c += (tap(vec2(-2.0, 0.0)) + tap(vec2(2.0, 0.0)) + tap(vec2(0.0, -2.0)) + tap(vec2(0.0, 2.0))) * 0.0625;
+  c += (tap(vec2(-2.0, -2.0)) + tap(vec2(2.0, -2.0)) + tap(vec2(-2.0, 2.0)) + tap(vec2(2.0, 2.0))) * 0.03125;
+  gl_FragColor = vec4(c, 1.0);
+}`;
+
+const UP = /* glsl */ `
+uniform sampler2D uFrom;
+uniform sampler2D uBase;
+uniform vec2 uTexel;
+uniform float uMix;
+varying vec2 vUv;
+vec3 tap(vec2 o) { return texture2D(uFrom, vUv + o * uTexel).rgb; }
+void main() {
+  vec3 c = tap(vec2(0.0)) * 4.0 + (tap(vec2(-1.0, 0.0)) + tap(vec2(1.0, 0.0)) + tap(vec2(0.0, -1.0)) + tap(vec2(0.0, 1.0))) * 2.0
+    + tap(vec2(-1.0, -1.0)) + tap(vec2(1.0, -1.0)) + tap(vec2(-1.0, 1.0)) + tap(vec2(1.0, 1.0));
+  gl_FragColor = vec4(texture2D(uBase, vUv).rgb + c / 16.0 * uMix, 1.0);
+}`;
+
+const RAYS = /* glsl */ `
+uniform sampler2D uFrom;
+uniform vec2 uSun;
+varying vec2 vUv;
+void main() {
+  vec2 d = (uSun - vUv) / 26.0;
+  float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  vec2 p = vUv + d * jitter;
+  vec3 sum = vec3(0.0);
+  float w = 1.0;
+  for (int i = 0; i < 26; i++) {
+    vec2 inside = step(vec2(0.0), p) * step(p, vec2(1.0));
+    sum += min(texture2D(uFrom, p).rgb, 2.5) * w * inside.x * inside.y;
+    w *= 0.955;
+    p += d;
+  }
+  gl_FragColor = vec4(sum / 15.0, 1.0);
+}`;
+
+const FINISH = /* glsl */ `
+uniform sampler2D uScene;
+uniform sampler2D uGlow;
+uniform sampler2D uRays;
+uniform vec2 uSize;
+uniform float uTime;
+uniform vec4 uFilm;   // Glühen, Rand, Korn, Sättigung
+uniform vec4 uMore;   // Strahlen, Regen, Fernsehbild, abgerissen
+varying vec2 vUv;
+float hash(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+float drops(vec2 uv, float size, float speed, float slant) {
+  uv.x += uv.y * slant;
+  uv *= vec2(size * uSize.x / uSize.y, size * 0.13);
+  float lane = floor(uv.x);
+  uv.y += uTime * speed * (0.8 + 0.4 * hash(vec2(lane, 3.0))) + hash(vec2(lane, 9.0)) * 17.0;
+  vec2 cell = vec2(lane, floor(uv.y));
+  vec2 f = vec2(fract(uv.x) - 0.5, fract(uv.y));
+  float on = step(0.72, hash(cell + 1.7));
+  float x = (hash(cell) - 0.5) * 0.7;
+  return on * smoothstep(0.075, 0.0, abs(f.x - x)) * smoothstep(0.0, 0.25, f.y) * smoothstep(0.95, 0.35, f.y);
+}
+void main() {
+  vec2 uv = vUv;
+  float tv = uMore.z;
+  float line = floor(vUv.y * 262.0);
+  float torn = uMore.w;
+  if (tv > 0.001) {
+    // Zeilen zittern, beim Abriss kippt das Bild weg
+    float shake = (hash(vec2(line, floor(uTime * 30.0))) - 0.5) * (0.0012 + 0.05 * torn);
+    float bar = smoothstep(0.04, 0.0, abs(fract(vUv.y - uTime * 0.31) - 0.5) - 0.02);
+    uv.x += tv * (shake + bar * 0.0035 + torn * 0.09 * sin(vUv.y * 9.0 + uTime * 40.0));
+    uv.y = mix(uv.y, fract(uv.y + torn * uTime * 2.3), tv * step(0.35, torn));
+    // Kissen der Bildröhre
+    vec2 c = uv - 0.5;
+    uv = mix(uv, 0.5 + c * (1.0 + 0.10 * dot(c, c)), tv);
+  }
+  vec3 col = texture2D(uScene, uv).rgb;
+  col += texture2D(uGlow, uv).rgb * uFilm.x;
+  col += texture2D(uRays, uv).rgb * uMore.x;
+  if (uMore.y > 0.0) {
+    float d = drops(uv, 46.0, 8.0, 0.10) * 0.34 + drops(uv + 0.37, 84.0, 13.0, 0.12) * 0.3 + drops(uv + 0.71, 140.0, 19.0, 0.14) * 0.26;
+    float l = dot(texture2D(uGlow, uv).rgb + col * 0.7, vec3(0.3333));
+    col += d * uMore.y * (0.05 + 0.5 * l);
+  }
+  vec2 c = vUv - 0.5;
+  float edge = dot(c, c) * 2.0;
+  col *= 1.0 - uFilm.y * edge * (0.55 + 0.45 * edge);
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  // Filmfarbe: entsättigt, kühle Schatten, warme Lichter
+  float l = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+  vec3 g = mix(vec3(l), gl_FragColor.rgb, uFilm.w);
+  g *= mix(vec3(0.955, 1.0, 1.035), vec3(1.025, 1.0, 0.95), smoothstep(0.02, 0.6, l));
+  if (tv > 0.001) {
+    float grey = pow(clamp(l * 1.25, 0.0, 1.0), 0.86);
+    grey *= 0.86 + 0.14 * cos(vUv.y * 262.0 * 6.2831853);
+    grey += (hash(gl_FragCoord.xy * 0.5 + fract(uTime) * 311.0) - 0.5) * (0.05 + 0.9 * torn);
+    grey *= 1.0 - 1.1 * edge * edge;
+    vec2 rim = smoothstep(vec2(0.0), vec2(0.012), uv) * smoothstep(vec2(0.0), vec2(0.012), 1.0 - uv);
+    grey *= rim.x * rim.y;
+    g = mix(g, vec3(0.93, 1.0, 0.95) * max(grey, 0.0), tv);
+  }
+  gl_FragColor.rgb = g;
+  #include <colorspace_fragment>
+  float noise = hash(gl_FragCoord.xy + floor(uTime * 24.0) * vec2(17.0, 59.0)) - 0.5;
+  gl_FragColor.rgb += noise * uFilm.z * (0.035 + 0.05 * (1.0 - l)) + (hash(gl_FragCoord.xy) - 0.5) / 255.0;
+}`;
+
+export function createPost(renderer: WebGLRenderer): Post {
+  const triangle = new BufferGeometry();
+  triangle.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+  const lens = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const stage = new Scene();
+  const quad = new Mesh(triangle);
+  quad.frustumCulled = false;
+  stage.add(quad);
+  const pass = (fragmentShader: string, uniforms: Record<string, { value: unknown }>, toneMapped = false) =>
+    new ShaderMaterial({ vertexShader: VERTEX, fragmentShader, uniforms, depthTest: false, depthWrite: false, toneMapped });
+  const buffer = (samples = 0, depth = false) => new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples, depthBuffer: depth, minFilter: LinearFilter, magFilter: LinearFilter, generateMipmaps: false });
+
+  const picture = buffer(4, true);
+  const small = Array.from({ length: LEVELS }, () => buffer());
+  const wide = Array.from({ length: LEVELS - 1 }, () => buffer());
+  const rays = buffer();
+  const down = pass(DOWN, { uFrom: { value: null }, uTexel: { value: new Vector2() }, uFirst: { value: 0 } });
+  const up = pass(UP, { uFrom: { value: null }, uBase: { value: null }, uTexel: { value: new Vector2() }, uMix: { value: 1 } });
+  const shine = pass(RAYS, { uFrom: { value: null }, uSun: { value: new Vector2() } });
+  const finish = pass(FINISH, {
+    uScene: { value: picture.texture }, uGlow: { value: wide[0]!.texture }, uRays: { value: rays.texture }, uSize: { value: new Vector2(1, 1) },
+    uTime: { value: 0 }, uFilm: { value: new Vector4() }, uMore: { value: new Vector4() }
+  }, true);
+  const size = new Vector2();
+
+  const draw = (material: ShaderMaterial, to: WebGLRenderTarget | null) => {
+    quad.material = material;
+    renderer.setRenderTarget(to);
+    renderer.render(stage, lens);
+  };
+
+  const post: Post = {
+    resize() {
+      renderer.getDrawingBufferSize(size);
+      picture.setSize(size.x, size.y);
+      (finish.uniforms.uSize!.value as Vector2).copy(size);
+      small.forEach((t, i) => {
+        const w = Math.max(2, size.x >> (i + 1));
+        const h = Math.max(2, size.y >> (i + 1));
+        t.setSize(w, h);
+        wide[i]?.setSize(w, h);
+        if (i === 1) rays.setSize(w, h);
+      });
+    },
+    render(scene, camera, film, time) {
+      renderer.setRenderTarget(picture);
+      renderer.render(scene, camera);
+      const auto = renderer.shadowMap.autoUpdate;
+      renderer.shadowMap.autoUpdate = false;
+      let from = picture;
+      for (const [i, to] of small.entries()) {
+        down.uniforms.uFrom!.value = from.texture;
+        (down.uniforms.uTexel!.value as Vector2).set(1 / from.width, 1 / from.height);
+        down.uniforms.uFirst!.value = i === 0 ? 1 : 0;
+        draw(down, to);
+        from = to;
+      }
+      for (let i = LEVELS - 2; i >= 0; i--) {
+        up.uniforms.uFrom!.value = from.texture;
+        up.uniforms.uBase!.value = small[i]!.texture;
+        (up.uniforms.uTexel!.value as Vector2).set(1 / from.width, 1 / from.height);
+        up.uniforms.uMix!.value = 0.92;
+        draw(up, wide[i]!);
+        from = wide[i]!;
+      }
+      const sun = film.sun && film.sun.z > 0.01 ? film.sun : null;
+      if (sun) {
+        shine.uniforms.uFrom!.value = small[1]!.texture;
+        (shine.uniforms.uSun!.value as Vector2).set(sun.x, sun.y);
+        draw(shine, rays);
+      }
+      (finish.uniforms.uFilm!.value as Vector4).set(film.bloom, film.edge, film.grain, film.color);
+      (finish.uniforms.uMore!.value as Vector4).set(sun ? sun.z : 0, film.rain ?? 0, film.tv ?? 0, film.torn ?? 0);
+      finish.uniforms.uTime!.value = time % 1000;
+      const before = renderer.toneMappingExposure;
+      renderer.toneMappingExposure = film.exposure;
+      draw(finish, null);
+      renderer.toneMappingExposure = before;
+      renderer.shadowMap.autoUpdate = auto;
+    }
+  };
+  post.resize();
+  return post;
+}

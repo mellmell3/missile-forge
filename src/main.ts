@@ -3,16 +3,18 @@ import { missing } from './core/design.ts';
 import { jetFor } from './core/jets.ts';
 import { bookShift, isUnlocked, loadSave, newSave, storeSave } from './core/save.ts';
 import { isOver, payout, type Mission } from './core/mission.ts';
-import { SHIPS, shipById, type ShipDef } from './core/ships.ts';
+import { SHIPS, shipById, type ShipDef, type ShipId } from './core/ships.ts';
 import { fireAt, settle, title, type Contact } from './core/watch.ts';
 import { createBattle } from './game/battle.ts';
 import { allowTilt, createInput } from './game/input.ts';
+import { createPost, type Film } from './game/post.ts';
 import { createRenderer } from './game/renderer.ts';
 import { shipThumbs } from './game/ship-thumbs.ts';
 import { createWorkshop } from './models/workshop.ts';
 import { createSound } from './sound/sound.ts';
 import { createCentral } from './ui/central.ts';
 import { createHud } from './ui/hud.ts';
+import { moodAt, type Mood } from './world/moods.ts';
 import { createPanel } from './ui/panel.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
@@ -37,6 +39,7 @@ const fresh = !(() => {
 })();
 const save = store ? loadSave(store) : newSave();
 const renderer = createRenderer(canvas);
+const post = createPost(renderer);
 
 let screen: 'workshop' | 'battle' | 'central' = 'workshop';
 /** Rakete wird für eine Schicht gebaut */
@@ -170,18 +173,18 @@ function enterBattle(): void {
   central.hide();
 }
 
+/** Übungsziele: jedes bei anderem Wetter */
+const moodOf = (id: ShipId): Mood => (['dusk', 'dawn', 'day', 'storm', 'night'] as const)[SHIPS.findIndex((s) => s.id === id) % 5]!;
 async function startMission(def: ShipDef): Promise<void> {
   if (!isUnlocked(save, def.id) || missing(save.design)) return;
   // iOS vergisst die Erlaubnis beim Schliessen, darum bei jedem Start fragen
   input.mode = save.steering === 'tilt' && (await allowTilt()) ? 'tilt' : 'finger';
   enterBattle();
   contact = null;
-  battle.begin(def, save.design, jetFor(save.design));
+  battle.begin(def, save.design, jetFor(save.design), undefined, moodOf(def.id));
   hud.begin(battle.mission!, hint());
 }
 
-/** Nachts nur Restlicht am Horizont */
-const NIGHT = 0.34;
 /** Schuss aus der Zentrale: gleicher Flug, aber vom Deck des eigenen Schiffs. Verbucht wird erst am Schichtende. */
 async function shootAt(target: Contact): Promise<void> {
   const { watch } = central;
@@ -191,8 +194,7 @@ async function shootAt(target: Contact): Promise<void> {
   enterBattle();
   fireAt(watch, target);
   const { x, z, heading, hp } = target;
-  renderer.toneMappingExposure = watch.duty.night ? NIGHT : 1;
-  battle.begin(shipById(target.ship)!, save.design, jetFor(save.design), { x, z, heading, hp, speed: target.halt > 0 ? 0 : target.speed, armed: target.side === 'hostile' && target.act !== 'decoy' });
+  battle.begin(shipById(target.ship)!, save.design, jetFor(save.design), { x, z, heading, hp, speed: target.halt > 0 ? 0 : target.speed, armed: target.side === 'hostile' && target.act !== 'decoy' }, moodAt(watch.duty.start, watch.duty.rough));
   hud.begin(battle.mission!, Object.keys(save.sunk).length || save.grades.length ? '' : hint(), { name: title(target), left: watch.missiles });
 }
 function backToRadar(): void {
@@ -204,7 +206,6 @@ function backToRadar(): void {
   cancel();
   sound.hush();
   battle.leave();
-  renderer.toneMappingExposure = 1;
   hud.clear();
   paused = false;
   screen = 'central';
@@ -337,6 +338,7 @@ function resize(): void {
   const h = innerHeight;
   renderer.setPixelRatio(ratio);
   renderer.setSize(w, h, false);
+  post.resize();
   battle.resize(w, h);
   hud.resize();
   if (screen === 'central') central.resize();
@@ -384,18 +386,19 @@ function frame(now: number): void {
 }
 const bench = { place: 'workshop', jet: Infinity, tier: 0, thrust: 0, speed: 0, nose: 0, tense: false } as const;
 const inside = { ...bench, place: 'central' } as const;
+const SHOP: Film = { exposure: 1, color: 0.95, bloom: 0.16, edge: 0.35, grain: 0.5 };
 function draw(now: number, dt: number): void {
   if (sound.held !== paused) sound.held = paused;
   sound.update(screen === 'battle' ? battle.ear() : screen === 'central' ? inside : bench);
   if (screen === 'central') {
     if (!paused) adapt(dt);
     central.update(dt);
-    return renderer.render(central.scene, central.camera);
+    return post.render(central.scene, central.camera, central.film, now / 1000);
   }
   if (screen === 'workshop') {
     workshop.update(now / 1000, dt);
     panel.frame();
-    renderer.render(workshop.scene, workshop.camera);
+    post.render(workshop.scene, workshop.camera, SHOP, now / 1000);
     return;
   }
   if (!paused) {
@@ -403,7 +406,7 @@ function draw(now: number, dt: number): void {
     battle.update(dt);
     hud.frame(battle.readout, input, battle.phase === 'fly');
   }
-  renderer.render(battle.scene, battle.camera);
+  post.render(battle.scene, battle.camera, battle.film(), now / 1000);
 }
 
 resize();
@@ -420,6 +423,6 @@ setTimeout(() => loading.remove(), 700);
 
 if (import.meta.env.DEV) {
   const { attach } = await import('../dev/pilot.ts');
-  const game = { save, battle, central, shootAt, toCentral, workshop, panel, hud, input, renderer, sound, startMission, toWorkshop, finish, draw };
+  const game = { save, battle, central, shootAt, toCentral, workshop, panel, hud, input, renderer, sound, startMission, toWorkshop, finish, draw, post };
   Object.assign(window, { game: Object.assign(game, attach(game)) });
 }

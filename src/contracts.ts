@@ -9,13 +9,17 @@ import type { Design, Loose, Section, Spot } from './core/design.ts';
 import type { PartId, Trim } from './core/parts.ts';
 import type { JetTier } from './core/jets.ts';
 import type { ShipId } from './core/ships.ts';
+import type { Mood, Weather } from './world/moods.ts';
 
 /** src/world/environment.ts → createEnvironment(renderer, scene) */
 export interface Environment {
   /** Für PBR-Materialien; wird auch als scene.environment gesetzt */
-  envMap: Texture;
+  readonly envMap: Texture;
   sunDirection: Vector3;
   fogColor: Color;
+  /** Tageszeit und Wetter wechseln (rechnet den Himmel neu, nur bei Änderung) */
+  setMood(mood: Mood): void;
+  readonly weather: Weather;
   /** Schattenbereich der Sonne um das Ziel legen */
   focusShadow(center: Vector3, radius: number): void;
   /** Kielwasser: jeden Frame setzen. strength 0…1, 0 = aus. */

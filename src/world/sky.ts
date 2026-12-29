@@ -8,28 +8,28 @@ import {
   RepeatWrapping, Scene, ShaderMaterial, SphereGeometry, UnsignedByteType, Vector3, WebGLCubeRenderTarget,
   WebGLRenderTarget, type CubeTexture, type Texture, type WebGLRenderer
 } from 'three';
+import type { MoodUniforms } from './moods.ts';
 
 const DEG = Math.PI / 180;
 /** Das Licht steht links vorn, aus Sicht des Abschusses (Blick nach -Z). */
 const SUN_AZIMUTH = 31 * DEG;
-const SUN_HEIGHT = 9 * DEG;
-export const SUN_DIRECTION = new Vector3(
-  -Math.sin(SUN_AZIMUTH) * Math.cos(SUN_HEIGHT),
-  Math.sin(SUN_HEIGHT),
-  -Math.cos(SUN_AZIMUTH) * Math.cos(SUN_HEIGHT)
-);
+export const sunAt = (degrees: number, out: Vector3): Vector3 => {
+  const h = degrees * DEG;
+  return out.set(-Math.sin(SUN_AZIMUTH) * Math.cos(h), Math.sin(h), -Math.cos(SUN_AZIMUTH) * Math.cos(h));
+};
 
 const f = (n: number) => n.toFixed(5);
 
 /** Farbe am Horizont je Richtung. Himmel und Meer benutzen dieselbe, darum gibt es keine Naht. */
 export const HORIZON_GLSL = /* glsl */ `
+uniform vec3 uBase, uWide, uCore;
 const vec2 SUN_AZ = vec2(${f(-Math.sin(SUN_AZIMUTH))}, ${f(-Math.cos(SUN_AZIMUTH))});
 vec3 horizonColor(vec2 d) {
   float c = max(0.0, 0.5 + 0.5 * dot(d, SUN_AZ));
   float c2 = c * c;
   float wide = c2 * c2 * c2;
   float core = pow(c, 46.0);
-  return vec3(0.135, 0.163, 0.190) + vec3(0.30, 0.175, 0.085) * wide + vec3(0.46, 0.24, 0.085) * core;
+  return uBase + uWide * wide + uCore * core;
 }
 `;
 
@@ -119,6 +119,8 @@ function noiseVolume(): Data3DTexture {
 const SKY_FRAGMENT = /* glsl */ `
 precision highp sampler3D;
 uniform sampler3D uNoise;
+uniform vec3 uHigh, uClear, uGlow, uHeart, uShade, uThin, uLit, uFront;
+uniform vec4 uClouds;
 varying vec2 vUv;
 ${HORIZON_GLSL}
 
@@ -149,7 +151,7 @@ float fbm(vec3 p, int octaves) {
 float density(vec3 p, int octaves) {
   float along = dot(p.xz, SUN_AZ);
   float big = noise(vec3(p.xz * 0.16, 7.3));
-  float edge = 15.0 + (noise(vec3(p.xz * 0.21, 3.1)) - 0.5) * 9.0;
+  float edge = uClouds.x + (noise(vec3(p.xz * 0.21, 3.1)) - 0.5) * 9.0;
   float cover = 1.0 - smoothstep(edge - 5.0, edge + 2.0, along);
   float base = BASE + 0.75 * (big - 0.35);
   float h = (p.y - base) / (TOP - base);
@@ -159,7 +161,7 @@ float density(vec3 p, int octaves) {
   float warp = noise(q * 0.8 + 4.0) - 0.5;
   float shape = fbm(q + vec3(warp, warp * 1.4, -warp), octaves);
   float profile = smoothstep(-0.12, 0.30, h) * (1.0 - smoothstep(0.72, 1.0, h));
-  return clamp((shape - 1.0 + (0.34 + 0.44 * profile) * cover) * 9.0, 0.0, 1.0);
+  return clamp((shape - 1.0 + (0.34 + uClouds.y + 0.44 * profile) * cover) * 9.0, 0.0, 1.0);
 }
 
 /** Klarer Streifen hinter den Wolken */
@@ -167,17 +169,17 @@ vec3 clearSky(vec3 rd, float el) {
   vec2 d = normalize(rd.xz);
   vec3 low = horizonColor(d);
   float c = max(0.0, 0.5 + 0.5 * dot(d, SUN_AZ));
-  vec3 high = mix(vec3(0.125, 0.150, 0.172), vec3(0.62, 0.56, 0.47), pow(c, 9.0));
+  vec3 high = mix(uHigh, uClear, pow(c, 9.0));
   vec3 col = mix(low, high, smoothstep(0.0, 0.13, el));
   // Glut, wo die Sonne hinter dem Dunst steht
   float side = acos(clamp(dot(d, SUN_AZ), -1.0, 1.0));
   float glow = exp(-side * side * 9.0 - pow((el - 0.030) * 24.0, 2.0));
   float heart = exp(-side * side * 60.0 - pow((el - 0.034) * 42.0, 2.0));
-  col += vec3(0.80, 0.43, 0.19) * glow + vec3(1.7, 1.0, 0.48) * heart;
+  col += uGlow * glow + uHeart * heart;
   // ferne, flache Wolkenbänke vor der Glut
   float bars = fbm(vec3(d.x * 7.0, el * 95.0, d.y * 7.0), 4);
   float mask = smoothstep(0.50, 0.66, bars) * smoothstep(0.006, 0.025, el);
-  col = mix(col, col * 0.34 + vec3(0.045, 0.045, 0.052), mask * 0.8);
+  col = mix(col, col * 0.34 + uShade * 1.1, mask * 0.8);
   return col;
 }
 
@@ -199,7 +201,7 @@ void main() {
   // ohne Normieren: im Scheitel laufen alle Richtungen gleich zusammen
   float toward = dot(rd.xz, SUN_AZ);
   float forward = pow(max(toward, 0.0), 6.0);
-  vec3 toSun = normalize(vec3(SUN_AZ.x, 0.05, SUN_AZ.y));
+  vec3 toSun = normalize(vec3(SUN_AZ.x, uClouds.z, SUN_AZ.y));
 
   for (int i = 0; i < STEPS; i++) {
     float t = t0 + (float(i) + jitter) * stepLength;
@@ -215,11 +217,13 @@ void main() {
     float above = density(p + vec3(0.0, 0.5, 0.0), 3) * 0.7 + density(p + vec3(0.0, 1.2, 0.0), 2) * 0.9;
     float sky = exp(-above * 2.6);
     float storm = mix(0.65, 1.0, smoothstep(1.0, 11.0, length(p.xz)));
-    vec3 light = mix(vec3(0.040, 0.049, 0.059), vec3(0.195, 0.220, 0.243), sky) * storm;
-    light += vec3(0.64, 0.375, 0.22) * sun * reach * reach * (0.20 + 0.95 * forward);
+    vec3 light = mix(uShade, uThin, sky) * storm;
+    // hohe Sonne trifft alle Wolken, tiefe nur die in ihrer Nähe
+    float high = smoothstep(0.2, 0.9, uClouds.z);
+    light += uLit * sun * mix(reach * reach * (0.20 + 0.95 * forward), 0.55, high);
     // gegenüber der Sonne werden die Wolken von vorn angeleuchtet: heller, silbergrau
     float facing = max(0.2 - 0.8 * toward, 0.0);
-    light += vec3(0.125, 0.122, 0.122) * facing * exp(-thick * 1.7) * smoothstep(1.5, 9.0, length(p.xz));
+    light += uFront * facing * exp(-thick * 1.7) * smoothstep(1.5, 9.0, length(p.xz));
     float fogged = 1.0 - exp(-pow(t / 26.0, 1.6));
     light = mix(light, haze, fogged);
     float a = 1.0 - exp(-rho * stepLength * 6.5);
@@ -233,18 +237,20 @@ void main() {
   float veil = noise(vec3(d * 3.1, 9.0));
   float streak = noise(vec3(d * 38.0 + el * 14.0, 21.0));
   float rain = smoothstep(0.52, 0.80, veil) * (0.75 + 0.5 * streak) * (1.0 - smoothstep(0.03, 0.17, el));
-  col = mix(col, haze * 0.42 + vec3(0.02, 0.024, 0.03), clamp(rain, 0.0, 1.0) * 0.62);
+  col = mix(col, haze * 0.42 + uShade * 0.5, clamp(rain, 0.0, 1.0) * uClouds.w);
 
   // schwache Lichtbündel, die vom hellen Punkt wegstrahlen
   float side = atan(d.x * SUN_AZ.y - d.y * SUN_AZ.x, dot(d, SUN_AZ));
   vec2 fromSun = vec2(side, el - 0.045);
   float ray = atan(fromSun.x, fromSun.y + 0.02);
   float beams = smoothstep(0.45, 0.85, noise(vec3(ray * 7.0, 1.5, 33.0))) * exp(-length(fromSun) * 4.2) * smoothstep(0.05, 0.12, el);
-  col += vec3(0.095, 0.064, 0.038) * beams;
+  col += uGlow * 0.15 * beams;
 
   // ganz unten nur noch Dunst: gleiche Farbe wie das ferne Meer
-  col = mix(haze, col, smoothstep(0.0, 0.014, el));
-  gl_FragColor = vec4(max(col, 0.0), 1.0);
+  float open = smoothstep(0.0, 0.014, el);
+  col = mix(haze, col, open);
+  // Durchsicht für Mond und Sterne
+  gl_FragColor = vec4(max(col, 0.0), seen * open * (1.0 - 0.8 * clamp(rain, 0.0, 1.0)));
 }
 `;
 
@@ -271,6 +277,8 @@ void main() {
 
 const DOME_FRAGMENT = /* glsl */ `
 uniform sampler2D uSky;
+uniform vec4 uNight;
+uniform vec3 uMoon;
 #ifndef FOR_REFLECTION
 uniform sampler2D uDetail;
 uniform float uTime;
@@ -278,6 +286,21 @@ uniform float uTime;
 varying vec3 vDir;
 ${HORIZON_GLSL}
 ${DITHER_GLSL}
+vec3 hash3(vec3 p) {
+  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yxz + 33.33);
+  return fract((p.xxy + p.yxx) * p.zyx);
+}
+/** Ein Stern je Würfelzelle auf der Himmelskugel, wenige hell, viele schwach */
+float starField(vec3 rd, float cells) {
+  vec3 q = rd * cells;
+  vec3 i = floor(q);
+  vec3 h = hash3(i);
+  if (h.z < 0.86) return 0.0;
+  float d = length(q - i - 0.2 - 0.6 * h);
+  float bright = pow(hash3(i + 7.0).x, 7.0) * 2.2 + 0.10;
+  return bright * smoothstep(0.11, 0.02, d);
+}
 void main() {
   vec3 rd = normalize(vDir);
   vec2 d = normalize(rd.xz + vec2(1e-6, 0.0));
@@ -291,14 +314,26 @@ void main() {
     vec4 fine = texture2D(uDetail, plane * 0.23 + vec2(0.00031, 0.00017) * uTime);
     float amount = smoothstep(0.05, 0.22, rd.y);
     uv += (fine.ga - 0.5) * vec2(0.0045, 0.0110) * amount;
-    col = textureLod(uSky, uv, 0.0).rgb * (1.0 + (fine.g - 0.5) * 0.16 * amount);
+    vec4 cloud = textureLod(uSky, uv, 0.0);
+    col = cloud.rgb * (1.0 + (fine.g - 0.5) * 0.16 * amount);
+    if (uNight.x > 0.0) col += vec3(0.62, 0.70, 0.82) * 0.55 * uNight.x * cloud.a * (starField(rd, 150.0) + starField(rd.zxy, 90.0)) * smoothstep(0.02, 0.25, rd.y);
 #else
-    col = textureLod(uSky, uv, 0.0).rgb;
+    vec4 cloud = textureLod(uSky, uv, 0.0);
+    col = cloud.rgb;
 #endif
+    if (uNight.y > 0.0) {
+      // Mondscheibe mit Flecken, dahinter ein Hof im Dunst
+      float away = acos(clamp(dot(rd, uMoon), -1.0, 1.0));
+      vec3 side = normalize(cross(uMoon, vec3(0.0, 1.0, 0.0)));
+      vec2 face = vec2(dot(rd, side), dot(rd, cross(side, uMoon))) / 0.0125;
+      float maria = 0.82 + 0.18 * sin(face.x * 4.1 + sin(face.y * 3.3 + 1.0) * 1.7) * sin(face.y * 3.7 + 0.6);
+      float through = 0.15 + 0.85 * cloud.a;
+      col += uNight.y * through * (vec3(1.10, 1.14, 1.16) * maria * smoothstep(0.0130, 0.0118, away) + vec3(0.075, 0.088, 0.105) * exp(-away * 15.0) + vec3(0.030, 0.036, 0.045) * exp(-away * 4.5));
+    }
   } else {
 #ifdef FOR_REFLECTION
     // Untere Hälfte für die Umgebung der Schiffe: dunkles Meer
-    col = mix(horizonColor(d) * 0.55, vec3(0.030, 0.042, 0.050), smoothstep(0.0, 0.35, -rd.y));
+    col = mix(horizonColor(d) * 0.55, uBase * 0.24, smoothstep(0.0, 0.35, -rd.y));
 #else
     col = horizonColor(d);
 #endif
@@ -316,31 +351,28 @@ export interface Sky {
   dome: Mesh;
   /** Himmel als Würfel mit Verkleinerungsstufen, für die Spiegelung im Meer */
   cube: CubeTexture;
-  /** vorgefiltert für PBR-Materialien */
-  envMap: Texture;
+  /** vorgefiltert für PBR-Materialien; nach bake() neu */
+  readonly envMap: Texture;
+  /** Himmel für die gesetzte Stimmung neu rechnen */
+  bake(): void;
   update(time: number): void;
   dispose(): void;
 }
 
-/** detail = Schaumkachel des Meers, gibt den Wolken am Bildschirm feine Fetzen */
-export function createSky(renderer: WebGLRenderer, baker: Baker, detail: Texture): Sky {
+/** detail = Schaumkachel des Meers, gibt den Wolken am Bildschirm feine Fetzen; mood = gemeinsame Farben, moon = Richtung */
+export function createSky(renderer: WebGLRenderer, detail: Texture, mood: MoodUniforms, moon: Vector3): Sky {
   const canvas = () => new WebGLRenderTarget(4096, 768, {
     type: HalfFloatType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter,
     wrapS: RepeatWrapping, wrapT: ClampToEdgeWrapping, generateMipmaps: false
   });
-  const raw = canvas();
   const image = canvas();
   const noise = noiseVolume();
-  baker.bake(raw, SKY_FRAGMENT, { uNoise: { value: noise } }, 8);
-  baker.bake(image, SMOOTH_FRAGMENT, { uImage: { value: raw.texture } });
-  noise.dispose();
-  raw.dispose();
-
   const geometry = new SphereGeometry(1, 48, 24);
   const uTime = { value: 0 };
+  const shared = { uSky: { value: image.texture }, uMoon: { value: moon }, uNight: mood.uNight, uBase: mood.uBase, uWide: mood.uWide, uCore: mood.uCore };
   const material = new ShaderMaterial({
     vertexShader: DOME_VERTEX, fragmentShader: DOME_FRAGMENT,
-    uniforms: { uSky: { value: image.texture }, uDetail: { value: detail }, uTime }, side: BackSide, depthWrite: false
+    uniforms: { ...shared, uDetail: { value: detail }, uTime }, side: BackSide, depthWrite: false
   });
   const dome = new Mesh(geometry, material);
   dome.name = 'Himmel';
@@ -352,34 +384,47 @@ export function createSky(renderer: WebGLRenderer, baker: Baker, detail: Texture
     type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter
   });
   const reflection = new ShaderMaterial({
-    vertexShader: DOME_VERTEX, fragmentShader: DOME_FRAGMENT, uniforms: { uSky: { value: image.texture } },
+    vertexShader: DOME_VERTEX, fragmentShader: DOME_FRAGMENT, uniforms: shared,
     side: BackSide, depthWrite: false, toneMapped: false, defines: { FOR_REFLECTION: 1 }
   });
   const scene = new Scene();
   const inside = new Mesh(geometry, reflection);
   inside.frustumCulled = false;
   scene.add(inside);
-  const toneMapping = renderer.toneMapping;
-  renderer.toneMapping = NoToneMapping;
-  new CubeCamera(0.1, 10, target).update(renderer, scene);
-  renderer.toneMapping = toneMapping;
-  reflection.dispose();
+  let env: WebGLRenderTarget | null = null;
 
-  const pmrem = new PMREMGenerator(renderer);
-  const env = pmrem.fromCubemap(target.texture);
-  pmrem.dispose();
-
-  return {
-    dome, cube: target.texture, envMap: env.texture,
+  const sky: Sky = {
+    dome, cube: target.texture,
+    get envMap() { return env!.texture; },
+    bake() {
+      const baker = new Baker(renderer);
+      const raw = canvas();
+      baker.bake(raw, SKY_FRAGMENT, { ...mood, uNoise: { value: noise } }, 8);
+      baker.bake(image, SMOOTH_FRAGMENT, { uImage: { value: raw.texture } });
+      raw.dispose();
+      baker.dispose();
+      const toneMapping = renderer.toneMapping;
+      renderer.toneMapping = NoToneMapping;
+      new CubeCamera(0.1, 10, target).update(renderer, scene);
+      renderer.toneMapping = toneMapping;
+      const pmrem = new PMREMGenerator(renderer);
+      const next = pmrem.fromCubemap(target.texture);
+      pmrem.dispose();
+      env?.dispose();
+      env = next;
+    },
     update(time) {
       uTime.value = time;
     },
     dispose() {
       geometry.dispose();
       material.dispose();
+      reflection.dispose();
+      noise.dispose();
       image.dispose();
       target.dispose();
-      env.dispose();
+      env?.dispose();
     }
   };
+  return sky;
 }

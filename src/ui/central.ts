@@ -1,4 +1,5 @@
 /** Die Kommandozentrale: verbindet den Raum mit der Wache, dazu die Leiste mit Kontakt, Funk und Waffen */
+import type { Film } from '../game/post.ts';
 import { hitsFor } from '../core/mission.ts';
 import { DUTIES } from '../core/duties.ts';
 import { missing, statsOf } from '../core/design.ts';
@@ -25,6 +26,8 @@ export interface Central {
   root: HTMLElement;
   scene: Scene;
   camera: Camera;
+  /** Filmstufe für den Raum */
+  film: Film;
   /** Befehl zeigen; die geplante Wache bleibt beim Bauen erhalten */
   plan(): void;
   /** nach dem Flug zurück ins CIC */
@@ -471,7 +474,7 @@ export function createCentral(hooks: Hooks): Central {
   root.addEventListener('animationend', (e) => { if (e.target === root) root.classList.remove('struck'); });
 
   const central: Central = {
-    root, scene: room.scene, camera: room.camera, go,
+    root, scene: room.scene, camera: room.camera, film: { exposure: 1, color: 0.9, bloom: 0.2, edge: 0.4, grain: 0.75 }, go,
     get watch() { return watch; },
     get mode() { return mode; },
     get station() { return room.at; },

@@ -8,6 +8,7 @@ import {
   ShaderMaterial, UnsignedByteType, Vector2, Vector3, Vector4, WebGLRenderTarget, type CubeTexture, type WebGLRenderer
 } from 'three';
 import { WAVES, WAVES_GLSL } from '../core/waves.ts';
+import type { MoodUniforms } from './moods.ts';
 import { DITHER_GLSL, HORIZON_GLSL, type Baker } from './sky.ts';
 
 const FOAM_MAX = 12;
@@ -195,6 +196,8 @@ uniform vec3 uCam;
 uniform float uTime;
 uniform float uFogDensity;
 uniform samplerCube uSky;
+uniform vec3 uGlitter, uWhite, uGold, uShade;
+uniform vec4 uNight, uClouds;
 uniform sampler2D uRipples;
 uniform sampler2D uFoam;
 uniform vec4 uShip;        // x, z, cos, sin
@@ -213,7 +216,6 @@ ${layer('MID', 47, -13, 2.4)}
 ${layer('FAR', 293, 6, 6.5)}
 ${layer('ALT', 419, -19, 7.4)}
 
-const vec3 SUN_LOW = normalize(vec3(SUN_AZ.x, 0.075, SUN_AZ.y));
 
 /** Deckung c → Schaum mit Struktur; in der Ferne nur noch die mittlere Deckung */
 float foamCover(float c, float pattern, float blur) {
@@ -320,6 +322,8 @@ float shipInRay(vec2 p, vec3 r, float len, float beam) {
 }
 
 void main() {
+  // tief stehendes Licht zieht den Glanz lang, hohes macht ihn breit
+  vec3 SUN_LOW = normalize(vec3(SUN_AZ.x, 0.05 + 0.5 * uClouds.z, SUN_AZ.y));
   vec2 q = vWorld.xz;
   vec3 toCam = uCam - vWorld;
   float dist = length(toCam);
@@ -336,7 +340,7 @@ void main() {
   vec4 swell = wavesFiltered(q, uTime);
   swell.xy *= mix((0.15 + 0.85 * near) * (0.35 + 0.9 * big2.a), 1.0, exp(-dist * dist / 22500.0));
   float gust = big.b * 0.6 + big2.a * 0.4;
-  float wind = 0.45 + 0.95 * gust;
+  float wind = (0.45 + 0.95 * gust) * uNight.w;
 
   // kleine Wellen in drei Grössen
   vec4 r1 = texture2D(uRipples, NEAR_uv(q));
@@ -408,7 +412,7 @@ void main() {
     block = shipInRay(local, R, uShipSize.x, uShipSize.y) * there * reachFade;
     shade = shipInRay(local, SUN_LOW, uShipSize.x, uShipSize.y) * there * reachFade;
   }
-  mirror = mix(mirror, vec3(0.030, 0.034, 0.039), block * 0.85);
+  mirror = mix(mirror, uShade * 0.7, block * 0.85);
   float contact = wake.hull * min(1.0, strength * 5.0);
 
   // Wasserkörper: dunkles Blaugrün, in den Kämmen scheint Licht durch
@@ -417,6 +421,7 @@ void main() {
   float crestLight = clamp(0.42 + 0.33 * height, 0.0, 1.4);
   vec3 body = vec3(0.0265, 0.0355, 0.0405) + vec3(0.0150, 0.0245, 0.0260) * crestLight * crestLight * (0.45 + 1.1 * through);
   body += vec3(0.030, 0.060, 0.062) * wake.bubbles * strength;
+  body *= uNight.z;
   // mit dem Licht im Rücken leuchten einem die Wellenflanken entgegen
   float lit = clamp(0.5 + 0.5 * dot(V.xz, SUN_AZ), 0.0, 1.0);
   body *= 1.0 + 0.55 * lit * lit;
@@ -425,11 +430,11 @@ void main() {
   body *= clamp(1.0 - mix(1.3, 2.0, smoothstep(40.0, 300.0, dist)) * dot(broad, SUN_AZ), 0.35, 2.2) * (1.0 - 0.55 * contact);
 
   vec3 col = mix(body, mirror * (1.0 - 0.35 * contact), fresnel);
-  col += vec3(1.0, 0.60, 0.31) * glitter * 0.9 * (1.0 - shade);
+  col += uGlitter * glitter * 0.9 * (1.0 - shade);
 
   // Schaum: Kronen im Wind, Kielwasser, Einschläge
   // Zwei Kacheln mit unpassenden Grössen zusammen: das Muster wiederholt sich erst nach vielen Kilometern
-  float crest = r3.w * 0.75 + r2.w * 0.55 + (gust - 0.5) * 0.27 + (fb.b - 0.5) * 0.16 + 0.05 * swell.z * near;
+  float crest = r3.w * 0.75 + r2.w * 0.55 + (gust - 0.5) * 0.27 + (fb.b - 0.5) * 0.16 + 0.05 * swell.z * near + (uNight.w - 1.0) * 0.42;
   float cap = smoothstep(0.35, 0.78, crest);
   // zu klein für einen Bildpunkt: mittlere Deckung statt Flimmern
   float cover = mix(cap * 0.95, 0.035 * smoothstep(0.3, 0.8, gust), smoothstep(6.0, 40.0, foot));
@@ -447,7 +452,7 @@ void main() {
     cover = max(cover, (disc * left * left + ring * 0.6 * left) * smoothstep(0.0, 0.12, left));
   }
   float foam = foamCover(cover, lace, blurA);
-  vec3 white = vec3(0.30, 0.325, 0.345) + vec3(0.30, 0.17, 0.09) * max(0.0, 0.35 + dot(N.xz, SUN_AZ) * 1.6) * (1.0 - shade);
+  vec3 white = uWhite + uGold * max(0.0, 0.35 + dot(N.xz, SUN_AZ) * 1.6) * (1.0 - shade);
   white *= (0.72 + 0.28 * lace) * (1.0 - 0.45 * contact);
   col = mix(col, white, clamp(foam, 0.0, 1.0) * 0.93);
 
@@ -494,6 +499,7 @@ function buildGrid(size: number, levels: number, firstCell: number): BufferGeome
 
 export interface Ocean {
   mesh: Mesh;
+  setHaze(density: number): void;
   setWake(x: number, z: number, heading: number, length: number, beam: number, strength: number): void;
   addFoam(x: number, z: number, radius: number): void;
   update(time: number, dt: number, eye: Vector3): void;
@@ -517,7 +523,7 @@ export function createTiles(renderer: WebGLRenderer, baker: Baker): Tiles {
 }
 
 /** Übernimmt die Kacheln und gibt sie in dispose() frei. */
-export function createOcean(tiles: Tiles, sky: CubeTexture, fogDensity: number): Ocean {
+export function createOcean(tiles: Tiles, sky: CubeTexture, mood: MoodUniforms): Ocean {
   const { ripples, foam } = tiles;
 
   const ship = new Vector4(0, 0, 1, 0);
@@ -527,7 +533,8 @@ export function createOcean(tiles: Tiles, sky: CubeTexture, fogDensity: number):
   const uniforms = {
     uCam: { value: new Vector3() },
     uTime: { value: 0 },
-    uFogDensity: { value: fogDensity },
+    ...mood,
+    uFogDensity: { value: 0.0001 },
     uSky: { value: sky },
     uRipples: { value: ripples.texture },
     uFoam: { value: foam.texture },
@@ -604,6 +611,7 @@ export function createOcean(tiles: Tiles, sky: CubeTexture, fogDensity: number):
 
   return {
     mesh,
+    setHaze: (density) => (uniforms.uFogDensity.value = density),
 
     setWake(x, z, newHeading, length, beam, strength) {
       heading = newHeading;

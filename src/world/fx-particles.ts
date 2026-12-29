@@ -227,22 +227,27 @@ void main() {
   vec3 color, fire = vec3(0.0);
   if (vLook.x < 15.5) {
     vec4 swirl = texture2D(uNoise, vPos * 0.21 + vMore.y * vec2(7.13, 3.71) + vMore.w * vec2(0.05, -0.11));
-    vec2 q = clamp(vPos + (swirl.rg - 0.5) * vMore.z, -0.985, 0.985) * 0.5 + 0.5;
+    vec4 fray = texture2D(uNoise, vPos * 0.83 + vMore.y * vec2(3.17, 9.41) + vMore.w * vec2(-0.09, -0.17));
+    vec2 q = clamp(vPos + (swirl.rg - 0.5) * vMore.z + (fray.rg - 0.5) * 0.20, -0.985, 0.985) * 0.5 + 0.5;
     float tile = floor(vLook.x + 0.5);
     vec2 uv = (vec2(mod(tile, ${GRID}.0), floor(tile / ${GRID}.0)) + q) / ${GRID}.0;
     vec4 a = texture2D(uLight, uv);
     // Zerfall frisst zuerst dünne Stellen und Lücken im Rauschen; ganz nahe Ballen zerfallen auch
     float erode = mix(0.9, vLook.z * 0.92, vDepth.z);
     float worn = a.a * mix(1.0, 0.25 + 1.1 * swirl.a, min(1.0, 0.18 + erode * 1.6));
+    // ausgefranster Rand statt glatter Kugel
+    worn *= mix(0.42 + 1.15 * fray.a, 1.0, smoothstep(0.35, 0.95, a.a));
     // Schwaden bleiben auch innen durchscheinend, Ballen werden schnell dicht
-    float soft = tile > 6.5 && tile < 11.5 ? 0.95 : 0.55;
+    float soft = tile > 6.5 && tile < 11.5 ? 0.95 : 0.78;
     cover = smoothstep(erode, erode + mix(mix(1.0, soft, vDepth.z), 0.34, vLook.z), worn);
     cover *= smoothstep(0.0, 1.0, vDepth.y);
     // Leere Ränder früh verlassen
     if (cover * vColor.a < 0.004) discard;
     vec4 b = texture2D(uDetail, uv);
     vec3 lit = vRight * a.r + vLeft * a.g + vTop * a.b + vBottom * b.r + vFront * b.g + vBack * b.b;
-    color = vColor.rgb * lit * mix(1.3, 0.4, b.a);
+    // in dünnem Rauch scheint das Licht durch, Ritzen sind nie ganz schwarz
+    lit = mix(lit, (vRight + vLeft + vTop + vBottom + vFront + vBack) * 0.17, 0.30);
+    color = vColor.rgb * lit * mix(1.18, 0.58, b.a);
     float h = vLook.y;
     if (h > 0.01) {
       // Kuppen kühlen zuerst ab und werden zu Russ, in den Ritzen glüht es weiter

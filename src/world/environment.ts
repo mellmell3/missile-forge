@@ -1,43 +1,67 @@
-/** Himmel, Meer, Licht und Dunst: düstere Abenddämmerung mit einem warmen Streifen am Horizont. */
+/** Himmel, Meer, Licht und Dunst; setMood() wechselt Tageszeit und Wetter. */
 import { Color, DirectionalLight, FogExp2, HemisphereLight, Vector3 } from 'three';
 import type { CreateEnvironment } from '../contracts.ts';
 import { createOcean, createTiles } from './ocean.ts';
-import { Baker, createSky, SUN_DIRECTION } from './sky.ts';
+import { apply, moodUniforms, WEATHER, type Mood } from './moods.ts';
+import { Baker, createSky, sunAt } from './sky.ts';
 
-/** In 3 km Entfernung ist knapp ein Zehntel Dunst. */
-const FOG_DENSITY = 0.0001;
 const SHADOW_SIZE = 1024;
 
 export const createEnvironment: CreateEnvironment = (renderer, scene) => {
   const baker = new Baker(renderer);
   const tiles = createTiles(renderer, baker);
-  const sky = createSky(renderer, baker, tiles.foam.texture);
-  const ocean = createOcean(tiles, sky.cube, FOG_DENSITY);
   baker.dispose();
-
-  const sunDirection = SUN_DIRECTION.clone();
-  const fogColor = new Color(0.185, 0.2, 0.218);
+  const mood = moodUniforms();
+  const sunDirection = sunAt(9, new Vector3());
+  const sky = createSky(renderer, tiles.foam.texture, mood, sunDirection);
+  const ocean = createOcean(tiles, sky.cube, mood);
+  const fogColor = new Color();
   const before = { fog: scene.fog, environment: scene.environment, background: scene.background };
-  scene.fog = new FogExp2(fogColor, FOG_DENSITY);
-  scene.environment = sky.envMap;
+  const fog = new FogExp2(0, 0.0001);
+  scene.fog = fog;
   scene.background = null;
 
-  const sun = new DirectionalLight(new Color(1, 0.77, 0.58), 2.4);
+  const sun = new DirectionalLight();
   sun.castShadow = true;
   sun.shadow.mapSize.set(SHADOW_SIZE, SHADOW_SIZE);
   // Aufhellung, damit die Schattenseite grauer Schiffe lesbar bleibt
-  const fill = new HemisphereLight(new Color(0.66, 0.73, 0.80), new Color(0.20, 0.24, 0.27), 1.35);
+  const fill = new HemisphereLight();
   scene.add(sky.dome, ocean.mesh, sun, sun.target, fill);
 
-  const right = new Vector3().crossVectors(new Vector3(0, 1, 0), sunDirection).normalize();
-  const up = new Vector3().crossVectors(sunDirection, right);
+  const right = new Vector3();
+  const up = new Vector3();
   const eye = new Vector3();
   let focus = -1;
 
+  let now: Mood | null = null;
+
   const environment = {
-    envMap: sky.envMap,
+    get envMap() { return sky.envMap; },
     sunDirection,
     fogColor,
+
+    get weather() { return WEATHER[now ?? 'dusk']; },
+
+    setMood(next: Mood) {
+      if (next === now) return;
+      now = next;
+      const w = WEATHER[next];
+      apply(mood, w);
+      sunAt(w.height, sunDirection);
+      right.crossVectors(new Vector3(0, 1, 0), sunDirection).normalize();
+      up.crossVectors(sunDirection, right);
+      sun.color.setRGB(...w.sun);
+      sun.intensity = w.power;
+      fill.color.setRGB(...w.sky);
+      fill.groundColor.setRGB(...w.ground);
+      fill.intensity = w.fill;
+      fog.color.setRGB(...w.fog);
+      fogColor.copy(fog.color);
+      fog.density = w.haze;
+      ocean.setHaze(w.haze);
+      sky.bake();
+      scene.environment = sky.envMap;
+    },
 
     focusShadow(center: Vector3, radius: number) {
       const camera = sun.shadow.camera;
@@ -86,6 +110,7 @@ export const createEnvironment: CreateEnvironment = (renderer, scene) => {
       sky.dispose();
     }
   };
+  environment.setMood('dusk');
   environment.focusShadow(new Vector3(), 120);
   return environment;
 };

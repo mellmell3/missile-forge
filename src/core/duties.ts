@@ -23,6 +23,8 @@ export interface Duty {
   /** Beginn der Wache, 0…23 Uhr; dauert auf der Uhr vier Stunden */
   start: number;
   night: boolean;
+  /** Sturm statt ruhigem Wetter */
+  rough?: boolean;
   /** Lage und Auftrag, je höchstens zwei kurze Zeilen */
   brief: readonly string[];
   /** Regeln für den Waffeneinsatz */
@@ -95,7 +97,7 @@ export const DUTIES: readonly Duty[] = [
     cast: [cast('raid', BOATS, 3, 3, { flank: -1 }), cast('decoy', ['patrol'], 1, 1, { flank: -1 }), cast('creep', ['corvette', 'patrol'], 1, 1, { flank: 1, late: 30 }), cast('mute', ['patrol'], 1, 1, { flank: 1 }), cast('lane', TRADE, 2), cast('fish', ['trawler'])]
   },
   {
-    name: 'Heavy Echoes', start: 12, night: false, length: 170, missiles: 9, chaff: 6, strikes: 1, range: 2900, toughest: 'corvette', hits: 2,
+    name: 'Heavy Echoes', rough: true, start: 12, night: false, length: 170, missiles: 9, chaff: 6, strikes: 1, range: 2900, toughest: 'corvette', hits: 2,
     brief: ['Corvettes shoot single missiles down.', 'Fire salvos of two, or fly the missile in yourself.'],
     roe: 'Weapons tight. Our own corvettes are at sea.',
     cast: [cast('boat', ['corvette']), cast('spy', ['corvette', 'patrol']), cast('raid', BOATS, 1, 2), cast('mute', ['corvette']), cast('patrol', ['frigate', 'corvette']), cast('lost', ['trawler']), cast('lane', TRADE, 2)]

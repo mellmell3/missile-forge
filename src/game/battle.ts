@@ -1,4 +1,4 @@
-import { Matrix4, PerspectiveCamera, Quaternion, Scene, Vector3, type WebGLRenderer } from 'three';
+import { Color, Matrix4, PerspectiveCamera, Quaternion, Scene, Vector3, type WebGLRenderer } from 'three';
 import type { Emitter, Environment, Fx, Missile, Ship } from '../contracts.ts';
 import { BOOST_TIME, DROP_TIME, LAUNCH_ALTITUDE, RAMP, STEP, direction, hitMargin, isFree, launch, launchFromRamp, snapToBoxes, stepFlight, sweepBoxes, toShip, type Flight } from '../core/flight.ts';
 import { JETS, type JetDef } from '../core/jets.ts';
@@ -14,6 +14,8 @@ import { createMissile } from '../models/missiles.ts';
 import { createOwnShip, type OwnShip } from '../models/own-ship.ts';
 import { createShip } from '../models/ships.ts';
 import { createEnvironment } from '../world/environment.ts';
+import type { Mood } from '../world/moods.ts';
+import type { Film } from './post.ts';
 import { createFx } from '../world/fx.ts';
 import { createCarrier } from './carrier.ts';
 import type { Scene as Ear } from '../sound/mix.ts';
@@ -56,7 +58,9 @@ export interface Battle {
   readonly readout: Readout;
   /** Trägerflugzeug bereitstellen, am besten schon in der Werkstatt */
   prepare(jet: JetDef): void;
-  begin(def: ShipDef, design: Design, jet: JetDef, post?: Post): void;
+  begin(def: ShipDef, design: Design, jet: JetDef, post?: Post, mood?: Mood): void;
+  /** Einstellungen der Filmstufe für dieses Bild */
+  film(): Film;
   /** Rakete in der Luft sprengen */
   abort(): void;
   /** Wo das Schiff jetzt ist */
@@ -99,8 +103,11 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   const scene = new Scene();
   const camera = new PerspectiveCamera(58, 1, 0.3, 14000);
   const env: Environment = createEnvironment(renderer, scene);
-  const fx: Fx = createFx(scene);
+  const fx = createFx(scene);
+  let mood: Mood | null = null;
   const carrier = createCarrier(scene);
+
+  const film = { exposure: 1, color: 1, bloom: 0.22, edge: 0.42, grain: 0.7, sun: new Vector3(), rain: 0, tv: 0, torn: 0 };
 
   let width = 1;
   let height = 1;
@@ -526,8 +533,26 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     onNoise: () => {},
     peace: false,
     prepare: (next) => carrier.prepare(next),
-    begin(shipDef, parts, next, from) {
+    film() {
+      const { exposure, color, rain } = env.weather;
+      // Sonne auf dem Schirm; am Rand und dahinter laufen die Strahlen aus
+      w.copy(env.sunDirection).multiplyScalar(1000).add(camera.position).applyMatrix4(camera.matrixWorldInverse);
+      const ahead = -w.z;
+      w.applyMatrix4(camera.projectionMatrix);
+      const out = Math.max(Math.abs(w.x), Math.abs(w.y));
+      film.sun.set(w.x * 0.5 + 0.5, w.y * 0.5 + 0.5, ahead > 0 ? 0.34 * Math.max(0, Math.min(1, (1.7 - out) / 0.9)) : 0);
+      const nose = phase === 'fly' ? smooth(Math.max(0, blend * 2 - 1)) : 0;
+      return Object.assign(film, { exposure, color, rain: rain > 0.9 ? 1 : 0, tv: nose, torn: nose * Math.max(0, 1 - readout.distance / 45) });
+    },
+    begin(shipDef, parts, next, from, wanted = 'dusk') {
       battle.leave();
+      if (wanted !== mood) {
+        mood = wanted;
+        env.setMood(wanted);
+        const { sun, power, sky, ground, fill } = env.weather;
+        // Rauch hat die Farbe des Lichts; Faktoren so, dass der Abend bleibt, wie er war
+        fx.setLight(env.sunDirection, shade.setRGB(...sun).multiplyScalar(power * 0.58), ambient.setRGB(...sky).multiplyScalar(fill * 0.72), floor.setRGB(...ground).multiplyScalar(fill * 0.48));
+      }
       post = from ?? null;
       jetDef = next;
       if (!post) carrier.prepare(next);
@@ -713,7 +738,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
         tense: flying && carry <= 0
       };
     },
-    envMap: env.envMap,
+    get envMap() { return env.envMap; },
     get carry() { return carry; },
     state: () => (phase === 'fly' && flight && track && def ? { flight, track, stats, def } : null),
     endFlight() {
@@ -755,3 +780,6 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
 }
 
 const IDENTITY = new Quaternion();
+const shade = new Color();
+const ambient = new Color();
+const floor = new Color();

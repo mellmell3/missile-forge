@@ -1,0 +1,113 @@
+/** Tageszeit und Wetter: alle Farben für Himmel, Meer und Licht an einem Ort. Wenig Farbe, viel Grau: Nordsee im Kalten Krieg. */
+import { Color, Vector4 } from 'three';
+
+export type Mood = 'dawn' | 'day' | 'dusk' | 'night' | 'storm';
+type Rgb = [number, number, number];
+
+export interface Weather {
+  /** Horizont: rundum, breit um die Sonne, Kern bei der Sonne */
+  base: Rgb; wide: Rgb; core: Rgb;
+  /** klarer Himmel über dem Horizont: von der Sonne weg, zur Sonne hin */
+  high: Rgb; clear: Rgb;
+  /** Glut hinter dem Dunst */
+  glow: Rgb; heart: Rgb;
+  /** Wolken: Unterseite, dünne Stellen, von der Sonne getroffen, gegenüber der Sonne */
+  shade: Rgb; thin: Rgb; lit: Rgb; front: Rgb;
+  /** Rand der Wolkendecke zur Sonne hin in km (klein = mehr offen), Dichte, Höhe des Lichts für die Wolken, Regen */
+  edge: number; dense: number; slope: number; rain: number;
+  /** Sterne, Mondscheibe */
+  stars: number; disk: number;
+  /** Meer: Glitzern, Wasserkörper, Schaum, Schaum in der Sonne, Wind */
+  glitter: Rgb; water: number; foam: Rgb; gold: Rgb; wind: number;
+  /** Sonne oder Mond: Farbe, Stärke, Höhe in Grad */
+  sun: Rgb; power: number; height: number;
+  /** Aufhellung von oben und unten */
+  sky: Rgb; ground: Rgb; fill: number;
+  fog: Rgb; haze: number;
+  /** Belichtung und Sättigung der Filmstufe */
+  exposure: number; color: number;
+}
+
+const dusk: Weather = {
+  base: [0.135, 0.163, 0.19], wide: [0.3, 0.175, 0.085], core: [0.46, 0.24, 0.085],
+  high: [0.125, 0.15, 0.172], clear: [0.62, 0.56, 0.47], glow: [0.8, 0.43, 0.19], heart: [1.7, 1, 0.48],
+  shade: [0.04, 0.049, 0.059], thin: [0.195, 0.22, 0.243], lit: [0.64, 0.375, 0.22], front: [0.125, 0.122, 0.122],
+  edge: 15, dense: 0, slope: 0.05, rain: 0.62, stars: 0, disk: 0,
+  glitter: [1, 0.6, 0.31], water: 1, foam: [0.3, 0.325, 0.345], gold: [0.3, 0.17, 0.09], wind: 1,
+  sun: [1, 0.77, 0.58], power: 2.4, height: 9, sky: [0.66, 0.73, 0.8], ground: [0.2, 0.24, 0.27], fill: 1.35,
+  fog: [0.185, 0.2, 0.218], haze: 0.0001, exposure: 1, color: 0.94
+};
+
+export const WEATHER: Record<Mood, Weather> = {
+  dusk,
+  /** kalter, klarer Morgen: fahles Licht, dünne Wolken */
+  dawn: {
+    ...dusk,
+    base: [0.27, 0.315, 0.35], wide: [0.24, 0.2, 0.16], core: [0.4, 0.31, 0.2],
+    high: [0.21, 0.275, 0.33], clear: [0.6, 0.6, 0.57], glow: [0.62, 0.48, 0.32], heart: [2.1, 1.7, 1.15],
+    shade: [0.13, 0.15, 0.17], thin: [0.36, 0.4, 0.43], lit: [0.7, 0.58, 0.45], front: [0.22, 0.22, 0.22],
+    edge: 7.5, dense: -0.05, slope: 0.12, rain: 0.15,
+    glitter: [1, 0.83, 0.62], water: 2.7, foam: [0.45, 0.48, 0.5], gold: [0.3, 0.24, 0.17], wind: 0.82,
+    sun: [1, 0.88, 0.72], power: 3.1, height: 13, sky: [0.7, 0.79, 0.88], ground: [0.25, 0.29, 0.32], fill: 1.9,
+    fog: [0.33, 0.365, 0.395], haze: 0.00013, exposure: 1.2, color: 0.86
+  },
+  /** Mittag unter hoher grauer Decke, silbernes Licht */
+  day: {
+    ...dusk,
+    base: [0.44, 0.48, 0.51], wide: [0.1, 0.1, 0.095], core: [0.12, 0.115, 0.1],
+    high: [0.33, 0.41, 0.48], clear: [0.62, 0.68, 0.72], glow: [0.2, 0.19, 0.17], heart: [0.4, 0.38, 0.34],
+    shade: [0.27, 0.295, 0.32], thin: [0.68, 0.71, 0.73], lit: [0.55, 0.53, 0.5], front: [0.2, 0.2, 0.2],
+    edge: 10.5, dense: 0.015, slope: 0.9, rain: 0.25,
+    glitter: [1, 0.97, 0.92], water: 4.4, foam: [0.66, 0.69, 0.71], gold: [0.2, 0.19, 0.17], wind: 0.95,
+    sun: [1, 0.96, 0.9], power: 3.3, height: 38, sky: [0.75, 0.82, 0.88], ground: [0.27, 0.32, 0.35], fill: 2.3,
+    fog: [0.46, 0.495, 0.52], haze: 0.00015, exposure: 1.08, color: 0.78
+  },
+  /** Mondnacht: Mond hinter aufgerissenen Wolken, Sterne in den Lücken */
+  night: {
+    ...dusk,
+    base: [0.0115, 0.0165, 0.025], wide: [0.017, 0.022, 0.03], core: [0.03, 0.037, 0.047],
+    high: [0.0055, 0.0085, 0.015], clear: [0.022, 0.03, 0.043], glow: [0.03, 0.038, 0.05], heart: [0.02, 0.025, 0.03],
+    shade: [0.0032, 0.0045, 0.0068], thin: [0.0125, 0.0165, 0.0235], lit: [0.085, 0.1, 0.12], front: [0.0065, 0.0078, 0.01],
+    edge: 6, dense: -0.06, slope: 0.26, rain: 0.35, stars: 1, disk: 1,
+    glitter: [0.115, 0.135, 0.16], water: 0.12, foam: [0.05, 0.058, 0.068], gold: [0.03, 0.035, 0.042], wind: 0.8,
+    sun: [0.66, 0.79, 1], power: 0.34, height: 15, sky: [0.45, 0.6, 0.85], ground: [0.14, 0.19, 0.26], fill: 0.14,
+    fog: [0.0125, 0.0175, 0.0255], haze: 0.00011, exposure: 3.1, color: 0.66
+  },
+  /** Sturm: tiefe Wolken, Regen, viel Gischt */
+  storm: {
+    ...dusk,
+    base: [0.125, 0.142, 0.155], wide: [0.05, 0.05, 0.046], core: [0.07, 0.066, 0.055],
+    high: [0.1, 0.118, 0.13], clear: [0.24, 0.255, 0.26], glow: [0.1, 0.095, 0.08], heart: [0.12, 0.11, 0.09],
+    shade: [0.034, 0.041, 0.048], thin: [0.15, 0.168, 0.18], lit: [0.12, 0.115, 0.105], front: [0.07, 0.072, 0.075],
+    edge: 22, dense: 0.05, slope: 0.4, rain: 0.95,
+    glitter: [0.3, 0.29, 0.27], water: 1.25, foam: [0.33, 0.35, 0.365], gold: [0.07, 0.065, 0.055], wind: 1.42,
+    sun: [0.86, 0.9, 0.95], power: 0.75, height: 28, sky: [0.6, 0.67, 0.73], ground: [0.18, 0.21, 0.23], fill: 1.25,
+    fog: [0.135, 0.152, 0.165], haze: 0.00026, exposure: 1.35, color: 0.76
+  }
+};
+
+/** Diese Werte teilen sich Himmel und Meer; apply() ändert sie für alle zugleich */
+export function moodUniforms() {
+  const color = () => ({ value: new Color() });
+  return {
+    uBase: color(), uWide: color(), uCore: color(), uHigh: color(), uClear: color(), uGlow: color(), uHeart: color(),
+    uShade: color(), uThin: color(), uLit: color(), uFront: color(),
+    /** Wolkenrand, Dichte, Lichthöhe, Regen */
+    uClouds: { value: new Vector4() },
+    /** Sterne, Mond, Wasserhelligkeit, Wind */
+    uNight: { value: new Vector4() },
+    uGlitter: color(), uWhite: color(), uGold: color()
+  };
+}
+export type MoodUniforms = ReturnType<typeof moodUniforms>;
+export function apply(u: MoodUniforms, w: Weather): void {
+  const set = (target: { value: Color }, c: Rgb) => target.value.setRGB(...c);
+  set(u.uBase, w.base); set(u.uWide, w.wide); set(u.uCore, w.core); set(u.uHigh, w.high); set(u.uClear, w.clear);
+  set(u.uGlow, w.glow); set(u.uHeart, w.heart); set(u.uShade, w.shade); set(u.uThin, w.thin); set(u.uLit, w.lit); set(u.uFront, w.front);
+  u.uClouds.value.set(w.edge, w.dense, w.slope, w.rain);
+  u.uNight.value.set(w.stars, w.disk, w.water, w.wind);
+  set(u.uGlitter, w.glitter); set(u.uWhite, w.foam); set(u.uGold, w.gold);
+}
+
+/** Wachbeginn → Stimmung */
+export const moodAt = (hour: number, rough = false): Mood => (rough && hour > 6 && hour < 18 ? 'storm' : hour < 6 || hour >= 20 ? 'night' : hour < 11 ? 'dawn' : hour < 16 ? 'day' : 'dusk');
