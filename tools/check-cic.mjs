@@ -22,7 +22,7 @@ const open = async () => {
   return p;
 };
 const seed = (p, n) => p.evaluate((k) => { let s = k; Math.random = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; }, n);
-const start = async (p, level = 0, rocket = '4333', n = 4711) => {
+const start = async (p, level = 0, rocket = process.env.ROCKET ?? '4333', n = 4711) => {
   await seed(p, n);
   await p.evaluate(([l, r]) => { if (r) game.build(r); game.watch(l); }, [level, rocket]);
   await p.click('.central [data-primary]');

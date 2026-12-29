@@ -93,10 +93,7 @@ export function createPanel(hooks: Hooks): Panel {
     if (popup === 'plans') draw();
   });
   const plansButton = tool('Open blueprint', icons.folder(), () => toggle('plans'));
-  const newButton = tool('New missile', icons.file(), () => {
-    save.craft = 'Untitled';
-    builder.load([]);
-  });
+  const newButton = tool('New missile', icons.file(), () => builder.load([], 'Untitled'));
   const desk = h('div.desk', null, newButton, plansButton, storeButton, title, undoButton, redoButton);
   const top = h('header.top', null, purse, desk, h('div.tools', null, hooks.touch && steerButton, soundButton));
 
@@ -414,9 +411,8 @@ export function createPanel(hooks: Hooks): Panel {
         h('button.plan', {
           type: 'button', 'data-plan': name, disabled: lack.length > 0,
           onclick: () => {
-            save.craft = name;
             popup = null;
-            builder.load(d);
+            builder.load(d, name);
           }
         }, picture(d), h('strong', null, name),
         h('small', null, lack.length ? `Needs ${lack.slice(0, 3).map((id) => partById(id)!.name).join(', ')}${lack.length > 3 ? ` +${lack.length - 3}` : ''}` : s ? `${knots(s.speed)} kn · ${range(s.range)} yd · Damage ${s.damage}` : 'Unfinished'),

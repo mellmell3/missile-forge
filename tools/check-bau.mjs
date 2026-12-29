@@ -147,6 +147,8 @@ async function staged() {
   await p.fill('.search', 'jet'); assert.deepEqual(await eval_(() => [...document.querySelectorAll('.card')].map((c) => c.dataset.part)), await eval_(() => [...document.querySelectorAll('.card')].filter((c) => /jet/i.test(c.textContent)).map((c) => c.dataset.part)));
   await p.fill('.search', '');
   // Bauplan benennen, ablegen, leeren, wieder öffnen
+  const loud = await eval_(() => game.save.sound);
+  await p.click('.craft', { clickCount: 3 }); await p.keyboard.type('Hammer mx'); assert.equal(await eval_(() => game.save.sound), loud, 'm im Namen schaltet den Ton nicht');
   await p.fill('.craft', 'Test Bird'); await press('Enter');
   await p.click('[aria-label="Save blueprint"]');
   const kept = await design(p);
@@ -155,6 +157,10 @@ async function staged() {
   await p.click('.dock .wide:last-child'); assert.ok(await p.locator('.issues li[data-level=stop]').count() > 0);
   await p.click('[aria-label="Open blueprint"]'); await p.waitForTimeout(150); await p.screenshot({ path: '.shots/bau/s-mappe.png' });
   await p.click('[data-plan="Test Bird"]'); assert.deepEqual(await design(p), kept); assert.equal(await p.inputValue('.craft'), 'Test Bird');
+  // Name und Bauplan gehören beim Rückgängigmachen zusammen; Schweizer Tastatur: Z liegt auf der Taste KeyY
+  const swiss = (key, code, shiftKey = false) => p.evaluate((o) => window.dispatchEvent(new KeyboardEvent('keydown', { ...o, metaKey: true, bubbles: true, cancelable: true })), { key, code, shiftKey });
+  await swiss('z', 'KeyY'); assert.equal((await design(p)).length, 0); assert.equal(await p.inputValue('.craft'), 'Untitled');
+  await swiss('Z', 'KeyY', true); assert.deepEqual(await design(p), kept); assert.equal(await p.inputValue('.craft'), 'Test Bird');
   await p.click('[aria-label="Open blueprint"]');
   await p.click('[data-plan="Sea Lance"]'); assert.match(await stack(p), /^nose-6 .*engine-3 split-1/);
   await p.reload(); await p.waitForSelector('#loading', { state: 'detached' });

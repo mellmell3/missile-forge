@@ -14,6 +14,7 @@ import { shipThumbs } from './game/ship-thumbs.ts';
 import { createWorkshop } from './models/workshop.ts';
 import { createSound } from './sound/sound.ts';
 import { createCentral } from './ui/central.ts';
+import { typing } from './ui/dom.ts';
 import { createHud } from './ui/hud.ts';
 import { moodAt, type Mood } from './world/moods.ts';
 import { createPanel } from './ui/panel.ts';
@@ -295,6 +296,8 @@ battle.onImpact = (outcome, damage) => {
 };
 
 window.addEventListener('keydown', (e) => {
+  // wer einen Namen tippt, bedient nicht das Spiel
+  if (typing(e)) return;
   if (e.code === 'KeyM' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) toggleSound();
   if (screen === 'central' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && central.key(e.code)) return e.preventDefault();
   if (screen !== 'battle' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;

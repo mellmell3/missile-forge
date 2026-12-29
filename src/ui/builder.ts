@@ -10,6 +10,8 @@ import {
 import { angleOf, cleanTrim, finPart, isFin, METALS, partById, ringOf, RINGS, TURN_STEP, type FinId, type Metal, type PartId, type Trim } from '../core/parts.ts';
 import { buy, buyMetal, type Save } from '../core/save.ts';
 
+import { typing } from './dom.ts';
+
 export interface Builder {
   /** was gerade zu sehen ist, auch mit gehaltenem oder nur angesehenem Teil */
   readonly shown: Design;
@@ -50,8 +52,8 @@ export interface Builder {
   work(stage: number | null): void;
   /** neue Stufe hinten anhängen */
   extend(): void;
-  /** ganzer anderer Bauplan */
-  load(design: Design): void;
+  /** ganzer anderer Bauplan mit seinem Namen */
+  load(design: Design, craft: string): void;
   undo(): void;
   redo(): void;
   /** Auswahl und Vorschau weg */
@@ -110,8 +112,11 @@ export function createBuilder(hooks: Hooks): Builder {
   let hold: Hold | null = null;
   let ring = 0;
   let snap = true;
-  const past: Design[] = [];
-  const future: Design[] = [];
+  /** Bauplan samt Name, damit Rückgängig nicht den falschen Bauplan überschreibt */
+  interface Step { design: Design; craft: string }
+  const now = (): Step => ({ design: save.design, craft: save.craft });
+  const past: Step[] = [];
+  const future: Step[] = [];
   /** Finger liegt auf, noch nicht entschieden: drehen, antippen oder abziehen */
   let press: { pointer: number; x: number; y: number; lastX: number; lastY: number; spot: Spot | null; mode: 'wait' | 'turn'; touch: boolean } | null = null;
 
@@ -136,12 +141,13 @@ export function createBuilder(hooks: Hooks): Builder {
     hooks.draw();
   };
   const same = (a: Design, b: Design) => JSON.stringify(a) === JSON.stringify(b);
-  const commit = (design: Design, next: Spot | null) => {
-    if (!same(design, save.design)) {
-      past.push(save.design);
+  const commit = (design: Design, next: Spot | null, craft = save.craft) => {
+    if (!same(design, save.design) || craft !== save.craft) {
+      past.push(now());
       if (past.length > 60) past.shift();
       future.length = 0;
       save.design = design;
+      save.craft = craft;
       if (stage !== null && stage >= stagesOf(design).length) stage = null;
       hooks.changed();
     }
@@ -297,11 +303,13 @@ export function createBuilder(hooks: Hooks): Builder {
   }, { passive: false });
   canvas.addEventListener('contextmenu', (e) => { if (hooks.open()) e.preventDefault(); });
   window.addEventListener('keydown', (e) => {
-    if (!hooks.open() || e.target instanceof HTMLInputElement) return;
+    if (!hooks.open() || typing(e)) return;
     if (e.metaKey || e.ctrlKey) {
-      if (hold || e.altKey || (e.code !== 'KeyZ' && e.code !== 'KeyY')) return;
+      // nach dem Buchstaben, nicht nach der Lage: Z und Y sind je nach Tastatur vertauscht
+      const key = e.key.toLowerCase();
+      if (hold || e.altKey || (key !== 'z' && key !== 'y')) return;
       e.preventDefault();
-      return e.code === 'KeyY' || e.shiftKey ? builder.redo() : builder.undo();
+      return key === 'y' || e.shiftKey ? builder.redo() : builder.undo();
     }
     if (e.altKey) return;
     if (e.code === 'KeyX') return builder.mirror();
@@ -341,11 +349,12 @@ export function createBuilder(hooks: Hooks): Builder {
     hooks.heard('click');
     show();
   };
-  const travel = (from: Design[], to: Design[]) => {
-    const next = hold ? undefined : from.pop();
-    if (!next) return;
-    to.push(save.design);
-    save.design = next;
+  const travel = (from: Step[], to: Step[]) => {
+    const step = hold ? undefined : from.pop();
+    if (!step) return;
+    to.push(now());
+    const next = step.design;
+    Object.assign(save, step);
     // nur angepasst: das Teil bleibt gewählt
     if (spot && !itemAt(next, spot)) spot = null;
     if (stage !== null && stage >= stagesOf(next).length) stage = null;
@@ -502,9 +511,9 @@ export function createBuilder(hooks: Hooks): Builder {
       hooks.heard('mount');
       show();
     },
-    load(design) {
+    load(design, craft) {
       if (hold) letGo(false);
-      commit(design, null);
+      commit(design, null, craft);
       stage = null;
       preview = null;
       hooks.heard('mount');
