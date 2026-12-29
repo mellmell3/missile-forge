@@ -16,7 +16,7 @@ import { frameOf, groundOf, siteById, spinOf, type Course, type Site } from '../
 import { waveHeight } from '../core/waves.ts';
 import { createDescent, type Descent } from '../models/chutes.ts';
 import { createMissile, createSatellite } from '../models/missiles.ts';
-import { createPad, PAD_TOP, type Pad } from '../models/pad.ts';
+import { createPad, liftOf, PAD_TOP, type Pad } from '../models/pad.ts';
 import type { Scene as Ear } from '../sound/mix.ts';
 import { createFx, type LitFx } from '../world/fx.ts';
 import type { Mood } from '../world/moods.ts';
@@ -193,6 +193,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
   let shake = 0;
   let mapped = 0;
 
+  const lift = () => liftOf(place.id);
   const fx = () => (high ? highFx! : lowFx);
   const scene = () => (high ? heights!.scene : battle.scene);
   /** örtlich → Szene (Richtung oder Ort) */
@@ -261,7 +262,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     if (high) at.copy(float);
     else {
       const along = Math.atan2(a!.x, a!.y) - a!.spin * a!.t;
-      at.set(along * EARTH, Math.max(0, altitude(a!)) + PAD_TOP + full / 2, 0);
+      at.set(along * EARTH, Math.max(0, altitude(a!)) + PAD_TOP + lift() + full / 2, 0);
       out(at);
       quat.premultiply(TURN.setFromAxisAngle(Y, facing));
       out(nose);
@@ -582,10 +583,10 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
       if (still) ground.copy(eye);
       else if (!high && phase === 'climb' && h < 420 && !told.has('spot')) {
         told.add('spot');
-        ground.copy(out(q.set(-0.52, 0, 0.85).normalize().multiplyScalar(full * 1.5 + 118))).setY(9);
+        ground.copy(out(q.set(-0.52, 0, 0.85).normalize().multiplyScalar(full * 1.5 + 118))).setY(9 + lift() * 0.4);
       }
     }
-    if (!high) eye.y = Math.max(eye.y, waveHeight(eye.x, eye.z, time) + 2.5, Math.hypot(eye.x, eye.z) < 160 ? 5.5 : 0);
+    if (!high) eye.y = Math.max(eye.y, waveHeight(eye.x, eye.z, time) + 2.5, Math.hypot(eye.x, eye.z) < (lift() ? 95 : 160) ? 5.5 + lift() : 0);
     camera.position.copy(eye);
     camera.lookAt(look);
     const s = shake * shake * 0.016;
@@ -925,7 +926,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
       if (smoky > 0.02 && !a.end) {
         trail ??= fx().emitter('trail', high ? 6.5 : 6);
         trail.position.copy(plume.mesh.position).addScaledVector(nose, -9 - 14 * Math.min(1, h / 200));
-        if (!high) trail.position.y = Math.max(trail.position.y, 5);
+        if (!high) trail.position.y = Math.max(trail.position.y, 5 + lift());
         trail.strength = smoky;
       } else if (trail) {
         trail.stop();
@@ -936,6 +937,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
         if (near > 0.02 && !steam.length) steam = pad.vents.map((_, i) => lowFx.emitter('steam', i < 2 ? 15 : 9));
         steam.forEach((s, i) => {
           s.position.copy(pad!.vents[i]!).applyAxisAngle(Y, facing);
+          s.position.y += lift();
           s.strength = near;
         });
         if (h > 700 && steam.length) {
@@ -978,7 +980,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
         highFx!.setLight(world.sun, SUN.setRGB(1.5, 1.42, 1.3), SKY.setRGB(0.5, 0.6, 0.74).multiplyScalar(1 - 0.75 * thinAir), LOW.setRGB(0.42, 0.45, 0.48));
         highFx!.update(time, dt, camera);
       } else {
-        env.focusShadow(h < 900 ? q.set(0, 24, 0) : at, h < 900 ? 95 : 60);
+        env.focusShadow(h < 900 ? q.set(0, 24 + lift(), 0) : at, h < 900 ? 95 : 60);
         env.update(time, dt, camera);
         lowFx.update(time, dt, camera);
       }

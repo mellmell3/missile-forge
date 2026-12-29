@@ -140,6 +140,8 @@ export interface Fit { reach: number; far: boolean; hits: number; strong: boolea
 export function drawOrder(s: Sheet, w: Watch, level: number, fit: Fit, sats: readonly Sat[] = []): void {
   const d = w.duty;
   const sky = skyText(w, sats);
+  // viele Satelliten, viel Text: kleiner schreiben, damit unten Platz für die Unterschrift bleibt
+  const tight = sats.length > 2;
   s.paper('#ddd1b2', 3 + level);
   const x = 78;
   const width = s.w - 2 * x;
@@ -156,7 +158,7 @@ export function drawOrder(s: Sheet, w: Watch, level: number, fit: Fit, sats: rea
   let y = 400;
   const part = (name: string, text: string) => {
     s.type(name, x, y, 31, INK, true);
-    y = s.wrap(text, x + 34, y + 46, 36, width - 34) + 26;
+    y = s.wrap(text, x + 34, y + 46, tight ? 32 : 36, width - 34) + (tight ? 14 : 26);
   };
   part('1. SITUATION', d.brief[0]!);
   part('2. MISSION', d.brief[1]!);

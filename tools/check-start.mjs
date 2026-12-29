@@ -1,5 +1,5 @@
 /**
- * Prüft den Raketenstart in einem eigenen, leeren Browser: TEIL=auto,hand,abbruch,bank node tools/check-start.mjs [breite x höhe]
+ * Prüft den Raketenstart in einem eigenen, leeren Browser: TEIL=auto,hand,abbruch,bank,meer,platz node tools/check-start.mjs [breite x höhe]
  */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
@@ -127,6 +127,65 @@ const tests = {
     assert.equal(await chosen(), 'rockets');
     assert.ok(await p.evaluate(() => [...document.querySelectorAll('button')].some((e) => e.offsetParent && /Roll out/.test(e.textContent))));
     return 'Werkbank wechselt';
+  },
+  // Testflug über das Meer, von Hand gelenkt und abgeschaltet
+  async meer() {
+    const p = await open();
+    await p.evaluate(() => { game.rocket('cap-1 tank-1[s-3] bell-4 ring-1 tank-1 bell-1', 'Test'); game.startLaunch(); });
+    await p.keyboard.press('Space');
+    const end = await p.evaluate(() => {
+      const press = (code, type) => window.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }));
+      const l = game.launcher;
+      let [t, down, cut] = [0, '', false];
+      while (t < 900 && l.readout.phase !== 'orbit' && l.readout.phase !== 'over') {
+        l.update(1 / 30);
+        t += 1 / 30;
+        const { want, pitch, next, phase, miss, burning } = l.readout;
+        const off = want - pitch;
+        const code = phase !== 'climb' || Math.abs(off) < 0.035 ? '' : off > 0 ? 'KeyA' : 'KeyD';
+        if (code !== down) { if (down) press(down, 'keyup'); if (code) press(code, 'keydown'); down = code; }
+        if (phase === 'climb' && next?.hot && /Stage/.test(next.label)) press('Space', 'keydown');
+        // kurz vor dem Ziel drosseln, dann abschalten
+        if (burning && miss > -1.5e6 && l.readout.height > 1e5 && l.readout.throttle > 0.36) press('KeyS', 'keydown');
+        if (burning && !cut && l.readout.height > 1e5 && miss !== null && miss > -9000) { press('KeyX', 'keydown'); cut = true; }
+      }
+      if (down) press(down, 'keyup');
+      return { phase: l.readout.phase, t, miss: l.readout.miss };
+    });
+    assert.equal(end.phase, 'orbit', JSON.stringify(end));
+    await p.keyboard.press('Space');
+    await p.evaluate(() => until("r.phase === 'splash'"));
+    assert.ok(await p.evaluate(() => { game.launchHud.frame(); return !document.querySelector('.ascent .flight').offsetParent; }), 'Flugtafel weg');
+    const t = await p.evaluate(() => until("r.phase === 'over'", 60));
+    assert.ok(t > 10 && t < 25, `Landung dauert ${t}`);
+    const save = await p.evaluate(() => JSON.parse(JSON.stringify(game.save)));
+    assert.ok(save.firsts.includes('x-range') && !save.firsts.includes('x-orbit') && !save.sats.length, save.firsts.join());
+    assert.match(await p.textContent('.ascent .sheet h2'), /center|area/);
+    await p.keyboard.press('Enter');
+    assert.equal((await read(p)).phase, 'pad');
+    return `${(end.miss / 1852).toFixed(1)} nmi daneben`;
+  },
+  // Startplatz wählen, kaufen, behalten; Ferret nur über den Pol
+  async platz() {
+    const p = await open();
+    await p.evaluate(() => { game.save.coins = 2999; game.rocket('sat-7 comp-1 tank-1[s-1] bell-4 ring-1 tank-2 tank-1 bell-2', 'Test'); });
+    const [go, next] = ['.workshop:not([hidden]) .launch .go', '.workshop:not([hidden]) .goal [aria-label="Next launch site"]'];
+    assert.match(await p.textContent(go), /Only from Point Ardent/);
+    await p.click(next);
+    assert.ok(await p.isDisabled(go));
+    assert.equal(await p.evaluate(() => game.save.site), 'cape');
+    await p.evaluate(() => { game.save.coins = 3100; game.panel.draw(); });
+    assert.match(await p.textContent(go), /Buy site/);
+    await p.click(go);
+    assert.deepEqual(await p.evaluate(() => [game.save.site, game.save.sites, game.save.coins]), ['west', ['cape', 'west'], 100]);
+    assert.match(await p.textContent(go), /Roll out/);
+    await p.click(go);
+    const start = await p.evaluate(() => { game.launcher.act(); until('r.t > 260'); return game.launcher.readout.track; });
+    assert.ok(start.at(-1)[1] < start[0][1] - 2 && Math.abs(start.at(-1)[0] - start[0][0]) < 3, 'fliegt nach Süden');
+    await p.evaluate(() => { until("r.phase === 'orbit'"); game.launcher.act(); until("r.phase === 'over'"); });
+    const save = await p.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => /missile|forge/i.test(k)))));
+    assert.deepEqual([save.site, save.sats[0].id, save.firsts.includes('x-polar')], ['west', 'sat-7', true]);
+    return 'gekauft und über den Pol';
   }
 };
 try {

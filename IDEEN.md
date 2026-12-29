@@ -246,7 +246,7 @@
 | 2.2 | Raketenbau mit Stufen, frei stapeln (fertig) | 20, 89, 92, 94, 96, 97, 102, 104, 179 |
 | 2.3 | Forschung von 1944 bis heute (fertig) | 25, 33, 178 |
 | 2.4 | Weltraum: Raketen-Werkbank, Umlaufbahn, erste Satelliten (fertig) | 181, 183 |
-| 2.5 | Weltraum: Startplätze, alle Satelliten, Testflug | 180, 182, 184 |
+| 2.5 | Weltraum: Startplätze, alle Satelliten, Testflug (fertig) | 180, 182, 184 |
 | 2.6 | Flugzeuge auf dem Radar, mehr Basis | 86, 87, 88, 137, 138, 163, 166, 168 |
 | 2.7 | Selbst hinschauen und genauer treffen | 37, 48, 78, 82, 106, 107, 127, 139, 142, 146 |
 | 2.8 | Anflug und neue Gegner | 34, 35, 40, 41, 42, 44, 79, 80, 83, 108, 109, 110, 125, 167 |

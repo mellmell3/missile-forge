@@ -13,6 +13,8 @@ import { RED, WARM } from './ship-types.ts';
 /** Heck der Rakete über dem Meer */
 export const PAD_TOP = 14.6;
 const GROUND = 3;
+/** so viel höher als am Land steht die Plattform auf ihren Beinen */
+export const liftOf = (place: SiteId): number => (place === 'sea' ? 15 : 0);
 const DECK = 12;
 /** Achse des Turms */
 const TOWER = -15;
@@ -95,15 +97,51 @@ function island(rocky: boolean): Mesh {
 function rig(b: Builder, lamps: Lamp[]): void {
   const [x0, x1, z0, z1] = [-118, 62, -74, 74];
   const mid = (x0 + x1) / 2;
-  b.paint(0x5a605f, { ...PAINTED, panel: 0.8, rust: 0.45 }).box(mid, GROUND - 4.6, 0, x1 - x0, 4.6, z1 - z0, { bottom: true });
-  b.paint(0x6d7270, { ...PAINTED, panel: 0.9, wear: 1 }).box(mid, GROUND - 0.02, 0, x1 - x0 - 1, 0.12, z1 - z0 - 1);
-  b.paint(0xa08a3c, { ...PAINTED, rust: 0.4 });
+  const low = -15 - liftOf('sea');
+  b.paint(0x4b5150, { ...PAINTED, panel: 0.8, rust: 0.5 }).box(mid, GROUND - 5, 0, x1 - x0, 5, z1 - z0, { bottom: true });
+  b.paint(0x474d4c, { ...PAINTED, panel: 1.2, wear: 1, rust: 0.35 }).box(mid, GROUND - 0.02, 0, x1 - x0 - 1, 0.12, z1 - z0 - 1);
+  // Fahrwege und Kreis um den Sockel in verblasstem Gelb
+  b.paint(0x9c8438, { ...PAINTED, wear: 1 });
+  for (const z of [-21, 21]) for (let x = x0 + 40; x < x1 - 6; x += 9) b.box(x, GROUND + 0.1, z, 6, 0.03, 0.5);
+  for (const x of [-34, 40]) for (let z = z0 + 6; z < z1 - 6; z += 9) b.box(x, GROUND + 0.1, z, 0.5, 0.03, 6);
+  // dicke Beine, unten rostig, dazwischen Streben
   const legs = [x0 + 16, mid, x1 - 16];
-  for (const x of legs) for (const z of [z0 + 14, z1 - 14]) b.cyl([x, -16, z], [x, GROUND - 4.4, z], 5.2, 5.2, 24);
-  b.paint(0x6b5330, { ...STEEL, rust: 0.9, wear: 1 });
-  for (const x of legs) for (const z of [z0 + 14, z1 - 14]) b.cyl([x, -2, z], [x, 1.1 - 4.4 + GROUND, z], 5.35, 5.35, 24);
-  b.paint(0x4c5252, STEEL);
-  for (const z of [z0 + 14, z1 - 14]) for (let i = 0; i < 2; i++) { b.cyl([legs[i]!, -4, z], [legs[i + 1]!, -4, z], 1.5, 1.5, 12); }
+  const sides = [z0 + 14, z1 - 14];
+  b.paint(0xa08a3c, { ...PAINTED, rust: 0.5, wear: 1 });
+  for (const x of legs) for (const z of sides) b.cyl([x, low + 13, z], [x, GROUND - 4.8, z], 5.2, 5.2, 28);
+  b.paint(0x4a3a28, { ...STEEL, rust: 0.9, wear: 1 });
+  for (const x of legs) for (const z of sides) b.cyl([x, low, z], [x, low + 18.5, z], 5.35, 5.35, 28);
+  b.paint(0x4c5252, { ...STEEL, rust: 0.5 });
+  for (const z of sides) for (let i = 0; i < 2; i++) {
+    b.cyl([legs[i]!, low + 20, z], [legs[i + 1]!, low + 20, z], 1.3, 1.3, 12);
+    b.cyl([legs[i]!, low + 20, z], [legs[i + 1]!, GROUND - 5, z], 0.9, 0.9, 10);
+    b.cyl([legs[i]!, GROUND - 5, z], [legs[i + 1]!, low + 20, z], 0.9, 0.9, 10);
+  }
+  for (const x of legs) b.cyl([x, low + 20, sides[0]!], [x, low + 20, sides[1]!], 1.3, 1.3, 12);
+  // Rohre unter dem Rand
+  b.paint(0x8b8f8c, { rough: 0.5, metal: 0.4, wear: 0.8 });
+  for (const y of [1.2, 2.2]) for (const z of [z0 - 0.7, z1 + 0.7]) b.cyl([x0 + 3, GROUND - y - 1, z], [x1 - 3, GROUND - y - 1, z], 0.32, 0.32, 8);
+  // Behälter, in Reihen gestapelt
+  const box = random(91);
+  const paints = [0x6d3a30, 0x52594f, 0x4c5b66, 0x8b887c, 0x7a6a3c];
+  for (let i = 0; i < 9; i++) for (let k = 0; k < (box() > 0.55 ? 2 : 1); k++) {
+    b.paint(paints[Math.floor(box() * paints.length)]!, { ...PAINTED, panel: 0.25, rust: 0.45, wear: 1 }).box(-6 + (i % 3) * 13, GROUND + 0.1 + k * 2.65, z1 - 9 - Math.floor(i / 3) * 3.4, 12, 2.6, 2.44, { bottom: true });
+  }
+  // zwei Drehkräne am Rand
+  for (const [x, z, way] of [[x1 - 9, z0 + 10, 1], [x0 + 52, z1 - 10, -1]] as const) b.at({ x, z }, () => {
+    b.paint(0x9c8438, { ...PAINTED, wear: 1 }).cyl([0, GROUND, 0], [0, GROUND + 15, 0], 1.7, 1.4, 16);
+    b.paint(0x8d9089, { ...PAINTED, panel: 0.5 }).box(0, GROUND + 15, 0, 5, 3.6, 4.4, { bottom: true });
+    b.paint(0x9c8438, { ...PAINTED, wear: 1 });
+    const tip: V3 = [-26 * way, GROUND + 34, 9 * way];
+    for (const e of [-1, 1]) b.cyl([0, GROUND + 17.5, e], [tip[0], tip[1], tip[2] + e * 0.4], 0.24, 0.16, 6);
+    for (let n = 1; n < 12; n++) {
+      const t = n / 12;
+      b.cyl([tip[0] * t, GROUND + 17.5 + 16.5 * t, tip[2] * t - (1 - t * 0.6)], [tip[0] * (t + 0.06), GROUND + 17.5 + 16.5 * (t + 0.06), tip[2] * (t + 0.06) + (1 - t * 0.6)], 0.09, 0.09, 5, 0);
+    }
+    b.cyl([0, GROUND + 18.6, 0], [0, GROUND + 27, 0], 0.4, 0.2, 6);
+    b.cyl([0, GROUND + 27, 0], tip, 0.07, 0.07, 5);
+    b.cyl(tip, [tip[0], GROUND + 13, tip[2]], 0.06, 0.06, 5);
+  });
   rail(b, [[x0, GROUND, z1 - 0.5], [x1, GROUND, z1 - 0.5], [x1, GROUND, z0 + 0.5], [x0, GROUND, z0 + 0.5], [x0, GROUND, z1 - 0.5]], { h: 1.2, step: 4, wires: 2, r: 0.06 });
   // Wohnblock und Kommandostand ganz links
   b.at({ x: -98, z: -34 }, () => {
@@ -234,6 +272,7 @@ export function createPad(tall: number, joints: readonly number[], place: SiteId
   const b = new Builder(53);
   works(b, lamps, tall, place);
   b.bakeShade((_x, y) => Math.max(0, y - GROUND), 3);
+  // auf See fängt der Rost an den Beinen erst weit unten an
   const mats = createShipMaterials({ bottom: 0x6b675d, bootTop: -60, frame: 6, tear: 1 });
   const { material } = mats.halves[0];
   const group = new Group();
@@ -267,6 +306,7 @@ export function createPad(tall: number, joints: readonly number[], place: SiteId
     group.add(mesh);
     return { mesh, way: i % 2 ? 1 : -1 };
   });
+  group.position.y = liftOf(place);
   const flame = new PointLight(0xffa050, 0, 260, 1.7);
   flame.position.set(0, PAD_TOP - 5, 0);
   group.add(flame);
