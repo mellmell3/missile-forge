@@ -1,5 +1,5 @@
 /** Flugzeuge auf dem Radar. Alles erfundene Spielwerte. */
-import type { Stats } from './parts.ts';
+import { PROXIMITY, type Stats } from './parts.ts';
 
 export type PlaneId = 'attack' | 'bomber' | 'fighter' | 'airliner' | 'prop';
 export interface PlaneDef {
@@ -33,8 +33,8 @@ export const DECK = 500;
 export const angels = (alt: number): string => (alt < 1000 ? `${Math.round(alt / 50) * 50} FT` : `ANGELS ${Math.round(alt / 1000)}`);
 
 /** Abwehrrakete: eine eigene aus der Mappe oder die der Navy */
-export interface Interceptor { name: string; stats: Pick<Stats, 'speed' | 'agility' | 'wobble'> & { seek?: number }; /** m */ reach: number }
+export interface Interceptor { name: string; stats: Pick<Stats, 'speed' | 'agility' | 'wobble'> & { seek?: number; fuze?: number }; /** m */ reach: number }
 export const NAVY_ISSUE: Interceptor = { name: 'Navy issue', stats: { speed: 190, agility: 32, wobble: 0 }, reach: 3000 };
 /** Gegen Flugzeuge zählt Wendigkeit, dann Tempo; Sprengstoff ist egal */
 export const airChance = (x: Interceptor['stats'], plane: PlaneId, aim = 0): number =>
-  Math.min(0.95, Math.max(0.1, 0.06 + x.agility / 95 + x.speed / 900 - x.wobble * 0.3 + (x.seek ?? 0) * 0.12 + PLANES[plane].size + aim));
+  Math.min(0.95, Math.max(0.1, 0.06 + (x.fuze === PROXIMITY ? 0.08 : 0) + x.agility / 95 + x.speed / 900 - x.wobble * 0.3 + (x.seek ?? 0) * 0.12 + PLANES[plane].size + aim));

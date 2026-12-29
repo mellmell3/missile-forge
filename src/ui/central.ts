@@ -1,6 +1,7 @@
 /** Die Kommandozentrale: verbindet den Raum mit der Wache, dazu die Leiste mit Kontakt, Funk und Waffen */
 import type { Film } from '../game/post.ts';
 import { hitsFor } from '../core/mission.ts';
+import { punch } from '../core/damage.ts';
 import { DUTIES } from '../core/duties.ts';
 import { missing, statsOf } from '../core/design.ts';
 import {
@@ -281,11 +282,11 @@ export function createCentral(hooks: Hooks): Central {
   const goal = (): DutyBrief => {
     const duty = DUTIES[level]!;
     const ship = shipById(duty.toughest);
-    return { title: duty.name, range: duty.range, hp: ship.hp, hits: duty.hits, toughest: ship.name };
+    return { title: duty.name, range: duty.range, hits: duty.hits, ship };
   };
   const fit = () => {
     const b = goal();
-    const hits = hitsFor(b.hp, stats().damage);
+    const hits = hitsFor(b.ship.hp, punch(stats(), b.ship));
     return { reach: reach(), far: reach() >= b.range, hits, strong: hits <= b.hits, ready: !missing(save.design) };
   };
   const setMode = (next: Central['mode']) => {
@@ -320,7 +321,7 @@ export function createCentral(hooks: Hooks): Central {
         h('button.step', { type: 'button', 'data-step': 'next', 'aria-label': 'Next watch', disabled: level >= openTo(save), onclick: step(1) }, icons.right())),
       h('ul.checks', null,
         check(f.far, `Reach ${yd(b.range)} yd`, `${yd(f.reach)} yd`),
-        check(f.strong, `${b.toughest} in ${b.hits}`, Number.isFinite(f.hits) ? `${f.hits} hit${f.hits === 1 ? '' : 's'}` : 'no warhead'),
+        check(f.strong, `${b.ship.name} in ${b.hits}`, Number.isFinite(f.hits) ? `${f.hits} hit${f.hits === 1 ? '' : 's'}` : 'no warhead'),
         !!duty.sams && loader(watch)),
       h('div.row', null,
         hooks.lab && h('button.quiet', { type: 'button', 'data-lab': '', onclick: hooks.lab }, 'Research'),

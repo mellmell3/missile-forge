@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { copyDamage, disarmed, FORCE, newDamage, planOf, record, stepDamage, zoneAt } from '../src/core/damage.ts';
+import { aimPoint, copyDamage, disarmed, FORCE, lowOf, newDamage, planOf, punch, record, stepDamage, zoneAt } from '../src/core/damage.ts';
 import { DUTIES } from '../src/core/duties.ts';
 import { GUNS, newFlak, stepFlak } from '../src/core/flak.ts';
 import { applyHit, newMission, payout, seep } from '../src/core/mission.ts';
+import { DELAY, PROXIMITY } from '../src/core/parts.ts';
 import { SHIPS, shipById, TRAFFIC, type ShipId } from '../src/core/ships.ts';
 import { newWatch, settle, stepWatch, type Contact } from '../src/core/watch.ts';
 
@@ -101,4 +102,34 @@ test('Ohne Geschütze dreht der Gegner ab, statt uns zu treffen', () => {
   for (let i = 0; i < 400 && !c.turned; i++) stepWatch(s, 1 / 20);
   assert.equal(c.turned, true);
   assert.equal(s.life, life);
+});
+test('Zünder: verzögert geht tief hinein, auf Abstand räumt das Deck ab, beides kostet anderswo', () => {
+  const at = { x: -24, y: 7.6, z: 0 };
+  const plain = newDamage();
+  assert.equal(record(plain, 'frigate', at, 100).zone, 'hull');
+  const deep = newDamage();
+  assert.equal(record(deep, 'frigate', at, 100, DELAY).zone, 'engine');
+  assert.ok(deep.way < 1 && plain.way === 1);
+  // unter Wasser mehr Wasser
+  const [a, b] = [newDamage(), newDamage()];
+  record(a, 'frigate', { x: 0, y: 1, z: 0 }, 100);
+  record(b, 'frigate', { x: 0, y: 1, z: 0 }, 100, DELAY);
+  assert.ok(b.flood > a.flood);
+  const burst = newDamage();
+  const bow = GUNS.frigate![0]!;
+  const hit = record(burst, 'frigate', { x: bow.x, y: 2, z: 0 }, 100, PROXIMITY);
+  assert.equal(hit.zone, 'hull');
+  assert.equal(burst.flood, 0);
+  assert.ok(burst.dead.includes(0) && burst.dead.length < GUNS.frigate!.length);
+  assert.ok(hit.damage < 100);
+  // kleine Boote: der verzögerte Zünder geht glatt hindurch
+  assert.ok(punch({ damage: 100, fuze: DELAY }, shipById('dinghy')) < 100 && punch({ damage: 100, fuze: DELAY }, shipById('frigate')) > 100);
+  assert.equal(punch({ damage: 100 }, shipById('frigate')), 100);
+});
+test('Zielpunkt des Suchkopfs liegt in der gewählten Zone', () => {
+  for (const { id } of SHIPS) for (const [aim, zone] of [[2, 'engine'], [3, 'bridge']] as const) {
+    if (!planOf(id)[zone]) assert.deepEqual(aimPoint(id, aim), aimPoint(id));
+    else assert.equal(zoneAt(id, aimPoint(id, aim).x, aimPoint(id, aim).y), zone, `${id} ${zone}`);
+  }
+  for (const s of SHIPS) assert.ok(aimPoint(s.id, 1).y < aimPoint(s.id).y && aimPoint(s.id, 1).y <= lowOf(s.length));
 });

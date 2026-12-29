@@ -12,6 +12,7 @@ import {
 } from 'three';
 import type { CreateMissile, CreateModule, CreatePart, Module } from '../contracts.ts';
 import { layout, legsOf, stagesOf } from '../core/design.ts';
+import { createDecal, type Ink } from './decals.ts';
 import { angleOf, COLORS, finPart, isFin, partById, ringOf, sectionOf, sectionPart, spanOf, trimKey, type FinId, type PartId, type SectionId, type Trim } from '../core/parts.ts';
 
 /** Radius des Körpers = Anschluss aller Teile */
@@ -60,7 +61,7 @@ class Coat {
 
   constructor(trim: Trim) {
     this.trim = trim;
-    this.accent = ACCENTS[trim.color ?? 0]!;
+    this.accent = trim.tint ? (new Color(COLORS[trim.tint]!.hex).toArray() as [number, number, number]) : ACCENTS[trim.color ?? 0]!;
     this.code = (trim.wrap ?? 0) + (trim.metal === 'carbon' && !trim.color ? WEAVE : 0);
   }
   static covers(t: Tone): boolean {
@@ -109,7 +110,11 @@ export class Builder {
   /** Abwicklung des letzten langen Drehteils: z → Texturlage, damit Muster unter Aufdrucken weiterlaufen */
   private trail: [number, number][] = [];
 
+  /** trägt eine Aufschrift: ohne Kabelkanal und Hinweisschilder darunter */
+  readonly clean: boolean;
+
   constructor(trim?: Trim) {
+    this.clean = !!trim?.decal;
     this.coat = trim && (trim.color || trim.metal || trim.wrap) ? new Coat(trim) : null;
   }
 
@@ -385,6 +390,7 @@ export class Builder {
 
   /** Blechfeld oder Zeichen aus dem Abziehbild-Atlas, auf den Zylinder gelegt. angle = Mitte, z = Mitte */
   decal(cell: DecalName, angle: number, z: number, length: number, t: Tone, r = R): void {
+    if (this.clean) return;
     const [x, y, w, h] = DECALS[cell];
     const arc = (length * h) / w / r;
     const n = Math.max(2, Math.ceil(arc / 0.1));
@@ -1210,6 +1216,7 @@ const lugs = (b: Builder, zs: readonly number[]): void => {
 };
 /** Kabelkanal auf der Seite angle */
 const duct = (b: Builder, angle: number, z0: number, z1: number, t: Tone): void => {
+  if (b.clean) return;
   b.at(new Matrix4().makeRotationZ(angle - Math.PI / 2), () => {
     const mid = (z0 + z1) / 2;
     b.box(0, R + 0.012, mid, 0.07, 0.036, z1 - z0, t, 0.009);
@@ -2314,6 +2321,13 @@ function addFlame(id: PartId, kit: Kit, group: Group, z: number, y = 0): { set(a
   };
 }
 
+/** auf hellem Lack oder blankem Metall ist die Aufschrift dunkel */
+const inkOn = (id: PartId, { color, metal }: Trim): Ink => {
+  if (!color) return metal === 'steel' || metal === 'titan' ? 'dark' : partById(id)!.space ? 'red' : 'light';
+  const [r, g, b] = new Color(COLORS[color]!.hex).toArray() as [number, number, number];
+  return r * 0.21 + g * 0.72 + b * 0.07 > 0.3 ? 'dark' : 'light';
+};
+
 /** Ein Teil zum Zusammenstecken: Rumpfteile mit der Vorderkante bei z = 0, Flossen um ihre Mitte */
 export const createModule: CreateModule = (id, trim = {}, behind): Module => {
   const kit = new Kit();
@@ -2323,6 +2337,7 @@ export const createModule: CreateModule = (id, trim = {}, behind): Module => {
   let folding: Folding | null = null;
   let swivel: Group | null = null;
   let pods: Pods | null = null;
+  let decal: ReturnType<typeof createDecal> | null = null;
   const flames: ReturnType<typeof addFlame>[] = [];
   if (isFin(id)) {
     const plan = RINGS_OF[id];
@@ -2345,6 +2360,10 @@ export const createModule: CreateModule = (id, trim = {}, behind): Module => {
     }
   } else {
     group.add(kit.mesh(id, shape(id, trim), trim));
+    if (trim.decal) {
+      decal = createDecal(trim.decal, trim.serial ?? 1, id === 'body-4' ? R + 0.009 : R, sectionOf({ id, ...trim }).length, inkOn(id, trim));
+      group.add(decal.group);
+    }
     if (id === 'engine-5') {
       swivel = new Group();
       swivel.position.z = PIVOT;
@@ -2371,6 +2390,7 @@ export const createModule: CreateModule = (id, trim = {}, behind): Module => {
       alive = false;
       group.removeFromParent();
       flames.forEach((f) => f.dispose());
+      decal?.dispose();
       pods?.mesh.dispose();
       blades?.mesh.dispose();
       folding?.mesh.dispose();

@@ -1039,7 +1039,7 @@ void main() {
       let view = kept.get(place);
       const { item } = place;
       const behind = skirtOf(place.behind) && partById(item.id)!.kind === 'split' ? place.behind : undefined;
-      const look = `${trimKey(item)}${behind ?? ''}`;
+      const look = `${trimKey(item)}${behind ?? ''}/${item.decal ?? 0}.${item.serial ?? 0}`;
       if (view && view.look !== look) {
         // angepasst: neues Modell am gleichen Ort
         view.module.dispose();

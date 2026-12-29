@@ -73,12 +73,12 @@ export function direction(f: Flight): Vec3 {
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** Werte eines Abschnitts; side = nur Zusätze fallen ab, der Antrieb läuft weiter */
-export type LegStats = Stats & { readonly side?: string };
+export type LegStats = Stats & { readonly side?: string; readonly drop?: number };
 /** So lange fliegt die Rakete nach einer Trennung ohne Schub */
 export const COAST = 0.55;
 
-/** steer: x rechts, y hoch, je -1…1. Mehrere Werte = mehrere Abschnitte der Reihe nach. */
-export function stepFlight(f: Flight, legs: LegStats | readonly LegStats[], steer: { x: number; y: number }, dt: number): void {
+/** steer: x rechts, y hoch, je -1…1. Mehrere Werte = mehrere Abschnitte der Reihe nach; togo = Meter bis zum Ziel. */
+export function stepFlight(f: Flight, legs: LegStats | readonly LegStats[], steer: { x: number; y: number }, dt: number, togo = Infinity): void {
   const list = Array.isArray(legs) ? legs as readonly LegStats[] : [legs as LegStats];
   const stats = list[f.leg ?? 0]!;
   f.time += dt;
@@ -127,7 +127,7 @@ export function stepFlight(f: Flight, legs: LegStats | readonly LegStats[], stee
   f.pos.z += d.z * f.speed * dt;
   if (f.phase === 'burn') {
     f.flown += f.speed * dt;
-    if (f.flown - (f.since ?? 0) < stats.range) return;
+    if (f.flown - (f.since ?? 0) < stats.range && togo > (stats.drop ?? 0)) return;
     if ((f.leg ?? 0) + 1 >= list.length) f.phase = 'empty';
     else {
       f.leg = (f.leg ?? 0) + 1;

@@ -2,9 +2,10 @@
 import type { Workshop } from '../contracts.ts';
 import { cleanName, design as planOf, kitName, lacking, wareName, NAME_MAX, ROCKETS, silhouette, STOCK } from '../core/blueprint.ts';
 import { balanceOf, legsOf, lengthOf, missing, partsIn, report, stagesOf, statsOf, STARTER, type Design, type Leg } from '../core/design.ts';
+import { punch } from '../core/damage.ts';
 import { hitsFor } from '../core/mission.ts';
 import {
-  COLORS, finOf, hasMetal, isFin, LORE, METALS, partById, PARTS, partsOf, ringOf, RINGS, sectionOf, sectionPart, SHELF_NAMES, SHELVES, SPACE_NAMES, spanOf, STAT_KEYS, STAT_MAX,
+  aimsOf, COLORS, DECALS, DROPS, finOf, FUZES, hasDecal, hasMetal, isFin, LORE, METALS, partById, PARTS, partsOf, ringOf, RINGS, sectionOf, sectionPart, SHELF_NAMES, SHELVES, SPACE_NAMES, spanOf, STAT_KEYS, STAT_MAX,
   STAT_NAMES, STAT_UNITS, WRAPS, type FinId, type Metal, type PartId, type SectionId, type Shelf, type Trim
 } from '../core/parts.ts';
 import { tooMuch, type JetDef } from '../core/jets.ts';
@@ -41,7 +42,7 @@ export interface Panel {
 
 export type Bench = 'missiles' | 'rockets' | 'protos';
 /** Was die geplante Schicht verlangt */
-export interface DutyBrief { title: string; range: number; hp: number; hits: number; toughest: string }
+export interface DutyBrief { title: string; range: number; hits: number; ship: ShipDef }
 interface Hooks {
   save: Save;
   desk: Desk;
@@ -94,6 +95,8 @@ export function createPanel(hooks: Hooks): Panel {
   let wanted = '';
   /** Lack, Muster und Material für die ganze Rakete */
   let all = false;
+  /** offene Seite der Leiste am gewählten Teil */
+  let page: 'tune' | 'paint' = 'tune';
   let thumbs: Partial<Record<PartId, string>> = {};
   let ships: Partial<Record<ShipId, string>> = {};
   let target = SHIPS.findIndex((s) => s.id === save.target);
@@ -438,6 +441,13 @@ export function createPanel(hooks: Hooks): Panel {
       rows.push(line('Symmetry', `${ringOf(ring)} ×`, ...RINGS.map((n) => h('button.chip', { type: 'button', 'data-option': `count-${n}`, 'data-on': ringOf(ring) === n ? '' : undefined, onclick: set({ count: n, turn: undefined }) }, String(n)))));
       rows.push(line('Angle', `${degrees(ring)}°`, small('Turn left (Q)', icons.minus(), () => builder.spin(-1)), small('Turn right (E)', icons.plus(), () => builder.spin(1))));
     }
+    /** wenige Möglichkeiten mit Namen, über die ganze Breite */
+    const words = (name: string, key: 'fuze' | 'aim', list: readonly number[], text: readonly string[], about: readonly string[]) => rows.push(h('div.line.words', null, h('span.name', null, name), h('span.choice', null,
+      ...list.map((v) => h('button.chip', { type: 'button', 'data-option': `${key}-${v}`, 'data-on': (item[key] ?? 0) === v ? '' : undefined, title: about[v]!, onclick: set({ [key]: v }) }, text[v]!)))));
+    if (part.kind === 'split' && !space) rows.push(scale('Drops', 'drop', [0, 4, 3, 2, 1], item.drop ?? 0, (v) => (v ? `${range(DROPS[v]!)} yd` : 'empty'), (drop) => ({ drop })));
+    if (part.kind === 'nose' && !space) words('Fuze', 'fuze', [0, 1, 2], FUZES, ['Goes off on contact', 'Goes off deep inside. Passes through small boats', 'Goes off close by. Less damage, clears the deck']);
+    if (aimsOf(id).length) words('Aims at', 'aim', aimsOf(id), ['Center', 'Low', 'Engine', 'Bridge'], ['Middle of the ship', 'Waterline', 'Engine room', 'Bridge']);
+    const tuned = rows.splice(0);
     const items: readonly Piece[] = all ? builder.shown.flatMap((s): Piece[] => [s, ...s.fins]) : [item];
     const same = (test: (x: Piece) => boolean) => items.every(test);
     const hex = (color: number) => `#${COLORS[color]!.hex.toString(16).padStart(6, '0')}`;
@@ -448,6 +458,14 @@ export function createPanel(hooks: Hooks): Panel {
     const wrap = WRAPS.findIndex((_, i) => same((x) => (x.wrap ?? 0) === i));
     rows.push(line('Paint', named(paint < 0 ? [] : [COLORS[paint]!.name]), ...COLORS.map((c, i) => swatch(`color-${i}`, i === paint, { 'data-plain': i ? undefined : '', style: i ? `--c:${hex(i)}` : '' }, c.name, { color: i }))));
     rows.push(line('Pattern', named(wrap < 0 ? [] : [WRAPS[wrap]!]), ...WRAPS.map((name, i) => swatch(`wrap-${i}`, i === wrap, { 'data-wrap': i, style: item.color ? `--c:${hex(item.color)}` : '' }, name, { wrap: i }))));
+    if (item.wrap) rows.push(line('2nd color', item.tint ? COLORS[item.tint]!.name : 'auto', ...COLORS.map((c, i) => swatch(`tint-${i}`, i === (item.tint ?? 0), { 'data-plain': i ? undefined : '', style: i ? `--c:${hex(i)}` : '' }, i ? c.name : 'Automatic', { tint: i }))));
+    if (hasDecal(id)) {
+      const n = item.decal ?? 0;
+      const serial = item.serial ?? 1;
+      const turn = (d: number) => set({ decal: (n + d + DECALS.length) % DECALS.length });
+      rows.push(line('Marking', DECALS[n]!, small('Previous marking', icons.left(), turn(-1)), small('Next marking', icons.right(), turn(1)),
+        ...(n === 1 ? [small('Lower number', icons.minus(), set({ serial: serial > 1 ? serial - 1 : 99 })), h('b.serial', null, String(serial).padStart(2, '0')), small('Higher number', icons.plus(), set({ serial: (serial % 99) + 1 }))] : [])));
+    }
     const metal = items.filter((x) => hasMetal(x.id));
     if (metal.length) {
       const kinds: readonly (Metal | undefined)[] = [undefined, ...(Object.keys(METALS) as Metal[])];
@@ -465,6 +483,8 @@ export function createPanel(hooks: Hooks): Panel {
       if (view) row.dataset.deal = save.coins < price ? 'poor' : 'buy';
       rows.push(row);
     }
+    const paints = rows.splice(0);
+    const now = tuned.length ? page : 'paint';
     pick.replaceChildren(
       h('header', null,
         ...(fixed ? [] : [small('Move forward', icons.left(), () => builder.nudge(-1), !builder.canNudge(-1))]),
@@ -475,8 +495,8 @@ export function createPanel(hooks: Hooks): Panel {
         small('Remove', icons.remove(), () => builder.drop()),
         small('Done', icons.close(), () => builder.pick(null))),
       h('p.gist', null, sheetOf(item).map(([a, b]) => `${a} ${b}`).join(' · ')),
-      ...rows,
-      h('label.whole', null, h('input', { type: 'checkbox', checked: all, onchange: () => { all = !all; draw(); } }), `Same look for the whole ${space ? 'rocket' : 'missile'}`));
+      h('div.pages', { role: 'tablist' }, ...(tuned.length ? (['tune', 'paint'] as const) : (['paint'] as const)).map((x) => h('button', { type: 'button', role: 'tab', 'data-page': x, 'aria-selected': String(x === now), onclick: () => { page = x; draw(); } }, x === 'tune' ? 'Tune' : 'Paint'))),
+      ...(now === 'tune' ? tuned : [...paints, h('label.whole', null, h('input', { type: 'checkbox', checked: all, onchange: () => { all = !all; draw(); } }), `Same look for the whole ${space ? 'rocket' : 'missile'}`)]));
   };
 
   const picture = (d: Design, least = 460): HTMLElement => {
@@ -667,19 +687,19 @@ export function createPanel(hooks: Hooks): Panel {
     if (duty) {
       const s = statsOf(builder.shown);
       const reach = reachOf(s.range);
-      const hits = hitsFor(duty.hp, s.damage);
+      const hits = hitsFor(duty.ship.hp, punch(s, duty.ship));
       goal.replaceChildren(h('span'), h('div.ship.need', null,
         h('strong', null, duty.title),
         h('small', null, h('span', { class: reach < duty.range ? 'far' : '' }, `${range(reach)} of ${range(duty.range)} yd`)),
-        h('small', null, h('span', { class: hits > duty.hits ? 'far' : '' }, Number.isFinite(hits) ? `${duty.toughest}: ${hits} hits, max ${duty.hits}` : 'No warhead'))), h('span'));
+        h('small', null, h('span', { class: hits > duty.hits ? 'far' : '' }, Number.isFinite(hits) ? `${duty.ship.name}: ${hits} hits, max ${duty.hits}` : 'No warhead'))), h('span'));
       start.disabled = !!lack;
       start.textContent = lack ?? 'Back to CIC';
       return;
     }
     const ship = SHIPS[target]!;
     const open = proto || isUnlocked(save, ship.id);
-    const { range: far, damage } = statsOf(builder.shown);
-    const hits = hitsFor(ship.hp, damage);
+    const { range: far, ...force } = statsOf(builder.shown);
+    const hits = hitsFor(ship.hp, punch(force, ship));
     const enough = hits <= ship.missiles;
     const step = (d: number) => () => {
       target = Math.min(SHIPS.length - 1, Math.max(0, target + d));

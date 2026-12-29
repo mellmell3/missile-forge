@@ -4,7 +4,7 @@
  * Alle Funktionen geben einen neuen Bauplan zurück; null = passt nicht.
  */
 import {
-  cleanTrim, finOf, finPart, isFin, METALS, partById, sectionOf, sectionPart,
+  cleanTrim, DROPS, finOf, finPart, isFin, METALS, partById, sectionOf, sectionPart,
   type FinId, type Metal, type PartId, type SectionId, type Stats, type Trim
 } from './parts.ts';
 
@@ -431,13 +431,17 @@ function measure(design: Design, from: number, side?: 'boost' | 'pod'): Stats {
   };
   // nur der beste Sucher zählt, Störsender nehmen je weniger
   let eye: ReturnType<typeof sectionPart> | undefined;
+  let look = 0;
   let quiet = 1;
   design.forEach((s, i) => {
     const p = sectionOf(s);
     damage += p.damage ?? 0;
     drag += p.drag;
     smart ||= p.kind === 'brain';
-    if (p.seek && p.seek > (eye?.seek ?? 0)) eye = p;
+    if (p.seek && p.seek > (eye?.seek ?? 0)) {
+      eye = p;
+      look = s.aim ?? 0;
+    }
     if (p.jam) quiet *= 1 - p.jam;
     if (i >= from) {
       if (!side) range += p.range ?? 0;
@@ -472,7 +476,8 @@ function measure(design: Design, from: number, side?: 'boost' | 'pod'): Stats {
     agility: Math.round(AGILE * Math.tanh(agility / AGILE)),
     wobble: clamp((CALM - margin - (smart ? 0.9 : 0)) / 1.8, 0, 1),
     soft: Math.round((soft / area) * 100) / 100,
-    ...(eye && { seek: eye.seek!, lock: eye.lock!, ...(eye.bait && { bait: eye.bait }) }),
+    ...(eye && { seek: eye.seek!, lock: eye.lock!, ...(eye.bait && { bait: eye.bait }), ...(look && { aim: look }) }),
+    ...(design[0]?.fuze && { fuze: design[0].fuze }),
     ...(quiet < 1 && { jam: Math.round((1 - quiet) * 100) / 100 }),
     ...(sneak && { sneak: Math.round((sneak / area) * 100) / 100 })
   };
@@ -484,6 +489,8 @@ export interface Leg extends Stats {
   stage: number;
   /** läuft mit diesen Kränzen, die danach abfallen */
   side?: 'boost' | 'pod';
+  /** fällt spätestens so viele Meter vor dem Ziel ab */
+  drop?: number;
   balance: Balance;
 }
 /** Kränze einer Stufe weglassen, sobald sie leer sind */
@@ -497,7 +504,8 @@ export function legsOf(design: Design): Leg[] {
     const { from, to } = stages[stage]!;
     const whole = design.slice(0, to + 1);
     const has = (kind: string) => whole.slice(from).some((s) => s.fins.some((f) => finPart(f.id).kind === kind));
-    const leg = (now: Design, side?: 'boost' | 'pod') => out.push({ ...measure(now, from, side), stage, ...(side && { side }), balance: balanceOf(now) });
+    const drop = DROPS[(stage && design[from]!.drop) || 0]!;
+    const leg = (now: Design, side?: 'boost' | 'pod') => out.push({ ...measure(now, from, side), stage, ...(side && { side }), ...(drop && { drop }), balance: balanceOf(now) });
     if (has('boost')) leg(whole, 'boost');
     if (has('pod')) leg(strip(whole, from, ['boost']), 'pod');
     leg(strip(whole, from, ['boost', 'pod']));
@@ -507,7 +515,7 @@ export function legsOf(design: Design): Leg[] {
 /** Werte der ganzen Rakete: Reichweite aller Stufen, Schaden und Wendigkeit am Ziel */
 export function statsOf(design: Design): Stats {
   const legs = legsOf(design);
-  const { stage: _, balance: __, side: ___, ...last } = legs.at(-1)!;
+  const { stage: _, balance: __, side: ___, drop: ____, ...last } = legs.at(-1)!;
   if (legs.length === 1) return last;
   const range = legs.reduce((n, l) => n + l.range, 0);
   const time = legs.reduce((n, l) => n + (l.speed ? l.range / l.speed : 0), 0);

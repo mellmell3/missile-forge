@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { add, addAt, balanceOf, chunkAt, heir, insertAt, legsOf, report, slots, stagesOf, itemAt, lengthOf, trimAll, trimAt, fromCode, idAt, insert, joints, layout, MAX_LENGTH, missing, mount, parseDesign, partsIn, remove, shift, STARTER, statsOf, type Design } from '../src/core/design.ts';
-import { LORE, cleanTrim, COLORS, finPart, isFin, PARTS, partsOf, sectionOf, sectionPart, WRAPS, type PartId, type Trim } from '../src/core/parts.ts';
+import { LORE, cleanTrim, COLORS, DROPS, finPart, isFin, PARTS, partsOf, sectionOf, sectionPart, WRAPS, type PartId, type Trim } from '../src/core/parts.ts';
 import { launch, stepFlight, STEP } from '../src/core/flight.ts';
 import { hitsFor } from '../src/core/mission.ts';
 import { SHIPS } from '../src/core/ships.ts';
+import { design } from '../src/core/blueprint.ts';
 
 const ALL = PARTS.filter((p) => !p.space).map((p) => p.id);
 const ids = (d: Design) => d.map((s) => s.id).join(' ');
@@ -313,6 +314,34 @@ test('Stufen im Flug: hinten zuerst, danach leichter und wendiger', () => {
   }
   assert.deepEqual(seen, [0, 1, 2]);
   assert.ok(Math.abs(f.flown - s.range) < 6, `${f.flown} ${s.range}`);
+});
+test('Trennring mit Abstand: fällt vor dem Ziel ab, leer spätestens wie immer', () => {
+  const early = trimAt(twoStage(), { section: twoStage().findIndex((s) => s.id === 'split-1') }, { drop: 4 })!;
+  assert.deepEqual(statsOf(early), statsOf(twoStage()), 'Werte bleiben');
+  assert.deepEqual(legsOf(early).map((l) => l.drop), [DROPS[4], undefined]);
+  const drops = (d: Design, from: number) => {
+    const f = launch(from);
+    f.pos.y = 5000;
+    while (!f.leg && f.time < 200) stepFlight(f, legsOf(d), { x: 0, y: 0 }, STEP, Math.abs(f.pos.z));
+    return [f.flown, f.pos.z] as const;
+  };
+  const [empty] = drops(twoStage(), 2600);
+  const [flown, left] = drops(early, 2600);
+  assert.ok(flown < empty && Math.abs(left - DROPS[4]!) < 5, `${flown} ${left}`);
+  // weit weg: leer ist leer
+  assert.ok(Math.abs(drops(early, 9000)[0] - empty) < 3);
+});
+test('Zünder, Zielpunkt und Aufschrift: nur wo es passt, ohne Einfluss auf die Werte ausser dem Zünder', () => {
+  assert.deepEqual(cleanTrim('body-1', { fuze: 1, aim: 2, drop: 1, tint: 3, decal: 1, serial: 7 }), { decal: 1, serial: 7 });
+  assert.deepEqual(cleanTrim('nose-1', { fuze: 2, decal: 1 }), { fuze: 2 });
+  assert.deepEqual(cleanTrim('nose-1', { fuze: 3 }), {});
+  assert.deepEqual(cleanTrim('seek-1', { aim: 1 }), {}, 'Wärme sieht keine Wasserlinie');
+  assert.deepEqual(cleanTrim('seek-3', { aim: 1 }), { aim: 1 });
+  assert.deepEqual(cleanTrim('body-2', { wrap: 2, tint: 4, decal: 2, serial: 7 }), { wrap: 2, tint: 4, decal: 2 });
+  const plain = design('nose-2 seek-3 body-2 engine-2 | fin-2@3.0');
+  const set = design('nose-2[z1] seek-3[a2] body-2[m1,o23,w2,i4] engine-2 | fin-2@3.0');
+  assert.deepEqual(statsOf(set), { ...statsOf(plain), fuze: 1, aim: 2 });
+  assert.deepEqual(parseDesign(JSON.parse(JSON.stringify(set)), PARTS.map((p) => p.id)), set);
 });
 test('Ladung in einer abgeworfenen Stufe zählt am Ziel nicht', () => {
   const d = insert(twoStage(), 'charge-1', 4)!;

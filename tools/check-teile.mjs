@@ -17,7 +17,11 @@ const open = async (options, save) => {
 };
 const saved = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('missile-forge')));
 const tab = (p, name) => p.click(`.tabs button:has-text("${name}")`);
-const pick = (p, key) => p.click(`[data-option="${key}"]`);
+/** blättert zur anderen Seite, wenn die Möglichkeit dort liegt */
+const pick = async (p, key) => {
+  if (!(await p.locator(`[data-option="${key}"]`).count())) await p.click('.pages [aria-selected=false]');
+  await p.click(`[data-option="${key}"]`);
+};
 const values = (p) => p.evaluate(() => [...document.querySelectorAll('.stat .value')].map((e) => e.textContent));
 /** nichts ragt aus dem Bild, keine Karte schneidet ihren Text ab */
 const tidy = (p, where) => p.evaluate(() => {
@@ -36,7 +40,7 @@ const tidy = (p, where) => p.evaluate(() => {
 async function mouse() {
   const { p, close } = await open({ viewport: { width: 1280, height: 800 } }, { coins: 1000, owned: FREE, tech: ['a2', 'a4', 'a5'] });
   const shot = (n) => p.screenshot({ path: `.shots/teile/${n}.png` });
-  const whole = () => p.click('.whole input');
+  const whole = async () => { if (!(await p.locator('.whole input').count())) await p.click('[data-page=paint]'); await p.click('.whole input'); };
   await tab(p, 'Airframe'); await p.click('[data-part=body-1]'); await p.waitForTimeout(300);
   const before = await values(p);
   await pick(p, 'color-5'); await p.waitForTimeout(250); await shot('m1-farbe'); await tidy(p, 'Paint');

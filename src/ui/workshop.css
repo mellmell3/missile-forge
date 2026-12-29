@@ -177,6 +177,12 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
 .notch:hover::before { background: var(--brass); }
 .chip { width: 30px; height: 24px; font: 400 17px/1 var(--label); padding-top: 2px; color: var(--dim); border-radius: 3px; }
 .chip[data-on] { color: var(--ink); background: var(--text); }
+.line.words { grid-template-columns: 62px 1fr; }
+.words .chip { width: auto; padding-inline: 7px; }
+.pages { display: flex; gap: 14px; margin: 0 0 5px; border-bottom: 1px solid var(--line); }
+.pages button { height: 25px; padding-top: 2px; font: 400 18px/1 var(--label); color: var(--dim); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.pages [aria-selected='true'] { color: var(--text); border-color: var(--text); }
+.serial { min-width: 20px; font: 400 18px/1 var(--label); text-align: center; padding-top: 2px; }
 .dab { width: 17px; padding: 1px; border-radius: 50%; }
 .dab[data-on] { box-shadow: 0 0 0 1.5px var(--text); }
 .dab[data-view] { box-shadow: 0 0 0 1.5px var(--brass); }

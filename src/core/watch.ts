@@ -6,8 +6,9 @@
 import { shipById, type ShipId } from './ships.ts';
 import type { Act, CraftId, Duty, Side } from './duties.ts';
 import { airChance, angels, DECK, isPlane, NAVY_ISSUE, PLANES, type Interceptor, type PlaneId } from './planes.ts';
+import { PROXIMITY } from './parts.ts';
 import { BATTERIES, type Battery } from './refit.ts';
-import { disarmed, stepDamage, ZONE_NAMES, type Damage } from './damage.ts';
+import { disarmed, punch, stepDamage, ZONE_NAMES, type Damage } from './damage.ts';
 import { stepLamp } from './signal.ts';
 import { bearing, course, knots, range, skunk } from './units.ts';
 
@@ -1079,8 +1080,8 @@ export function holdFire(s: Watch, c: Contact, reach: number, mode: Mode = 'manu
 /** So weit reicht die Rakete vom Schiff aus sicher, mit Reserve für ein Ziel, das davonfährt */
 export const reachOf = (far: number): number => Math.round((far * 0.88) / 10) * 10;
 /** Trefferchance einer selbstlenkenden Rakete */
-export const hitChance = (stats: { speed: number; agility: number; wobble: number; seek?: number }, ship: CraftId, aim = 0): number =>
-  isPlane(ship) ? airChance(stats, ship, aim) : Math.min(0.95, Math.max(0.15, 0.3 + stats.agility / 160 + stats.speed / 900 + shipById(ship).length / 900 - stats.wobble * 0.3 + (stats.seek ?? 0) * 0.12 + aim));
+export const hitChance = (stats: { speed: number; agility: number; wobble: number; seek?: number; fuze?: number }, ship: CraftId, aim = 0): number =>
+  isPlane(ship) ? airChance(stats, ship, aim) : Math.min(0.95, Math.max(0.15, 0.3 + (stats.fuze === PROXIMITY ? 0.1 : 0) + stats.agility / 160 + stats.speed / 900 + shipById(ship).length / 900 - stats.wobble * 0.3 + (stats.seek ?? 0) * 0.12 + aim));
 
 const opened = (c: Contact) => {
   if (!c.struck) c.warnedFirst = c.asked.warn !== undefined || c.attacked || c.act === 'jam' || c.act === 'decoy';
@@ -1098,12 +1099,13 @@ export const PROFILES: Record<Profile, { speed: number; damage: number; /** Ante
   dive: { speed: 0.8, damage: 1.35, slip: 0, storm: 0 }
 };
 /** selbstlenkende Raketen, eine oder mehrere */
-export function fireAuto(s: Watch, c: Contact, stats: { speed: number; agility: number; wobble: number; damage: number; seek?: number; jam?: number; sneak?: number }, salvo: number, profile: Profile = 'skim'): void {
+export function fireAuto(s: Watch, c: Contact, stats: { speed: number; agility: number; wobble: number; damage: number; seek?: number; fuze?: number; jam?: number; sneak?: number }, salvo: number, profile: Profile = 'skim'): void {
   opened(c);
   const p = PROFILES[profile];
   const chance = Math.max(0.1, hitChance(stats, c.ship, s.gear.aim) - (s.duty.rough ? p.storm : 0));
+  const damage = isPlane(c.ship) ? stats.damage : punch(stats, shipById(c.ship));
   for (let i = 0; i < salvo; i++) {
-    s.birds.push({ target: c.id, x: 0, z: 0, at: s.time, speed: stats.speed * 3.2 * p.speed, chance, damage: stats.damage * p.damage, salvo: i + 1, done: false, kind: 'bird', slip: 1 - (1 - (stats.jam ?? 0)) * (1 - (stats.sneak ?? 0) * 0.45) * (1 - p.slip) });
+    s.birds.push({ target: c.id, x: 0, z: 0, at: s.time, speed: stats.speed * 3.2 * p.speed, chance, damage: damage * p.damage, salvo: i + 1, done: false, kind: 'bird', slip: 1 - (1 - (stats.jam ?? 0)) * (1 - (stats.sneak ?? 0) * 0.45) * (1 - p.slip) });
     s.birds.at(-1)!.speed *= 1 - i * 0.05;
   }
   s.missiles -= salvo;

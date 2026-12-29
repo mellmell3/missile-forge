@@ -54,7 +54,29 @@ export interface Trim {
   readonly turn?: number;
   /** Satellit: Solarflügel, 0 = klein … 2 = gross; länger im Dienst, aber schwerer */
   readonly cells?: number;
+  /** Trennring: so nah am Ziel fällt die Stufe ab, auch wenn noch Treibstoff da ist (Nummer in DROPS) */
+  readonly drop?: number;
+  /** Spitze: Zünder (Nummer in FUZES) */
+  readonly fuze?: number;
+  /** Suchkopf: wohin er am Schiff zielt (Nummer in AIMS) */
+  readonly aim?: number;
+  /** zweite Farbe des Musters, 0 = passend zur ersten */
+  readonly tint?: number;
+  /** Aufschrift auf dem Rumpf (Nummer in DECALS) und die Nummer der Rakete */
+  readonly decal?: number;
+  readonly serial?: number;
 }
+/** Meter bis zum Ziel; 0 = erst wenn die Stufe leer ist */
+export const DROPS: readonly number[] = [0, 457, 914, 1372, 1829];
+export const FUZES = ['Contact', 'Delay', 'Proximity'] as const;
+/** verzögert geht tief hinein, aber durch kleine Boote hindurch; auf Abstand trifft leichter, aber nur mit Splittern */
+export const DELAY = 1;
+export const PROXIMITY = 2;
+export const AIMS = ['Center', 'Waterline', 'Engine', 'Bridge'] as const;
+/** Wärme zieht zur Maschine, Radar sieht nur den Rumpf; wer ein Bild hat, kann wählen */
+const AIMS_OF: Partial<Record<PartId, readonly number[]>> = { 'seek-1': [0, 2], 'seek-2': [0, 1], 'seek-3': [0, 1, 2, 3], 'seek-4': [0, 1, 2, 3] };
+export const aimsOf = (id: PartId): readonly number[] => AIMS_OF[id] ?? [];
+export const DECALS = ['None', 'Number', 'Kills', 'Star', 'Navy', 'Spade', 'Bolt'] as const;
 /** Gewicht je Stufe Solarflügel in kg */
 export const CELL_MASS = 160;
 /** Symmetrie: so viele Teile rundherum */
@@ -324,6 +346,12 @@ export function cleanTrim(id: PartId, t: Trim, metals: readonly Metal[] = Object
   const fill = part.kind === 'tank' ? whole(t.fill, 4) : 0;
   const limit = part.kind === 'engine' ? whole(t.limit, 5) : 0;
   const cells = 'orbit' in part && part.orbit ? whole(t.cells, 3) : 0;
+  const drop = part.kind === 'split' && !part.space ? whole(t.drop, DROPS.length) : 0;
+  const fuze = part.kind === 'nose' && !part.space ? whole(t.fuze, FUZES.length) : 0;
+  const aim = aimsOf(id).includes(t.aim!) ? t.aim! : 0;
+  const tint = wrap ? whole(t.tint, COLORS.length) : 0;
+  const decal = hasDecal(id) ? whole(t.decal, DECALS.length) : 0;
+  const serial = decal === 1 ? whole(t.serial, 100) : 0;
   const count = ring && RINGS.includes(t.count!) && t.count !== (part.count ?? 4) ? t.count : 0;
   // ein ganzer Schritt weiter sieht gleich aus
   const turn = ring && typeof t.turn === 'number' && t.turn % TURN_STEP === 0 ? (((t.turn % (360 / (count || (part.count ?? 4)))) + 360) % (360 / (count || (part.count ?? 4)))) : 0;
@@ -336,11 +364,19 @@ export function cleanTrim(id: PartId, t: Trim, metals: readonly Metal[] = Object
     ...(limit && { limit }),
     ...(cells && { cells }),
     ...(count && { count }),
-    ...(turn && { turn })
+    ...(turn && { turn }),
+    ...(drop && { drop }),
+    ...(fuze && { fuze }),
+    ...(aim && { aim }),
+    ...(tint && { tint }),
+    ...(decal && { decal }),
+    ...(serial > 1 && { serial })
   };
 }
+/** glatte Teile mit Platz für eine Aufschrift */
+export const hasDecal = (id: PartId): boolean => id === 'charge-1' || BY_ID.get(id)!.kind === 'tank';
 /** Kürzel für das Aussehen: gleiches Kürzel, gleiche Form */
-export const trimKey = (t: Trim): string => `${t.size ?? 0}${t.metal ?? ''}/${t.color ?? 0}${t.wrap ?? 0}${t.count || t.turn ? `/${t.count ?? 0}/${t.turn ?? 0}` : ''}`;
+export const trimKey = (t: Trim): string => `${t.size ?? 0}${t.metal ?? ''}/${t.color ?? 0}${t.wrap ?? 0}${t.tint ? `.${t.tint}` : ''}${t.decal ? 'd' : ''}${t.count || t.turn ? `/${t.count ?? 0}/${t.turn ?? 0}` : ''}`;
 
 /** space = Teile für Trägerraketen, sonst für Kampfraketen */
 export const partsOf = (shelf: Shelf, space = false): Part[] => PARTS.filter((p) => p.shelf === shelf && !!p.space === space);
@@ -360,6 +396,9 @@ export interface Stats {
   /** womit Schiffe diesen Suchkopf täuschen */
   bait?: Bait;
   lock?: number;
+  /** Zünder und Zielpunkt des Suchkopfs, wenn anders als üblich */
+  fuze?: number;
+  aim?: number;
   /** Anteil Flak, der danebengeht, und wie spät das Radar die Rakete sieht (0…1) */
   jam?: number;
   sneak?: number;

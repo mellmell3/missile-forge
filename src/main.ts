@@ -25,6 +25,7 @@ import { createPost, type Film } from './game/post.ts';
 import { createRenderer } from './game/renderer.ts';
 import { shipLines } from './game/ship-lines.ts';
 import { frames, shipThumbs } from './game/ship-thumbs.ts';
+import { setTally } from './models/decals.ts';
 import { createWorkshop } from './models/workshop.ts';
 import { createSound } from './sound/sound.ts';
 import { createCentral } from './ui/central.ts';
@@ -80,7 +81,11 @@ input.mode = save.steering;
 const workshop = createWorkshop(renderer);
 
 const sound = createSound(save.sound);
+/** Strichliste auf dem Rumpf: ein Schiff je versenktes, das grösste zuletzt */
+const tally = () => setTally(SHIPS.flatMap((s, i) => Array<number>(Math.min(10, save.sunk[s.id] ?? 0)).fill(i / (SHIPS.length - 1))));
+tally();
 const persist = () => {
+  tally();
   if (store) storeSave(store, save);
 };
 

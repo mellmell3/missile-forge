@@ -4,13 +4,13 @@ import { BOOST_TIME, DROP_TIME, LAUNCH_ALTITUDE, RAMP, STEP, direction, hitMargi
 import { JETS, type JetDef } from '../core/jets.ts';
 import { HULL, newFlak, resetFlak, stepFlak, type Flak } from '../core/flak.ts';
 import { applyHit, fire, newMission, seep, type Mission } from '../core/mission.ts';
-import { copyDamage, lowOf, record, stepDamage, ZONE_NAMES, type Damage, type Zone } from '../core/damage.ts';
+import { aimPoint, BURST_GAP, copyDamage, lowOf, record, stepDamage, ZONE_NAMES, type Damage, type Zone } from '../core/damage.ts';
 import { closeTape, mark, newTape, tapeStep, type Tape } from '../core/recorder.ts';
 import { legsOf, STARTER, type Design, type Leg } from '../core/design.ts';
 import type { Telemetry } from '../core/research.ts';
 import { fooledBy, newLures, stepLures, type Lure, type Lures } from '../core/lures.ts';
 import { homing } from '../core/seeker.ts';
-import type { Stats } from '../core/parts.ts';
+import { PROXIMITY, type Stats } from '../core/parts.ts';
 import type { ShipDef } from '../core/ships.ts';
 import type { Dress } from '../core/dress.ts';
 import { startTrack, stepTrack, type Track } from '../core/track.ts';
@@ -320,7 +320,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     if (!ship || !def || !mission || !track) return;
     const at = new Vector3(local.x, local.y, local.z);
     const world = ship.group.localToWorld(at.clone());
-    const hit = record(mission.damage, def.id, local, stats.damage);
+    const hit = record(mission.damage, def.id, local, stats.damage, stats.fuze);
     const damage = Math.min(hit.damage, mission.hp);
     const down = applyHit(mission, hit.damage);
     if (local.y < lowOf(def.length) || !leak.lengthSq()) leak.copy(at);
@@ -535,7 +535,8 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     if (stats.seek) {
       const [c, s] = [Math.cos(track.heading) * track.speed, -Math.sin(track.heading) * track.speed];
       const lure = lures && fooledBy(lures, stats.bait);
-      const led = homing(f, stats, lure ?? { x: track.x, y: def.length * 0.03 + 1.5, z: track.z, vx: c, vz: s }, steer);
+      const spot = aimPoint(def.id, stats.aim);
+      const led = homing(f, stats, lure ?? { x: track.x + Math.cos(track.heading) * spot.x, y: spot.y, z: track.z - Math.sin(track.heading) * spot.x, vx: c, vz: s }, steer);
       steer = led;
       if (led.lock && !readout.lock) noise('lock', v.set(f.pos.x, f.pos.y, f.pos.z));
       readout.lock = led.lock;
@@ -549,7 +550,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     const fuelled = f.phase === 'burn';
     const was = f.leg ?? 0;
     const quiet = f.coast ?? 0;
-    stepFlight(f, legs, steer, STEP);
+    stepFlight(f, legs, steer, STEP, Math.hypot(track.x - f.pos.x, track.z - f.pos.z));
     if (tape) {
       const { samples } = tape;
       const lit = isFree(f) && hanging;
@@ -578,7 +579,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     const near = Math.hypot(f.pos.x - track.x, f.pos.z - track.z) < def.length + 20;
     if (near && f.pos.y < ship.height + 12) {
       const pose = { x: track.x, y: ship.group.position.y, z: track.z, heading: track.heading };
-      const hit = sweepBoxes(toShip({ x: ax, y: ay, z: az }, pose), toShip(f.pos, pose), ship.boxes, hitMargin(def.length));
+      const hit = sweepBoxes(toShip({ x: ax, y: ay, z: az }, pose), toShip(f.pos, pose), ship.boxes, hitMargin(def.length) + (stats.fuze === PROXIMITY ? BURST_GAP : 0));
       if (hit) return strike(snapToBoxes(hit, ship.boxes));
     }
     if (f.pos.y <= waveHeight(f.pos.x, f.pos.z, time)) splashDown(f);

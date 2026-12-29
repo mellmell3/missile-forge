@@ -3,6 +3,7 @@
  * Brücke und Geschütze fallen aus. Nur Schüsse von Hand treffen Zonen; alles erfundene Spielwerte.
  */
 import { GUNS } from './flak.ts';
+import { DELAY, PROXIMITY } from './parts.ts';
 import { shipById, type ShipId } from './ships.ts';
 
 export type Zone = 'engine' | 'magazine' | 'bridge' | 'gun' | 'waterline' | 'hull';
@@ -30,6 +31,21 @@ export const planOf = (id: ShipId): Plan => PLANS[id] ?? {};
 const FLOODS = 25;
 /** bis zu dieser Höhe reisst ein Treffer den Rumpf unter Wasser auf */
 export const lowOf = (length: number): number => 1.2 + length * 0.009;
+
+/** so viele Meter weiter weg zündet der Abstandszünder */
+export const BURST_GAP = 6;
+/** Stärke je nach Zünder und Schiff */
+export const fuzeForce = (fuze: number | undefined, length: number): number => (fuze === PROXIMITY ? 0.7 : fuze === DELAY ? (length < FLOODS ? 0.6 : 1.15) : 1);
+/** Schaden eines Treffers an diesem Schiff, ohne Zuschlag für die Zone */
+export const punch = (stats: { damage: number; fuze?: number }, ship: { length: number }): number => stats.damage * fuzeForce(stats.fuze, ship.length);
+/** Stelle am Schiff, auf die ein Suchkopf hält: x nach vorn, y über Wasser */
+export function aimPoint(id: ShipId, aim = 0): { x: number; y: number } {
+  const { length } = shipById(id);
+  const plan = planOf(id);
+  const spot = aim === 2 ? plan.engine : aim === 3 ? plan.bridge : undefined;
+  if (spot) return { x: (spot.x0 + spot.x1) / 2, y: Math.max(1.5, (Math.max(0, spot.y0) + spot.y1) / 2) };
+  return { x: 0, y: aim === 1 ? Math.max(1, lowOf(length) * 0.6) : length * 0.03 + 1.5 };
+}
 
 export interface ZoneHit { x: number; y: number; z: number; zone: Zone; damage: number }
 export interface Damage {
@@ -63,11 +79,22 @@ export function zoneAt(id: ShipId, x: number, y: number): Zone {
 }
 
 /** Treffer eintragen; gibt den Schaden samt Zuschlag zurück */
-export function record(d: Damage, id: ShipId, at: { x: number; y: number; z: number }, damage: number): ZoneHit {
-  const zone = zoneAt(id, at.x, at.y);
-  const hit: ZoneHit = { x: at.x, y: at.y, z: at.z, zone, damage: damage * FORCE[zone] };
-  d.hits.push(hit);
+export function record(d: Damage, id: ShipId, at: { x: number; y: number; z: number }, damage: number, fuze = 0): ZoneHit {
   const { hp, length } = shipById(id);
+  let zone = zoneAt(id, at.x, at.y);
+  // durchs Deck in die Räume darunter
+  if (fuze === DELAY && zone === 'hull') zone = zoneAt(id, at.x, at.y - 1 - length * 0.04);
+  // Splitter kommen nicht unter Deck
+  if (fuze === PROXIMITY && zone !== 'bridge' && zone !== 'gun') zone = 'hull';
+  const hit: ZoneHit = { x: at.x, y: at.y, z: at.z, zone, damage: damage * FORCE[zone] * fuzeForce(fuze, length) };
+  d.hits.push(hit);
+  if (fuze === PROXIMITY) {
+    // was an Deck steht, bekommt es ab: Geschütze in der Nähe und die Leute auf der Brücke
+    for (const [i, g] of (GUNS[id] ?? []).entries()) if (Math.abs(g.x - at.x) < 5 + length * 0.06 && !d.dead.includes(i)) d.dead.push(i);
+    const { bridge } = planOf(id);
+    if (bridge && Math.abs((bridge.x0 + bridge.x1) / 2 - at.x) < 6 + length * 0.08) d.blind = 14;
+    return hit;
+  }
   if (zone === 'engine') d.way = Math.min(d.way, 0.45);
   if (zone === 'bridge') d.blind = 14;
   if (zone === 'gun') {
@@ -75,7 +102,7 @@ export function record(d: Damage, id: ShipId, at: { x: number; y: number; z: num
     if (!d.dead.includes(i)) d.dead.push(i);
   }
   // Maschinenraum und Munition liegen tief: dort kommt auch Wasser herein
-  if (length >= FLOODS && at.y < lowOf(length)) d.flood += Math.min(hp * 0.2, damage * 0.4) * (zone === 'waterline' ? 1 : 0.5);
+  if (length >= FLOODS && at.y < lowOf(length)) d.flood += Math.min(hp * 0.2, damage * 0.4) * (fuze === DELAY ? 1.4 : 1) * (zone === 'waterline' ? 1 : 0.5);
   return hit;
 }
 /** Die Zeit läuft: Wasser dringt ein, die Mannschaft flickt. Gibt die verlorenen Lebenspunkte zurück. */
