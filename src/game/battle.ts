@@ -27,7 +27,7 @@ import { startTrack, stepTrack, type Track } from '../core/track.ts';
 import { waveHeight } from '../core/waves.ts';
 import { stepSwim, SWIM, type Swim } from '../core/swim.ts';
 import { createBooster, type Booster } from '../models/booster.ts';
-import { createMissile } from '../models/missiles.ts';
+import { createMissile, jutOf } from '../models/missiles.ts';
 import type { Refits } from '../core/refit.ts';
 import { createOwnShip, type OwnShip } from '../models/own-ship.ts';
 import { createFort, type Fort } from '../models/land.ts';
@@ -244,6 +244,8 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
   let sites: (Site & { fort: Fort })[] = [];
   const drone = createDrone();
   let missile: Missile | null = null;
+  /** So weit stehen ihre Seitenstapel oben und unten heraus */
+  let jut = { over: 0, under: 0 };
   let flight: Flight | null = null;
   let trail: Emitter | null = null;
   let jetDef: JetDef = JETS[0]!;
@@ -697,6 +699,9 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
 
   /** ohne Sprengkopf prallt sie nur ab */
   const dud = () => !stats.damage && !stats.effect;
+  /** was nach diesem Abschnitt passiert ist */
+  const partingOf = ({ side, racks }: Leg): string =>
+    side ? (side === 'pod' ? 'Tanks off' : 'Boosters off') : racks && !racks.last ? (racks.gone.length ? 'Side stacks off' : 'Side stacks dry') : 'Staging';
   const bounce = (at: Vector3) => {
     fx.sparks(at, 26, 18);
     fx.debris(at, 10, 0.4, 14);
@@ -723,7 +728,10 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
     const vel = w.copy(dir).multiplyScalar(f.speed).setY(dir.y * f.speed - f.fall).clone();
     const back = dir.clone().negate();
     for (const piece of missile.burst()) falling.add(piece, vel, back, bang ? 26 : 9);
-    for (const m of spares) if (m.group.visible) fx.explosion(m.group.getWorldPosition(new Vector3()), size * 0.7, { brief: true });
+    for (const m of spares) {
+      if (m.group.visible) fx.explosion(m.group.getWorldPosition(new Vector3()), size * 0.7, { brief: true });
+      m.group.visible = false;
+    }
     fx.explosion(at, size, { brief: true });
     fx.debris(at, bang ? 30 : 12, 0.6, bang ? 34 : 14);
     fx.sparks(at, bang ? 36 : 16, bang ? 30 : 12);
@@ -947,7 +955,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
     if (!flight) return;
     readPose(flight, ahead);
     turned.copy(quat).multiply(roll.setFromAxisAngle(v.set(0, 0, 1), flight.roll));
-    carrier.hold({ pos, yaw: flight.yaw, pitch: flight.pitch, roll: flight.roll }, turned, flight.speed);
+    carrier.hold({ pos, yaw: flight.yaw, pitch: flight.pitch, roll: flight.roll }, turned, flight.speed, jut.over);
   };
   /** tief über das Wasser auf das Ziel zu; A und D lassen das Flugzeug schlängeln */
   const runOn = (f: Flight) => {
@@ -1062,7 +1070,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
       if (f.phase === 'empty' && fuelled && !lit) mark(tape, 'Burnout');
       if (f.loose && !f.loose.since) mark(tape, 'Out of control');
       if (readout.lock && !tape.notes.some((n) => n.text === 'Lock-on')) mark(tape, 'Lock-on');
-      if ((f.leg ?? 0) !== was && samples.length) mark(tape, legs[was]!.side ? (legs[was]!.side === 'pod' ? 'Tanks off' : 'Boosters off') : 'Staging');
+      if ((f.leg ?? 0) !== was && samples.length) mark(tape, partingOf(legs[was]!));
     }
     if (wing && isFree(f)) {
       path.push({ ...f, pos: { ...f.pos } });
@@ -1145,6 +1153,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
     releaseAt.set(0, RAMP.height, 0);
     const rocket = createMissile(parts);
     missile = rocket;
+    jut = jutOf(parts);
     scene.add(rocket.group);
     booster = createBooster();
     booster.group.position.copy(rocket.nozzle);
@@ -1469,6 +1478,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
       }
       const rocket = createMissile(design);
       missile = rocket;
+      jut = jutOf(design);
       scene.add(rocket.group);
       wing = n - 1;
       spares = Array.from({ length: wing }, () => createMissile(design!));
@@ -1550,6 +1560,8 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
         poseMissile(flight, rest);
         // die Kette zieht die Rakete auf der Schiene nach vorn
         if (post && carry > 0) rocket.group.position.addScaledVector(dir, -slideOf(rocket.nozzle.z) * (1 - smooth(Math.min(1, (LOAD - carry) / (LOAD * 0.45)))));
+        // Seitenstapel unter dem Rumpf: höher auf die Schiene, nach dem Start sinkt sie auf ihre Bahn
+        if (post && jut.under) rocket.group.position.addScaledVector(v.set(0, 1, 0).applyQuaternion(rocket.group.quaternion), jut.under * (carry > 0 ? 1 : 1 - smooth(Math.min(1, flight.time / 0.9))));
         rocket.settle(dt);
         // ausser Kontrolle stottert der Antrieb und geht aus
         const sputter = flight.loose ? Math.max(0, 1 - flight.loose.since / 0.9) * (0.6 + 0.4 * Math.sin(time * 47)) : 1;

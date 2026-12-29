@@ -1530,13 +1530,13 @@ export function callStrike(s: Watch, c: Contact): boolean {
   return true;
 }
 /** Nach dem Flug von Hand: was vom Schiff übrig ist und wohin es inzwischen gefahren ist. Im CIC stand die Zeit still. */
-export function settle(s: Watch, c: Contact, hp: number, at: Spot, hurt?: Damage): void {
+export function settle(s: Watch, c: Contact, hp: number, at: Spot, hurt?: Damage, why?: string): void {
   c.x = at.x;
   c.z = at.z;
   if (c.mark) Object.assign(c.mark, { x: at.x, z: at.z, at: s.time });
   const fresh = hurt && hurt.hits.length > (c.hurt?.hits.length ?? 0) ? hurt.hits.at(-1)! : null;
   if (hurt?.hits.length) c.hurt = hurt;
-  if (hp >= c.hp) return say(s, c.id, 'cic', 'miss', 'Bird missed.');
+  if (hp >= c.hp) return why ? say(s, c.id, 'cic', 'lost', `Missile lost! ${why}`, 'bad') : say(s, c.id, 'cic', 'miss', 'Bird missed.');
   strike(s, c, c.hp - Math.max(0, hp), fresh ? ZONE_NAMES[fresh.zone] : '');
   if (c.fate || !hurt) return;
   if (hurt.way < 0.6 && fresh?.zone === 'engine') say(s, c.id, 'cic', 'info', `${title(c)} is losing way.`, 'good');

@@ -12,12 +12,29 @@ import {
   Vector3, Vector4, ZeroFactor, type Object3D
 } from 'three';
 import type { CreateMissile, CreateModule, CreatePart, Module } from '../contracts.ts';
-import { layout, legsOf, stagesOf } from '../core/design.ts';
+import { layout, legsOf, sameSpot, stagesOf, type Design, type Fin, type Spot } from '../core/design.ts';
+import { rackLength, racksOf, stackOf } from '../core/racks.ts';
 import { createDecal, type Ink } from './decals.ts';
 import { angleOf, COLORS, finPart, isFin, partById, ringOf, sectionOf, sectionPart, spanOf, trimKey, type FinId, type PartId, type SectionId, type Trim } from '../core/parts.ts';
 
 /** Radius des Körpers = Anschluss aller Teile */
 export const RADIUS = 0.225;
+/** Achse eines Seitenstapels, in Metern neben der Rumpfachse */
+export const RACK_AXIS = 2 * RADIUS + 0.07;
+/** So weit stehen Seitenstapel oben und unten über den Rumpf hinaus: Flugzeug und Startschiene halten so viel Abstand */
+export function jutOf(design: Design): { over: number; under: number } {
+  const out = { over: 0, under: 0 };
+  for (const f of design.flatMap((s) => s.fins)) {
+    if (!stackOf(f).length) continue;
+    const n = ringOf(f);
+    for (let i = 0; i < n; i++) {
+      const up = Math.sin(angleOf(f) + (i / n) * 2 * Math.PI) * RACK_AXIS;
+      out.over = Math.max(out.over, up);
+      out.under = Math.max(out.under, -up);
+    }
+  }
+  return out;
+}
 const R = RADIUS;
 const GIRTH = 2 * Math.PI * R;
 /** Länge einer Kachel der Blechtextur in Metern (Umfang × HULL_V) */
@@ -1025,6 +1042,15 @@ const NOSE: Record<string, (b: Builder) => void> = {
     b.around(8, Math.PI / 8, () => b.bolt(0, 0.1625, 0.1, 0.008));
     b.around(4, 0, () => b.box(0, R + 0.002, 0.49, 0.05, 0.016, 0.06, DARK_IRON));
   },
+  // leere Spitze: gedrücktes Blech, eine Naht, eine Reihe Nieten
+  'nose-14': (b) => {
+    const L = lengthOf('nose-14');
+    const skin = paint(0x6b706b, 0.55, 0.6);
+    const long = L - 0.06;
+    const cone = (t: number): readonly [number, number] => [R * Math.sin((t * Math.PI) / 2) ** 0.86, 0.012 + t * (long - 0.012)];
+    b.turn([STEEL, [0, 0], [0.012, 0.004], ...curve(4, (t) => cone(0.015 + t * 0.085)), skin, ...curve(16, (t) => cone(0.1 + t * 0.9)), IRON, [R + 0.004, long], [R + 0.004, long + 0.022], skin, [R, long + 0.022], ...jointOut(L)], 72);
+    b.around(16, 0, () => b.bolt(0, R + 0.003, long + 0.011, 0.0065));
+  },
   'nose-2': (b) => {
     const L = lengthOf('nose-2');
     const radome = tone(0x85877f, 0, 0.44, 0.7);
@@ -1343,6 +1369,13 @@ const BODY: Record<string, (b: Builder, L: number, at: Along) => void> = {
       b.decal('center', a + 0.72, at(0.62), 0.11, skin);
       b.decal('port', a - 0.72, at(0.62), 0.12, skin);
     }
+  },
+  // Minitank: ein Fass zwischen zwei Spannringen
+  'body-6': (b, L) => {
+    const skin = paint(0x6a655a, 0.52, 0.9);
+    b.turn([skin, ...JOINT_IN, [R, 0.06], IRON, [R + 0.006, 0.06], [R + 0.006, 0.085], skin, [R, 0.085], ...curve(8, (t) => [R + 0.012 * Math.sin(t * Math.PI), 0.1 + t * (L - 0.2)] as const),
+      IRON, [R + 0.006, L - 0.085], [R + 0.006, L - 0.06], skin, [R, L - 0.06], ...jointOut(L)]);
+    for (const a of [0, Math.PI]) b.around(1, a, () => { b.box(0, R + 0.014, L / 2, 0.06, 0.016, 0.06, DARK_IRON, 0.004); b.bolt(0, R + 0.022, L / 2, 0.014); });
   },
   'body-2': (b, L, at) => {
     const skin = paint(0x58636a, 0.5, 1);
@@ -1846,8 +1879,40 @@ const FINS: Record<Exclude<FinId, 'strap-1' | 'strap-2' | 'vane-1' | 'wing-6'>, 
       });
       saddle(b, y - r, [-0.15, 0.1]);
     }
-  }
+  },
+  // Pylon: fest verschraubter Holm mit zwei Spanten
+  'arm-1': { pod: [RACK_AXIS, 0], fixed: (b, _y, ring) => ring(() => foot(b, IRON)), blade: (b) => pylon(b, paint(0x4d5453, 0.6, 0.5)) },
+  // Seitentrenner: gleicher Holm mit Warnband und Trennladungen, die Platte am Rumpf bleibt zurück
+  'arm-2': {
+    pod: [RACK_AXIS, 0],
+    fixed: (b, _y, ring) => ring(() => { foot(b, DARK_IRON); for (const z of [-0.13, 0.13]) b.box(0, R + 0.012, z, 0.15, 0.018, 0.035, OCHRE, 0.004); }),
+    blade: (b) => {
+      pylon(b, paint(0x33383b, 0.55, 0.4));
+      b.box(0, R + 0.036, 0, 0.082, 0.024, 0.342, OCHRE, 0.004);
+      for (const x of [-0.05, 0.05]) for (const z of [-0.1, 0.1]) b.box(x, R + 0.036, z, 0.034, 0.04, 0.07, IRON, 0.006);
+    }
+  },
+  'line-1': { fixed: (b, _y, ring) => ring(() => hose(b)) }
 };
+/** Platte am Rumpf unter einem Seitenträger */
+function foot(b: Builder, t: Tone): void {
+  b.box(0, R + 0.002, 0, 0.17, 0.016, 0.36, t, 0.005);
+  for (const x of [-0.068, 0.068]) for (const z of [-0.155, 0, 0.155]) b.bolt(x, R + 0.008, z, 0.0085);
+}
+function pylon(b: Builder, skin: Tone): void {
+  const top = RACK_AXIS - R;
+  b.box(0, (R + top) / 2, 0, 0.072, top - R + 0.03, 0.34, skin, 0.008);
+  b.box(0, top + 0.002, 0, 0.17, 0.016, 0.36, IRON, 0.005);
+  for (const z of [-0.14, 0.14]) for (const s of [-1, 1]) rod(b, STEEL, [s * 0.15, 0.17, z], [s * 0.15, RACK_AXIS - 0.17, z], 0.026);
+}
+/** Treibstoffleitungen links und rechts vom Träger, im Bogen vom Seitenstapel zum Rumpf */
+function hose(b: Builder): void {
+  for (const s of [-1, 1]) {
+    const at = (t: number): V => [s * (0.198 + 0.115 * Math.sin(t * Math.PI)), RACK_AXIS - 0.1 - t * (RACK_AXIS - 0.2), -0.07 + t * 0.14];
+    for (let i = 0; i < 10; i++) rod(b, OCHRE, at(i / 10), at((i + 1.12) / 10), 0.036);
+    for (const [y, z] of [[RACK_AXIS - 0.1, -0.07], [0.1, 0.07]] as const) b.box(s * 0.206, y, z, 0.05, 0.085, 0.085, DARK_IRON, 0.008);
+  }
+}
 /** Halter zwischen Rumpf und Zusatz */
 function saddle(b: Builder, top: number, at: readonly number[]): void {
   for (const z of at) {
@@ -2352,13 +2417,19 @@ class Folding {
   }
 }
 
+const step = new Matrix4();
+/** Lage der i-ten Kopie bei Winkel a, t Sekunden nach dem Abwurf: Nase zuerst nach aussen, dann taumeln. y = Abstand ihrer Achse */
+function flung(m: Matrix4, a: number, i: number, y: number, t: number): Matrix4 {
+  const out = 2.6 * t + 3.2 * t * t;
+  return m.makeRotationZ(a - Math.PI / 2).multiply(step.makeTranslation(0, y + out, t * t * 2.5))
+    .multiply(step.makeRotationX(t * (1.5 + i * 0.13) + t * t * 0.7)).multiply(step.makeRotationZ(t * (0.8 + i * 0.3))).multiply(step.makeTranslation(0, -y, 0));
+}
 /** Zusatzraketen und Abwurftanks: hängen am Rumpf und fliegen beim Abwerfen einzeln weg */
 class Pods {
   readonly mesh: InstancedMesh;
   private angles: readonly number[];
   private y: number;
   private m = new Matrix4();
-  private t = new Matrix4();
 
   constructor(geometry: BufferGeometry, material: MeshStandardMaterial, y: number, angles: readonly number[]) {
     this.angles = angles;
@@ -2372,13 +2443,7 @@ class Pods {
   }
   /** t = Sekunden seit dem Abwurf: Nase zuerst nach aussen, dann taumeln */
   fling(t: number): void {
-    const { y } = this;
-    this.angles.forEach((a, i) => {
-      const out = 2.6 * t + 3.2 * t * t;
-      this.m.makeRotationZ(a - Math.PI / 2).multiply(this.t.makeTranslation(0, y + out, t * t * 2.5))
-        .multiply(this.t.makeRotationX(t * (1.5 + i * 0.13) + t * t * 0.7)).multiply(this.t.makeRotationZ(t * (0.8 + i * 0.3))).multiply(this.t.makeTranslation(0, -y, 0));
-      this.mesh.setMatrixAt(i, this.m);
-    });
+    this.angles.forEach((a, i) => this.mesh.setMatrixAt(i, flung(this.m, a, i, this.y, t)));
     this.mesh.instanceMatrix.needsUpdate = true;
     this.mesh.frustumCulled = t === 0;
   }
@@ -2475,7 +2540,7 @@ export const createModule: CreateModule = (id, trim = {}, behind): Module => {
   let folding: Folding | null = null;
   let flap = false;
   let swivel: Group | null = null;
-  let pods: Pods | null = null;
+  const pods: Pods[] = [];
   let decal: ReturnType<typeof createDecal> | null = null;
   const flames: ReturnType<typeof addFlame>[] = [];
   if (isFin(id)) {
@@ -2490,9 +2555,12 @@ export const createModule: CreateModule = (id, trim = {}, behind): Module => {
         folding = new Folding(geometry, kit.skin.material, plan.hinge, angles);
         if ((flap = !!plan.flap)) folding.open(0);
       }
-      else if (plan.pod) pods = new Pods(geometry, kit.skin.material, plan.pod[0], angles);
+      else if (plan.pod) {
+        pods.push(new Pods(geometry, kit.skin.material, plan.pod[0], angles));
+        if (trim.feed) pods.push(new Pods(kit.geometry('line-1/hose', hose), kit.skin.material, plan.pod[0], angles));
+      }
       else blades = new Blades(geometry, kit.skin.material, angles);
-      group.add((folding ?? pods ?? blades)!.mesh);
+      group.add(...(pods.length ? pods : [(folding ?? blades)!]).map((x) => x.mesh));
       if (id in FLAMES) for (const a of angles) {
         const arm = new Group();
         arm.rotation.z = a - Math.PI / 2;
@@ -2527,20 +2595,70 @@ export const createModule: CreateModule = (id, trim = {}, behind): Module => {
     },
     unfold: (amount) => { if (!flap) folding?.open(amount); },
     brake: (amount) => { if (flap) folding?.open(amount * 0.76); },
-    fling: (t) => pods?.fling(t),
+    fling: (t) => pods.forEach((p) => p.fling(t)),
     dispose() {
       if (!alive) return;
       alive = false;
       group.removeFromParent();
       flames.forEach((f) => f.dispose());
       decal?.dispose();
-      pods?.mesh.dispose();
+      pods.forEach((p) => p.mesh.dispose());
       blades?.mesh.dispose();
       folding?.mesh.dispose();
       kit.dispose();
     }
   };
 };
+
+/** Seitenträger mit seinem Stapel, rundherum gleich oft; motors = Antriebe im Stapel, die Treibstoff bekommen */
+function createRack(arm: Fin, motors: readonly number[]): Module {
+  const base = createModule(arm.id, arm);
+  const stack = stackOf(arm);
+  const long = rackLength(stack);
+  const ends = [stack[0]!, stack.at(-1)!].filter((s, i) => sectionPart(s.id).kind !== (i ? 'engine' : 'nose'));
+  const plates: ReturnType<typeof createCaps>[] = [];
+  const copies = anglesOf(arm.id, arm).map((angle, i) => {
+    const group = new Group();
+    group.matrixAutoUpdate = false;
+    base.group.add(group);
+    let z = -long / 2;
+    const modules = stack.map((s) => {
+      const m = createModule(s.id, s);
+      m.group.position.set(0, RACK_AXIS, z);
+      z += sectionOf(s).length;
+      group.add(m.group);
+      if (ends.includes(s)) {
+        const plate = createCaps(s.id, s);
+        plates.push(plate);
+        m.group.add(plate.mesh);
+      }
+      return m;
+    });
+    return { group, modules, angle, i };
+  });
+  const fling = (t: number) => {
+    base.fling(t);
+    for (const { group, angle, i } of copies) {
+      flung(group.matrix, angle, i, RACK_AXIS, t);
+      group.matrixWorldNeedsUpdate = true;
+    }
+  };
+  fling(0);
+  return {
+    ...base, fling,
+    setThrust: (amount, time) => copies.forEach((c) => motors.forEach((k) => c.modules[k]!.setThrust(amount, time + c.i * 0.37))),
+    // Schwenkdüsen drehen im eigenen, gedrehten Raum
+    steer: (x, y) => copies.forEach(({ modules, angle }) => {
+      const [c, s] = [Math.cos(angle - Math.PI / 2), Math.sin(angle - Math.PI / 2)];
+      modules.forEach((m) => m.steer(x * c + y * s, y * c - x * s));
+    }),
+    dispose() {
+      plates.forEach((p) => p.dispose());
+      copies.forEach((c) => c.modules.forEach((m) => m.dispose()));
+      base.dispose();
+    }
+  };
+}
 
 export const createMissile: CreateMissile = (design) => {
   const group = new Group();
@@ -2550,7 +2668,7 @@ export const createMissile: CreateMissile = (design) => {
   group.add(stack);
   const { length, starts, fins, hull } = layout(design);
   const front = -length / 2;
-  interface Piece { group: Object3D; module?: Module; /** Ruder vor dem Schwerpunkt schlagen umgekehrt aus */ way: number; z: number; section: number; kind: string }
+  interface Piece { group: Object3D; module?: Module; /** Ruder vor dem Schwerpunkt schlagen umgekehrt aus */ way: number; z: number; section: number; kind: string; /** Seitenstapel: sein Platz */ rack?: Spot }
   let pieces: Piece[] = [];
   const place = (item: { readonly id: PartId } & Trim, z: number, section: number, behind?: SectionId) => {
     const module = createModule(item.id, item, behind);
@@ -2559,7 +2677,24 @@ export const createMissile: CreateMissile = (design) => {
     pieces.push({ group: module.group, module, way: 1, z, section, kind: partById(item.id)!.kind });
   };
   design.forEach((s, i) => place(s, starts[i]!, i, design[i - 1]?.id));
-  for (const f of fins) place(f.item, f.z, f.spot.section);
+  const racks = racksOf(design, starts);
+  for (const f of fins) {
+    const own = racks.find((r) => sameSpot(r.spot, f.spot));
+    if (!own) {
+      place(f.item, f.z, f.spot.section);
+      continue;
+    }
+    const module = createRack(own.fin, own.motors);
+    module.group.position.z = front + f.z;
+    stack.add(module.group);
+    pieces.push({ group: module.group, module, way: 1, z: f.z, section: f.spot.section, kind: 'arm', rack: f.spot });
+  }
+  // offene Enden bekommen eine Platte
+  const plates = [0, design.length - 1].filter((i, k) => design[i] && !sectionPart(design[i]!.id).space && sectionPart(design[i]!.id).kind !== (k ? 'engine' : 'nose')).map((i) => {
+    const plate = createCaps(design[i]!.id, design[i]!);
+    pieces[i]!.group.add(plate.mesh);
+    return plate;
+  });
   // Ösen für den Träger, um die Mitte
   const kit = new Kit();
   const near = (z: number) => Math.min(hull[1] - 0.1, Math.max(hull[0] + 0.1, z));
@@ -2585,9 +2720,11 @@ export const createMissile: CreateMissile = (design) => {
   aim();
   const nozzle = new Vector3(0, 0, length / 2);
   const noseCamera = new Vector3(0, 0, front - 0.12);
-  /** brennt gerade: nur die hinterste Stufe, Zusatzraketen nur in ihrem Abschnitt */
+  /** brennt gerade: nur die hinterste Stufe, Zusatzraketen und Seitenstapel nur in ihrem Abschnitt */
   const burns = (p: Piece) => {
-    const { stage, side } = legs[leg]!;
+    const { stage, side, racks: sides, lit } = legs[leg]!;
+    if (p.rack) return !!sides?.lit.some((s) => sameSpot(s, p.rack));
+    if (sides && p.kind === 'engine') return lit.includes(p.section);
     return p.section >= stagesOf(design)[stage]!.from && (p.kind === 'engine' || (p.kind === 'boost' && side === 'boost'));
   };
   let alive = true;
@@ -2601,10 +2738,18 @@ export const createMissile: CreateMissile = (design) => {
     unfold: (amount) => pieces.forEach((p) => p.module?.unfold(amount)),
     brake: (amount) => pieces.forEach((p) => p.module?.brake(amount)),
     shed() {
-      const { stage, side } = legs[leg]!;
+      const { stage, side: kind, racks: sides } = legs[leg]!;
       if (leg + 1 >= legs.length) return null;
       const { from, to } = stagesOf(design)[stage]!;
-      const gone = pieces.filter((p) => p.section >= from && (!side || p.kind === side));
+      // Seitenstapel fallen einzeln ab; fest verschraubte bleiben dran, dann ändert sich nur, was brennt
+      const beside = !!sides && !sides.last;
+      const side = !!kind || beside;
+      const gone = pieces.filter((p) => (beside ? sides.gone.some((s) => sameSpot(s, p.rack)) : p.section >= from && (!kind || p.kind === kind)));
+      if (beside && !gone.length) {
+        leg++;
+        aim();
+        return null;
+      }
       pieces = pieces.filter((p) => !gone.includes(p));
       const z0 = side ? Math.min(...gone.map((p) => p.z)) : starts[from]!;
       const z1 = side ? z0 : starts[to]! + sectionOf(design[to]!).length;
@@ -2621,7 +2766,7 @@ export const createMissile: CreateMissile = (design) => {
         part.add(p.group);
       }
       return {
-        group: part, length: z1 - z0, side: !!side,
+        group: part, length: z1 - z0, side,
         fling: (t) => gone.forEach((p) => p.module?.fling(t)),
         dispose() {
           part.removeFromParent();
@@ -2632,9 +2777,10 @@ export const createMissile: CreateMissile = (design) => {
     burst() {
       const all = pieces;
       pieces = [];
-      const parts = [...new Set(all.map((p) => p.section))].sort((a, b) => a - b);
-      return parts.map((section) => {
-        const gone = all.filter((p) => p.section === section);
+      // Seitenstapel fliegen für sich
+      const parts = [...new Set(all.map((p) => p.section))].sort((a, b) => a - b).map((section) => all.filter((p) => p.section === section && !p.rack));
+      return [...parts, ...all.filter((p) => p.rack).map((p) => [p])].filter((gone) => gone.length).map((gone) => {
+        const { section } = gone[0]!;
         const { length: long } = sectionOf(design[section]!);
         const part = new Group();
         part.name = 'shed';
@@ -2647,7 +2793,7 @@ export const createMissile: CreateMissile = (design) => {
         }
         return {
           group: part, length: long, side: false,
-          fling: () => {},
+          fling: (t) => { if (gone[0]!.rack) gone[0]!.module!.fling(t); },
           dispose() {
             part.removeFromParent();
             gone.forEach((p) => p.module?.dispose());
@@ -2674,6 +2820,7 @@ export const createMissile: CreateMissile = (design) => {
       alive = false;
       group.removeFromParent();
       pieces.forEach((p) => p.module?.dispose());
+      plates.forEach((p) => p.dispose());
       kit.dispose();
     }
   };

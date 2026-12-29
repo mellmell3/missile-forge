@@ -17,7 +17,8 @@ export interface Carrier {
   /** Flugzeug bauen, falls ein anderes gebraucht wird (dauert einen Moment, darum früh rufen) */
   prepare(def: JetDef, look?: JetLook): void;
   /** über die Rakete setzen, turn = deren ganze Lage */
-  hold(pose: Pose, turn: Quaternion, speed: number): void;
+  /** jut = so weit ragt die Rakete oben über den Rumpf hinaus */
+  hold(pose: Pose, turn: Quaternion, speed: number, jut?: number): void;
   release(): void;
   step(): void;
   /** Bild setzen; rest = angebrochener Zeitschritt */
@@ -64,7 +65,7 @@ export function createCarrier(scene: Scene): Carrier {
       jet.group.rotation.order = 'YXZ';
       scene.add(jet.group);
     },
-    hold(pose, facing, pace) {
+    hold(pose, facing, pace, jut = 0) {
       if (!jet) return;
       state = 'hold';
       since = 0;
@@ -75,7 +76,7 @@ export function createCarrier(scene: Scene): Carrier {
       now.roll = pose.roll;
       // Aufhängung liegt über der Mitte der Rakete
       const { hardpoint } = jet;
-      v.set(hardpoint.x, hardpoint.y - RADIUS, hardpoint.z).applyQuaternion(facing);
+      v.set(hardpoint.x, hardpoint.y - RADIUS - jut, hardpoint.z).applyQuaternion(facing);
       now.pos.copy(pose.pos).sub(v);
       jet.group.visible = true;
       jet.group.position.copy(now.pos);

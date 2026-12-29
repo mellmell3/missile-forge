@@ -4,10 +4,11 @@
  */
 import type { Workshop } from '../contracts.ts';
 import {
-  addAt, attach, chunkAt, heir, insertAt, itemAt, layout, lengthOf, mountAt, remove, shift, slots, stageAt, stagesOf, trimAll, trimAt,
+  addAt, armAt, attach, chunkAt, heir, insertAt, itemAt, layout, lengthOf, mountAt, pipe, remove, sameSpot, shift, sideSlots, slots, stackAt, stageAt, stagesOf, trimAll, trimAt,
   type Design, type Fin, type Loose, type Placed, type Section, type Spot
 } from '../core/design.ts';
 import { angleOf, cleanTrim, finPart, isFin, METALS, partById, ringOf, RINGS, TURN_STEP, type FinId, type Metal, type PartId, type Trim } from '../core/parts.ts';
+import { isArm, rackLength, stackOf } from '../core/racks.ts';
 import { knows, techOf } from '../core/research.ts';
 import { buy, buyMetal, type Save } from '../core/save.ts';
 
@@ -114,6 +115,10 @@ interface Hold {
   /** zuletzt gezeigte Lage, damit nur Änderungen gezeichnet werden */
   key: string;
   full: boolean;
+  /** eben von der Seite gezogen: bleibt noch sitzen, bis der Zeiger wirklich weg ist, denn die Rakete dreht sich dabei */
+  seat?: Placed | null;
+  /** kein Platz, und woran es liegt */
+  why?: string;
   /** klebt am Zeiger, ohne dass die Taste gedrückt ist: seit wann, und welches Teil aus dem Regal */
   stuck?: { since: number; id: PartId; spot: Spot | null };
 }
@@ -147,7 +152,8 @@ export function createBuilder(hooks: Hooks): Builder {
   const step = () => (snap ? undefined : FINE);
   const fresh = (id: PartId): Placed | null => {
     const placed = free ? attach(desk.design, id, spot) : addAt(desk.design, id, site());
-    if (!placed || !isFin(id) || !ring) return placed;
+    // eine Leitung hat keine eigene Symmetrie, sonst würde sie den ganzen Seitenstapel umverteilen
+    if (!placed || !isFin(id) || id === 'line-1' || !ring) return placed;
     const design = trimAt(placed.design, placed.spot, { count: ring });
     return design && { design, spot: placed.spot };
   };
@@ -181,20 +187,49 @@ export function createBuilder(hooks: Hooks): Builder {
     grab(isFin(id) ? { id, ...(ring && cleanTrim(id, { count: ring })) } : [{ id, ...(free ? {} : heir(desk.design, id)), fins: [] }], desk.design, { pointerId: -1, clientX: e.clientX, clientY: e.clientY, pointerType: 'mouse' });
     hold!.stuck = { since: performance.now(), id, spot: was };
   };
-  const refuse = (id: PartId) => hooks.note(isFin(id) ? 'No room on the airframe' : 'Too long: take a part off first');
+  const refuse = (id: PartId, why?: string) => hooks.note(why ?? (id === 'line-1' ? 'Needs a side stack without a line' : isFin(id) ? 'No room on the airframe' : armAt(desk.design, spot) ? 'No room on the side stack' : 'Too long: take a part off first'));
 
   // ───────────── Teil in der Hand ─────────────
 
-  const grab = (item: Item, base: Design, e: { pointerId: number; clientX: number; clientY: number; pointerType: string }, grip = 0) => {
+  /** Naht an einem Seitenträger, wie sie gerade zu sehen ist; sitzt das Teil schon hier, reicht sie von z0 bis z1 */
+  interface Port { arm: Spot; index: number; angles: number[]; z0: number; z1: number }
+  const ports = (h: Hold, fit: Placed | null): Port[] => {
+    const { item, base } = h;
+    const around = (angle: number, n: number) => Array.from({ length: n }, (_, i) => angle + (i / n) * 2 * Math.PI);
+    if (!isChunk(item)) return item.id !== 'line-1' ? [] : layout(base).fins.filter((f) => isArm(f.item) && !f.item.feed).map((f) => ({ arm: f.spot, index: 0, angles: around(angleOf(f.item), ringOf(f.item)), z0: f.z, z1: f.z }));
+    const side = fit?.spot.sub === undefined ? null : fit.spot;
+    // im Rumpf eingesetzt: Alles dahinter ist weitergerückt
+    const from = fit && !side ? fit.spot.section : Infinity;
+    const { fins } = layout(fit?.design ?? base);
+    return sideSlots(base, item).map(({ arm, index, z, angle, n }) => {
+      const port = { arm, index, angles: around(angle, n) };
+      const now = fins.find((f) => f.spot.fin === arm.fin && f.spot.section === arm.section + (arm.section >= from ? item.length : 0) && isArm(f.item));
+      if (!now) return { ...port, z0: z, z1: z };
+      const stack = stackOf(now.item);
+      const at = (k: number) => now.z - rackLength(stack) / 2 + rackLength(stack.slice(0, k));
+      const step = side && side.section === arm.section && side.fin === arm.fin ? index - side.sub! : -1;
+      return step === 0 ? { ...port, z0: at(index), z1: at(index + item.length) } : { ...port, z0: at(index + (step > 0 ? item.length : 0)), z1: at(index + (step > 0 ? item.length : 0)) };
+    });
+  };
+  /** Abstand des Zeigers in Pixeln */
+  const apartFrom = (x: number, y: number, { angles, z0, z1 }: Port): number => Math.min(...angles.map((angle) => {
+    const [a, b] = [workshop.point({ z: z0, angle }), workshop.point({ z: z1, angle })];
+    const [dx, dy] = [b.x - a.x, b.y - a.y];
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(a.x + dx * t - x, a.y + dy * t - y);
+  }));
+
+  const grab = (item: Item, base: Design, e: { pointerId: number; clientX: number; clientY: number; pointerType: string }, grip = 0, seat: Placed | null = null) => {
     press = null;
     preview = null;
     trial = null;
     spot = null;
     hold = {
       item, base, before: desk.design, grip, pointer: e.pointerId, touch: e.pointerType !== 'mouse',
-      x: e.clientX, y: e.clientY, way: 0, fit: null, key: '', full: false
+      x: e.clientX, y: e.clientY, way: 0, fit: seat, key: '', full: false, seat
     };
-    workshop.hold(base, isChunk(item) ? lengthOf(item) : 0);
+    const arms = [...base.flatMap((s) => s.fins), ...(isChunk(item) ? item.flatMap((s) => s.fins) : [item])].filter(isArm);
+    workshop.hold(base, isChunk(item) ? lengthOf(item) : 0, arms.flatMap((f) => Array.from({ length: ringOf(f) }, (_, i) => angleOf(f) + (i / ringOf(f)) * 2 * Math.PI)));
     workshop.pull(hold.x, hold.y);
     seek();
     show();
@@ -205,6 +240,13 @@ export function createBuilder(hooks: Hooks): Builder {
     const h = hold!;
     const y = h.y - (h.touch ? Math.min(LIFT, h.way * 0.7) : 0);
     workshop.pull(h.x, y);
+    if (h.seat && h.way < 55) {
+      const fresh = h.key !== 'seat';
+      h.fit = h.seat;
+      h.key = 'seat';
+      return fresh;
+    }
+    delete h.seat;
     const at = workshop.touch(h.x, y);
     const { scale } = workshop;
     const loose = !isChunk(h.item);
@@ -218,7 +260,29 @@ export function createBuilder(hooks: Hooks): Builder {
     let fit: Placed | null = null;
     let key = '';
     h.full = false;
-    if (near && !isChunk(h.item)) {
+    delete h.why;
+    const list = free && !back ? ports(h, h.fit) : [];
+    const side = list.map((port) => ({ port, d: apartFrom(h.x, y, port) })).reduce<{ port: Port; d: number } | null>((a, b) => (a && a.d <= b.d ? a : b), null);
+    const held = h.fit?.spot.sub !== undefined || (!isChunk(h.item) && h.item.id === 'line-1' && !!h.fit);
+    const reach = Math.max(46, Math.min(96, 0.4 * scale)) + (held ? 36 : 0);
+    /** an die Seite statt in den Rumpf */
+    const beside = (other: number): boolean => {
+      if (!side || side.d > reach || side.d > other) return false;
+      const { arm, index } = side.port;
+      fit = isChunk(h.item) ? stackAt(h.base, arm, h.item, index) : pipe(h.base, arm);
+      if (fit) key = `side ${arm.section}.${arm.fin}.${index}`;
+      else {
+        h.full = true;
+        h.why = isChunk(h.item) && h.item.some((s) => s.fins.length) ? 'Take the fins off first' : 'No room on the side stack';
+      }
+      return true;
+    };
+    if (!isChunk(h.item) && h.item.id === 'line-1') {
+      if (!beside(Infinity) && near) {
+        h.full = true;
+        h.why = 'Needs a side stack without a line';
+      }
+    } else if (near && !isChunk(h.item)) {
       fit = mountAt(h.base, h.item, z, step());
       if (fit) key = JSON.stringify([fit.spot, h.item, ...layout(fit.design).fins.map((f) => f.z.toFixed(2))]);
       else h.full = true;
@@ -227,23 +291,30 @@ export function createBuilder(hooks: Hooks): Builder {
       const places = slots(h.base, h.item, free);
       if (places.length) {
         // frei gebaut gilt, was man sieht: der nächste Knoten. Sitzt das Teil schon, ist dahinter alles um seine Länge weiter
-        const now = free && h.fit ? h.fit.spot.section : -1;
+        const now = free && h.fit && h.fit.spot.sub === undefined ? h.fit.spot.section : -1;
         const shift = now < 0 && (!free || h.base !== h.before) ? half : 0;
         const away = (p: { index: number; z: number }) => (now < 0 || p.index < now ? Math.abs(p.z + shift - z)
           : p.index > now ? Math.abs(p.z + half * 2 - z) : Math.max(p.z - z, z - p.z - half * 2, 0));
         const best = places.reduce((a, b) => (away(b) < away(a) ? b : a));
-        fit = insertAt(h.base, h.item, best.index, free);
-        if (fit) key = String(fit.spot.section);
-      }
+        if (!beside(Math.hypot(at.off, away(best) * scale))) {
+          fit = insertAt(h.base, h.item, best.index, free);
+          if (fit) key = String(fit.spot.section);
+        }
+      } else beside(Infinity);
       if (!fit) h.full = true;
-    }
+    } else beside(Infinity);
+    const open = free ? ports(h, fit) : [];
     if (free && isChunk(h.item)) {
       // Knoten in der gezeigten Rakete: hinter dem eingesetzten Teil rückt alles um dessen Länge weiter
-      const at = fit ? fit.spot.section : -1;
-      const long = fit ? lengthOf(fit.design) - lengthOf(h.base) : 0;
+      const inside = fit && fit.spot.sub === undefined;
+      const at = inside ? fit!.spot.section : -1;
+      const long = inside ? lengthOf(fit!.design) - lengthOf(h.base) : 0;
       const places = slots(h.base, h.item, true);
-      workshop.joints(places.map((p) => p.z + (at >= 0 && p.index > at ? long : 0)), places.findIndex((p) => p.index === at));
-    } else workshop.joints([]);
+      const balls = open.flatMap((p) => p.angles.map((angle) => ({ z: p.z0, angle })));
+      const mine = fit && !inside ? open.findIndex((p) => p.arm.section === fit!.spot.section && p.arm.fin === fit!.spot.fin && p.index === fit!.spot.sub) : -1;
+      workshop.joints([...places.map((p) => ({ z: p.z + (at >= 0 && p.index > at ? long : 0) })), ...balls],
+        mine >= 0 ? places.length + open.slice(0, mine).reduce((n, p) => n + p.angles.length, 0) : places.findIndex((p) => p.index === at));
+    } else workshop.joints(open.flatMap((p) => p.angles.map((angle) => ({ z: p.z0, angle }))));
     const changed = key !== h.key;
     h.fit = fit;
     h.key = key;
@@ -259,7 +330,7 @@ export function createBuilder(hooks: Hooks): Builder {
       commit(h.fit.design, h.fit.spot);
       hooks.heard('mount');
     } else {
-      if (h.full) refuse(isChunk(h.item) ? h.item[0]!.id : h.item.id);
+      if (h.full) refuse(isChunk(h.item) ? h.item[0]!.id : h.item.id, h.why);
       else if (!same(h.base, h.before)) hooks.heard('click');
       commit(h.base, null);
     }
@@ -273,6 +344,12 @@ export function createBuilder(hooks: Hooks): Builder {
     const { starts, fins } = layout(desk.design);
     // Alt nimmt eine Kopie, das Teil bleibt dran
     const copy = e.altKey;
+    if (at.sub !== undefined) {
+      const stack = stackOf(desk.design[at.section]!.fins[at.fin!]!);
+      const chunk = e.shiftKey ? stack.slice(at.sub) : [stack[at.sub]!];
+      const base = copy ? desk.design : chunk.reduce((d) => remove(d, at, true), desk.design);
+      return grab(chunk, base, e, 0, copy ? null : { design: desk.design, spot: at });
+    }
     if (at.fin !== undefined) {
       const fin: Fin = desk.design[at.section]!.fins[at.fin]!;
       const mid = fins.find((f) => f.spot.section === at.section && f.spot.fin === at.fin)!.z;
@@ -294,7 +371,7 @@ export function createBuilder(hooks: Hooks): Builder {
       seek();
       if (e.button > 0) return letGo(false);
       // daneben geklickt: Das Teil bleibt in der Hand
-      if (!hold.fit) return hooks.note(hold.full ? 'Too long: take a part off first' : 'Click a joint. Esc puts it back');
+      if (!hold.fit) return hold.full ? refuse(isChunk(hold.item) ? hold.item[0]!.id : hold.item.id, hold.why) : hooks.note('Click a joint. Esc puts it back');
       const { id } = hold.stuck;
       letGo(true);
       // mit Alt gleich das nächste
@@ -319,8 +396,8 @@ export function createBuilder(hooks: Hooks): Builder {
       if (Math.hypot(dx, dy) < START) return;
       const at = press.spot;
       // Rumpfteile quer herausziehen; längs wischen dreht. Flossen und Gewähltes folgen in jede Richtung.
-      const mine = at && spot && at.section === spot.section && at.fin === spot.fin;
-      if (at && (mine || at.fin !== undefined || e.shiftKey || e.altKey || Math.abs(dy) > Math.abs(dx) * 0.8)) return lift(e, at);
+      const mine = sameSpot(at, spot);
+      if (at && (mine || (at.fin !== undefined && at.sub === undefined) || e.shiftKey || e.altKey || Math.abs(dy) > Math.abs(dx) * 0.8)) return lift(e, at);
       press.mode = 'turn';
     }
     workshop.drag(e.clientX - press.lastX, e.clientY - press.lastY);
@@ -341,7 +418,7 @@ export function createBuilder(hooks: Hooks): Builder {
     if (was.mode === 'turn') return workshop.release();
     if (type === 'pointercancel' || !hooks.open()) return;
     // antippen: wählen, nochmals oder daneben: Auswahl weg
-    const again = was.spot && spot && was.spot.section === spot.section && was.spot.fin === spot.fin;
+    const again = sameSpot(was.spot, spot);
     const had = spot ?? preview ?? stage;
     spot = again ? null : was.spot;
     preview = null;
@@ -393,7 +470,7 @@ export function createBuilder(hooks: Hooks): Builder {
   const retrim = (change: Trim) => {
     if (hold) {
       const item = hold.item as Loose;
-      hold.item = { id: item.id, ...cleanTrim(item.id, { ...item, ...change }) };
+      hold.item = { id: item.id, ...cleanTrim(item.id, { ...item, ...change }), ...(item.stack && { stack: item.stack }) };
       hold.key = '-';
       return;
     }
@@ -477,7 +554,8 @@ export function createBuilder(hooks: Hooks): Builder {
     place(chunk) {
       if (hold) return;
       const at = site();
-      const next = insertAt(desk.design, chunk, free && spot ? spot.section + 1 : at === undefined ? Infinity : stagesOf(desk.design)[at]!.to + 1, free);
+      const arm = armAt(desk.design, spot);
+      const next = arm && !chunk.some((s) => s.fins.length) ? stackAt(desk.design, arm, chunk, (spot!.sub ?? Infinity) + 1) : insertAt(desk.design, chunk, free && spot ? spot.section + 1 : at === undefined ? Infinity : stagesOf(desk.design)[at]!.to + 1, free);
       preview = null;
       if (!next) {
         refuse(chunk[0]!.id);
@@ -496,6 +574,7 @@ export function createBuilder(hooks: Hooks): Builder {
         const s = stagesOf(design)[of];
         return s && s.to >= s.from ? design.slice(s.from, s.to + 1) : null;
       }
+      if (spot?.sub !== undefined) return [itemAt(design, spot) as Section];
       return spot && design[spot.section] ? chunkAt(design, spot.section, free) : null;
     },
     canNudge: (way) => !!spot && !!shift(desk.design, spot, way, free),
@@ -516,7 +595,8 @@ export function createBuilder(hooks: Hooks): Builder {
       const item = spot && itemAt(desk.design, spot);
       if (!item || !spot) return;
       let next: Placed | null;
-      if ('at' in item) {
+      if (spot.sub !== undefined) next = stackAt(desk.design, spot, [item as Section], spot.sub + 1);
+      else if ('at' in item) {
         const { at, ...loose } = item;
         next = mountAt(desk.design, loose, layout(desk.design).starts[spot.section]! + at);
       } else next = insertAt(desk.design, chunkAt(desk.design, spot.section, free), spot.section + 1, free);
@@ -540,7 +620,7 @@ export function createBuilder(hooks: Hooks): Builder {
       }
       const next = fitted(change, all);
       if (!next) {
-        if (spot) hooks.note('Too long: take a part off first');
+        if (spot) hooks.note(armAt(desk.design, spot) ? 'No room next to the other parts' : 'Too long: take a part off first');
         return;
       }
       commit(next, spot);

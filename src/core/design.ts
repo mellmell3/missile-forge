@@ -4,19 +4,28 @@
  * Alle Funktionen geben einen neuen Bauplan zurück; null = passt nicht.
  */
 import {
-  cleanTrim, DROPS, finOf, finPart, isFin, METALS, partById, sectionOf, sectionPart,
+  angleOf, cleanTrim, DROPS, finOf, finPart, isFin, METALS, partById, ringOf, sectionOf, sectionPart,
   type FinId, type Metal, type PartId, type SectionId, type Stats, type Trim
 } from './parts.ts';
-import { FALLS, faultOf, plumbing, tiltOf, WEAK, type Fault } from './faults.ts';
+import { FALLS, faultOf, plumbing, TITLES, tiltOf, WEAK, type Fault } from './faults.ts';
+import { clashes, isArm, phasesOf, RACK_LENGTH, RACK_PARTS, rackLength, racksOf, stackOf, team, type Rack } from './racks.ts';
 
 /** at = Mitte der Flosse in Metern ab Vorderkante des Teils, an dem sie sitzt */
-export interface Fin extends Trim { readonly id: FinId; readonly at: number }
+export interface Fin extends Trim {
+  readonly id: FinId;
+  readonly at: number;
+  /** Seitenträger: was daran hängt, von vorn nach hinten; diese Teile tragen selbst keine Flossen */
+  readonly stack?: readonly Section[];
+  /** nur im Flug: Tanks sind leer */
+  readonly spent?: true;
+}
 export interface Section extends Trim { readonly id: SectionId; readonly fins: readonly Fin[] }
 /** Flossenkranz ohne festen Platz, mit seinen Anpassungen */
-export type Loose = { readonly id: FinId } & Trim;
+export type Loose = { readonly id: FinId; readonly stack?: readonly Section[] } & Trim;
 export type Design = readonly Section[];
-/** Ein Teil im Bauplan: das Teil selbst oder eine Flosse daran */
-export interface Spot { readonly section: number; readonly fin?: number }
+/** Ein Teil im Bauplan: das Teil selbst, eine Flosse daran oder ein Teil im Stapel dieses Seitenträgers */
+export interface Spot { readonly section: number; readonly fin?: number; readonly sub?: number }
+export const sameSpot = (a: Spot | null | undefined, b: Spot | null | undefined): boolean => !!a && !!b && a.section === b.section && a.fin === b.fin && a.sub === b.sub;
 
 /** Länger passt die Rakete unter kein Flugzeug */
 export const MAX_LENGTH = 6.6;
@@ -68,6 +77,12 @@ export function layout(design: Design): Layout {
   return { length: z, starts, hull: [zones[0]![0], zones.at(-1)![1]], zones, fins: fins.sort((a, b) => a.z - b.z) };
 }
 export const lengthOf = (design: Design): number => design.reduce((n, s) => n + sectionOf(s).length, 0);
+/** Länge samt Seitenstapeln, die vorn oder hinten überstehen */
+export function overall(design: Design): number {
+  const { length, starts } = layout(design);
+  const racks = racksOf(design, starts);
+  return Math.max(length, ...racks.map((r) => r.front + r.length)) - Math.min(0, ...racks.map((r) => r.front));
+}
 
 /** Stufen von vorn nach hinten, from und to einschliesslich. Der Trennring gehört zur Stufe hinter ihm. */
 export interface Stage { readonly from: number; readonly to: number }
@@ -149,7 +164,7 @@ function hung(design: Design, item: Loose, z: number, own?: number): Placed {
     const kind = kindOf(s);
     if (kind !== 'nose' && kind !== 'engine' && kind !== 'split' && z >= starts[i]! - 1e-6) host = i;
   });
-  const fin: Fin = { id: item.id, ...cleanTrim(item.id, item), at: cents(z - starts[host]!) };
+  const fin: Fin = { id: item.id, ...cleanTrim(item.id, item), at: cents(z - starts[host]!), ...(item.stack?.length && { stack: item.stack }) };
   const fins = [...design[host]!.fins, fin].sort((a, b) => a.at - b.at);
   return { design: design.map((s, i) => (i === host ? { ...s, fins } : s)), spot: { section: host, fin: fins.indexOf(fin) } };
 }
@@ -157,10 +172,22 @@ function hung(design: Design, item: Loose, z: number, own?: number): Placed {
 /** Flosse an die nächste freie Stelle bei z hängen, in 5-cm-Schritten */
 export function mountAt(design: Design, item: FinId | Loose, z: number, step = SNAP): Placed | null {
   const fin = loose(item);
+  // eine Leitung sitzt nie allein, siehe pipe()
+  if (finPart(fin.id).kind === 'line') return null;
   const start = layout(design).hull[0];
   const at = freeSpot(design, fin.id, start + Math.round((z - start) / step) * step);
-  return at === null ? null : hung(design, fin, at);
+  if (at === null) return null;
+  const out = hung(design, fin, at);
+  if (!isArm(fin) || !tighter(design, out.design)) return out;
+  // quer dazu ist vielleicht noch Platz
+  const aside = hung(design, { ...fin, turn: across(fin) }, at);
+  return tighter(design, aside.design) ? null : aside;
 }
+/** quer zu sich selbst gedreht */
+const across = (fin: Loose): number => (fin.turn ?? 0) + (ringOf(fin) > 2 ? 180 / ringOf(fin) : 90);
+const jams = (design: Design): number => clashes(design, layout(design).starts);
+/** Seitenstapel stossen nach diesem Griff öfter aneinander als vorher */
+const tighter = (before: Design, after: Design): boolean => jams(after) > jams(before);
 export const mount = (design: Design, item: FinId | Loose, z: number): Design | null => mountAt(design, item, z)?.design ?? null;
 
 /** Nach dem Umstecken: Flossen, die sich jetzt in die Quere kommen, rutschen zur nächsten freien Stelle */
@@ -177,6 +204,11 @@ function tidy(design: Design): Design {
   for (const f of later) {
     const at = freeSpot(out, f.id, f.z);
     if (at !== null) out = hang(out, f.item, at);
+  }
+  // Seitenstapel, die sich jetzt berühren, drehen quer, wenn dort Platz ist; sonst stecken sie ineinander, bis man sie selbst löst
+  for (const { spot, item } of jams(out) ? layout(out).fins.filter((f) => isArm(f.item)) : []) {
+    const next = out.map((s, i) => (i === spot.section ? { ...s, fins: s.fins.map((f, k) => (k === spot.fin ? { ...f, ...cleanTrim(f.id, { ...item, turn: across(item) }) } : f)) } : s));
+    if (jams(next) < jams(out)) out = next;
   }
   return out;
 }
@@ -230,6 +262,7 @@ export function chunkAt(design: Design, section: number, free = false): readonly
   return design.slice(from, to + 1);
 }
 export function remove(design: Design, spot: Spot, free = false): Design {
+  if (spot.sub !== undefined) return restack(design, spot, (stack) => stack.filter((_, k) => k !== spot.sub));
   if (spot.fin !== undefined) return design.map((s, i) => (i === spot.section ? { ...s, fins: s.fins.filter((_, k) => k !== spot.fin) } : s));
   const count = chunkAt(design, spot.section, free).length;
   const rest = design.filter((_, i) => i < spot.section || i >= spot.section + count);
@@ -238,8 +271,56 @@ export function remove(design: Design, spot: Spot, free = false): Design {
   return tidy(rest.filter((s, i) => kindOf(s) !== 'split' || (i > 0 && kindOf(rest[i - 1]) !== 'split')));
 }
 
-export const itemAt = (design: Design, spot: Spot): Section | Fin | undefined =>
-  (spot.fin === undefined ? design[spot.section] : design[spot.section]?.fins[spot.fin]);
+/** Stapel eines Seitenträgers ändern */
+function restack(design: Design, spot: Spot, change: (stack: readonly Section[]) => readonly Section[]): Design {
+  return design.map((s, i) => (i !== spot.section ? s : {
+    ...s, fins: s.fins.map((f, k) => {
+      if (k !== spot.fin) return f;
+      const { stack: _, ...arm } = f;
+      const stack = change(stackOf(f));
+      return stack.length ? { ...arm, stack } : arm;
+    })
+  }));
+}
+/** Teile in einen Seitenstapel stecken; eine Spitze geht nur ganz nach vorn und löst die alte ab. null = kein Platz oder nichts für die Seite */
+export function stackAt(design: Design, arm: Spot, chunk: readonly Section[], index = Infinity): Placed | null {
+  const fin = design[arm.section]?.fins[arm.fin ?? -1];
+  // Flossen haben an der Seite keinen Platz und dürfen nicht still verschwinden
+  if (!fin || !isArm(fin) || !chunk.length || chunk.some((s) => kindOf(s) === 'split' || sectionPart(s.id).space || s.fins.length)) return null;
+  const old = stackOf(fin);
+  const tip = kindOf(chunk[0]) === 'nose';
+  const capped = kindOf(old[0]) === 'nose';
+  const at = tip ? 0 : Math.max(capped ? 1 : 0, Math.min(old.length, index));
+  const next = [...old.slice(0, at), ...chunk, ...old.slice(at + (tip && capped ? 1 : 0))];
+  if (next.length > RACK_PARTS || rackLength(next) > RACK_LENGTH + 1e-6) return null;
+  const out = restack(design, arm, () => next);
+  return tighter(design, out) ? null : { design: out, spot: { section: arm.section, fin: arm.fin!, sub: at } };
+}
+/** Nähte an allen Seitenstapeln, in Metern ab der Spitze; ein leerer Träger hat genau eine */
+export interface SideSlot { arm: Spot; index: number; z: number; angle: number; n: number }
+export function sideSlots(design: Design, chunk: readonly Section[]): SideSlot[] {
+  if (!chunk.length || chunk.some((s) => kindOf(s) === 'split' || sectionPart(s.id).space)) return [];
+  const tip = kindOf(chunk[0]) === 'nose';
+  return layout(design).fins.flatMap(({ item, spot, z }) => {
+    if (!isArm(item)) return [];
+    const stack = stackOf(item);
+    const base = { arm: spot, angle: angleOf(item), n: ringOf(item) };
+    let at = z - rackLength(stack) / 2;
+    const out: SideSlot[] = [{ ...base, index: 0, z: at }];
+    stack.forEach((s, i) => out.push({ ...base, index: i + 1, z: at += sectionOf(s).length }));
+    return tip ? out.slice(0, 1) : kindOf(stack[0]) === 'nose' ? out.slice(1) : out;
+  });
+}
+
+export const itemAt = (design: Design, spot: Spot): Section | Fin | undefined => {
+  const fin = spot.fin === undefined ? undefined : design[spot.section]?.fins[spot.fin];
+  return spot.fin === undefined ? design[spot.section] : spot.sub === undefined ? fin : fin?.stack?.[spot.sub];
+};
+/** Seitenträger, zu dem dieses Teil gehört */
+export const armAt = (design: Design, spot: Spot | null): Spot | null => {
+  const fin = spot && spot.fin !== undefined && design[spot.section]?.fins[spot.fin];
+  return fin && isArm(fin) ? { section: spot!.section, fin: spot!.fin! } : null;
+};
 export const idAt = (design: Design, spot: Spot): PartId | undefined => itemAt(design, spot)?.id;
 
 /** Beim Austauschen übernimmt das neue Teil Lack und Material des alten, nicht aber die Grösse */
@@ -256,9 +337,16 @@ export function trimAt(design: Design, spot: Spot, change: Trim): Design | null 
   const item = itemAt(design, spot);
   if (!item) return null;
   const trim = cleanTrim(item.id, { ...item, ...change });
+  if (spot.sub !== undefined) {
+    const next: Section = { id: item.id as SectionId, ...trim, fins: [] };
+    const out = restack(design, spot, (stack) => stack.map((s, k) => (k === spot.sub ? next : s)));
+    const stack = stackOf(out[spot.section]!.fins[spot.fin!]!);
+    return change.size !== undefined && (rackLength(stack) > RACK_LENGTH + 1e-6 || tighter(design, out)) ? null : out;
+  }
   if ('at' in item) {
-    const fin: Fin = { id: item.id, ...trim, at: item.at };
-    return design.map((s, i) => (i === spot.section ? { ...s, fins: s.fins.map((f, k) => (k === spot.fin ? fin : f)) } : s));
+    const fin: Fin = { id: item.id, ...trim, at: item.at, ...(item.stack && { stack: item.stack }) };
+    const out = design.map((s, i) => (i === spot.section ? { ...s, fins: s.fins.map((f, k) => (k === spot.fin ? fin : f)) } : s));
+    return isArm(fin) && (change.count || change.turn !== undefined) && tighter(design, out) ? null : out;
   }
   const next: Section = { id: item.id, ...trim, fins: item.fins };
   const was = sectionOf(item).length;
@@ -271,7 +359,10 @@ export function trimAt(design: Design, spot: Spot, change: Trim): Design | null 
 /** Lack, Muster oder Material für die ganze Rakete */
 export const trimAll = (design: Design, change: Omit<Trim, 'size'>): Design => design.map((s) => ({
   id: s.id, ...cleanTrim(s.id, { ...s, ...change }),
-  fins: s.fins.map((f) => ({ id: f.id, ...cleanTrim(f.id, { ...f, ...change }), at: f.at }))
+  fins: s.fins.map((f) => ({
+    id: f.id, ...cleanTrim(f.id, { ...f, ...change }), at: f.at,
+    ...(f.stack && { stack: f.stack.map((x) => ({ id: x.id, ...cleanTrim(x.id, { ...x, ...change }), fins: [] })) })
+  }))
 }));
 
 /**
@@ -312,16 +403,25 @@ export function addAt(design: Design, id: PartId, stage?: number): Placed | null
 /** Frei anstecken, ohne mitzudenken: hinter das gewählte Teil, sonst ganz ans Ende. Ist ein gleichartiges Teil gewählt, wird es getauscht. */
 export function attach(design: Design, id: PartId, spot: Spot | null): Placed | null {
   const now = spot && itemAt(design, spot);
+  const arm = armAt(design, spot);
+  if (id === 'line-1') return pipe(design, arm);
   if (isFin(id)) {
     if (!design.length) return null;
-    if (now && spot!.fin !== undefined && finPart((now as Fin).id).kind === finPart(id).kind) {
+    if (now && spot!.sub === undefined && spot!.fin !== undefined && finPart((now as Fin).id).kind === finPart(id).kind) {
       const { z } = layout(design).fins.find((f) => f.spot.section === spot!.section && f.spot.fin === spot!.fin)!;
-      return mountAt(remove(design, spot!), { id, ...cleanTrim(id, { ...now, size: undefined, count: undefined, turn: undefined }) }, z);
+      const { stack } = now as Fin;
+      return mountAt(remove(design, spot!), { id, ...cleanTrim(id, { ...now, size: undefined, ...(!isArm({ id }) && { count: undefined, turn: undefined }) }), ...(stack && { stack }) }, z);
     }
     const { starts, zones } = layout(design);
     return mountAt(design, id, spot && design[spot.section] ? starts[spot.section]! + sectionOf(design[spot.section]!).length / 2 : zones.at(-1)![1]);
   }
   const { kind } = sectionPart(id);
+  // am Seitenträger gewählt: dort weiterbauen
+  if (arm) {
+    const { sub } = spot!;
+    if (sub !== undefined && kind === 'engine' && kindOf(now as Section) === kind) return { design: restack(design, arm, (stack) => stack.map((s, k) => (k === sub ? plain(id) : s))), spot: spot! };
+    return stackAt(design, arm, [plain(id)], sub === undefined ? Infinity : sub + 1);
+  }
   if (kind === 'nose') return insertAt(design, [plain(id, heir(design, id))], 0, true);
   if (now && spot!.fin === undefined && kindOf(now as Section) === kind && kind === 'engine') {
     const next = plain(id, { ...now, size: undefined, limit: undefined });
@@ -332,10 +432,24 @@ export function attach(design: Design, id: PartId, spot: Spot | null): Placed | 
 }
 export const add = (design: Design, id: PartId, stage?: number): Design | null => addAt(design, id, stage)?.design ?? null;
 
+/** Treibstoffleitung an einen Seitenträger legen; ohne Angabe an den ersten, der noch keine hat */
+export function pipe(design: Design, arm: Spot | null): Placed | null {
+  const at = arm ?? layout(design).fins.find((f) => isArm(f.item) && !f.item.feed)?.spot ?? null;
+  const item = at && itemAt(design, at);
+  if (!item || (item as Fin).feed) return null;
+  return { design: trimAt(design, at, { feed: 1 })!, spot: at };
+}
+
 /** Schrittweise verschieben: Rumpfteil um einen Platz, Flosse um 10 cm. way = -1 nach vorn, 1 nach hinten */
 export function shift(design: Design, spot: Spot, way: -1 | 1, free = false): { design: Design; spot: Spot } | null {
   const id = idAt(design, spot);
   if (!id) return null;
+  if (spot.sub !== undefined) {
+    const stack = stackOf(design[spot.section]!.fins[spot.fin!]!);
+    const to = spot.sub + way;
+    if (!stack[to] || [stack[spot.sub]!, stack[to]].some((s) => kindOf(s) === 'nose')) return null;
+    return { design: restack(design, spot, (list) => list.map((s, k) => (k === to ? list[spot.sub!]! : k === spot.sub ? list[to]! : s))), spot: { ...spot, sub: to } };
+  }
   if (isFin(id)) {
     const from = layout(design).fins.find((f) => f.spot.section === spot.section && f.spot.fin === spot.fin)!;
     const { at: _, ...item } = from.item;
@@ -368,8 +482,11 @@ export function report(design: Design): Issue[] {
   const within = (stage: number, kind: string) => design.slice(stages[stage]!.from, stages[stage]!.to + 1).some((s) => kindOf(s) === kind);
   if (!design.some((s) => kindOf(s) === 'nose')) stop('No warhead');
   if (!inOrder(design)) stop('Parts in the wrong order');
-  for (let i = stages.length - 1; i >= 0; i--) if (!within(i, 'engine')) stop('No motor', i);
-  for (let i = stages.length - 1; i >= 0; i--) if (!within(i, 'tank')) stop('No fuel tank', i);
+  // auch ein Seitenstapel kann die Stufe schieben
+  const racks = racksOf(design, layout(design).starts);
+  const aside = (stage: number, test: (r: Rack) => boolean) => racks.some((r) => r.spot.section >= stages[stage]!.from && r.spot.section <= stages[stage]!.to && test(r));
+  for (let i = stages.length - 1; i >= 0; i--) if (!within(i, 'engine') && !aside(i, (r) => r.motors.length > 0)) stop('No motor', i);
+  for (let i = stages.length - 1; i >= 0; i--) if (!within(i, 'tank') && !aside(i, (r) => r.fuel > 0)) stop('No fuel tank', i);
   // die vorderste Stufe fliegt am Schluss allein
   const last = design.slice(0, stages[0]!.to + 1);
   if (!layout(last).fins.some((f) => finPart(f.id).turn > 0) && !last.some((s) => sectionPart(s.id).turn)) stop('No control fins', 0);
@@ -381,6 +498,18 @@ export function report(design: Design): Issue[] {
     else if (leg.balance.mood === 'stiff') out.push({ level: 'warn', stage: leg.stage, text: `${name} is sluggish` });
     if (leg.range < 400) out.push({ level: 'warn', stage: leg.stage, text: `${name} burns out quickly` });
   }
+  for (const { spot, item } of layout(design).fins) if (isArm(item)) {
+    const stack = stackOf(item);
+    const { lit } = plumbing(stack);
+    const has = (kind: string) => stack.some((s) => kindOf(s) === kind);
+    if (!stack.length) out.push({ level: 'warn', spot, text: `${finPart(item.id).name} carries nothing` });
+    else if (has('engine') && !lit.length && !item.feed) out.push({ level: 'warn', spot, text: 'Side motor has no fuel' });
+    else if (has('tank') && !lit.length && !item.feed) out.push({ level: 'warn', spot, text: 'Side tanks need a fuel line' });
+    if (ringOf(item) === 1 && stack.length) out.push({ level: 'warn', spot, text: 'Side stack pulls to one side' });
+  }
+  // Pannen an der Seite sieht man dem Stapel nicht an
+  const bad = racks.length ? verdict(design) : null;
+  if (bad) out.push({ level: 'stop', spot: { section: bad.section }, text: TITLES[bad.cause] });
   design.forEach((s, section) => {
     if (section <= stages[0]!.to) return;
     const kind = kindOf(s);
@@ -425,6 +554,18 @@ export function balanceOf(design: Design): Balance {
     const p = finOf(f.item);
     weigh(p.mass + (p.fuel ?? 0), f.z);
     push(p.lift, f.z);
+    const stack = stackOf(f.item);
+    if (!stack.length) continue;
+    const n = ringOf(f.item);
+    const long = rackLength(stack);
+    let z = f.z - long / 2;
+    for (const s of stack) {
+      const q = sectionOf(s);
+      weigh((q.mass + (f.item.spent ? 0 : q.fuel ?? 0)) * n, z + q.length / 2);
+      if (q.kind === 'nose') push(0.8 * n, z);
+      z += q.length;
+    }
+    push(1.6 * long * n, f.z);
   }
   const weight = mass ? moment / mass : length / 2;
   const air = lift ? pull / lift : length / 2;
@@ -446,11 +587,18 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 export interface Trouble { fault?: Fault; tilt?: { x: number; y: number }; sag?: number }
 /** Widerstand einer flachen Stirn */
 const BLUNT = 0.9;
+/** Was mit Seitenstapeln gerade brennt: span wie in Phase, core = Antriebe im Rumpf, lit = brennende Stapel */
+interface Burn { span: number; core: readonly number[]; lit: readonly Rack[] }
+/** Widerstand der Seitenstapel: Sie fliegen teils im Windschatten; eine flache Stirn kostet mehr */
+const BESIDE = 0.7;
+const FLAT = 0.35;
 /** design = was noch dranhängt, ab from brennt es; side = zusätzlich diese Kränze */
-function measure(design: Design, from: number, side?: 'boost' | 'pod'): Stats & Trouble {
+function measure(design: Design, from: number, side?: 'boost' | 'pod', burn?: Burn): Stats & Trouble {
   const { mass, weight, margin } = balanceOf(design);
   const { fins, length, starts } = layout(design);
-  const pipes = plumbing(design, from);
+  const own = plumbing(design, from);
+  // über eine Leitung brennt auch ein Antrieb ohne eigenen Tank
+  const pipes = burn ? { ...own, lit: [...burn.core] } : own;
   let damage = 0;
   let range = 0;
   let power = 0;
@@ -501,6 +649,23 @@ function measure(design: Design, from: number, side?: 'boost' | 'pod'): Stats & 
     glide = Math.max(glide, p.glide ?? 0);
     if (p.brake) open *= 1 - p.brake;
     if (p.turn) steer(p.turn, f.z);
+    const stack = stackOf(f.item);
+    if (stack.length) {
+      const n = ringOf(f.item);
+      for (const s of stack) {
+        const q = sectionOf(s);
+        damage += (q.damage ?? 0) * n;
+        drag += q.drag * n * BESIDE;
+        smart ||= q.kind === 'brain';
+        if (q.jam) quiet *= 1 - q.jam;
+        if (q.seek && q.seek > (eye?.seek ?? 0)) {
+          eye = q;
+          look = s.aim ?? 0;
+        }
+        skin(s.metal, q.length * 0.5);
+      }
+      if (kindOf(stack[0]) !== 'nose') drag += FLAT * n;
+    }
     if (side && p.kind === side && f.spot.section >= from) {
       power += p.power ?? 0;
       if (side === 'boost' || pipes.lit.length) range = side === 'pod' ? range + p.range! : Math.max(range, p.range!);
@@ -508,17 +673,37 @@ function measure(design: Design, from: number, side?: 'boost' | 'pod'): Stats & 
     skin(f.item.metal, 0.3);
   }
   if (!mass) return { speed: 0, range: 0, damage: 0, agility: 0, wobble: 0, soft: 1 };
+  let work = range * thrift;
+  if (burn) {
+    const all = [...(power ? [power] : []), ...burn.lit.flatMap((r) => Array.from({ length: r.n * r.motors.length }, () => r.power / r.motors.length))];
+    const { power: sum, gain } = team(all);
+    power = sum;
+    work = burn.span * gain;
+    for (const r of burn.lit) for (const i of r.motors) {
+      const { turn: swing } = sectionPart(r.stack[i]!.id);
+      if (swing) steer(swing, r.front + r.length);
+    }
+  }
   const slim = REF.drag / Math.max(0.2, drag);
   const light = REF.mass / mass;
   const nervous = clamp(1.2 - 0.08 * margin, 0.78, 1.16);
   const speed = power * slim ** 0.16 * light ** 0.05;
-  const tilt = tiltOf(design, from, side, mass);
+  // ein Stapel allein auf einer Seite zieht die Rakete herum: brennend nach der einen, tot nach der anderen
+  const beside = racksOf(design, starts);
+  const spread = (q: Rack) => Array.from({ length: q.n }, (_, i) => q.angle + (i / q.n) * 2 * Math.PI);
+  const lone = beside.filter((q) => q.n === 1).map((q) => {
+    const hot = burn?.lit.find((r) => r.front === q.front && r.angle === q.angle);
+    return { angle: q.angle, n: hot ? hot.power * 0.75 : -4 - 4 * q.length };
+  });
+  const tilt = tiltOf(design, from, side, mass, lone);
   const agility = turn * light ** 0.52 * (1 + lift / 160) * nervous * (smart ? 1.12 : 1);
   const nimble = Math.round(AGILE * Math.tanh(agility / AGILE));
-  const fault = faultOf(design, { from, side, pipes, power, mass, margin, smart, agility: nimble, tilt, z: (section, at) => starts[section]! + at });
+  const fault = faultOf(design, { from, side, pipes, power, mass, margin, smart, agility: nimble, tilt,
+    ...(burn && { racks: burn.lit.map((q) => ({ stack: q.stack, section: q.spot.section, motors: q.motors, tail: q.front + q.length, angles: spread(q),
+      behind: beside.filter((o) => o.front > q.front + q.length - 0.05).map((o) => ({ id: o.stack[0]!.id, angles: spread(o) })) })) }), z: (section, at) => starts[section]! + at });
   return {
     speed: Math.round(speed),
-    range: Math.round((range * thrift * (1 + glide) * slim ** 0.1 * light ** 0.03) / 10) * 10,
+    range: Math.round((work * (1 + glide) * slim ** 0.1 * light ** 0.03) / 10) * 10,
     damage,
     agility: nimble,
     wobble: clamp((CALM - margin - (smart ? 0.9 : 0)) / 1.8, 0, 1),
@@ -543,7 +728,21 @@ export interface Leg extends Stats, Trouble {
   side?: 'boost' | 'pod';
   /** fällt spätestens so viele Meter vor dem Ziel ab */
   drop?: number;
+  /** Antriebe im Rumpf, die brennen (Nummer des Teils) */
+  lit: readonly number[];
+  /** Seitenstapel, die brennen, und die am Ende dieses Abschnitts abfallen. last = danach ist auch die Stufe leer */
+  racks?: { lit: readonly Spot[]; gone: readonly Spot[]; last: boolean };
   balance: Balance;
+}
+/** Tanks und Antriebe im Rumpf dieser Stufe */
+function corePool(design: Design, from: number): { fuel: number; motors: number[]; thrift: number } {
+  const { lit, fed } = plumbing(design, from);
+  // ohne eigenen Tank kann ihn immer noch eine Leitung füttern
+  const motors = lit.length ? lit : design.flatMap((s, i) => (i >= from && kindOf(s) === 'engine' ? [i] : []));
+  return {
+    fuel: [...fed].reduce((n, i) => n + (sectionOf(design[i]!).range ?? 0), 0), motors,
+    thrift: motors.reduce((n, i) => n * (sectionOf(design[i]!).thrift ?? 1), 1)
+  };
 }
 /** Kränze einer Stufe weglassen, sobald sie leer sind */
 const strip = (design: Design, from: number, gone: readonly string[]): Design =>
@@ -557,10 +756,35 @@ export function legsOf(design: Design): Leg[] {
     const whole = design.slice(0, to + 1);
     const has = (kind: string) => whole.slice(from).some((s) => s.fins.some((f) => finPart(f.id).kind === kind));
     const drop = DROPS[(stage && design[from]!.drop) || 0]!;
-    const leg = (now: Design, side?: 'boost' | 'pod') => out.push({ ...measure(now, from, side), stage, ...(side && { side }), ...(drop && { drop }), balance: balanceOf(now) });
+    const leg = (now: Design, side?: 'boost' | 'pod', burn?: Burn) => {
+      return out[out.push({ ...measure(now, from, side, burn), stage, ...(side && { side }), ...(drop && { drop }), lit: burn ? burn.core : plumbing(now, from).lit, balance: balanceOf(now) }) - 1]!;
+    };
     if (has('boost')) leg(whole, 'boost');
     if (has('pod')) leg(strip(whole, from, ['boost']), 'pod');
-    leg(strip(whole, from, ['boost', 'pod']));
+    const bare = strip(whole, from, ['boost', 'pod']);
+    // brennt an der Seite etwas mit oder hängt Treibstoff daran, zählt jeder Seitentank einzeln
+    const racks = racksOf(whole, layout(whole).starts, from);
+    const pool = corePool(bare, from);
+    const work = phasesOf({ ...pool, engines: pool.motors.length }, racks);
+    if (!racks.some((r) => r.motors.length || (r.line && r.fuel))) {
+      leg(bare);
+      continue;
+    }
+    let now = bare;
+    const arms = racks.map((r) => r.fin);
+    work.forEach((phase, k) => {
+      const l = leg(now, undefined, { span: phase.span, core: phase.core ? pool.motors : [], lit: phase.lit.map((i) => racks[i]!) });
+      const gone = phase.empty.filter((i) => racks[i]!.drops);
+      l.racks = { lit: phase.lit.map((i) => racks[i]!.spot), gone: gone.map((i) => racks[i]!.spot), last: k === work.length - 1 };
+      const off = gone.map((i) => arms[i]!);
+      for (const i of phase.empty) if (!racks[i]!.drops) {
+        const [was, dry]: [Fin, Fin] = [arms[i]!, { ...arms[i]!, spent: true }];
+        arms[i] = dry;
+        now = now.map((s) => (s.fins.includes(was) ? { ...s, fins: s.fins.map((f) => (f === was ? dry : f)) } : s));
+      }
+      now = now.map((s) => (s.fins.some((f) => off.includes(f)) ? { ...s, fins: s.fins.filter((f) => !off.includes(f)) } : s));
+    });
+    if (!work.length) leg(bare);
   }
   return out;
 }
@@ -576,7 +800,7 @@ export function verdict(design: Design): Fault | null {
 /** Werte der ganzen Rakete: Reichweite aller Stufen, Schaden und Wendigkeit am Ziel */
 export function statsOf(design: Design): Stats {
   const legs = legsOf(design);
-  const { stage: _, balance: __, side: ___, drop: ____, fault: _____, tilt: ______, sag: _______, ...last } = legs.at(-1)!;
+  const { stage: _, balance: __, side: ___, drop: ____, fault: _____, tilt: ______, sag: _______, lit: ________, racks: _________, ...last } = legs.at(-1)!;
   if (legs.length === 1) return last;
   const range = legs.reduce((n, l) => n + l.range, 0);
   const time = legs.reduce((n, l) => n + (l.speed ? l.range / l.speed : 0), 0);
@@ -605,7 +829,8 @@ export const fromCode = (code: string): Design =>
 export const STARTER: Design = fromCode('1111');
 
 /** Alle Teile im Bauplan, jedes einmal */
-export const partsIn = (design: Design): PartId[] => [...new Set(design.flatMap((s) => [s.id, ...s.fins.map((f) => f.id)]))];
+export const piecesIn = (design: Design): (Section | Fin)[] => design.flatMap((s) => [s, ...s.fins.flatMap((f): (Section | Fin)[] => [f, ...stackOf(f)])]);
+export const partsIn = (design: Design): PartId[] => [...new Set(piecesIn(design).flatMap((x): PartId[] => (x.feed ? [x.id, 'line-1'] : [x.id])))];
 
 /** Gespeicherten Bauplan lesen; owned und metals = was montiert sein darf, part = Baugruppe. null = unbrauchbar */
 export function parseDesign(raw: unknown, owned: readonly PartId[], metals: readonly Metal[] = [], space = false, part = false): Design | null {
@@ -613,6 +838,18 @@ export function parseDesign(raw: unknown, owned: readonly PartId[], metals: read
   const out: Section[] = [];
   const fins: { item: Loose; host: number; at: number }[] = [];
   let z = 0;
+  /** Teile an einem Seitenträger; was nicht passt, fällt samt allem dahinter weg */
+  const beside = (list: unknown): Section[] => {
+    const stack: Section[] = [];
+    for (const x of Array.isArray(list) ? list.slice(0, RACK_PARTS) : []) {
+      const { id } = (x ?? {}) as { id?: unknown };
+      const p = typeof id === 'string' ? partById(id) : undefined;
+      if (!p || !('length' in p) || !owned.includes(p.id) || p.space || p.kind === 'split' || (p.kind === 'nose' && stack.length)) break;
+      stack.push(plain(p.id, cleanTrim(p.id, x as Trim, metals)));
+      if (rackLength(stack) > RACK_LENGTH + 1e-6) stack.pop();
+    }
+    return stack;
+  };
   for (const [i, item] of raw.entries()) {
     const { id, fins: list } = (item ?? {}) as { id?: unknown; fins?: unknown };
     const own = typeof id === 'string' ? partById(id) : undefined;
@@ -623,7 +860,10 @@ export function parseDesign(raw: unknown, owned: readonly PartId[], metals: read
       const { id: fid, at } = (f ?? {}) as { id?: unknown; at?: unknown };
       const fin = typeof fid === 'string' ? partById(fid) : undefined;
       if (fin && 'reach' in fin && owned.includes(fin.id) && !!fin.space === space && typeof at === 'number' && at >= 0 && at <= length + ROUND) {
-        fins.push({ item: { id: fin.id, ...cleanTrim(fin.id, f as Trim, metals) }, host: i, at });
+        if (fin.kind === 'line') continue;
+        const stack = fin.kind === 'arm' ? beside((f as { stack?: unknown }).stack) : [];
+        const { feed, ...trim } = cleanTrim(fin.id, f as Trim, metals);
+        fins.push({ item: { id: fin.id, ...trim, ...(feed && owned.includes('line-1') && { feed }), ...(stack.length && { stack }) }, host: i, at });
       }
     }
     out.push(section);

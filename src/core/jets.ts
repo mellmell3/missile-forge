@@ -1,5 +1,5 @@
-import { balanceOf, lengthOf, type Design } from './design.ts';
-import { sectionPart } from './parts.ts';
+import { balanceOf, overall, piecesIn, type Design } from './design.ts';
+import { partById } from './parts.ts';
 
 /** Trägerflugzeuge, erfunden. Ein neueres trägt schwerere und längere Raketen und ist schneller. */
 export type JetTier = 0 | 1 | 2 | 3 | 4;
@@ -32,9 +32,9 @@ export const jetByTier = (tier: JetTier): JetDef => JETS.find((j) => j.tier === 
 /** Warum dieses Flugzeug die Rakete nicht tragen kann; null = geht */
 export function tooMuch(jet: JetDef, design: Design): 'heavy' | 'long' | 'wide' | null {
   const { carry } = jet;
-  if (Math.max(1, ...design.map((s) => sectionPart(s.id).jet ?? 1)) > carry.nose) return 'wide';
+  if (Math.max(1, ...piecesIn(design).map(({ id }) => { const p = partById(id)!; return ('jet' in p && p.jet) || 1; })) > carry.nose) return 'wide';
   if (balanceOf(design).mass > carry.mass) return 'heavy';
-  return lengthOf(design) > carry.length ? 'long' : null;
+  return overall(design) > carry.length ? 'long' : null;
 }
 /** Das älteste Flugzeug, das diese Rakete tragen kann */
 export const jetNeeded = (design: Design): JetDef => JETS.find((j) => !tooMuch(j, design)) ?? JETS.at(-1)!;

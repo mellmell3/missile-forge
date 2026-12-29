@@ -39,7 +39,7 @@ const t = (id: string, year: number, name: string, cost: number, needs: string, 
 
 /** Der Buchstabe der Kennung ist die Reihe: w Spitzen, a Rumpf, f Flossen, e Antrieb, s Stufen, b Lenkung, p Flugzeuge, c Zentrale, r Weltraum */
 export const TECHS: readonly Tech[] = [
-  t('w0', 1944, 'Blast Warhead', 0, '', 'A bomb with a glass nose. It is a start.', { parts: ['nose-1'] }),
+  t('w0', 1944, 'Blast Warhead', 0, '', 'A bomb with a glass nose. It is a start.', { parts: ['nose-1', 'nose-14'] }),
   t('w1', 1945, 'Booster Charge', 8, 'w0', 'Stack more explosive behind the warhead.', { parts: ['charge-1'] }),
   t('w2', 1950, 'Ogive Nose', 16, 'w0 p1', 'Slim noses cut the air instead of pushing it.', { parts: ['nose-2'] }),
   t('w3', 1961, 'Heavy Blast', 34, 'w2 p3', 'For ships that shrug off the small stuff.', { parts: ['nose-3', 'charge-2'] }),
@@ -54,7 +54,7 @@ export const TECHS: readonly Tech[] = [
   t('w12', 2012, 'Microwave Head', 118, 'w8', 'Burns out circuits, not people.', { parts: ['nose-11'] }),
   t('w9', 2014, 'Faceted Warhead', 130, 'w8', 'Half the weight of the old heads, nearly the same punch.', { parts: ['nose-8'] }),
 
-  t('a0', 1944, 'Riveted Airframe', 0, '', 'Aluminum tube, rivets and a fuel tank.', { parts: ['body-1', 'ballast-1'] }),
+  t('a0', 1944, 'Riveted Airframe', 0, '', 'Aluminum tube, rivets and a fuel tank.', { parts: ['body-1', 'ballast-1', 'body-6', 'arm-1'] }),
   t('a1', 1947, 'Standard Tank', 10, 'a0', 'One longer tank instead of two short ones.', { parts: ['body-2'] }),
   t('a2', 1951, 'Steel Casing', 16, 'a0', 'Heavy, but splinters bounce off.', { metals: ['steel'] }),
   t('a3', 1957, 'Long Tank', 26, 'a1', 'Most fuel per foot.', { parts: ['body-3'] }),
@@ -82,8 +82,8 @@ export const TECHS: readonly Tech[] = [
   t('e7', 2019, 'Scramjet', 150, 'e6 a7', 'Combustion at supersonic speed.', { parts: ['engine-8'] }),
 
   t('s0', 1949, 'Decoupler', 16, 'e0 a1', 'Drop what is empty. Fly on with the rest.', { parts: ['split-1'] }),
-  t('s1', 1952, 'Strap-On Boosters', 20, 's0', 'More push at the start.', { parts: ['boost-1'] }),
-  t('s2', 1953, 'Drop Tanks', 18, 's0', 'Fuel you can throw away.', { parts: ['pod-1'] }),
+  t('s1', 1952, 'Strap-On Boosters', 20, 's0', 'More push at the start.', { parts: ['boost-1', 'arm-2'] }),
+  t('s2', 1953, 'Drop Tanks', 18, 's0', 'Fuel you can throw away.', { parts: ['pod-1', 'line-1'] }),
   t('s3', 1959, 'Heavy Staging', 34, 's1', 'Truss decoupler and medium boosters.', { parts: ['split-2', 'boost-2'] }),
 
   t('b0', 1944, 'Radio Command', 0, '', 'You watch the picture and steer by radio.'),

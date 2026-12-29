@@ -746,7 +746,7 @@ function backToRadar(): void {
   if (!contact) return;
   const { watch } = central;
   const at = battle.where();
-  if (watch && contact && battle.mission && at) settle(watch, contact, battle.mission.hp, at, battle.mission.damage);
+  if (watch && contact && battle.mission && at) settle(watch, contact, battle.mission.hp, at, battle.mission.damage, battle.mission.shots.at(-1)?.fail?.why);
   contact = null;
   cancel();
   sound.hush();

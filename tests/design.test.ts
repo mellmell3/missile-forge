@@ -41,7 +41,7 @@ function dice(seed: number): () => number {
 test('Katalog: Kennungen eindeutig, Startrakete gratis', () => {
   assert.equal(new Set(ALL).size, ALL.length);
   for (const id of partsIn(STARTER)) assert.equal(PARTS.find((p) => p.id === id)!.price, 0, id);
-  for (const shelf of ['nose', 'body', 'wings', 'engine'] as const) assert.equal(partsOf(shelf).filter((p) => p.price === 0).length, 1);
+  for (const shelf of ['nose', 'body', 'wings', 'engine'] as const) assert.ok(partsOf(shelf).some((p) => p.price === 0));
   assert.equal(missing(STARTER), null);
 });
 

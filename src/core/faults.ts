@@ -61,12 +61,13 @@ const REF_MASS = 270;
 /** Grad je Sekunde, um die ein einseitiger Booster die Rakete herumdrückt */
 const LEVER = 1.55;
 
-/** Zug zur Seite durch Teile, die nur auf einer Seite sitzen, in Grad je Sekunde; gegenüberliegende heben sich auf */
-export function tiltOf(design: Design, from: number, side: 'boost' | 'pod' | undefined, mass: number): { x: number; y: number } | null {
+/** Zug zur Seite durch Teile, die nur auf einer Seite sitzen, in Grad je Sekunde; gegenüberliegende heben sich auf. pulls = Seitenstapel, n > 0 schiebt, n < 0 bremst */
+export function tiltOf(design: Design, from: number, side: 'boost' | 'pod' | undefined, mass: number, pulls: readonly { angle: number; n: number }[] = []): { x: number; y: number } | null {
   let [x, y] = [0, 0];
   design.forEach((s, i) => s.fins.forEach((f) => {
     if (ringOf(f) !== 1) return;
     const p = finPart(f.id);
+    if (p.kind === 'arm') return;
     const share = 1 / (p.count ?? 4);
     const push = p.kind === 'boost' ? (side === 'boost' && i >= from ? (p.power ?? 0) * share * 2 : 6) : p.kind === 'pod' ? 9 : p.lift * 0.35;
     const a = angleOf(f);
@@ -75,6 +76,10 @@ export function tiltOf(design: Design, from: number, side: 'boost' | 'pod' | und
     x += Math.cos(a) * push * way;
     y += Math.sin(a) * push * way;
   }));
+  for (const { angle, n } of pulls) {
+    x -= Math.cos(angle) * n;
+    y -= Math.sin(angle) * n;
+  }
   const k = (LEVER * REF_MASS) / Math.max(120, mass);
   const [tx, ty] = [x * k, y * k];
   return Math.hypot(tx, ty) < 1 ? null : { x: Math.round(tx * 10) / 10, y: Math.round(ty * 10) / 10 };
@@ -95,8 +100,21 @@ function scorched(design: Design, from: number, z: (section: number, at: number)
   return null;
 }
 
+/** Flossen im Strahl eines Seitenstapels */
+function singed(design: Design, r: Burning, z: (section: number, at: number) => number): { what: PartId; section: number } | null {
+  for (const [section, s] of design.entries()) for (const f of s.fins) {
+    const p = finPart(f.id);
+    if (z(section, f.at) < r.tail - 0.05 || f.id === 'wing-4' || ['boost', 'pod', 'arm'].includes(p.kind)) continue;
+    const n = ringOf(f);
+    if (r.angles.some((a) => Array.from({ length: n }, (_, i) => angleOf(f) + (i / n) * 2 * Math.PI).some((o) => Math.cos(a - o) > 0.97))) return { what: f.id, section };
+  }
+  return null;
+}
+
+/** Seitenstapel, wie er in diesem Abschnitt brennt: Winkel, Ende, Teile und was seitlich dahinter hängt */
+export interface Burning { stack: readonly Section[]; section: number; motors: readonly number[]; angles: readonly number[]; tail: number; behind?: readonly { id: PartId; angles: readonly number[] }[] }
 /** was measure() schon weiss */
-export interface Known { from: number; side?: 'boost' | 'pod' | undefined; pipes: Pipes; power: number; mass: number; margin: number; smart: boolean; agility: number; tilt: { x: number; y: number } | null; z(section: number, at: number): number }
+export interface Known { from: number; racks?: readonly Burning[]; side?: 'boost' | 'pod' | undefined; pipes: Pipes; power: number; mass: number; margin: number; smart: boolean; agility: number; tilt: { x: number; y: number } | null; z(section: number, at: number): number }
 /** Die Panne dieses Abschnitts; die schlimmste zuerst. null = fliegt */
 export function faultOf(design: Design, k: Known): Fault | null {
   const { from, pipes, power } = k;
@@ -105,16 +123,29 @@ export function faultOf(design: Design, k: Known): Fault | null {
     const behind = design[i + 1];
     if (behind) return { cause: 'burn', after: 0.32, section: i + 1, text: `${nameOf(design[i]!.id)} fired straight into the ${nameOf(behind.id)}.` };
   }
+  for (const r of k.racks ?? []) for (const i of r.motors) {
+    const behind = r.stack[i + 1];
+    if (behind) return { cause: 'burn', after: 0.38, section: r.section, text: `${nameOf(r.stack[i]!.id)} on the side fired straight into the ${nameOf(behind.id)}.` };
+  }
+  // zwei Seitenstapel hintereinander: der vordere heizt dem hinteren ein
+  for (const r of k.racks ?? []) {
+    const next = r.motors.length ? r.behind?.find((o) => o.angles.some((a) => r.angles.some((b) => Math.cos(a - b) > 0.8))) : undefined;
+    if (next) return { cause: 'burn', after: 0.45, section: r.section, text: `${nameOf(r.stack[r.motors.at(-1)!]!.id)} on the side fired straight into the ${nameOf(next.id)} behind it.` };
+  }
   if (!power) {
     const motor = design.findIndex((s, i) => i >= from && kindOf(s) === 'engine');
     return motor < 0 ? { cause: 'none', after: 0, section: design.length - 1, text: 'Nothing pushed. It just fell.' }
       : { cause: 'dry', after: 0, section: motor, text: `${nameOf(design[motor]!.id)} never lit. No tank feeds it.` };
   }
   if (k.margin + (k.smart ? 0.9 : 0) < FLIP) return { cause: 'tumble', after: 0.8, section: 0, text: 'The air pushed ahead of the center of mass.' };
-  if (k.tilt && Math.hypot(k.tilt.x, k.tilt.y) > k.agility * 0.92) return { cause: 'spin', after: 0.55, section: from, text: k.side === 'boost' ? 'The booster pushed on one side only.' : 'The drag sat on one side only.' };
+  if (k.tilt && Math.hypot(k.tilt.x, k.tilt.y) > k.agility * 0.92) return { cause: 'spin', after: 0.55, section: from, text: k.side === 'boost' ? 'The booster pushed on one side only.' : k.racks?.length ? 'The side stack pushed on one side only.' : 'The drag sat on one side only.' };
   if (k.side === 'boost') {
     const hot = scorched(design, from, k.z);
     if (hot) return { cause: 'scorch', after: 1.1, section: hot.section, text: `${nameOf(hot.by)} burned off the ${nameOf(hot.what)}.` };
+  }
+  for (const r of k.racks ?? []) {
+    const hot = r.motors.length ? singed(design, r, k.z) : null;
+    if (hot) return { cause: 'scorch', after: 1.1, section: hot.section, text: `${nameOf(r.stack[r.motors.at(-1)!]!.id)} on the side burned off the ${nameOf(hot.what)}.` };
   }
   if (power / k.mass < WEAK) return { cause: 'weak', after: 0, section: design.length - 1, text: 'The motor could not hold it up.' };
   return null;

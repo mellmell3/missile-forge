@@ -20,7 +20,8 @@ test('alter Spielstand ohne Forschung: nichts geht verloren, Gekauftes gilt als 
   const s = parseSave(JSON.stringify(old));
   assert.deepEqual(s.design, old.design);
   assert.equal(s.coins, 3100);
-  assert.deepEqual(s.owned.slice().sort(), old.owned.slice().sort());
+  // seit 2.24 gehören drei Gratisteile dazu
+  assert.deepEqual(s.owned.slice().sort(), [...old.owned, 'arm-1', 'body-6', 'nose-14'].sort());
   for (const id of s.owned) assert.ok(knows(s, techOf(id)), id);
   assert.ok(knows(s, techOfJet(4)), 'die schwere Spitze braucht das grosse Flugzeug');
   assert.ok(s.science > 100, 'Punkte für alles, was schon geschafft ist');

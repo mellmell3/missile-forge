@@ -1,0 +1,136 @@
+/**
+ * Seitenstapel: Pylone und Seitentrenner sitzen wie Booster aussen am Rumpf und tragen einen eigenen Stapel aus Rumpfteilen.
+ * Hier steht, wer wann brennt und aus welchem Tank. Eine Ebene tief, alle Kopien rundherum sind gleich.
+ */
+import { angleOf, finPart, ringOf, sectionOf, sectionPart, type FinId, type Trim } from './parts.ts';
+import { plumbing } from './faults.ts';
+import type { Design, Fin, Section, Spot } from './design.ts';
+
+/** So viele Teile und so lang darf ein Seitenstapel sein */
+export const RACK_PARTS = 8;
+export const RACK_LENGTH = 4.2;
+/** Mehrere Antriebe zusammen: jeder weitere bringt weniger; ein einzelner bleibt, wie er ist */
+const TEAM = 0.4;
+const EPS = 1e-6;
+
+export const isArm = (f: { readonly id: FinId }): boolean => finPart(f.id).kind === 'arm';
+export const stackOf = (f: Partial<Pick<Fin, 'stack'>>): readonly Section[] => f.stack ?? [];
+export const rackLength = (stack: readonly Section[]): number => stack.reduce((n, s) => n + sectionOf(s).length, 0);
+
+export interface Rack {
+  /** Platz im ganzen Bauplan */
+  spot: Spot;
+  fin: Fin;
+  /** so viele rundherum, und Winkel des ersten */
+  n: number;
+  angle: number;
+  /** Vorderkante und Länge, in Metern ab der Spitze */
+  front: number;
+  length: number;
+  stack: readonly Section[];
+  /** fällt ab, wenn er leer ist */
+  drops: boolean;
+  /** Treibstoffleitung zum Rumpf */
+  line: boolean;
+  /** Antriebe im Stapel, die Treibstoff bekommen könnten */
+  motors: number[];
+  power: number;
+  thrift: number;
+  /** nutzbarer Treibstoff einer Kopie, in Metern Reichweite */
+  fuel: number;
+}
+/** alle Seitenstapel ab Teil from; leere Pylone zählen nicht */
+export function racksOf(design: Design, starts: readonly number[], from = 0): Rack[] {
+  return design.flatMap((s, section) => s.fins.flatMap((fin, k): Rack[] => {
+    const stack = stackOf(fin);
+    if (section < from || !stack.length) return [];
+    const { lit, fed } = plumbing(stack);
+    const line = !!fin.feed;
+    // mit Leitung bekommt auch ein Antrieb ohne eigenen Tank etwas ab
+    const motors = lit.length ? lit : line ? stack.flatMap((x, i) => (sectionPart(x.id).kind === 'engine' ? [i] : [])) : [];
+    const engines = motors.map((i) => sectionOf(stack[i]!));
+    const length = rackLength(stack);
+    return [{
+      spot: { section, fin: k }, fin, n: ringOf(fin), angle: angleOf(fin), front: starts[section]! + fin.at - length / 2, length, stack,
+      drops: !!finPart(fin.id).drops, line, motors,
+      power: engines.reduce((n, e) => n + (e.power ?? 0), 0), thrift: engines.reduce((n, e) => n * (e.thrift ?? 1), 1),
+      fuel: stack.reduce((n, x, i) => n + (!fin.spent && (lit.length ? fed.has(i) : line) ? sectionOf(x).range ?? 0 : 0), 0)
+    }];
+  }));
+}
+
+/** Ein Abschnitt, in dem sich nichts ändert */
+export interface Phase {
+  /** so weit käme ein einzelner Antrieb in dieser Zeit */
+  span: number;
+  core: boolean;
+  /** Nummern der Seitenstapel, die brennen, und die danach leer sind */
+  lit: number[];
+  empty: number[];
+}
+/**
+ * Alles zündet gleichzeitig. Mit Leitung trinkt der Rumpf zuerst aus den Seitentanks und spart seinen eigenen;
+ * ohne Leitung brennt jeder für sich, und Seitentanks ohne Antrieb nützen nichts.
+ */
+export function phasesOf(core: { fuel: number; engines: number; thrift: number }, racks: readonly Rack[]): Phase[] {
+  let own = core.fuel;
+  const left = racks.map((r) => r.fuel * r.n);
+  const alive = racks.map(() => true);
+  const out: Phase[] = [];
+  for (let k = 0; k < 2 * racks.length + 2; k++) {
+    const feeders = racks.flatMap((r, i) => (alive[i] && r.line && left[i]! > EPS ? [i] : []));
+    const main = core.engines > 0 && (own > EPS || feeders.length > 0);
+    const lit = racks.flatMap((r, i) => (alive[i] && r.motors.length && (left[i]! > EPS || (r.line && own > EPS)) ? [i] : []));
+    if (!main && !lit.length) break;
+    let ownDrain = 0;
+    const drain = racks.map(() => 0);
+    if (main) {
+      const rate = core.engines / core.thrift;
+      if (feeders.length) for (const i of feeders) drain[i]! += rate / feeders.length;
+      else ownDrain += rate;
+    }
+    for (const i of lit) {
+      const rate = (racks[i]!.n * racks[i]!.motors.length) / racks[i]!.thrift;
+      if (left[i]! > EPS) drain[i]! += rate;
+      else ownDrain += rate;
+    }
+    const span = Math.min(ownDrain ? own / ownDrain : Infinity, ...drain.map((d, i) => (d ? left[i]! / d : Infinity)));
+    own -= ownDrain * span;
+    const empty: number[] = [];
+    drain.forEach((d, i) => {
+      if (!d) return;
+      left[i]! -= d * span;
+      if (left[i]! > EPS) return;
+      left[i] = 0;
+      empty.push(i);
+      if (racks[i]!.drops) alive[i] = false;
+    });
+    out.push({ span, core: main, lit, empty });
+  }
+  return out;
+}
+
+/** Kraft mehrerer Antriebe zusammen, und wie viel schneller als der stärkste allein */
+export function team(powers: readonly number[]): { power: number; gain: number } {
+  const top = Math.max(0, ...powers);
+  if (!top) return { power: 0, gain: 1 };
+  const gain = (powers.reduce((a, b) => a + b, 0) / top) ** TEAM;
+  return { power: top * gain, gain };
+}
+
+/** Wie oft sich Seitenstapel mit anderen, mit Boostern oder Zusatztanks in die Quere kommen; ohne Seitenträger immer 0 */
+export function clashes(design: Design, starts: readonly number[]): number {
+  if (!design.some((s) => s.fins.some(isArm))) return 0;
+  const all = design.flatMap((s, i) => s.fins.flatMap((f) => {
+    const p = finPart(f.id);
+    if (!['arm', 'boost', 'pod'].includes(p.kind)) return [];
+    const half = isArm(f) ? Math.max(p.reach[0], rackLength(stackOf(f)) / 2) : p.reach[0];
+    const z = starts[i]! + f.at;
+    const n = ringOf(f);
+    return [{ a: z - half, b: z + half, angles: Array.from({ length: n }, (_, k) => angleOf(f) + (k / n) * 2 * Math.PI) }];
+  }));
+  return all.reduce((n, p, i) => n + all.slice(i + 1).filter((q) => p.a < q.b - 0.02 && q.a < p.b - 0.02 && p.angles.some((x) => q.angles.some((y) => Math.cos(x - y) > 0.72))).length, 0);
+}
+
+/** Nur was zur Anpassung gehört, samt Stapel; für Teile, die umgehängt werden */
+export type Held = { readonly id: FinId; readonly stack?: readonly Section[] } & Trim;

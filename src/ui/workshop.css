@@ -106,9 +106,9 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
 .verdict .balance { flex: 1; min-width: 0; }
 .test { flex: none; height: 26px; padding: 1px 9px 0; border: 1px solid var(--line); border-radius: 3px; font: 400 17px/1 var(--label); color: var(--dim); }
 .test:hover { color: var(--text); border-color: var(--dim); }
-.balance { display: flex; align-items: baseline; gap: 8px; min-height: 22px; font-size: 13px; color: var(--dim); text-align: left; }
+.balance { display: flex; align-items: baseline; gap: 7px; white-space: nowrap; min-height: 22px; font-size: 13px; color: var(--dim); text-align: left; }
 .balance i { align-self: center; width: 9px; height: 9px; border-radius: 50%; background: var(--up); }
-.balance b { font-weight: 600; color: var(--text); }
+.balance b { font-weight: 600; white-space: nowrap; color: var(--text); }
 .balance[data-mood='stiff'] i { background: var(--brass); }
 .balance:is([data-mood='wild'], [data-mood='lack']) :is(i) { background: var(--warn); }
 .balance:is([data-mood='wild'], [data-mood='lack']) b { color: var(--warn); }

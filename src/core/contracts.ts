@@ -2,7 +2,7 @@
  * Bauaufträge des Bureau of Ordnance: zwei oder drei Werte, die eine Rakete zugleich erreichen muss, bewiesen durch einen Treffer.
  * Jeder Auftrag entsteht aus einer Rakete, die sich mit den eigenen Teilen wirklich bauen lässt; er ist also immer zu schaffen.
  */
-import { balanceOf, layout, lengthOf, mount, MAX_LENGTH, plain, report, stagesOf, statsOf, type Design, partsIn } from './design.ts';
+import { balanceOf, layout, lengthOf, mount, MAX_LENGTH, plain, report, stagesOf, statsOf, type Design, partsIn, piecesIn } from './design.ts';
 import { tooMuch, type JetDef } from './jets.ts';
 import { partById, PARTS, type FinId, type PartId, type SectionId, type SectionPart } from './parts.ts';
 import type { Mission } from './mission.ts';
@@ -37,7 +37,7 @@ export const SPECS: Record<Exclude<SpecKey, 'has'>, Rule> = {
   speed: { of: (_, s) => knots(s.speed), step: 10, slack: 0.04, full: 560, text: (n) => `${n} kn` },
   damage: { of: (_, s) => s.damage, step: 10, slack: 0.05, full: 700, text: (n) => `Damage ${n}` },
   agility: { of: (_, s) => s.agility, step: 1, slack: 0.06, full: 50, text: (n) => `Agility ${n} °/s` },
-  parts: { of: (d) => d.reduce((n, s) => n + 1 + s.fins.length, 0), most: true, step: 1, slack: 0, full: 14, text: (n) => `${n} parts at most` },
+  parts: { of: (d) => piecesIn(d).length, most: true, step: 1, slack: 0, full: 14, text: (n) => `${n} parts at most` },
   stages: { of: (d) => stagesOf(d).length, step: 1, slack: 0, full: 3, text: (n) => `${WORDY[n] ?? n} stages` }
 };
 const KEYS = Object.keys(SPECS) as (keyof typeof SPECS)[];
@@ -79,7 +79,8 @@ export function parseContract(text: unknown): Contract | null {
 
 /** Eine zufällige Rakete aus den eigenen Teilen, die ruhig fliegt und die das Flugzeug tragen kann */
 export function wildCraft(owned: readonly PartId[], random: () => number, jet?: JetDef, needs?: PartId): Design | null {
-  const have = PARTS.filter((p) => !p.space && owned.includes(p.id) && !(jet && 'jet' in p && (p.jet ?? 1) > jet.carry.nose));
+  // leere Spitze und Minitank bleiben draussen: Damit wird kein Auftrag besser
+  const have = PARTS.filter((p) => !p.space && p.id !== 'nose-14' && p.id !== 'body-6' && owned.includes(p.id) && !(jet && 'jet' in p && (p.jet ?? 1) > jet.carry.nose));
   const of = (...kinds: string[]) => have.filter((p): p is SectionPart => 'length' in p && kinds.includes(p.kind)).map((p) => p.id as SectionId);
   const rings = have.filter((p) => 'reach' in p);
   const steer = rings.filter((p) => 'turn' in p && (p.turn ?? 0) > 0).map((p) => p.id as FinId);

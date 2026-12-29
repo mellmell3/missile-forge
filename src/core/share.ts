@@ -1,6 +1,6 @@
 /** Bauplan als eine Zeile Text, zum Verschicken. Von aussen kommt nur herein, was auch ein Spielstand enthalten dürfte. */
 import { cleanName, SHORT, type Craft } from './blueprint.ts';
-import { parseDesign, type Design } from './design.ts';
+import { parseDesign, type Design, type Section } from './design.ts';
 import { METALS, PARTS, type Metal, type PartId, type Trim } from './parts.ts';
 
 const HEAD = 'MF1';
@@ -8,9 +8,10 @@ const HEAD = 'MF1';
 const LONGEST = 4000;
 const LETTER = Object.fromEntries(Object.entries(SHORT).map(([k, v]) => [v, k])) as Record<string, string>;
 
-const piece = ({ id, ...trim }: { readonly id: PartId } & Trim): string => {
+const piece = ({ id, stack, fins: _, ...trim }: { readonly id: PartId; readonly stack?: readonly Section[]; readonly fins?: unknown } & Trim): string => {
+  const beside = stack?.length ? `(${stack.map(piece).join('+')})` : '';
   const list = Object.entries(trim).flatMap(([k, v]) => (k === 'metal' ? [String(v)] : LETTER[k] ? [`${LETTER[k]}${v}`] : []));
-  return list.length ? `${id}[${list.join(',')}]` : id;
+  return `${id}${list.length ? `[${list.join(',')}]` : ''}${beside}`;
 };
 /** «MF1 missile nose-3 body-2[s2,steel] engine-2 | fin-2@1:0.45 # Name»; die Zahl vor dem Doppelpunkt ist das Teil, an dem die Flosse hängt */
 export function shareText({ name, design }: Craft, space = false): string {
@@ -20,9 +21,14 @@ export function shareText({ name, design }: Craft, space = false): string {
 }
 
 function read(text: string): Record<string, unknown> | null {
-  const m = /^([a-z]+-\d+)(?:\[([a-z0-9,-]*)\])?$/.exec(text);
+  const m = /^([a-z]+-\d+)(?:\[([a-z0-9,-]*)\])?(?:\(([^()]*)\))?$/.exec(text);
   if (!m) return null;
   const out: Record<string, unknown> = { id: m[1] };
+  if (m[3] !== undefined) {
+    const stack = m[3].split('+').map(read);
+    if (stack.includes(null)) return null;
+    out.stack = stack;
+  }
   for (const x of (m[2] ?? '').split(',').filter(Boolean)) {
     const key = SHORT[x[0]!];
     if (key && /^[a-z]-?\d{1,3}$/.test(x)) out[key] = Number(x.slice(1));

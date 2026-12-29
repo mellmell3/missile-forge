@@ -11,7 +11,7 @@ import type { Design } from '../core/design.ts';
 import type { JetTier } from '../core/jets.ts';
 import type { JetLook } from '../core/livery.ts';
 import { createJet } from './jets.ts';
-import { acquireSkin, Builder, createMissile, RADIUS, tone } from './missiles.ts';
+import { acquireSkin, Builder, createMissile, jutOf, RADIUS, tone } from './missiles.ts';
 import { duskTexture, Floor, h, makeEnvironment, upright, type FloorLook } from './workshop.ts';
 
 export interface Hangar {
@@ -348,7 +348,7 @@ export function createHangar(renderer: WebGLRenderer): Hangar {
       if (load) {
         missile = createMissile(load);
         missile.group.position.copy(jet!.hardpoint).add(jet!.group.position);
-        missile.group.position.y -= RADIUS;
+        missile.group.position.y -= RADIUS + jutOf(load).over;
         stand.add(missile.group);
       }
       pose();

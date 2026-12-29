@@ -1,5 +1,6 @@
 /** Baupläne: Kurzschrift, mitgelieferte Entwürfe und Seitenansicht */
-import { insertAt, layout, mount, fromCode, partsIn, type Design, type Section } from './design.ts';
+import { isArm, rackLength, stackOf } from './racks.ts';
+import { insertAt, layout, mount, fromCode, partsIn, piecesIn, type Design, type Loose, type Section } from './design.ts';
 import type { SiteId } from './sites.ts';
 import { cleanTrim, METALS, partById, sectionOf, sectionPart, type FinId, type Metal, type PartId, type SectionId, type Trim } from './parts.ts';
 
@@ -8,7 +9,7 @@ export const NAME_MAX = 22;
 export const cleanName = (text: unknown): string => (typeof text === 'string' ? text.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX) : '');
 
 /** Buchstaben für die Anpassungen */
-export const SHORT: Record<string, keyof Trim> = { s: 'size', c: 'color', w: 'wrap', f: 'fill', l: 'limit', n: 'count', t: 'turn', e: 'cells', d: 'drop', z: 'fuze', a: 'aim', i: 'tint', m: 'decal', o: 'serial' };
+export const SHORT: Record<string, keyof Trim> = { s: 'size', c: 'color', w: 'wrap', f: 'fill', l: 'limit', n: 'count', t: 'turn', e: 'cells', d: 'drop', z: 'fuze', a: 'aim', i: 'tint', m: 'decal', o: 'serial', p: 'feed' };
 /** «body-3[s2,c4,w1,steel]» → Teil mit Länge, Farbe, Muster, Material */
 function trimmed<T extends PartId>(text: string): { id: T } & Trim {
   const [id, list = ''] = text.replace(']', '').split('[') as [T, string?];
@@ -28,7 +29,10 @@ export function design(text: string): Design {
   for (const id of stack!.trim().split(/\s+/).filter(Boolean)) d = insertAt(d, [{ ...trimmed<SectionId>(id), fins: [] } as Section], d.length, true)?.design ?? d;
   for (const f of fins.trim().split(/\s+/).filter(Boolean)) {
     const [id, z] = f.split('@');
-    d = mount(d, trimmed<FinId>(id!), Number(z)) ?? d;
+    // «arm-2[p1](nose-14+body-1+engine-1)@2.1»: in Klammern, was daran hängt
+    const [arm, stack = ''] = id!.replace(')', '').split('(');
+    const parts = stack.split('+').filter(Boolean).map((x): Section => ({ ...trimmed<SectionId>(x), fins: [] }));
+    d = mount(d, { ...trimmed<FinId>(arm!), ...(parts.length && { stack: parts }) } as Loose, Number(z)) ?? d;
   }
   return d;
 }
@@ -53,6 +57,7 @@ export const STOCK: readonly { name: string; note: string; text: string }[] = [
   { name: 'Two-Step', note: 'Slow cruise, fast finish', text: 'nose-2 ballast-1 body-1 engine-2 split-1 body-2 engine-1 | fin-1@1.98 fin-2@4.55' },
   { name: 'Mule', note: 'Drop tanks for the long way', text: 'nose-3 body-2 body-2 engine-4 | pod-1@2.2 fin-2@3.7' },
   { name: 'Sledge', note: 'Heavy hitter with boosters', text: 'nose-4 charge-1 body-2 body-2 engine-2 | boost-1@2.6 fin-3@4.4' },
+  { name: 'Triad', note: 'Side stacks feed the core', text: 'nose-2 body-2 body-2 engine-2 | arm-2[p1](nose-14+body-2+engine-1)@2.2 fin-2@3.9' },
   { name: 'Sea Lance', note: 'Turbojet cruise, ramjet sprint', text: 'nose-6 brain-1 body-1 engine-3 split-1 body-2 engine-4 | fin-2@2.3 fin-1@5.1' }
 ];
 /** Mitgelieferte Trägerraketen */
@@ -70,7 +75,7 @@ export const ROCKETS: readonly { name: string; note: string; text: string; site?
 ];
 /** Teile und Materialien, die für diesen Entwurf noch fehlen */
 export function lacking(d: Design, { owned, metals }: { readonly owned: readonly PartId[]; readonly metals: readonly Metal[] }): (PartId | Metal)[] {
-  const used = new Set(d.flatMap((s) => [s, ...s.fins].flatMap((x) => x.metal ?? [])));
+  const used = new Set(piecesIn(d).flatMap((x) => x.metal ?? []));
   return [...partsIn(d).filter((id) => !owned.includes(id)), ...[...used].filter((m) => !metals.includes(m))];
 }
 export const wareName = (id: PartId | Metal): string => (id in METALS ? METALS[id as Metal].name : partById(id)!.name);
@@ -81,17 +86,34 @@ export function silhouette(d: Design): { body: string; fins: string; length: num
   const R = 22.5;
   const n = (v: number) => (v * 100).toFixed(1);
   let body = '';
-  d.forEach((s, i) => {
-    const { kind } = sectionPart(s.id);
-    const a = starts[i]!;
-    const b = a + sectionOf(s).length;
-    if (kind === 'nose') body += `M${n(a)} 0Q${n(a + (b - a) * 0.45)} ${-R} ${n(b)} ${-R}V${R}Q${n(a + (b - a) * 0.45)} ${R} ${n(a)} 0Z`;
-    else if (kind === 'engine') body += `M${n(a)} ${-R}H${n(a + (b - a) * 0.35)}L${n(a + (b - a) * 0.55)} -12L${n(b)} -19V19L${n(a + (b - a) * 0.55)} 12L${n(a + (b - a) * 0.35)} ${R}H${n(a)}Z`;
-    else if (kind === 'split') body += `M${n(a + 0.02)} ${-R - 3}H${n(b - 0.02)}V${R + 3}H${n(a + 0.02)}Z`;
-    else body += `M${n(a + 0.012)} ${-R}H${n(b - 0.012)}V${R}H${n(a + 0.012)}Z`;
-  });
   let out = '';
+  const hull = (list: readonly Section[], from: number, y0: number, draw: (path: string) => void) => {
+    let a = from;
+    for (const s of list) {
+      const { length: long } = sectionOf(s);
+      draw(shapeOf(s, a, a + long, y0));
+      a += long;
+    }
+  };
+  /** Teil von a bis b um die Achse bei y0 */
+  const shapeOf = (s: Section, a: number, b: number, y0: number): string => {
+    const { kind } = sectionPart(s.id);
+    const [up, low, mid] = [y0 - R, y0 + R, y0];
+    if (kind === 'nose') return `M${n(a)} ${mid}Q${n(a + (b - a) * 0.45)} ${up} ${n(b)} ${up}V${low}Q${n(a + (b - a) * 0.45)} ${low} ${n(a)} ${mid}Z`;
+    if (kind === 'engine') return `M${n(a)} ${up}H${n(a + (b - a) * 0.35)}L${n(a + (b - a) * 0.55)} ${mid - 12}L${n(b)} ${mid - 19}V${mid + 19}L${n(a + (b - a) * 0.55)} ${mid + 12}L${n(a + (b - a) * 0.35)} ${low}H${n(a)}Z`;
+    if (kind === 'split') return `M${n(a + 0.02)} ${up - 3}H${n(b - 0.02)}V${low + 3}H${n(a + 0.02)}Z`;
+    return `M${n(a + 0.012)} ${up}H${n(b - 0.012)}V${low}H${n(a + 0.012)}Z`;
+  };
+  hull(d, starts[0] ?? 0, 0, (path) => { body += path; });
   for (const f of fins) {
+    if (isArm(f)) {
+      const stack = stackOf(f.item);
+      for (const s of [-1, 1]) {
+        out += `M${n(f.z - 0.17)} ${s * R}H${n(f.z + 0.17)}V${s * (R + 7)}H${n(f.z - 0.17)}Z`;
+        hull(stack, f.z - rackLength(stack) / 2, s * (2 * R + 7), (path) => { out += path; });
+      }
+      continue;
+    }
     const span = 1 + (f.item.size ?? 0) * 0.12;
     for (const s of [-1, 1]) {
       const y = (v: number) => (s * (R + v * span)).toFixed(1);

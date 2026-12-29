@@ -3,7 +3,7 @@ import type { Workshop } from '../contracts.ts';
 import { cleanName, type Craft, design as planOf, kitName, lacking, wareName, NAME_MAX, ROCKETS, silhouette, STOCK } from '../core/blueprint.ts';
 import { regionById, type RegionId } from '../core/regions.ts';
 import { readShared, shareText } from '../core/share.ts';
-import { balanceOf, grounded, itemAt, legsOf, lengthOf, missing, partsIn, report, stagesOf, statsOf, STARTER, verdict, type Design, type Issue, type Leg } from '../core/design.ts';
+import { balanceOf, grounded, itemAt, legsOf, lengthOf, missing, partsIn, piecesIn, report, stagesOf, statsOf, STARTER, verdict, type Design, type Issue, type Leg } from '../core/design.ts';
 import { ARMOR, punch } from '../core/damage.ts';
 import { hitsFor } from '../core/mission.ts';
 import {
@@ -20,6 +20,7 @@ import { checked, parseContract, specText, wildCraft, wildName } from '../core/c
 import { reachOf } from '../core/watch.ts';
 import { SITES, siteById, spinOf } from '../core/sites.ts';
 import { TITLES } from '../core/faults.ts';
+import { isArm, stackOf } from '../core/racks.ts';
 import { courseOf, figuresOf, goalOf, needFor, payloadOf, rocketMissing, rocketReport, SCALE, type Burn } from '../core/rocket.ts';
 import { circle } from '../core/ascent.ts';
 import { BONUS, isSat, SERVICE } from '../core/satellites.ts';
@@ -293,7 +294,7 @@ export function createPanel(hooks: Hooks): Panel {
       if (id === 'moon-1') return 'the moon';
       return part.kind === 'brain' ? 'flies itself' : part.kind === 'fin' ? 'steadies' : 'separates';
     }
-    if (isFin(id)) return part.kind === 'fin' ? 'steers' : part.kind === 'brake' ? 'slows down' : part.kind === 'boost' ? `+${knots((part as { power?: number }).power!)} kn` : part.kind === 'pod' ? `${range((part as { range?: number }).range!)} yd` : 'lifts';
+    if (isFin(id)) return part.kind === 'fin' ? 'steers' : part.kind === 'brake' ? 'slows down' : part.kind === 'boost' ? `+${knots((part as { power?: number }).power!)} kn` : part.kind === 'pod' ? `${range((part as { range?: number }).range!)} yd` : id === 'arm-1' ? 'holds a stack' : id === 'arm-2' ? 'drops a stack' : id === 'line-1' ? 'feeds the core' : 'lifts';
     const p = sectionPart(id);
     if (p.effect) return p.effect === 'pierce' ? `Piercing ${p.damage}` : p.effect === 'torpedo' ? `Torpedo ${p.damage}` : EFFECT_NAMES[p.effect];
     if (p.range) return `${range(p.range)} yd`;
@@ -305,6 +306,7 @@ export function createPanel(hooks: Hooks): Panel {
     if (p.thrift) return 'long range';
     if (p.power) return `${knots(p.power)} kn`;
     if (p.kind === 'ballast') return `${coins(pounds(p.mass))} lb`;
+    if (p.kind === 'nose' && !p.damage) return 'no warhead';
     return p.damage ? `Damage ${p.damage}` : 'steadies';
   };
   /** Datenblatt eines Teils */
@@ -339,6 +341,7 @@ export function createPanel(hooks: Hooks): Panel {
       if (p.brake) out.push(['Open', `−${Math.round(p.brake * 100)}% speed`]);
       if (p.lift > 5) out.push(['Lift', String(Math.round(p.lift))]);
       if (p.glide) out.push(['Glide', `+${Math.round(p.glide * 100)} %`]);
+      if (p.kind === 'arm') out.push(['Each side', stackOf(item as Piece & { stack?: Design }).map((s) => sectionPart(s.id).name).join(' + ') || 'empty']);
       out.push(['Drag', p.drag.toFixed(2)]);
       return out;
     }
@@ -408,7 +411,7 @@ export function createPanel(hooks: Hooks): Panel {
     const mass = space ? f?.mass ?? 0 : balanceOf(builder.shown).mass;
     // frei gebaut: nur Zahlen, kein Urteil
     balance.dataset.mood = stop ? 'lack' : space && issues.length ? 'wild' : 'calm';
-    balance.replaceChildren(h('i'), h('span', null, `${coins(pounds(mass))} lb · ${space ? feet(lengthOf(builder.shown) * SCALE).toFixed(0) : feet(lengthOf(builder.shown)).toFixed(1)} ft`),
+    balance.replaceChildren(h('i'), h('span', null, `${coins(pounds(mass))} lb · ${space ? feet(lengthOf(builder.shown) * SCALE).toFixed(0) : feet(lengthOf(builder.shown)).toFixed(0)} ft`),
       h('b', null, stop?.text ?? (space ? (f && f.dv < f.need ? payloadOf(builder.shown)?.range ? 'short of the area' : 'short of orbit' : 'ready') : empty ? 'empty' : `stability ${margin.toFixed(1)}`)));
     testButton.hidden = space || proto || empty;
     const off = !!stop || empty || !markers || space || hooks.workshop.apart;
@@ -434,13 +437,22 @@ export function createPanel(hooks: Hooks): Panel {
     const rows = list.map(({ from, to }, stage) => {
       const mine = design.slice(from, to + 1);
       const own = legs.filter((l) => l.stage === stage);
-      const engine = mine.find((s) => sectionPart(s.id).kind === 'engine');
+      const beside = mine.flatMap((s) => s.fins).filter(isArm);
+      const engine = mine.find((s) => sectionPart(s.id).kind === 'engine') ?? beside.flatMap(stackOf).find((s) => sectionPart(s.id).kind === 'engine');
       const sides = mine.flatMap((s) => s.fins).filter((f) => ['boost', 'pod'].includes(partById(f.id)!.kind));
       const extra = own.filter((l) => l.side).map((l) => {
         const part = sides.find((f) => partById(f.id)!.kind === l.side)!;
         return h('span.leg', null, icon(part.id), h('em', null, `${partById(part.id)!.name} ×${ringOf(part)}`), figures(l));
       });
-      const main = own.find((l) => !l.side)!;
+      const flown = own.filter((l) => !l.side);
+      const main = flown.at(-1)!;
+      // solange Seitenstapel mitbrennen, ist es ein eigener Abschnitt
+      for (const l of flown.slice(0, -1)) {
+        const { fin, section } = l.racks!.lit[0] ?? l.racks!.gone[0] ?? { section: 0 };
+        const arm = design[section]?.fins[fin ?? -1] ?? beside[0]!;
+        const burner = stackOf(arm).find((s) => sectionPart(s.id).kind === 'engine') ?? arm;
+        extra.push(h('span.leg', null, icon(burner.id), h('em', null, `Side stacks ×${ringOf(arm)}`), figures(l)));
+      }
       const burn = burns.find((b) => b.stage === stage);
       if (space) extra.push(...sides.map((f) => h('span.leg', null, icon(f.id), h('em', null, `${partById(f.id)!.name} ×${ringOf(f)}`))));
       const lbs = space ? pounds(burn?.mass ?? 0) : own[0] ? pounds(own[0].balance.mass) : 0;
@@ -487,6 +499,8 @@ export function createPanel(hooks: Hooks): Panel {
     if (part.kind === 'tank') rows.push(scale('Fuel', 'fill', [3, 2, 1, 0], item.fill ?? 0, (v) => `${100 - v * 25} %`, (fill) => ({ fill })));
     if (isSat(id)) rows.push(scale('Solar', 'cells', [0, 1, 2], item.cells ?? 0, (v) => (v ? `+${v * 2} watches` : 'small'), (cells) => ({ cells })));
     if (part.kind === 'engine') rows.push(scale('Thrust', 'limit', [4, 3, 2, 1, 0], item.limit ?? 0, (v) => `${100 - v * 10} %`, (limit) => ({ limit })));
+    if (part.kind === 'arm' && save.owned.includes('line-1')) rows.push(line('Fuel line', item.feed ? 'to the core' : 'none',
+      ...[0, 1].map((v) => h('button.chip', { type: 'button', 'data-option': `feed-${v}`, 'data-on': (item.feed ?? 0) === v ? '' : undefined, onclick: set({ feed: v }) }, v ? 'On' : 'Off'))));
     if (isFin(id) && id !== 'wing-4') {
       const ring = item as Piece & { id: FinId };
       rows.push(line('Symmetry', `${ringOf(ring)} ×`, ...RINGS.map((n) => h('button.chip', { type: 'button', 'data-option': `count-${n}`, 'data-on': ringOf(ring) === n ? '' : undefined, onclick: set({ count: n, turn: undefined }) }, String(n)))));
@@ -499,7 +513,7 @@ export function createPanel(hooks: Hooks): Panel {
     if (part.kind === 'nose' && !space) words('Fuze', 'fuze', [0, 1, 2], FUZES, ['Goes off on contact', 'Goes off deep inside. Passes through small boats', 'Goes off close by. Less damage, clears the deck']);
     if (aimsOf(id).length) words('Aims at', 'aim', aimsOf(id), ['Center', 'Low', 'Engine', 'Bridge'], ['Middle of the ship', 'Waterline', 'Engine room', 'Bridge']);
     const tuned = rows.splice(0);
-    const items: readonly Piece[] = all ? builder.shown.flatMap((s): Piece[] => [s, ...s.fins]) : [item];
+    const items: readonly Piece[] = all ? piecesIn(builder.shown) : [item];
     const same = (test: (x: Piece) => boolean) => items.every(test);
     const hex = (color: number) => `#${COLORS[color]!.hex.toString(16).padStart(6, '0')}`;
     const swatch = (key: string, on: boolean, look: Record<string, unknown>, name: string, change: Trim, extra: Record<string, unknown> = {}) =>

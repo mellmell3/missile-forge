@@ -8,10 +8,11 @@ import {
   NoBlending, OrthographicCamera, PerspectiveCamera, PlaneGeometry, SphereGeometry, PMREMGenerator, Points, Raycaster, Scene, ShaderMaterial, SpotLight,
   SRGBColorSpace, Vector2, Vector3, WebGLRenderTarget, type Camera, type DataTexture, type Object3D, type Texture, type WebGLRenderer
 } from 'three';
-import type { CreateWorkshop, Module, Point, Workshop } from '../contracts.ts';
-import { balanceOf, layout, stagesOf, type Design, type Spot } from '../core/design.ts';
-import { finPart, isFin, partById, PARTS, sectionOf, sectionPart, trimKey, type Part, type PartId, type SectionId, type Shelf, type Trim } from '../core/parts.ts';
-import { acquireSkin, Builder, createCaps, createModule, createPart, RADIUS, skirtOf, tone, type Tone } from './missiles.ts';
+import type { CreateWorkshop, Joint, Module, Point, Workshop } from '../contracts.ts';
+import { balanceOf, itemAt, layout, sameSpot, stagesOf, type Design, type Fin, type Section, type Spot } from '../core/design.ts';
+import { isArm, rackLength, stackOf } from '../core/racks.ts';
+import { angleOf, finPart, isFin, partById, PARTS, sectionOf, ringOf, sectionPart, trimKey, type Part, type PartId, type SectionId, type Shelf, type Trim } from '../core/parts.ts';
+import { acquireSkin, Builder, createCaps, createModule, createPart, RACK_AXIS, RADIUS, skirtOf, tone, type Tone } from './missiles.ts';
 
 const PI = Math.PI;
 /** halber Blickwinkel über die Breite des freien Bereichs */
@@ -831,6 +832,11 @@ interface View {
   at: Vector3;
   goal: Vector3;
   speed: Vector3;
+  /** Drehung um die Längsachse; copy = die wievielte rundherum, nur an Seitenträgern */
+  roll: number;
+  copy: number;
+  /** vorderstes oder hinterstes Teil: Man sähe hinein */
+  open: boolean;
   /** Flossen fliegen von aussen ein: 0.6 → 0 */
   spread: number;
   /** Platten an den offenen Enden, solange alles auseinandergezogen ist */
@@ -838,7 +844,30 @@ interface View {
 }
 /** Lücke zwischen auseinandergezogenen Teilen in m */
 const APART = 0.3;
-interface Place { item: Item; spot: Spot | null; z: number; /** Teil davor, für die Verkleidung am Trennring */ behind?: SectionId | undefined }
+interface Place {
+  item: Item;
+  spot: Spot | null;
+  z: number;
+  /** Teil davor, für die Verkleidung am Trennring */
+  behind?: SectionId | undefined;
+  /** am Seitenstapel: Winkel, und die wievielte Kopie */
+  angle?: number;
+  copy?: number;
+  open?: boolean;
+}
+const isOpen = (list: readonly Section[], i: number): boolean =>
+  !sectionPart(list[i]!.id).space && ((i === 0 && sectionPart(list[i]!.id).kind !== 'nose') || (i === list.length - 1 && sectionPart(list[i]!.id).kind !== 'engine'));
+/** Teile an einem Seitenträger bei z, einmal je Kopie */
+function besides(arm: Fin, spot: Spot | null, z: number): Place[] {
+  const stack = stackOf(arm);
+  const n = ringOf(arm);
+  let at = z - rackLength(stack) / 2;
+  return stack.flatMap((item, sub) => {
+    const front = at;
+    at += sectionOf(item).length;
+    return Array.from({ length: n }, (_, copy): Place => ({ item, spot: spot && { ...spot, sub }, z: front, angle: angleOf(arm) + (copy / n) * 2 * PI, copy, open: isOpen(stack, sub) }));
+  });
+}
 
 export const createWorkshop: CreateWorkshop = (renderer): Workshop => {
   const scene = new Scene();
@@ -944,7 +973,7 @@ void main() {
   // Leuchtringe an den Nähten des gewählten Teils
   const glowRing = own(new CylinderGeometry(RADIUS + 0.013, RADIUS + 0.013, 0.02, 64, 1, true).rotateX(PI / 2));
   const glowSkin = own(new MeshBasicMaterial({ color: new Color(0.75, 1.25, 1.9), transparent: true, opacity: 0.95, depthWrite: false, fog: false }));
-  const glows = [0, 1].map(() => {
+  const glows = Array.from({ length: 12 }, () => {
     const mesh = new Mesh(glowRing, glowSkin);
     mesh.visible = false;
     cradle.add(mesh);
@@ -952,14 +981,18 @@ void main() {
   });
 
   // Knoten an den freien Nähten, solange ein Teil in der Hand ist
-  const knots = new InstancedMesh(own(new SphereGeometry(0.036, 20, 14)), own(new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, depthTest: false, depthWrite: false, fog: false })), 28);
+  const knots = new InstancedMesh(own(new SphereGeometry(0.036, 20, 14)), own(new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, depthTest: false, depthWrite: false, fog: false })), 96);
   knots.count = 0;
   knots.renderOrder = 7;
   knots.frustumCulled = false;
   cradle.add(knots);
-  let nodes: readonly number[] = [];
+  let nodes: readonly Joint[] = [];
   let pulse = 0;
   let taken = -1;
+  /** beim Umstecken dreht sich die Rakete um ihre Achse, damit Seitenstapel nicht vor dem Rumpf liegen; now folgt goal */
+  const turn = { now: 0, goal: 0 };
+  /** so viel höher liegt sie auf dem Sattel, weil unten ein Seitenstapel hängt */
+  const rise = { now: 0, goal: 0 };
   const [free1, taken1, spare] = [new Color(0.75, 1.25, 1.9), new Color(2.1, 1.35, 0.45), new Matrix4()];
 
   // Zustand
@@ -1030,17 +1063,40 @@ void main() {
     return Math.max(d, 1.6 * Math.hypot(1, 1 / tanH)) * MARGIN;
   }
 
+  /** Winkel, bei dem jeder Seitenstapel möglichst weit neben dem Rumpf zu sehen ist */
+  function spread(angles: readonly number[]): number {
+    let best = { score: -1, roll: 0 };
+    for (let k = 0; angles.length && k <= 12; k++) for (const s of [-1, 1]) {
+      const roll = (s * k * PI) / 24;
+      const score = Math.min(...angles.map((a) => Math.abs(Math.sin(a + roll)))) - k * 0.004;
+      if (score > best.score) best = { score, roll };
+    }
+    return best.roll;
+  }
+  /** Platz für einen Stapel, der unten über dem Sattel hängt */
+  function settle(): void {
+    rise.goal = Math.max(0, ...layout(shown).fins.map(({ item, z }) => {
+      const half = Math.max(0.17, rackLength(stackOf(item)) / 2);
+      if (!isArm(item) || Math.abs(origin + z) > half + 0.3) return 0;
+      const n = ringOf(item);
+      const low = Math.max(...Array.from({ length: n }, (_, i) => -Math.sin(angleOf(item) + (i / n) * 2 * PI + turn.goal)));
+      return clamp((low - 0.6) / 0.3, 0, 1) * (stackOf(item).length ? RACK_AXIS : 0.09);
+    }));
+  }
   function pose(): void {
+    const saddle = SADDLE + rise.now;
+    cradle.position.y = saddle;
+    cradle.rotation.z = turn.now;
     const reach = Math.max(-origin, origin + length);
     const tilt = Math.abs(pitch);
-    const height = Math.max(REST_HEIGHT, reach * Math.sin(tilt) + 0.78 * Math.cos(tilt) + 0.34);
-    const joint = height - SADDLE * Math.cos(pitch);
+    const height = Math.max(REST_HEIGHT, reach * Math.sin(tilt) + 0.78 * Math.cos(tilt) + 0.34) + rise.now * 0.7;
+    const joint = height - saddle * Math.cos(pitch);
     table.rotation.y = yaw;
     lift.position.y = joint;
     head.position.y = joint;
     head.rotation.x = pitch;
     // Mitte der Rakete in der Welt
-    const back = SADDLE * Math.sin(pitch);
+    const back = saddle * Math.sin(pitch);
     target.set(Math.sin(yaw) * back, height, Math.cos(yaw) * back);
     // vergrössert: der Blick rückt zur angeschauten Stelle
     const flat0 = Math.cos(pitch) * look;
@@ -1064,11 +1120,15 @@ void main() {
     const kept = new Map<Place, View>();
     const used = new Set<View>();
     for (const id of new Set(places.map((p) => p.item.id))) {
-      const spots = places.filter((p) => p.item.id === id).map((place) => ({ place, z: place.spot ? place.z : loose.z + place.z })).sort((a, b) => a.z - b.z);
-      const have = views.filter((x) => x.item.id === id).map((view) => ({ view, z: view.spot ? view.goal.z : view.at.z })).sort((a, b) => a.z - b.z);
-      for (const [i, k] of pairUp(have.map((x) => x.z), spots.map((x) => x.z))) {
-        kept.set(spots[k]!.place, have[i]!.view);
-        used.add(have[i]!.view);
+      // erst jede Kopie eines Seitenstapels für sich, dann alles, was übrig ist
+      const lanes = [...new Set(places.filter((p) => p.item.id === id).map((p) => p.copy ?? -1))];
+      for (const lane of [...lanes, null]) {
+        const spots = places.filter((p) => p.item.id === id && !kept.has(p) && (lane === null || (p.copy ?? -1) === lane)).map((place) => ({ place, z: place.spot ? place.z : loose.z + place.z })).sort((a, b) => a.z - b.z);
+        const have = views.filter((x) => x.item.id === id && !used.has(x) && (lane === null || x.copy === lane)).map((view) => ({ view, z: view.spot ? view.goal.z : view.at.z })).sort((a, b) => a.z - b.z);
+        for (const [i, k] of pairUp(have.map((x) => x.z), spots.map((x) => x.z))) {
+          kept.set(spots[k]!.place, have[i]!.view);
+          used.add(have[i]!.view);
+        }
       }
     }
     for (const view of views) if (!used.has(view)) {
@@ -1077,7 +1137,8 @@ void main() {
     }
     views = places.map((place) => {
       let view = kept.get(place);
-      const { item } = place;
+      const { item, angle } = place;
+      const [x, y, roll] = angle === undefined ? [0, 0, 0] : [Math.cos(angle) * RACK_AXIS, Math.sin(angle) * RACK_AXIS, angle - PI / 2];
       const behind = skirtOf(place.behind) && partById(item.id)!.kind === 'split' ? place.behind : undefined;
       const look = `${trimKey(item)}${behind ?? ''}/${item.decal ?? 0}.${item.serial ?? 0}`;
       if (view && view.look !== look) {
@@ -1091,20 +1152,24 @@ void main() {
       }
       if (!view) {
         const module = createModule(item.id, item, behind);
-        view = { item, look, module, spot: place.spot, at: new Vector3(0, 0, place.z), goal: new Vector3(), speed: new Vector3(), spread: 0 };
+        view = { item, look, module, spot: place.spot, at: new Vector3(x, y, place.z), goal: new Vector3(), speed: new Vector3(), spread: 0, roll, copy: -1, open: false };
         if (!first && place.spot) {
           const kind = isFin(item.id) ? 'fin' : sectionPart(item.id).kind;
-          if (kind === 'fin') view.spread = 0.6;
+          if (angle !== undefined) view.at.set(x * 2, y * 2, place.z);
+          else if (kind === 'fin') view.spread = 0.6;
           else if (kind === 'nose') view.at.z -= 0.5;
           else if (kind === 'engine') view.at.z += 0.5;
           else view.at.y += 0.55;
-        } else if (!place.spot) view.at.set(loose.x, loose.y, loose.z + place.z);
+        } else if (!place.spot) view.at.set(loose.x + x, loose.y + y, loose.z + place.z);
         cradle.add(module.group);
       }
       view.item = item;
       view.spot = place.spot;
       // bei losen Teilen nur die Lage innerhalb der Gruppe
-      view.goal.set(0, 0, place.z);
+      view.goal.set(x, y, place.z);
+      view.roll = roll;
+      view.copy = place.copy ?? -1;
+      view.open = !!place.open;
       return view;
     });
   }
@@ -1121,20 +1186,29 @@ void main() {
     for (const view of views) {
       if (!view.spot) continue;
       const points = outline(view.item, view.module.group);
-      for (let i = 0; i < points.length; i += 3) all.push(points[i]!, points[i + 1]!, points[i + 2]! + view.goal.z + gap(view));
+      aside(view, v.copy(view.goal));
+      const [c, s] = [Math.cos(view.roll), Math.sin(view.roll)];
+      for (let i = 0; i < points.length; i += 3) all.push(points[i]! * c - points[i + 1]! * s + v.x, points[i]! * s + points[i + 1]! * c + v.y, points[i + 2]! + v.z);
     }
     hull = new Float32Array(all);
   }
 
   let apart = false;
-  const gap = (view: View): number => (apart && view.spot ? (view.spot.section - (shown.length - 1) / 2) * APART : 0);
+  /** auseinandergezogen: Stapel längs, Seitenstapel dazu nach aussen */
+  const aside = (view: View, out: Vector3): void => {
+    if (!apart || !view.spot) return;
+    out.z += (view.spot.section - (shown.length - 1) / 2) * APART;
+    if (view.spot.sub === undefined) return;
+    const { stack } = itemAt(shown, { section: view.spot.section, fin: view.spot.fin! }) as Fin;
+    out.set(out.x * 1.75, out.y * 1.75, out.z + (view.spot.sub - (stack!.length - 1) / 2) * APART * 0.8);
+  };
   /** Platten an die offenen Enden setzen oder wegnehmen */
   function cap(): void {
     for (const view of views) {
       if (isFin(view.item.id)) continue;
-      if (apart && !view.caps && view.spot) view.module.group.add((view.caps = createCaps(view.item.id, view.item)).mesh);
+      if ((apart || view.open) && !view.caps && (view.spot || view.open)) view.module.group.add((view.caps = createCaps(view.item.id, view.item)).mesh);
       // erst wenn die Teile wieder beisammen sind, sieht man die Platten nicht mehr
-      if (!apart && view.caps && Math.abs(view.at.z - view.goal.z) < 0.004) {
+      if (!apart && !view.open && view.caps && Math.abs(view.at.z - view.goal.z) < 0.004) {
         view.caps.dispose();
         view.caps = undefined;
       }
@@ -1148,7 +1222,7 @@ void main() {
     for (const view of views) {
       const free = view.spot === null;
       w.copy(view.goal);
-      w.z += gap(view);
+      aside(view, w);
       if (free) w.add(loose);
       const k = free ? 900 : 460;
       const c = 2 * Math.sqrt(k) * (free ? 1 : 0.72);
@@ -1158,6 +1232,7 @@ void main() {
       }
       view.spread *= Math.exp(-dt / 0.07);
       view.module.group.position.copy(view.at);
+      view.module.group.rotation.z = view.roll;
       view.module.group.scale.set(1 + view.spread, 1 + view.spread, 1);
       // Klappflügel gehen beim Anstecken auf
       view.module.unfold(1 - Math.min(1, view.spread / 0.5));
@@ -1166,7 +1241,7 @@ void main() {
     knots.count = still ? nodes.length : 0;
     for (let i = 0; i < knots.count; i++) {
       const big = i === taken ? 1.35 : 1 + 0.12 * Math.sin(pulse * 5);
-      knots.setMatrixAt(i, spare.makeScale(big, big, big).setPosition(0, 0, origin + nodes[i]!));
+      knots.setMatrixAt(i, spare.makeScale(big, big, big).setPosition(...sideways(nodes[i]!.angle), origin + nodes[i]!.z));
       knots.setColorAt(i, i === taken ? taken1 : free1);
     }
     if (knots.count) {
@@ -1178,36 +1253,39 @@ void main() {
     smooth.weight += (origin + balance.weight - smooth.weight) * ease;
     smooth.air += (origin + balance.air - smooth.air) * ease;
     // Ringe an beiden Enden des gewählten Teils, bei Spitze und Antrieb nur an der Naht
-    const view = mark && views.find((x) => x.spot?.section === mark!.section && x.spot.fin === mark!.fin);
-    const stage = !view && focus !== null && !still && !apart ? stagesOf(shown)[focus] : undefined;
+    const chosen = views.filter((x) => sameSpot(x.spot, mark));
+    const stage = !chosen.length && focus !== null && !still && !apart ? stagesOf(shown)[focus] : undefined;
     glows.forEach((mesh, i) => {
       if (stage) {
         const { starts, length: all } = layout(shown);
-        mesh.visible = i === 0 ? stage.from > 0 : stage.to < shown.length - 1;
+        mesh.visible = i === 0 ? stage.from > 0 : i === 1 && stage.to < shown.length - 1;
         mesh.position.set(0, 0, origin + (i ? starts[stage.to + 1] ?? all : starts[stage.from]!));
         return;
       }
+      const view = chosen[i >> 1];
+      const end = i % 2;
       mesh.visible = !!view;
       if (!view) return;
       const { id } = view.item;
       if (isFin(id)) {
         const { reach } = finPart(id);
-        mesh.position.set(0, view.at.y, view.at.z + (i ? reach[1] : -reach[0]));
+        mesh.position.set(0, view.at.y, view.at.z + (end ? reach[1] : -reach[0]));
         return;
       }
       const { kind } = sectionPart(id);
-      mesh.visible = !((kind === 'nose' && i === 0) || (kind === 'engine' && i === 1));
-      mesh.position.set(0, view.at.y, view.at.z + (i ? long(view.item) : 0));
+      mesh.visible = !((kind === 'nose' && !end) || (kind === 'engine' && end));
+      mesh.position.set(view.at.x, view.at.y, view.at.z + (end ? long(view.item) : 0));
     });
   }
 
-  /** Punkt auf der Achse → CSS-Pixel, w = Tiefe */
-  function project(z: number): Point & { w: number } {
-    v.set(0, 0, z).applyMatrix4(cradle.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+  /** Punkt auf der Achse oder daneben → CSS-Pixel, w = Tiefe */
+  function project(z: number, x = 0, y = 0): Point & { w: number } {
+    v.set(x, y, z).applyMatrix4(cradle.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
     const depth = -v.z;
     v.applyMatrix4(camera.projectionMatrix);
     return { x: (v.x * 0.5 + 0.5) * screen.width, y: (0.5 - v.y * 0.5) * screen.height, w: depth };
   }
+  const sideways = (angle?: number): [number, number] => (angle === undefined ? [0, 0] : [Math.cos(angle) * RACK_AXIS, Math.sin(angle) * RACK_AXIS]);
   const aim = (x: number, y: number) => ray.setFromCamera(new Vector2((x / screen.width) * 2 - 1, 1 - (y / screen.height) * 2), camera);
 
   const workshop: Workshop = {
@@ -1220,15 +1298,19 @@ void main() {
       mark = chosen;
       length = plan.length;
       origin = still ? anchor - plan.hull[0] : -length / 2;
-      const places: Place[] = design.map((s, section) => ({ item: s, spot: { section }, z: origin + plan.starts[section]!, behind: design[section - 1]?.id }));
-      for (const f of plan.fins) places.push({ item: f.item, spot: f.spot, z: origin + f.z });
+      const places: Place[] = design.map((s, section) => ({ item: s, spot: { section }, z: origin + plan.starts[section]!, behind: design[section - 1]?.id, open: isOpen(design, section) }));
+      for (const f of plan.fins) {
+        places.push({ item: f.item, spot: f.spot, z: origin + f.z });
+        if (isArm(f.item)) places.push(...besides(f.item, f.spot, origin + f.z));
+      }
       if (Array.isArray(free)) {
         const part = layout(free as Design);
         looseMid = part.length / 2;
-        (free as Design).forEach((s, i) => places.push({ item: s, spot: null, z: part.starts[i]! - looseMid, behind: (free as Design)[i - 1]?.id }));
-        for (const f of part.fins) places.push({ item: f.item, spot: null, z: f.z - looseMid });
-      } else if (free) places.push({ item: free as Item, spot: null, z: 0 });
+        (free as Design).forEach((s, i) => places.push({ item: s, spot: null, z: part.starts[i]! - looseMid, behind: (free as Design)[i - 1]?.id, open: isOpen(free as Design, i) }));
+        for (const f of part.fins) places.push({ item: f.item, spot: null, z: f.z - looseMid }, ...besides(f.item, null, f.z - looseMid));
+      } else if (free) places.push({ item: free as Item, spot: null, z: 0 }, ...besides(free as Fin, null, 0));
       arrange(places, first);
+      settle();
       if (focus !== null && focus >= stagesOf(design).length) focus = null;
       weigh();
       if (!still) {
@@ -1249,7 +1331,8 @@ void main() {
       const t = w.copy(target).sub(from).dot(v) / to.dot(v);
       cradle.worldToLocal(loose.copy(from).addScaledVector(to, t));
     },
-    hold(next, extra = 0) {
+    hold(next, extra = 0, angles = []) {
+      turn.goal = next ? spread(angles) : 0;
       if (next) {
         workshop.explode(false);
         const { hull: seam, length: long } = layout(next);
@@ -1261,12 +1344,14 @@ void main() {
         const reach = Math.max(seam[0] - anchor, long + extra - seam[0] + anchor, extra) + 0.15;
         goal = Math.max(goal, (reach / tanH) * MARGIN);
       } else still = null;
+      settle();
       yawSpeed = pitchSpeed = 0;
     },
     joints(at, on = -1) {
-      nodes = at.slice(0, 28);
+      nodes = at.slice(0, 96);
       taken = on;
     },
+    point: ({ z, angle }) => project(origin + z, ...sideways(angle)),
     touch(x, y) {
       const from = still ? anchor - layout(still).hull[0] : origin;
       const long = Math.max(1, still ? layout(still).length : length);
@@ -1296,7 +1381,7 @@ void main() {
       if (hull.length) goal = fit();
     },
     get apart() { return apart; },
-    parts: () => views.flatMap((view) => (view.spot ? [{ spot: view.spot, at: project(view.at.z + (isFin(view.item.id) ? 0 : long(view.item) / 2)) }] : [])),
+    parts: () => views.flatMap((view) => (view.spot && view.copy < 1 ? [{ spot: view.spot, at: project(view.at.z + (isFin(view.item.id) ? 0 : long(view.item) / 2), view.at.x, view.at.y) }] : [])),
     focus(stage) {
       if (stage === focus) return;
       focus = stage;
@@ -1364,6 +1449,7 @@ void main() {
           pitch = clamp(pitch + pitchSpeed * step, -MAX_PITCH, MAX_PITCH);
         }
         movedX = movedY = 0;
+        for (const x of [turn, rise]) x.now += (x.goal - x.now) * (1 - Math.exp(-step / 0.09));
         const near = still ? 1 : zoom;
         distance += (goal * near - distance) * (1 - Math.exp(-step / 0.11));
         look += ((near < 1 ? clamp(zoomAt, origin, origin + length) * Math.min(1, (1 - near) * 2.2) : 0) - look) * (1 - Math.exp(-step / 0.11));

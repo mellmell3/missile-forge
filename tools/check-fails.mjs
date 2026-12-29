@@ -120,6 +120,45 @@ const PARTS = {
     return r.line;
   }
 };
+PARTS.deck = async () => {
+  const { p, close } = await open();
+  await p.evaluate(() => { let s = 4711; Math.random = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; game.build('nose-1 body-1 engine-1 body-1 body-1 engine-1 | fin-1@2.8'); game.battle.peace = true; game.watch('first'); });
+  await p.click('.central [data-primary]');
+  await p.waitForFunction(() => game.central.mode === 'radar');
+  const near = "game.central.watch.contacts.filter((e) => !e.fate && e.mark).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0]";
+  await p.evaluate(`game.tick(() => { const c = ${near}; return c && Math.hypot(c.mark.x, c.mark.z) < 1200; }, 300)`);
+  await p.evaluate(`game.central.select(${near}.id)`);
+  const [hp, stock] = await p.evaluate(`[${near}.hp, game.central.watch.missiles]`);
+  await p.click('.fire');
+  await p.waitForFunction(() => game.battle.phase === 'fly');
+  await p.evaluate(() => { game.renderer.setAnimationLoop(null); fly(); for (let i = 0; i < 300; i++) game.battle.update(1 / 60); game.draw(90000, 0); });
+  await p.waitForSelector('.sheet .go:visible');
+  await p.click('.sheet .go:visible');
+  await p.waitForFunction(() => game.central.root.hidden === false);
+  const r = await p.evaluate(`({ left: game.central.watch.missiles, hp: ${near}.hp, line: game.central.watch.lines.filter((l) => l.code === 'lost').map((l) => l.text) })`);
+  assert.deepEqual(r, { left: stock - 1, hp, line: ['Missile lost! Spark fired straight into the Tank S.'] });
+  await close();
+  return `${r.line[0]} Noch ${r.left} an Bord`;
+};
+/** Doppelsalve: Die zweite geht mit hoch, keine bleibt in der Luft stehen */
+PARTS.salve = async () => {
+  const { p, close } = await open();
+  await p.evaluate(([t]) => { game.renderer.setAnimationLoop(null); game.build(t); game.save.tech = game.everything(); game.save.salvo = 2; delete game.save.plane; game.go('patrol'); }, BAD.burn);
+  await p.waitForFunction(() => game.battle.phase === 'fly');
+  const r = await p.evaluate(() => {
+    for (let i = 0; i < 90; i++) game.battle.update(1 / 60);
+    game.battle.dropNow();
+    const wing = game.battle.wing;
+    const { t } = fly();
+    const seen = () => { let n = 0; game.battle.scene.traverseVisible((o) => { if (o.name === 'missile' && o.parent === game.battle.scene) n++; }); return n; };
+    for (let i = 0; i < 60; i++) game.battle.update(1 / 60);
+    return { t, wing, seen: seen(), shots: game.battle.mission.shots.length };
+  });
+  assert.deepEqual([r.wing, r.shots], [1, 1], JSON.stringify(r));
+  assert.ok(r.seen <= 1, `${r.seen} Raketen stehen noch in der Luft`);
+  await close();
+  return `beide nach ${r.t.toFixed(1)} s weg`;
+};
 const run = Object.keys(PARTS).filter((k) => !only || only.includes(k));
 for (const name of run) {
   try {

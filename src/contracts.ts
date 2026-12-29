@@ -167,6 +167,8 @@ export interface Touch {
   spot: Spot | null;
 }
 /** src/models/workshop.ts → createWorkshop(renderer) */
+/** Naht zum Anstecken, in Metern ab der Spitze; angle = am Seitenstapel in dieser Richtung */
+export interface Joint { z: number; angle?: number }
 export interface Workshop {
   scene: Scene;
   camera: PerspectiveCamera;
@@ -181,10 +183,12 @@ export interface Workshop {
   zoom(factor: number, x: number, y: number): void;
   /** Zeiger (CSS-Pixel), an dem das lose Teil hängt */
   pull(x: number, y: number): void;
-  /** Umstecken: Seitenansicht, base (Rakete ohne das Teil) bleibt stehen. extra = Platz für das Teil in Metern; null = fertig */
-  hold(base: Design | null, extra?: number): void;
+  /** Umstecken: Seitenansicht, base (Rakete ohne das Teil) bleibt stehen. extra = Platz für das Teil in Metern, angles = Seitenstapel, die man sehen soll; null = fertig */
+  hold(base: Design | null, extra?: number, angles?: readonly number[]): void;
   /** freie Nähte zeigen, in Metern ab der Spitze der gezeigten Rakete; on = Nummer der Naht, an der das Teil gerade sitzt */
-  joints(at: readonly number[], on?: number): void;
+  joints(at: readonly Joint[], on?: number): void;
+  /** Naht der gezeigten Rakete in CSS-Pixeln */
+  point(joint: Joint): Point;
   /** Zeiger (CSS-Pixel) auf die Rakete umrechnen, beim Umstecken auf base */
   touch(x: number, y: number): Touch;
   /** CSS-Pixel je Meter Rakete */

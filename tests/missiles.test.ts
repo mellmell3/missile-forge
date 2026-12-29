@@ -39,7 +39,10 @@ test('jedes Teil hat in jeder Grösse eine saubere Form', () => {
 });
 
 test('Lack: Werk bleibt gleich, Farbe und Muster landen auf der Hülle, Schrauben bleiben Metall', () => {
-  for (const { id } of PARTS) {
+  for (const { id, kind } of PARTS) {
+    // die Leitung ist nie ein eigenes Teil an der Rakete; an einem Pylon ist wenig Blech
+    if (kind === 'line') continue;
+    const least = kind === 'arm' ? 80 : 250;
     const sum = (trim: Trim) => {
       let painted = 0;
       let wrapped = 0;
@@ -59,8 +62,8 @@ test('Lack: Werk bleibt gleich, Farbe und Muster landen auf der Hülle, Schraube
     };
     assert.deepEqual(sum({}), { painted: 0, wrapped: 0 });
     const all = COLORS.slice(1).map((_, i) => sum({ color: i + 1 }).painted);
-    for (const n of all) assert.ok(n > 250, `${id}: nur ${n} Punkte lackiert`);
-    assert.ok(sum({ wrap: 2 }).wrapped > 250, id);
-    for (const metal of Object.keys(METALS) as Metal[]) assert.ok(sum({ metal }).painted > 250, `${id} ${metal}`);
+    for (const n of all) assert.ok(n > least, `${id}: nur ${n} Punkte lackiert`);
+    assert.ok(sum({ wrap: 2 }).wrapped > least, id);
+    for (const metal of Object.keys(METALS) as Metal[]) assert.ok(sum({ metal }).painted > least, `${id} ${metal}`);
   }
 });

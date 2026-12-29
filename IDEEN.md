@@ -253,6 +253,7 @@ Lassen wir weg: Besatzung, Andocken, Landebeine, Fallschirme, Treibstoffleitunge
 196. Treibstoffleitungen und Streben, die man selbst legt; ohne Strebe bricht es in der Kurve
 197. Viele neue Teile: Adapter, Mehrfach-Kupplungen, Träger, Kappen
 198. Startort in der Zentrale wählen: Hangar, Schiff oder Küste
+199. Auch Interkontinental- und Trägerraketen frei bauen, mit denselben Pannen und Seitenstapeln
 
 # Fahrplan: alles, Schritt für Schritt
 
@@ -290,8 +291,9 @@ Lassen wir weg: Besatzung, Andocken, Landebeine, Fallschirme, Treibstoffleitunge
 | 2.21 | Bremsklappen und Fotomodus (fertig) | 118, 124 |
 | 2.22 | Filmkapsel in der Luft fangen (fertig) | 190 |
 | 2.23 | Frei stecken und echte Pannen (fertig) | 193, 194 |
-| 2.24 | Seitenstapel, Leitungen, Streben, neue Teile | 195, 196, 197 |
-| 2.25 | Startort in der Zentrale | 198 |
+| 2.24 | Seitenstapel und Treibstoffleitungen (fertig) | 195 |
+| 2.25 | Startort in der Zentrale: Hangar, Schiff oder Küste | 198 |
+| 2.26 | Streben, brechende Verbindungen, viele neue Teile, Grossraketen frei bauen | 196, 197, 199 |
 
 Noch nicht eingeplant: 6, 26, 27, 101, 121, 141, 169, 191, 192.
 Schon enthalten: 17 (Antriebe seit 1.3), 50 (Flugzeuge über die Forschung), 128 (Rakete vor jedem Schuss wählen, seit 2.11), 140 (Zentrale in 3D, seit 2.0).
