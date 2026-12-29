@@ -74,7 +74,8 @@ export function parseSave(text: string | null): Save {
   save.metals = (Object.keys(METALS) as Metal[]).filter((m) => metals.includes(m));
   if (raw.design === undefined) save.design = oldDesign(raw, save.owned);
   else save.design = parseDesign(raw.design, save.owned, save.metals) ?? STARTER;
-  save.craft = cleanName(raw.craft) || save.craft;
+  // Stand vor den Bauplänen: ein eigener Entwurf heisst nicht wie der mitgelieferte
+  save.craft = cleanName(raw.craft) || (JSON.stringify(save.design) === JSON.stringify(STARTER) ? save.craft : 'Untitled');
   for (const c of Array.isArray(raw.crafts) ? raw.crafts.slice(0, CRAFTS_MAX) : []) {
     const { name, design } = (c ?? {}) as Record<string, unknown>;
     const plan = parseDesign(design, save.owned, save.metals);
