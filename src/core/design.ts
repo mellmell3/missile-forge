@@ -573,8 +573,8 @@ export function parseDesign(raw: unknown, owned: readonly PartId[], metals: read
   let design: Design = out;
   for (const f of fins) {
     const z = layout(design).starts[f.host]! + f.at;
-    // nur, wo sie wirklich Platz hat; bei einer Baugruppe prüft das erst das Einsetzen
-    if (part || freeSpot(design, f.item.id, z) === z) design = hang(design, f.item, z, f.host);
+    // nur, wo sie wirklich Platz hat (zwei Rundungen dürfen sich addieren); bei einer Baugruppe prüft das erst das Einsetzen
+    if (part || Math.abs((freeSpot(design, f.item.id, z) ?? Infinity) - z) < 2 * ROUND) design = hang(design, f.item, z, f.host);
   }
   return design;
 }

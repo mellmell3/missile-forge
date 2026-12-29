@@ -20,6 +20,8 @@ test('Einstufige Raketen haben genau die gleichen Werte wie in Stand 2.1', () =>
   const now = Object.fromEntries(Object.entries(designs).map(([name, d]) => [name, { d, stats: statsOf(d), balance: balanceOf(d), layout: layout(d), missing: missing(d) }]));
   if (process.env.GOLDEN) writeFileSync(FILE, JSON.stringify(now, null, 1));
   const was = JSON.parse(readFileSync(FILE, 'utf8')) as typeof now;
+  // Wirkung der Spitze kam erst mit 2.11 dazu und ändert keine Zahl
+  for (const x of Object.values(now)) delete x.stats.effect;
   for (const [name, w] of Object.entries(was)) {
     assert.deepEqual(parseDesign(w.d, all, ['steel', 'carbon']), designs[name], `${name}: Bauplan liest sich gleich`);
     assert.deepEqual(JSON.parse(JSON.stringify({ stats: now[name]!.stats, balance: now[name]!.balance, layout: { length: now[name]!.layout.length, starts: now[name]!.layout.starts, hull: now[name]!.layout.hull } })), { stats: w.stats, balance: w.balance, layout: { length: w.layout.length, starts: w.layout.starts, hull: w.layout.hull } }, name);

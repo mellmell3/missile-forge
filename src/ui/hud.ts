@@ -202,7 +202,7 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
         setTimeout(() => { if (hint.textContent?.startsWith('Fin')) hint.hidden = true; }, 3200);
       }
       root.toggleAttribute('data-fooled', data.fooled);
-      const warn = data.sam ? 'Missile inbound! Dive or break' : data.fooled ? 'Decoys! Steer by hand' : data.smoke ? 'Smoke! Steer by hand' : '';
+      const warn = data.wall ? 'Big guns! Climb or turn' : data.sam ? 'Missile inbound! Dive or break' : data.silent ? 'Radar silent! Steer by hand' : data.fooled ? 'Decoys! Steer by hand' : data.smoke ? 'Smoke! Steer by hand' : '';
       if (warn !== warned) {
         warned = warn;
         if (warn) hint.textContent = warn;

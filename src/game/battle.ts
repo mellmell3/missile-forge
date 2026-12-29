@@ -5,9 +5,10 @@ import { JETS, type JetDef } from '../core/jets.ts';
 import { HULL, hiddenAt, newFlak, resetFlak, stepFlak, type Flak, type FlakEvents } from '../core/flak.ts';
 import { guardPay } from '../core/escort.ts';
 import { newBattery, refill, stepBattery, type Battery, type Sam } from '../core/sam.ts';
-import { newSmoke, stepSmoke, veiled, type Float, type Smoke } from '../core/smoke.ts';
+import { newEmcon, radarOf, stepEmcon, type Emcon } from '../core/emcon.ts';
+import { newSmoke, SMOKE, stepSmoke, veiled, type Float, type Smoke } from '../core/smoke.ts';
 import { applyHit, award, fire, newMission, seep, SKIM, skimPay, type Mission } from '../core/mission.ts';
-import { aimPoint, BURST_GAP, copyDamage, lowOf, record, stepDamage, ZONE_NAMES, type Damage, type Zone } from '../core/damage.ts';
+import { aimPoint, BURST_GAP, copyDamage, lowOf, record, stepDamage, ZONE_NAMES, type Blow, type Damage, type Zone } from '../core/damage.ts';
 import { closeTape, mark, newTape, tapeStep, type Tape } from '../core/recorder.ts';
 import { legsOf, STARTER, type Design, type Leg } from '../core/design.ts';
 import type { Telemetry } from '../core/research.ts';
@@ -31,6 +32,7 @@ import { createCarrier } from './carrier.ts';
 import { createFalling } from './falling.ts';
 import { createFlightDeck } from './flight-deck.ts';
 import { createGuards, type Escort } from './guards.ts';
+import { createBroadside } from './broadside.ts';
 import { createInterceptors } from './interceptors.ts';
 import { createRafts } from './rafts.ts';
 import type { Scene as Ear } from '../sound/mix.ts';
@@ -78,6 +80,9 @@ export interface Readout {
   fooled: boolean;
   /** Rauch vor dem Suchkopf */
   smoke: boolean;
+  /** Anti-Radar-Rakete: das Schiff schweigt gerade; Wassersäulen voraus */
+  silent: boolean;
+  wall: boolean;
   /** Flosse abgerissen: zieht nach links (-1) oder rechts (1), 0 = heil */
   torn: number;
   /** Höhe über Wasser in m; hidden 0…1 = so gut versteckt sie sich vor dem Radar */
@@ -191,6 +196,9 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   let lures: Lures | null = null;
   let battery: Battery | null = null;
   let smoke: Smoke | null = null;
+  let emcon: Emcon = newEmcon();
+  /** letzter bekannter Ort der Antenne */
+  const beam = new Vector3();
   /** brennende Rauchbojen */
   let floats: { float: Float; veil: Emitter }[] = [];
   /** Meter dicht über den Wellen auf dem Weg zum Schiff */
@@ -237,7 +245,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   const from = new Vector3();
   const readout: Readout = {
     target: { x: 0, y: 0, behind: false, size: 0 }, aim: { x: 0, y: 0 },
-    distance: 0, fuel: 1, empty: false, nose: false, carried: false, hull: 1, armed: false, lock: false, fooled: false, smoke: false, torn: 0, height: 0, hidden: 0, sam: null
+    distance: 0, fuel: 1, empty: false, nose: false, carried: false, hull: 1, armed: false, lock: false, fooled: false, smoke: false, silent: false, wall: false, torn: 0, height: 0, hidden: 0, sam: null
   };
   /** Messwerte des laufenden oder letzten Flugs */
   const telemetry: Telemetry = { speed: 0, flown: 0, stages: 0, boosts: 0, hit: false, damage: 0, sunk: false, homing: false };
@@ -342,11 +350,13 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     frameWatch();
   };
 
+  /** womit und wie steil die Rakete einschlägt */
+  const blow = (): Blow => ({ effect: stats.effect, dive: flight ? Math.asin(Math.max(-1, Math.min(1, -direction(flight).y))) : 0 });
   const strike = (local: { x: number; y: number; z: number }) => {
     if (!ship || !def || !mission || !track) return;
     const at = new Vector3(local.x, local.y, local.z);
     const world = ship.group.localToWorld(at.clone());
-    const hit = record(mission.damage, def.id, local, stats.damage, stats.fuze);
+    const hit = record(mission.damage, def.id, local, stats.damage, stats.fuze, blow());
     const damage = Math.min(hit.damage, mission.hp);
     const down = applyHit(mission, hit.damage);
     if (local.y < lowOf(def.length) || !leak.lengthSq()) leak.copy(at);
@@ -386,7 +396,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   const strikeGuard = (e: Escort, local: { x: number; y: number; z: number }) => {
     if (!mission) return;
     const world = e.ship.group.localToWorld(new Vector3(local.x, local.y, local.z));
-    const { hit, silenced, sunk } = guards.strike(e, local, stats.damage, stats.fuze, fx);
+    const { hit, silenced, sunk } = guards.strike(e, local, stats.damage, stats.fuze, fx, blow());
     const size = Math.min(15, 4 + stats.damage / 34);
     fx.explosion(world, size, { water: local.y < 1.5, brief: true });
     noise('blast', world, size);
@@ -479,6 +489,12 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     readout.torn = Math.sign(torn.x) || 1;
     fx.debris(v.set(f.pos.x, f.pos.y, f.pos.z), 5, 0.3, 14);
   };
+  /** schwere Türme: Wassersäulen gegen Tiefflieger */
+  const broadside = createBroadside(fx, (what, at) => noise(what === 'big' ? 'blast' : 'splash', at, what === 'big' ? 9 : 16), (damage) => {
+    if (!flak || !flight) return;
+    flak.hull = Math.max(0, flak.hull - damage);
+    wound(flight, damage);
+  });
   /** Abfangraketen: steil aus dem Deck, dann auf die Rakete zu */
   const samEvents = {
     launch(sam: Sam) {
@@ -507,12 +523,16 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   const defend = () => {
     if (!flak || !track || !ship || !flak.guns.length) return;
     let target: typeof seen | null = null;
+    const hurt = mission?.damage;
+    const chased = phase === 'fly' && !!flight && carry <= 0 && isFree(flight) && !!stats.hunts && !sinking && !battle.peace && !hurt?.dark;
+    if (stepEmcon(emcon, Math.hypot((flight?.pos.x ?? 0) - track.x, (flight?.pos.z ?? 0) - track.z), chased, STEP, Math.random)) noise('lure', v.set(track.x, 20, track.z));
+    const dark = !!hurt?.dark || emcon.off > 0;
     if (phase === 'fly' && flight && carry <= 0 && isFree(flight) && !sinking && !battle.peace) {
       const d = direction(flight);
       target = seen;
       seen.soft = stats.soft;
-      // ohne Brücke fehlt die Feuerleitung
-      seen.jam = Math.max(stats.jam ?? 0, mission?.damage.blind ? 0.8 : 0);
+      // ohne Brücke oder Radar fehlt die Feuerleitung
+      seen.jam = Math.max(stats.jam ?? 0, mission?.damage.blind || dark ? 0.8 : 0);
       seen.sneak = stats.sneak ?? 0;
       seen.low = seen.hidden = hiddenAt(flight.pos.y);
       Object.assign(seen.pos, flight.pos);
@@ -520,15 +540,20 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       seen.vel.y = d.y * flight.speed - flight.fall;
       seen.vel.z = d.z * flight.speed;
     }
-    stepFlak(flak, track, target, STEP, Math.random, shooting(ship, flak));
+    const awake = hurt?.stun ? null : target;
+    stepFlak(flak, track, awake, STEP, Math.random, shooting(ship, flak));
     guards.step(track, target, STEP, shooting);
-    if (battery) stepBattery(battery, track, target, STEP, Math.random, samEvents);
+    // ohne Radar kein Start, und was fliegt, verliert das Ziel
+    if (battery) stepBattery(battery, track, dark ? null : awake, STEP, Math.random, samEvents);
+    broadside.step(track, ship, awake, STEP, (hurt?.blind || dark ? 0.6 : 1) * (mission && def && mission.hp < def.hp * 0.35 ? 0.7 : 1));
+    readout.wall = !!target && broadside.ahead(target.pos, target.vel);
     if (target && flight && flak.hull <= 0) shotDown(flight);
   };
 
   /** Rauchbojen setzen und abdrehen */
   const cloud = () => {
     if (!smoke || !track || !def) return;
+    if (mission && mission.hp > def.hp * (SMOKE[def.id]?.below ?? 1)) return;
     const threat = phase === 'fly' && flight && carry <= 0 && isFree(flight) && !sinking && !battle.peace && !mission?.damage.blind;
     const gap = threat ? Math.hypot(flight!.pos.x - track.x, flight!.pos.z - track.z) : Infinity;
     track.course += stepSmoke(smoke, def.id, { ...track, length: def.length }, gap, STEP, (float) => floats.push({ float, veil: fx.emitter('fog', 22) }));
@@ -629,7 +654,18 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     const f = flight;
     if (carry > 0) return carryOn(f);
     let steer = input.read(STEP);
-    if (stats.seek) {
+    const radar = stats.hunts ? radarOf(def.id) : null;
+    if (stats.hunts) {
+      const [c, s] = [Math.cos(track.heading), Math.sin(track.heading)];
+      const on = !!radar && !mission?.damage.dark && (!post || post.armed);
+      const quiet = emcon.off > 0;
+      if (radar && !quiet) beam.set(track.x + c * radar.x + s * radar.z, radar.y, track.z - s * radar.x + c * radar.z);
+      const led = on ? homing(f, stats, { x: beam.x, y: beam.y, z: beam.z, vx: quiet ? 0 : c * track.speed, vz: quiet ? 0 : -s * track.speed }, steer) : { ...steer, lock: false };
+      steer = led;
+      if (led.lock && !readout.lock) noise('lock', v.set(f.pos.x, f.pos.y, f.pos.z));
+      readout.lock = led.lock;
+      readout.silent = quiet || !on;
+    } else if (stats.seek) {
       const [c, s] = [Math.cos(track.heading) * track.speed, -Math.sin(track.heading) * track.speed];
       const lure = lures && fooledBy(lures, stats.bait);
       const spot = aimPoint(def.id, stats.aim);
@@ -910,6 +946,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       readout.armed = flak.guns.length > 0;
       // nur im richtigen Einsatz: Begleiter, Abfangraketen, startende Jets
       battery = newBattery(post || range ? null : shipDef.id);
+      broadside.begin(range || (post && !post.armed) ? null : shipDef.id);
       view = 'auto';
       time = 20 + Math.random() * 60;
       bearing = post ? Math.atan2(-post.x, -post.z) : (Math.random() - 0.5) * 0.5;
@@ -943,6 +980,9 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       floats.forEach((x) => x.veil.stop());
       floats = [];
       smoke = newSmoke(post || tape ? null : def.id, Math.random() < 0.5 ? 1 : -1);
+      emcon = newEmcon();
+      broadside.reset();
+      readout.silent = readout.wall = false;
       skim = 0;
       readout.smoke = false;
       readout.sam = null;
@@ -995,6 +1035,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       }
       boat.place(course.x, course.z, course.heading, time);
       flak?.guns.forEach((g, i) => boat.aimGun(i, g.aim, g.lift));
+      broadside.aim(boat);
       boat.update(time, dt, shipFx);
       guards.update(time, dt, shipFx);
       interceptors.update(rest, time);
@@ -1163,6 +1204,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       torches = [];
       battery = null;
       smoke = null;
+      broadside.begin(null);
       floats = [];
       mission = null;
       phase = 'idle';

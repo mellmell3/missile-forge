@@ -1,7 +1,7 @@
 /** Begleitschiffe: fahren neben dem Ziel her, schiessen mit und lassen sich ausschalten. */
 import { Vector3, type Scene } from 'three';
 import type { Fx, Ship } from '../contracts.ts';
-import { newDamage, record, type Damage, type ZoneHit } from '../core/damage.ts';
+import { newDamage, record, type Blow, type Damage, type ZoneHit } from '../core/damage.ts';
 import { GUARDS, SILENT, type Guard } from '../core/escort.ts';
 import { newFlak, resetFlak, stepFlak, type Body, type Flak, type FlakEvents } from '../core/flak.ts';
 import { hitMargin, snapToBoxes, sweepBoxes, toShip } from '../core/flight.ts';
@@ -29,7 +29,7 @@ export interface Guards {
   step(main: ShipPose, target: Target, dt: number, on: (ship: Ship, flak: Flak) => FlakEvents): void;
   /** Hat die Rakete auf dem Weg von a nach b eines getroffen? */
   sweep(a: Spot, b: Spot, gap: number): { escort: Escort; local: Spot } | null;
-  strike(e: Escort, local: Spot, damage: number, fuze: number | undefined, fx: Fx): { hit: ZoneHit; silenced: boolean; sunk: boolean };
+  strike(e: Escort, local: Spot, damage: number, fuze: number | undefined, fx: Fx, blow?: Blow): { hit: ZoneHit; silenced: boolean; sunk: boolean };
   update(time: number, dt: number, fx: Fx): void;
   clear(): void;
 }
@@ -66,7 +66,8 @@ export function createGuards(scene: Scene): Guards {
         // wer getroffen ist, fällt zurück
         if (e.quiet) e.ahead -= (e.sunk ? 9 : 4) * dt;
         place(e, main);
-        stepFlak(e.flak, e.at, e.quiet ? null : target, dt, Math.random, on(e.ship, e.flak));
+        e.damage.stun = Math.max(0, e.damage.stun - dt);
+        stepFlak(e.flak, e.at, e.quiet || e.damage.stun ? null : e.damage.dark && target ? { ...target, jam: 0.8 } : target, dt, Math.random, on(e.ship, e.flak));
       }
     },
     sweep(a, b, gap) {
@@ -78,8 +79,8 @@ export function createGuards(scene: Scene): Guards {
       }
       return null;
     },
-    strike(e, local, damage, fuze, fx) {
-      const hit = record(e.damage, e.def.id, local, damage, fuze);
+    strike(e, local, damage, fuze, fx, blow) {
+      const hit = record(e.damage, e.def.id, local, damage, fuze, blow);
       e.lost += hit.damage;
       for (const i of e.damage.dead) if (e.flak.guns[i]) e.flak.guns[i].dead = true;
       const was = e.quiet;

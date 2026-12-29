@@ -6,10 +6,10 @@ import { GUNS } from './flak.ts';
 import { DELAY, PROXIMITY, type Effect } from './parts.ts';
 import { shipById, type ShipId } from './ships.ts';
 
-export type Zone = 'engine' | 'magazine' | 'bridge' | 'gun' | 'waterline' | 'hull';
-export const ZONE_NAMES: Record<Zone, string> = { engine: 'Engine room', magazine: 'Magazine', bridge: 'Bridge', gun: 'Gun mount', waterline: 'Waterline', hull: 'Hull' };
+export type Zone = 'engine' | 'magazine' | 'bridge' | 'gun' | 'waterline' | 'belt' | 'hull';
+export const ZONE_NAMES: Record<Zone, string> = { engine: 'Engine room', magazine: 'Magazine', bridge: 'Bridge', gun: 'Gun mount', waterline: 'Waterline', belt: 'Armor belt', hull: 'Hull' };
 /** So viel mal zählt der Schaden */
-export const FORCE: Record<Zone, number> = { engine: 1.15, magazine: 1.6, bridge: 1.1, gun: 1.1, waterline: 1, hull: 1 };
+export const FORCE: Record<Zone, number> = { engine: 1.15, magazine: 1.6, bridge: 1.1, gun: 1.1, waterline: 1, belt: 1, hull: 1 };
 
 /** Bereich im Schiffsraum: x von Heck nach Bug, y über Wasser */
 interface Area { x0: number; x1: number; y0: number; y1: number }
@@ -122,9 +122,14 @@ export function record(d: Damage, id: ShipId, at: { x: number; y: number; z: num
   const thick = armorForce(id, at, fuze, blow);
   const { effect } = blow;
   if (effect === 'pulse') d.stun = STUN;
-  if (effect === 'hunt' && GUNS[id]) d.dark = true;
+  // Anti-Radar: die Splitter müssen die Antenne erreichen
+  const { bridge } = planOf(id);
+  if (effect === 'hunt' && bridge && GUNS[id] && (zone === 'bridge' || Math.hypot((bridge.x0 + bridge.x1) / 2 - at.x, bridge.y1 - at.y) < 8 + length * 0.05)) d.dark = true;
+  // der Gürtel hält: nichts dringt in die Räume dahinter
+  const held = thick < 0.6 && effect !== 'cluster' && zone !== 'bridge' && zone !== 'gun';
+  if (held) zone = 'belt';
   // Splitter kommen nicht unter Deck
-  if ((fuze === PROXIMITY || effect === 'cluster') && zone !== 'bridge' && zone !== 'gun') zone = 'hull';
+  if ((fuze === PROXIMITY || effect === 'cluster') && zone !== 'bridge' && zone !== 'gun' && !held) zone = 'hull';
   const hit: ZoneHit = { x: at.x, y: at.y, z: at.z, zone, damage: damage * FORCE[zone] * fuzeForce(fuze, length) * thick };
   d.hits.push(hit);
   if (effect === 'cluster') {
@@ -136,7 +141,6 @@ export function record(d: Damage, id: ShipId, at: { x: number; y: number; z: num
   if (fuze === PROXIMITY) {
     // was an Deck steht, bekommt es ab: Geschütze in der Nähe und die Leute auf der Brücke
     for (const [i, g] of (GUNS[id] ?? []).entries()) if (Math.abs(g.x - at.x) < 5 + length * 0.06 && !d.dead.includes(i)) d.dead.push(i);
-    const { bridge } = planOf(id);
     if (bridge && Math.abs((bridge.x0 + bridge.x1) / 2 - at.x) < 6 + length * 0.08) d.blind = 14;
     return hit;
   }
@@ -147,7 +151,7 @@ export function record(d: Damage, id: ShipId, at: { x: number; y: number; z: num
     if (!d.dead.includes(i)) d.dead.push(i);
   }
   // Maschinenraum und Munition liegen tief: dort kommt auch Wasser herein
-  if (length >= FLOODS && at.y < lowOf(length)) d.flood += Math.min(hp * 0.2, damage * 0.4) * thick * (fuze === DELAY ? 1.4 : 1) * (zone === 'waterline' ? 1 : 0.5);
+  if (!held && length >= FLOODS && at.y < lowOf(length)) d.flood += Math.min(hp * 0.2, damage * 0.4) * (fuze === DELAY ? 1.4 : 1) * (zone === 'waterline' ? 1 : 0.5);
   return hit;
 }
 /** Die Zeit läuft: Wasser dringt ein, die Mannschaft flickt. Gibt die verlorenen Lebenspunkte zurück. */

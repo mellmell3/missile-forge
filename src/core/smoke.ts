@@ -2,8 +2,9 @@
 import type { ShipId } from './ships.ts';
 
 /** at = Abstand der Rakete in m, floats = Zahl der Bojen, turn = so weit dreht es ab (rad) */
-export const SMOKE: Partial<Record<ShipId, { at: number; floats: number; turn: number }>> = {
-  cruiser: { at: 1750, floats: 7, turn: 0.42 }
+export const SMOKE: Partial<Record<ShipId, { at: number; floats: number; turn: number; /** erst, wenn sie nur noch so viel Lebenspunkte hat (0…1) */ below?: number }>> = {
+  cruiser: { at: 1750, floats: 7, turn: 0.42 },
+  battleship: { at: 1900, floats: 9, turn: 0.25, below: 0.5 }
 };
 export const FLOAT = { every: 0.8, burn: 13 };
 /** näher als das sieht der Suchkopf wieder etwas */

@@ -5,22 +5,26 @@
 import type { Vec3 } from './flight.ts';
 import type { ShipId, ShipPose } from './ships.ts';
 
-type Spot = readonly [number, number, number];
-export const BARRAGE: Partial<Record<ShipId, { from: readonly Spot[]; every: number; shells: number }>> = {
-  battleship: { from: [[74, 12.1, 0], [52, 15.5, 0], [-66, 11, 0]], every: 4.6, shells: 3 }
+/** Türme auf der Mittellinie: Drehpunkt x, Ruhelage (0 = Rohr zum Bug) */
+export const BARRAGE: Partial<Record<ShipId, { from: readonly { x: number; rest: number }[]; every: number; shells: number }>> = {
+  battleship: { from: [{ x: 74, rest: 0 }, { x: 52, rest: 0 }, { x: -66, rest: Math.PI }], every: 4.6, shells: 3 }
 };
+/** so weit und so schnell (rad, rad/s) drehen sie */
+const ARC = 2.45;
+const TRAIN = 0.4;
 export const WALL = {
   far: 2100, near: 640,
   /** höher als das lohnt es sich nicht */
   top: 55,
   /** Sekunden, bis die Granaten einschlagen; so lange steht die Säule */
   flight: 1.75, stay: 2.3, rise: 0.4,
-  height: 48, radius: 7, gap: 18, damage: 32
+  height: 48, radius: 7, gap: 18, damage: 24
 };
 export interface Column { x: number; z: number; /** < 0 = Granate noch unterwegs */ age: number; hit: boolean }
-export interface Barrage { wait: number; turn: number; out: Column[] }
-export interface BarrageEvents { fire(from: Vec3, to: Column): void; splash(at: Column): void; hit(damage: number): void }
-export const newBarrage = (): Barrage => ({ wait: 1.5, turn: 0, out: [] });
+export interface Barrage { wait: number; turn: number; aims: number[]; out: Column[] }
+export interface BarrageEvents { fire(turret: number, to: readonly Column[]): void; splash(at: Column): void; hit(damage: number): void }
+export const newBarrage = (id: ShipId): Barrage => ({ wait: 1.5, turn: 0, aims: (BARRAGE[id]?.from ?? []).map((t) => t.rest), out: [] });
+const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** so hoch steht die Säule jetzt */
 export function wallHeight(age: number): number {
@@ -33,28 +37,37 @@ export function stepBarrage(b: Barrage, id: ShipId, ship: ShipPose, target: { po
   const guns = BARRAGE[id];
   if (!guns) return;
   b.wait -= dt * hurry;
-  if (target && b.wait <= 0 && target.pos.y < WALL.top) {
+  // alle Türme drehen mit, soweit der Aufbau sie lässt
+  const ready = guns.from.map((t, i) => {
+    const want = target ? wrap(Math.atan2(ship.z - Math.sin(ship.heading) * t.x - target.pos.z, target.pos.x - ship.x - Math.cos(ship.heading) * t.x) - ship.heading) : t.rest;
+    const goal = Math.abs(wrap(want - t.rest)) <= ARC ? want : t.rest + Math.sign(wrap(want - t.rest)) * ARC;
+    const off = wrap(goal - b.aims[i]!);
+    b.aims[i] = wrap(b.aims[i]! + Math.max(-TRAIN * dt, Math.min(TRAIN * dt, off)));
+    return !!target && Math.abs(wrap(want - b.aims[i]!)) < 0.1;
+  });
+  if (target && b.wait <= 0 && target.pos.y < WALL.top && ready.includes(true)) {
     const gap = Math.hypot(target.pos.x - ship.x, target.pos.z - ship.z);
     if (gap < WALL.far && gap > WALL.near) {
       b.wait = guns.every;
-      const [x, y, z] = guns.from[b.turn++ % guns.from.length]!;
-      const [c, s] = [Math.cos(ship.heading), Math.sin(ship.heading)];
-      const from = { x: ship.x + c * x + s * z, y, z: ship.z - s * x + c * z };
+      do b.turn = (b.turn + 1) % guns.from.length; while (!ready[b.turn]);
+      const wall: Column[] = [];
+      // die ganze Salve liegt mal links, mal rechts
+      const miss = (rnd() - 0.5) * 30;
       const time = WALL.flight + WALL.rise;
       const speed = Math.hypot(target.vel.x, target.vel.z) || 1;
       // quer zur Flugbahn nebeneinander
       const [nx, nz] = [-target.vel.z / speed, target.vel.x / speed];
       for (let i = 0; i < guns.shells; i++) {
-        const side = (i - (guns.shells - 1) / 2) * WALL.gap + (rnd() - 0.5) * 9;
+        const side = (i - (guns.shells - 1) / 2) * WALL.gap + (rnd() - 0.5) * 9 + miss;
         const long = (rnd() - 0.5) * 24;
-        const col: Column = {
+        wall.push({
           x: target.pos.x + target.vel.x * time + nx * side + (target.vel.x / speed) * long,
           z: target.pos.z + target.vel.z * time + nz * side + (target.vel.z / speed) * long,
           age: -WALL.flight - i * 0.09, hit: false
-        };
-        b.out.push(col);
-        on.fire(from, col);
+        });
       }
+      b.out.push(...wall);
+      on.fire(b.turn, wall);
     }
   }
   for (const col of b.out) {

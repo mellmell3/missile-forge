@@ -1202,6 +1202,73 @@ Object.assign(NOSE, {
   }
 });
 
+Object.assign(NOSE, {
+  // Motte: helle, stumpfe Kuppel, dahinter vier Lauschantennen in Flügelform und ein Kranz kleiner Fenster
+  'nose-9': (b: Builder) => {
+    const L = lengthOf('nose-9');
+    const skin = paint(0x5d666a, 0.46, 0.5);
+    const dome = tone(0xb9b6a8, 0, 0.42);
+    const pad = tone(0x24282a, 0, 0.7);
+    const H = 0.42;
+    b.turn([
+      dome, [0, 0], ...curve(14, (t) => [0.196 * Math.sin((t * Math.PI) / 2) ** 0.82, H * (1 - Math.cos((t * Math.PI) / 2))] as const),
+      IRON, [0.206, H], [0.21, H + 0.012], [0.21, H + 0.05], DARK_IRON, [0.2, H + 0.056], [0.2, H + 0.07], skin, [0.208, H + 0.07],
+      ...curve(8, (t) => [0.208 + (R - 0.208) * (0.5 - 0.5 * Math.cos(t * Math.PI)), H + 0.08 + t * 0.5] as const), [R, 1.12], ...jointOut(L)
+    ], 72, 0.004);
+    // spiralförmige Horchplatten
+    b.around(4, Math.PI / 4, () => {
+      b.at(new Matrix4().makeRotationX(-0.07).setPosition(0, 0.222, H + 0.3), () => {
+        b.box(0, 0, 0, 0.13, 0.016, 0.2, pad, 0.02);
+        for (const [w, l] of [[0.1, 0.165], [0.068, 0.12], [0.036, 0.07]] as const) b.box(0, 0.0085, 0, w, 0.006, l, w === 0.068 ? pad : STEEL, 0.01);
+      });
+    });
+    b.around(4, 0, () => b.fin([[0.2, 0.62, 1.12, 0.02], [0.262, 0.78, 1.12, 0.014], [0.292, 0.92, 1.11, 0.008]], paint(0x3a4245, 0.5), 0.05, 0.02));
+    b.around(16, 0, () => b.bolt(0, 0.21, H + 0.031, 0.0075));
+    b.around(12, 0.26, () => b.bolt(0, R - 0.001, 1.07, 0.0065));
+  },
+  // Streuung: stumpfe Kappe, dahinter offene Waben voller kleiner Ladungen
+  'nose-10': (b: Builder) => {
+    const L = lengthOf('nose-10');
+    const skin = paint(0x545b50, 0.5, 0.5);
+    const cage = paint(0x343a3c, 0.52);
+    const bomb = paint(0x6c6a58, 0.5, 0.3);
+    const B = 0.298;
+    b.turn([
+      STEEL, [0, 0], [0.02, 0.004], [0.026, 0.05], IRON, [0.04, 0.056], [0.044, 0.085], skin, ...curve(12, (t) => [0.044 + (B - 0.044) * Math.sin((t * Math.PI) / 2) ** 0.8, 0.09 + t * 0.29] as const),
+      IRON, [B + 0.007, 0.38], [B + 0.007, 0.415], cage, [B - 0.004, 0.42], [B - 0.036, 0.43], [B - 0.036, 0.95], [B - 0.004, 0.96], IRON, [B + 0.007, 0.965], [B + 0.007, 1.0], skin, [B, 1.0],
+      ...curve(8, (t) => [B - (B - R) * (0.5 - 0.5 * Math.cos(t * Math.PI)), 1.01 + t * 0.18] as const), ...jointOut(L)
+    ], 72, 0.004);
+    // drei Reihen Rohre, darin die Bomblets mit rotem Ring
+    for (const [k, z] of [0.515, 0.69, 0.865].entries()) b.around(14, (k % 2) * (Math.PI / 14), () => {
+      b.at(new Matrix4().makeRotationX(Math.PI / 2).setPosition(0, B - 0.05, z), () => {
+        b.turn([cage, [0.052, -0.0], [0.058, 0], [0.058, -0.056], [0.05, -0.058], [0.05, -0.03], bomb, [0.044, -0.03], [0.044, -0.05], [0.03, -0.064], STEEL, [0.012, -0.068], [0, -0.07]], 14, 0.002);
+      });
+    });
+    b.around(7, Math.PI / 14, () => b.box(0, B - 0.012, 0.69, 0.012, 0.03, 0.52, cage, 0.003));
+    b.around(20, 0, () => { b.bolt(0, B + 0.007, 0.398, 0.0075); b.bolt(0, B + 0.007, 0.983, 0.0075); });
+  },
+  // Störstoss: kein Sprengstoff, nur Spulen und eine Keramikkappe
+  'nose-11': (b: Builder) => {
+    const L = lengthOf('nose-11');
+    const skin = paint(0x3b4246, 0.5, 0.4);
+    const cap = tone(0xc7c3b6, 0, 0.36);
+    const coil = tone(0x8a5a38, 1, 0.34);
+    b.turn([
+      cap, [0, 0], ...curve(12, (t) => [0.142 * Math.sin((t * Math.PI) / 2) ** 0.9, 0.26 * (1 - Math.cos((t * Math.PI) / 2))] as const), IRON, [0.152, 0.262], [0.156, 0.275], [0.156, 0.3],
+      DARK_IRON, [0.12, 0.306], [0.12, 0.64], IRON, [0.19, 0.646], [0.2, 0.66], [0.2, 0.69], skin, [0.196, 0.695], ...curve(8, (t) => [0.196 + (R - 0.196) * (0.5 - 0.5 * Math.cos(t * Math.PI)), 0.7 + t * 0.27] as const), ...jointOut(L)
+    ], 72, 0.004);
+    // Kupferspulen, nach hinten dicker
+    for (let i = 0; i < 6; i++) {
+      const r = 0.142 + i * 0.006;
+      const z = 0.335 + i * 0.053;
+      b.turn([coil, [0.118, z - 0.019], [r - 0.008, z - 0.019], [r, z - 0.01], [r, z + 0.01], [r - 0.008, z + 0.019], [0.118, z + 0.019]], 56, 0.002);
+    }
+    b.around(4, Math.PI / 4, () => strut(b, 0.158, 0.288, 0.194, 0.668, 0.011, STEEL));
+    b.around(16, 0, () => b.bolt(0, 0.2, 0.675, 0.0065));
+    b.around(4, 0, () => b.at(new Matrix4().makeRotationX(-0.16).setPosition(0, 0.226, 0.84), () => { b.box(0, 0, 0, 0.07, 0.014, 0.11, DARK_IRON, 0.004); for (const q of [-0.03, 0, 0.03]) b.box(0, 0.007, q, 0.05, 0.006, 0.012, IRON, 0.002); }));
+  }
+});
+
 const lugs = (b: Builder, zs: readonly number[]): void => {
   for (const z of zs) {
     b.at(new Matrix4(), () => {

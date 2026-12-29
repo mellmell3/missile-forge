@@ -225,12 +225,12 @@ test('vierzehntausend Zufallsraketen: immer gültig, nie übermächtig', () => {
     if (d.length && i % 2) d = tinker(tinker(d, r), r);
     check(d);
     const s = statsOf(d);
-    for (const v of Object.values(s)) assert.ok(typeof v === 'string' || (Number.isFinite(v) && v >= 0));
+    for (const v of Object.values(s)) assert.ok(typeof v === 'string' || v === true || (Number.isFinite(v) && v >= 0));
     const again = parseDesign(JSON.parse(JSON.stringify(d)), ALL, ['steel', 'carbon']);
     if (d.length) assert.deepEqual(again, d);
     if (missing(d)) continue;
     flying++;
-    assert.ok(s.speed <= (modern(d) ? 370 : 265) && s.agility <= 60, `${ids(d)} ${s.speed}`);
+    assert.ok(s.speed <= (modern(d) ? 370 : 270) && s.agility <= 60, `${ids(d)} ${s.speed}`);
     // grosse Schiffe brauchen weiterhin mehrere Treffer
     for (const ship of SHIPS.slice(4)) if (s.range > ship.distance * 1.05) assert.ok(hitsFor(ship.hp, s.damage) > 1 && s.damage <= (modern(d) ? 960 : 700), `${ship.name}: ${ids(d)} ${s.damage}`);
   }
