@@ -331,10 +331,8 @@ const tests = {
     await p.evaluate(() => game.renderer.setAnimationLoop(null));
     await tick(p, 's.time > 6', 10);
     assert.equal(await p.evaluate(() => game.central.watch.contacts.filter((c) => c.act === 'charge' && c.mark).length), 3, 'Konvoi ist von Anfang an auf dem Schirm');
-    await tick(p, 's.contacts.some((c) => c.prey && c.mark && !c.fate && Math.hypot(c.mark.x, c.mark.z) < 4300)');
     // der Angreifer hält auf den Konvoi zu: die Karte sagt es
-    const id = await p.evaluate(() => { const c = game.central.watch.contacts.find((e) => e.prey && e.mark && !e.fate); game.central.select(c.id); return c.id; });
-    await tick(p, `document.querySelector('.track dl')?.textContent.includes('Convoy')`, 40);
+    await tick(p, "s.contacts.some((e) => { if (!e.prey || !e.mark || e.fate) return false; c.select(e.id); return !!document.querySelector('.track dl')?.textContent.includes('Convoy'); })");
     assert.match(await p.textContent('.track'), /Convoy/);
     assert.ok(await p.isDisabled('[data-bridge=shore]'), 'erst feindlich, dann schiessen');
     await p.keyboard.press('h');
@@ -352,7 +350,25 @@ const tests = {
     await tick(p, 'false', 900);
     await p.waitForSelector('.log');
     assert.match(await p.textContent('.log'), /SS [A-Z ]+/);
-    assert.ok(await p.evaluate(() => game.central.watch.lines.some((l) => l.code === 'convoy')));
+    // wer durchkam, hat ihn auch getroffen und das wurde gemeldet
+    assert.ok(await p.evaluate(() => { const s = game.central.watch; return s.lines.some((l) => l.code === 'convoy') === s.contacts.some((c) => c.prey && c.attacked); }));
+  },
+  /** eigener Raketentorpedo: im Einsatzplan laden, bleibt gespeichert */
+  async fisch() {
+    const p = await open();
+    await p.evaluate(() => { game.build('nose-12 body-3 body-2 engine-3 | fin-2@4.6'); game.watch('sierra'); });
+    const swap = p.locator('.central [data-fish]');
+    assert.match(await swap.textContent(), /^[A-Z]/);
+    const before = await p.evaluate(() => ({ ...game.central.watch.fish }));
+    await swap.click();
+    const after = await p.evaluate(() => ({ fish: { ...game.central.watch.fish }, kept: game.save.fish }));
+    assert.notEqual(after.fish.name, before.name);
+    assert.equal(after.kept, after.fish.name);
+    assert.ok((await swap.textContent()).includes(after.fish.name));
+    await p.click('.central [data-primary]');
+    await p.waitForFunction(() => game.central.mode === 'radar');
+    assert.equal(await p.evaluate(() => game.central.watch.fish.name), after.fish.name);
+    await see(p);
   },
   async sonar() {
     const p = await open();

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { design as plan } from '../src/core/blueprint.ts';
@@ -160,4 +161,15 @@ test('alle Schiffe und Wachen gehen der Reihe nach, ohne lange zu wiederholen', 
   const perRound = (sortieScience('frigate', 1, 1, 2) + watchScience(11, 5, 5)) / 2;
   if (process.env.LOG) console.log(`Rest ${rest} P, ${perRound} je Einsatz, Bestmarken offen ${FIRSTS.filter((f) => !save.firsts.includes(f.id)).reduce((n, f) => n + f.science, 0)}`);
   assert.ok(rest > 300 && rest / perRound < 70, `${rest / perRound} Einsätze bis heute`);
+});
+
+test('Forschung ohne Bauteil hat ein Zeichen und sagt, was sie bringt', () => {
+  const text = readFileSync(new URL('../src/ui/research.ts', import.meta.url), 'utf8');
+  const signs = text.slice(text.indexOf('const GEAR'), text.indexOf('const EFFECT'));
+  const effects = text.slice(text.indexOf('const EFFECT'), text.indexOf('export function createResearch'));
+  for (const x of TECHS) {
+    if (x.parts?.length || x.metals?.length || x.jet !== undefined) continue;
+    assert.match(signs, new RegExp(`\\b${x.id}: '`), `Zeichen ${x.id}`);
+    assert.match(effects, new RegExp(`\\b${x.id}: '`), `Wirkung ${x.id}`);
+  }
 });

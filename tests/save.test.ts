@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { design as plan } from '../src/core/blueprint.ts';
 import { STARTER } from '../src/core/design.ts';
 import { PARTS } from '../src/core/parts.ts';
-import { knows, techOf, techOfJet } from '../src/core/research.ts';
-import { BACKUP_2, BACKUP_3, bookShift, buy, keep, loadSave, newSave, parseSave, storeSave } from '../src/core/save.ts';
+import { knows, techOf, TECHS, techOfJet } from '../src/core/research.ts';
+import { BACKUP_2, BACKUP_3, bookShift, buy, fishers, keep, loadedFish, loadSave, newSave, parseSave, storeSave } from '../src/core/save.ts';
 
 const box = (start: Record<string, string> = {}) => {
   const data = { ...start };
@@ -65,4 +65,25 @@ test('Wache bringt Punkte: das erste Mal viel, dann wenig', () => {
   assert.ok(first > 15 && again > 0 && again < first / 2, `${first} ${again}`);
   bookShift(s, 5, 6, 100);
   assert.equal(s.science, first + again, 'gesperrte Wache zählt nicht');
+});
+
+test('Raketentorpedo: die Navy stellt einen, eigene nur mit Torpedospitze; die Wahl bleibt gespeichert', () => {
+  const save = newSave();
+  assert.equal(fishers(save).length, 1);
+  save.owned = PARTS.map((p) => p.id);
+  save.tech = TECHS.map((x) => x.id);
+  save.craft = 'Barracuda One';
+  save.design = plan('nose-12 body-3 body-2 engine-3 | fin-2@4.6');
+  keep(save, { name: 'Plain', design: plan('nose-2 body-2 engine-2 | fin-2@3') });
+  assert.deepEqual(fishers(save).map((x) => x.name).slice(1), ['Barracuda One']);
+  save.fish = 'Barracuda One';
+  const back = parseSave(JSON.stringify(save))!;
+  assert.equal(back.fish, 'Barracuda One');
+  assert.equal(loadedFish(back).name, 'Barracuda One');
+  assert.ok(loadedFish(back).reach > 1500 && loadedFish(back).speed > 300);
+  back.fish = 'Gone';
+  assert.equal(loadedFish(back), fishers(back)[0]);
+  // alte Stände kennen das Feld nicht
+  const { fish: _, ...old } = JSON.parse(JSON.stringify(save));
+  assert.equal(parseSave(JSON.stringify(old))!.fish, '');
 });

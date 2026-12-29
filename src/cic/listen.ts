@@ -65,7 +65,10 @@ class Tape {
     this.c.putImageData(this.row, 0, y);
   }
 }
-const grain = () => 0.05 + 0.2 * Math.random() ** 2;
+let dust = 77;
+/** eigenes Rauschen: schnell, und der Zufall des Spiels bleibt unberührt */
+const rnd = (): number => (dust = (dust * 16807) % 2147483647) / 2147483647;
+const grain = () => 0.05 + 0.2 * rnd() ** 2;
 
 export class Listening {
   readonly front = new Sheet(FRONT.w, FRONT.h);
@@ -133,7 +136,7 @@ export class Listening {
       const y = card.y + 46 + i * 70;
       for (let r = 0; r < 29; r++) {
         spectrum(VOICES[kind], (28 - r) * TICK, this.line);
-        strip.push((k) => 0.04 + 0.05 * Math.random() + this.line[k]! * 0.92, r, false);
+        strip.push((k) => 0.04 + 0.05 * rnd() + this.line[k]! * 0.92, r, false);
       }
       c.drawImage(strip.canvas, left, y, VIEW.w, tall);
       c.strokeStyle = 'rgb(20 18 17 / 0.7)';
@@ -175,7 +178,7 @@ export class Listening {
             let v = base + grain();
             for (const t of list) {
               const off = (at - t.at) / t.wide;
-              if (Math.abs(off) < 3) v += t.strength * Math.exp(-off * off) * (0.62 + 0.6 * Math.random());
+              if (Math.abs(off) < 3) v += t.strength * Math.exp(-off * off) * (0.62 + 0.6 * rnd());
             }
             return v;
           });
@@ -190,7 +193,7 @@ export class Listening {
           this.heardAt += TICK;
           if (v) spectrum(v, this.heardAt, this.line);
           const k = loud ? 0.45 + 0.6 * loud : 0;
-          this.tones.push((i) => grain() + (k ? this.line[i]! * k * (0.7 + 0.5 * Math.random()) : 0));
+          this.tones.push((i) => grain() + (k ? this.line[i]! * k * (0.7 + 0.5 * rnd()) : 0));
           fresh = true;
         }
       }

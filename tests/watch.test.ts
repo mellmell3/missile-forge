@@ -206,7 +206,7 @@ test('Antworten: Freunde kennen das Wort, Neutrale drehen ab, alle Rollen kommen
       if (c.side === 'friend') assert.ok(s.lines.some((l) => l.id === c.id && l.text.includes(s.reply)));
     }
   }
-  assert.equal(seen.size, 23);
+  assert.equal(seen.size, 26);
 });
 
 test('Log: Unschuldige zu treffen heisst schlechteste Note und kein Geld, daneben ist noch gut gegangen', () => {

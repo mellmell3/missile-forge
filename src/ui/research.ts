@@ -47,11 +47,14 @@ const GEAR: Record<string, string> = {
   c5: '<path d="M4 20h9l-1.500-6h-6zM6.500 14V9.500h4V14M10.500 10.500l10-5M10.500 12.500l10-5M10.500 11.500l10-5"/>',
   c6: '<rect x="3.500" y="4.500" width="17" height="15"/><circle cx="8" cy="9.500" r="2.200"/><circle cx="16" cy="9.500" r="2.200"/><path d="M6 15h2M10 15h2M14 15h4"/>',
   c7: '<path d="M12 4l5 8-5 3-5-3zM12 4v11M3 18.500c2-1.500 4-1.500 6 0s4 1.500 6 0 4-1.500 6 0"/>',
-  c8: '<path d="M4 20h8v-4H4zM8 16v-3l3-2"/><path d="M11 11L21 3" stroke-width="2.600"/><path d="M17.500 9.500l2 .5M14 4.500l.3 2M20.500 6.500h1"/>'
+  c8: '<path d="M4 20h8v-4H4zM8 16v-3l3-2"/><path d="M11 11L21 3" stroke-width="2.600"/><path d="M17.500 9.500l2 .5M14 4.500l.3 2M20.500 6.500h1"/>',
+  c9: '<path d="M12 3v7M5.500 7.500L12 5.500l6.500 2M9.500 10.500L12 9.500l2.500 1"/><path d="M11 12.500L6.500 18M13 12.500l4.500 5.500" stroke-dasharray="1.500 2"/><path d="M3 20.500c2-1.500 4-1.500 6 0s4 1.500 6 0 4-1.500 6 0"/>',
+  ca: '<path d="M3 14.500h9.500a2.500 2.500 0 000-5H3zM3 14.500l-1 2M3 9.500l-1-2M6 9.500v5"/><path d="M17 9.500a4.500 4.500 0 010 5M19 7.500a8 8 0 010 9"/>',
+  cb: '<path d="M12.500 9.500h9l-1.500 3h-6zM15 9.500V7h3.500v2.500"/><path d="M14 12.500c-1 3-3 4.500-6 4.500H2"/><circle cx="9" cy="16.900" r=".9"/><circle cx="6" cy="17" r=".9"/><circle cx="3" cy="17" r=".9"/><path d="M4 13.500a4 4 0 014 0M3 11a7 7 0 016 0"/>'
 };
 /** Was Ausrüstung bringt, in einer Zeile */
 const EFFECT: Record<string, string> = {
-  b0: 'Steer by hand', c0: 'Radar watch', c1: 'Chaff fools 72 %', c2: 'Helo 45 % faster', c3: 'Jamming range −30 %', c4: 'Radar named in 3.5 s', c5: 'Guns stop 50 %', c6: 'Hits +12 %', c7: 'Decoys fool 88 %', c8: 'Guns stop 72 %'
+  b0: 'Steer by hand', c0: 'Radar watch', c1: 'Chaff fools 72 %', c2: 'Helo 45 % faster', c3: 'Jamming range −30 %', c4: 'Radar named in 3.5 s', c5: 'Guns stop 50 %', c6: 'Hits +12 %', c7: 'Decoys fool 88 %', c8: 'Guns stop 72 %', c9: 'Low jets seen 39 % farther', ca: 'Torpedoes hear 150 yd farther', cb: 'Hears boats 30 % farther'
 };
 
 export function createResearch(hooks: Hooks): Research {
