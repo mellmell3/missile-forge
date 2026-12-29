@@ -259,6 +259,7 @@ Lassen wir weg: Besatzung, Andocken, Landebeine, Fallschirme, Treibstoffleitunge
 202. Eigene Zündfolge wie bei Kerbal: Antriebe, Trennringe und Seitenstapel von Schritt zu Schritt ziehen. Wer sich verrechnet, sprengt sie
 203. Prüfstand in der Werkstatt: Die Rakete spielt ihre Zündfolge am Boden durch, und was falsch gebaut ist, geht dort schon hoch
 204. Bauteile mit einem Haken: Staurohr, das Anlauf braucht, heikler und hauchdünner Tank, Biegegelenk, Drallraketen, Sperrholzflossen. Falsch eingebaut geht jedes schief
+205. Mehrfach-Sprengkopf: Träger für zwei oder drei kleinere Köpfe. Lässt sie vor dem Ziel los, früh gestreut und sicher vor den Geschützen, spät dicht beisammen
 
 # Fahrplan: alles, Schritt für Schritt
 
@@ -308,6 +309,7 @@ Lassen wir weg: Besatzung, Andocken, Landebeine, Fallschirme, Treibstoffleitunge
 | 2.33 | Eigene Zündfolge (fertig) | 202 |
 | 2.34 | Prüfstand in der Werkstatt (fertig) | 203 |
 | 2.35 | Bauteile mit einem Haken (fertig) | 204 |
+| 2.36 | Mehrfach-Sprengkopf (fertig) | 205 |
 
 Noch nicht eingeplant: 6, 26, 27, 101, 121, 141.
 Schon enthalten: 17 (Antriebe seit 1.3), 50 (Flugzeuge über die Forschung), 128 (Rakete vor jedem Schuss wählen, seit 2.11), 140 (Zentrale in 3D, seit 2.0).

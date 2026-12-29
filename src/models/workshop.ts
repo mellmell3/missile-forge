@@ -15,7 +15,7 @@ import { angleOf, finPart, isFin, partById, PARTS, sectionOf, ringOf, sectionPar
 import { dragForce, modelOf, newSwing, stepSwing, tornOff, type Model } from '../core/tunnel.ts';
 import { TestStand, type Room } from './stand.ts';
 import { createTunnel, newOutline, type Tunnel } from './tunnel.ts';
-import { acquireSkin, Builder, createCaps, createModule, createPart, RACK_AXIS, RADIUS, skirtOf, tone, type Tone } from './missiles.ts';
+import { acquireSkin, Builder, createCaps, createModule, createPart, neighbor, RACK_AXIS, RADIUS, skirtOf, tone, type Tone } from './missiles.ts';
 
 const PI = Math.PI;
 /** halber Blickwinkel über die Breite des freien Bereichs */
@@ -1169,7 +1169,7 @@ void main() {
       const { item, angle } = place;
       const [x, y, roll] = angle === undefined ? [0, 0, 0] : [Math.cos(angle) * RACK_AXIS, Math.sin(angle) * RACK_AXIS, angle - PI / 2];
       const { kind: role } = partById(item.id)!;
-      const behind = (role === 'split' && skirtOf(place.behind)) || (role === 'engine' && place.behind && partById(place.behind)!.kind === 'mount') ? place.behind : undefined;
+      const behind = (role === 'split' && skirtOf(place.behind)) || (place.behind && { engine: 'mount', nose: 'bus' }[role as string] === partById(place.behind)!.kind) ? place.behind : undefined;
       const look = `${trimKey(item)}${behind ?? ''}/${item.decal ?? 0}.${item.serial ?? 0}`;
       if (view && view.look !== look) {
         // angepasst: neues Modell am gleichen Ort
@@ -1281,7 +1281,7 @@ void main() {
   function cap(): void {
     for (const view of views) {
       if (isFin(view.item.id)) continue;
-      if ((apart || view.open) && !view.caps && (view.spot || view.open)) view.module.group.add((view.caps = createCaps(view.item.id, view.item)).mesh);
+      if ((apart || view.open) && !view.caps && (view.spot || view.open) && !view.look.includes('bus-')) view.module.group.add((view.caps = createCaps(view.item.id, view.item)).mesh);
       // erst wenn die Teile wieder beisammen sind, sieht man die Platten nicht mehr
       if (!apart && !view.open && view.caps && Math.abs(view.at.z - view.goal.z) < 0.004) {
         view.caps.dispose();
@@ -1385,7 +1385,7 @@ void main() {
       mark = chosen;
       length = plan.length;
       origin = still ? anchor - plan.hull[0] : -length / 2;
-      const places: Place[] = design.map((s, section) => ({ item: s, spot: { section }, z: origin + plan.starts[section]!, behind: design[section - 1]?.id, open: isOpen(design, section) }));
+      const places: Place[] = design.map((s, section) => ({ item: s, spot: { section }, z: origin + plan.starts[section]!, behind: neighbor(design, section), open: isOpen(design, section) }));
       for (const f of plan.fins) {
         places.push({ item: f.item, spot: f.spot, z: origin + f.z });
         if (isArm(f.item)) places.push(...besides(f.item, f.spot, origin + f.z));
@@ -1393,7 +1393,7 @@ void main() {
       if (Array.isArray(free)) {
         const part = layout(free as Design);
         looseMid = part.length / 2;
-        (free as Design).forEach((s, i) => places.push({ item: s, spot: null, z: part.starts[i]! - looseMid, behind: (free as Design)[i - 1]?.id, open: isOpen(free as Design, i) }));
+        (free as Design).forEach((s, i) => places.push({ item: s, spot: null, z: part.starts[i]! - looseMid, behind: neighbor(free as Design, i), open: isOpen(free as Design, i) }));
         for (const f of part.fins) places.push({ item: f.item, spot: null, z: f.z - looseMid }, ...besides(f.item, null, f.z - looseMid));
       } else if (free) places.push({ item: free as Item, spot: null, z: 0 }, ...besides(free as Fin, null, 0));
       arrange(places, first);

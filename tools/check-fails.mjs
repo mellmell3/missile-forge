@@ -1,4 +1,4 @@
-/** Pannen im Spiel: jede Ursache einmal geflogen, Blindgänger, verlorener Einsatz, Zentrale: TEIL=pannen,haken,blind,einsatz,zentrale node tools/check-fails.mjs */
+/** Pannen im Spiel: jede Ursache einmal geflogen, Blindgänger, verlorener Einsatz, Zentrale: TEIL=pannen,haken,blind,einsatz,zentrale,bus,busse,bussink node tools/check-fails.mjs */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 const only = process.env.TEIL?.split(',');
@@ -188,6 +188,131 @@ PARTS.salve = async () => {
   assert.ok(r.seen <= 1, `${r.seen} Raketen stehen noch in der Luft`);
   await close();
   return `beide nach ${r.t.toFixed(1)} s weg`;
+};
+/** Mehrfachträger: Köpfe treffen einzeln, alles zählt als eine Rakete */
+const BUS = 'nose-2 bus-2 body-2 body-2 engine-2 | fin-2@4.3';
+const bus = async (p) => {
+  await p.evaluate(() => {
+    game.renderer.setAnimationLoop(null);
+    game.pilot.on = true;
+    window.bodies = () => { let n = 0; game.battle.scene.traverse((o) => { if (o.name === 'missile' && o.parent === game.battle.scene) n++; }); return n; };
+    window.shoot = (text) => {
+      game.build(text);
+      game.battle.peace = true;
+      game.startTest(game.save.design, game.ship('patrol'));
+      for (let i = 0; i < 90; i++) game.battle.update(1 / 60);
+      game.battle.dropNow();
+    };
+    // bis die Köpfe frei sind
+    window.away = () => { for (let i = 0; i < 2400 && game.battle.phase === 'fly' && !game.battle.readout.heads; i++) game.battle.update(1 / 60); return { heads: game.battle.readout.heads, phase: game.battle.phase, bodies: bodies() }; };
+  });
+};
+PARTS.bus = async () => {
+  const { p, close } = await open();
+  await bus(p);
+  const hit = await p.evaluate((t) => { shoot(t); const free = away(); const end = fly(); return { free, ...end, dealt: game.battle.mission.dealt, bodies: bodies(), left: game.battle.mission.left, shots: game.battle.mission.shots.length, marks: game.battle.mission.damage.hits.length }; }, BUS);
+  assert.deepEqual(hit.free, { heads: 3, phase: 'fly', bodies: 3 });
+  assert.equal(hit.last.outcome, 'hit'); assert.equal(hit.last.heads.of, 3); assert.ok(hit.last.heads.hit >= 2, JSON.stringify(hit.last.heads));
+  assert.equal(hit.marks, hit.last.heads.hit); assert.equal(hit.shots, 1); assert.equal(hit.bodies, 0);
+  // empfindliche Stellen zählen mehr
+  assert.ok(hit.dealt > 30 * hit.last.heads.hit && hit.dealt < 85 * hit.last.heads.hit, String(hit.dealt));
+  // Text dazu
+  await p.evaluate(() => game.draw(90000, 0));
+  const text = await p.evaluate(() => document.querySelector('.banner')?.innerText ?? '');
+  assert.match(text, /of 3 warheads hit/);
+  // zwei Stufen: Ring und Tank fallen vorher weg
+  const staged = await p.evaluate((t) => { shoot(t); const free = away(); return { free, ...fly() }; }, 'nose-2 bus-1 body-2 engine-2 split-1 body-2 engine-2 | fin-2@2.6 fin-2@4.6');
+  assert.equal(staged.free.heads, 2, JSON.stringify(staged)); assert.equal(staged.last.heads.of, 2);
+  await close();
+  return `${hit.last.heads.hit} von 3 treffen, ${Math.round(hit.dealt)} Schaden; mit Stufe ${staged.last.heads.hit} von 2`;
+};
+PARTS.busse = async () => {
+  const { p, close } = await open();
+  await bus(p);
+  // abbrechen, solange sie fliegen
+  const stop = await p.evaluate((t) => { shoot(t); away(); game.battle.abort(); return { phase: game.battle.phase, bodies: bodies(), last: game.battle.mission.shots.at(-1).outcome }; }, BUS);
+  assert.deepEqual(stop, { phase: 'impact', bodies: 0, last: 'abort' });
+  // danach ist wieder eine ganze Rakete dran
+  const again = await p.evaluate((t) => { shoot(t); return { bodies: bodies(), heads: game.battle.readout.heads, ...away() }; }, BUS);
+  assert.equal(again.heads, 3);
+  // Salve: Die zweite trägt ihre Köpfe noch
+  await p.evaluate((t) => { game.battle.abort(); game.toWorkshop(); game.build(t); game.everything(); game.save.salvo = 2; game.go('frigate'); }, 'nose-2 bus-2 body-3 body-2 engine-2 | fin-2@4.8');
+  await p.waitForFunction(() => game.battle.phase === 'fly');
+  const two = await p.evaluate(() => {
+    game.battle.peace = true;
+    for (let i = 0; i < 90; i++) game.battle.update(1 / 60);
+    game.battle.dropNow();
+    const rows = [];
+    for (let k = 0; k < 2; k++) { const wing = game.battle.wing; const free = away(); for (let i = 0; i < 1500 && game.battle.phase === 'fly' && game.battle.wing === wing; i++) game.battle.update(1 / 60); rows.push({ wing, heads: free.heads, last: game.battle.mission.shots.at(-1) }); }
+    return rows;
+  });
+  assert.deepEqual(two.map((r) => [r.wing, r.heads, r.last.heads?.of]), [[1, 3, 3], [0, 3, 3]], JSON.stringify(two));
+  // der gelenkte Kopf geht verloren: der nächste übernimmt
+  await p.evaluate(() => { game.battle.abort(); game.toWorkshop(); game.save.salvo = 1; game.go('frigate'); });
+  await p.waitForFunction(() => game.battle.phase === 'fly');
+  const over = await p.evaluate(() => {
+    game.battle.peace = true;
+    for (let i = 0; i < 90; i++) game.battle.update(1 / 60);
+    game.battle.dropNow();
+    const free = away();
+    for (let i = 0; i < 20; i++) game.battle.update(1 / 60);
+    const s = game.battle.state();
+    const [x, z] = [s.flight.pos.x, s.flight.pos.z];
+    // die Geschütze schweigen, nur die Hülle ist hin
+    s.flak.guns.forEach((g) => (g.dead = true));
+    s.flak.hull = 0;
+    game.battle.peace = false;
+    game.battle.update(1 / 60);
+    game.battle.peace = true;
+    const now = game.battle.state()?.flight;
+    const jump = now && Math.hypot(now.pos.x - x, now.pos.z - z);
+    return { free, jump, hull: s.flak.hull, bodies: bodies(), heads: game.battle.readout.heads, ...fly(), ends: game.battle.mission.shots.length };
+  });
+  assert.ok(over.jump > 3 && over.jump < 40, JSON.stringify(over)); assert.deepEqual([over.bodies, over.hull, over.ends, over.last.heads.of], [2, 100, 1, 3], JSON.stringify(over));
+  assert.ok(over.last.heads.hit <= 2);
+  await close();
+  return `Übernahme ${over.last.heads.hit} von 3, Abbruch, Salve ${two.map((r) => r.last.heads.hit).join(' + ')}`;
+};
+/** Mehrfachträger, wenn das Schiff dabei untergeht: alles nur einmal gezählt */
+PARTS.bussink = async () => {
+  const { p, close } = await open();
+  await bus(p);
+  const go = async (code) => {
+    await p.evaluate((t) => { game.toWorkshop(); game.build(t); game.everything(); game.save.salvo = 1; delete game.save.plane; game.go('frigate'); }, 'nose-2 bus-2 body-3 body-2 engine-2 | fin-2@4.8');
+    await p.waitForFunction(() => game.battle.phase === 'fly');
+    return p.evaluate((code) => {
+      const { battle } = game;
+      battle.peace = true;
+      window.told = [];
+      const [say, m] = [battle.onImpact, battle.mission];
+      battle.onImpact = (...a) => { told.push([a[0], a[3]?.def.id ?? null]); say(...a); };
+      for (let i = 0; i < 90; i++) battle.update(1 / 60);
+      battle.dropNow();
+      away();
+      const left = m.left;
+      const one = (max = 1500) => { for (let i = 0; i < max && battle.phase === 'fly' && m.hp > 0; i++) battle.update(1 / 60); };
+      eval(code)({ battle, m, one });
+      fly();
+      for (let i = 0; i < 60; i++) battle.update(1 / 60);
+      battle.onImpact = say;
+      const last = m.shots.at(-1);
+      return { told, shots: m.shots.length, outcome: last?.outcome, heads: last?.heads, hp: m.hp, dealt: m.dealt, awards: m.awards?.length ?? 0, left: m.left - left, sunk: battle.telemetry.sunk, bodies: bodies() };
+    }, code);
+  };
+  // ein anderer Kopf versenkt es, dann trifft der gelenkte das Wrack
+  const wreck = await go('({ m }) => { m.hp = 40; }');
+  assert.deepEqual([wreck.told, wreck.shots, wreck.outcome, wreck.hp, wreck.dealt, wreck.sunk, wreck.bodies], [[['sunk', null]], 1, 'sunk', 0, 40, true, 0], JSON.stringify(wreck));
+  // … dann geht der gelenkte daneben
+  const past = await go('({ battle, m, one }) => { m.hp = 40; one(); if (battle.phase !== "fly") throw new Error("zu spät"); battle.state().flight.pos.y = 900; for (let i = 0; i < 400 && battle.phase === "fly"; i++) { battle.state().flight.pitch = -1.2; battle.update(1 / 60); } }');
+  assert.deepEqual([past.told, past.shots, past.outcome, past.sunk], [[['sunk', null]], 1, 'sunk', true], JSON.stringify(past));
+  // … dann drückt man auf Zerstören
+  const quit = await go('({ battle, m, one }) => { m.hp = 40; one(); battle.abort(); }');
+  assert.deepEqual([quit.told, quit.shots, quit.outcome], [[['sunk', null]], 1, 'sunk'], JSON.stringify(quit));
+  // das Schiff läuft voll, während die Köpfe noch fliegen: Rakete zurück, kein Eintrag
+  const flood = await go('({ battle, m }) => { m.hp = 0.01; m.damage.flood = 400; for (let i = 0; i < 30; i++) battle.update(1 / 60); }');
+  assert.deepEqual([flood.told, flood.shots, flood.left, flood.bodies], [[['sunk', null]], 0, 1, 0], JSON.stringify(flood));
+  await close();
+  return `Wrack ${wreck.heads.hit}, daneben ${past.heads.hit}, abgebrochen ${quit.heads.hit} von 3, vollgelaufen: Rakete zurück`;
 };
 const run = Object.keys(PARTS).filter((k) => !only || only.includes(k));
 for (const name of run) {

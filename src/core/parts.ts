@@ -16,7 +16,7 @@ export type SectionId =
   | 'body-1' | 'body-2' | 'body-3' | 'body-4' | 'body-5' | 'body-6' | 'charge-1' | 'charge-2' | 'charge-3' | 'brain-1' | 'ballast-1'
   | 'seek-1' | 'seek-2' | 'seek-3' | 'seek-4' | 'seek-5' | 'jam-1'
   | 'engine-1' | 'engine-2' | 'engine-3' | 'engine-4' | 'engine-5' | 'engine-6' | 'engine-7' | 'engine-8' | 'engine-9'
-  | 'engine-11' | 'body-7' | 'body-8' | 'joint-1'
+  | 'engine-11' | 'body-7' | 'body-8' | 'joint-1' | 'bus-1' | 'bus-2'
   | 'split-1' | 'split-2' | 'truss-1' | 'truss-2' | 'tail-1' | 'shield-1' | 'gyro-1' | 'engine-10' | 'mount-2' | 'mount-3' | 'mount-4'
   | 'sat-1' | 'sat-2' | 'sat-3' | 'sat-4' | 'sat-5' | 'sat-6' | 'sat-7' | 'cap-1' | 'moon-1' | 'tank-1' | 'tank-2' | 'tank-3' | 'comp-1' | 'ring-1' | 'bell-1' | 'bell-2' | 'bell-3' | 'bell-4' | 'bell-5'
   | 'cone-1' | 'tank-4' | 'can-1' | 'can-2' | 'bell-6' | 'bell-7' | 'ring-2' | 'truss-3' | 'gyro-2'
@@ -68,7 +68,7 @@ export interface Trim {
   readonly brace?: number;
   /** Satellit: Solarflügel, 0 = klein … 2 = gross; länger im Dienst, aber schwerer */
   readonly cells?: number;
-  /** Trennring: so nah am Ziel fällt die Stufe ab, auch wenn noch Treibstoff da ist (Nummer in DROPS) */
+  /** Trennring: so nah am Ziel fällt die Stufe ab, auch wenn noch Treibstoff da ist (Nummer in DROPS); Mehrfachträger: lässt die Köpfe los (Nummer + 1) */
   readonly drop?: number;
   /** Zündfolge von Hand: in diesem Schritt zündet der Antrieb oder der Seitenstapel, in diesem löst sich der Trennring; 10 = nie, siehe staging.ts */
   readonly go?: number;
@@ -121,7 +121,7 @@ interface Common {
 export interface Thrust { sea: number; vac: number; isp: number; thin?: number }
 export interface SectionPart extends Common {
   id: SectionId;
-  kind: 'nose' | 'tank' | 'charge' | 'brain' | 'ballast' | 'seek' | 'jam' | 'engine' | 'split' | 'frame' | 'tail' | 'shield' | 'gyro' | 'mount' | 'rescue';
+  kind: 'nose' | 'tank' | 'charge' | 'brain' | 'ballast' | 'seek' | 'jam' | 'engine' | 'split' | 'frame' | 'tail' | 'shield' | 'gyro' | 'mount' | 'bus' | 'rescue';
   /** Länge in Metern */
   length: number;
   damage?: number;
@@ -146,7 +146,7 @@ export interface SectionPart extends Common {
   solid?: true;
   /** offener Trennring: Die obere Stufe zündet, ohne zu warten */
   hot?: true;
-  /** Halter: so viele Antriebe sitzen dahinter */
+  /** Halter: so viele Antriebe sitzen dahinter; Mehrfachträger: so viele Köpfe davor */
   count?: number;
   /** Sucher: lenkt selbst mit, 0…1, und ab welcher Entfernung in m */
   seek?: number;
@@ -319,7 +319,9 @@ export const PARTS: readonly Part[] = [
   { id: 'body-8', shelf: 'body', kind: 'tank', name: 'Eggshell', extra: true, price: 160, mass: 6, drag: 0.04, length: 1.5, fuel: 84, range: 1450, steps: [0, 7], hold: 17_000 },
   { id: 'joint-1', shelf: 'body', kind: 'gyro', name: 'Flex Joint', extra: true, price: 260, mass: 15, drag: 0.03, length: 0.34, turn: 34, hold: 24_000, bends: true },
   { id: 'spin-1', shelf: 'wings', kind: 'rcs', name: 'Spin Motors', extra: true, price: 140, mass: 14, drag: 0.03, reach: [0.1, 0.1], lift: 0, turn: 0, spins: true },
-  { id: 'fin-6', shelf: 'wings', kind: 'fin', name: 'Plywood Fins', extra: true, price: 20, mass: 4, drag: 0.05, reach: [0.3, 0.3], lift: 15, turn: 56, steps: [-2, 3], rips: 310 / 1.944 }
+  { id: 'fin-6', shelf: 'wings', kind: 'fin', name: 'Plywood Fins', extra: true, price: 20, mass: 4, drag: 0.05, reach: [0.3, 0.3], lift: 15, turn: 56, steps: [-2, 3], rips: 310 / 1.944 },
+  { id: 'bus-1', shelf: 'nose', kind: 'bus', name: 'Twin Bus', extra: true, price: 1100, mass: 26, drag: 0.07, length: 0.42, count: 2 },
+  { id: 'bus-2', shelf: 'nose', kind: 'bus', name: 'Triple Bus', extra: true, price: 2600, mass: 38, drag: 0.1, length: 0.42, count: 3 }
 ];
 
 /** Baujahr (für die Forschung) und ein Satz für das Regal */
@@ -383,6 +385,8 @@ export const LORE: Record<PartId, readonly [year: number, about: string]> = {
   'joint-1': [1958, 'The hull bends in the middle. Fuel passes. Too much weight tears it.'],
   'spin-1': [1952, 'Rolls the missile like a rifle bullet. Crooked thrust evens out, turns get wider.'],
   'fin-6': [1944, 'Birch and glue. Light, grips well, tears off above 310 kn.'],
+  'bus-1': [1968, 'Two small warheads instead of one. Lets go near the target.'],
+  'bus-2': [1971, 'Three small warheads side by side. Let go too early, they fly past.'],
   'arm-1': [1946, 'Bolts a whole stack of parts to the side. Stays on.'],
   'arm-2': [1952, 'Holds a side stack and lets go when it is empty.'],
   'line-1': [1953, 'Drop it on a side stack. The core drinks from there first.'],
@@ -452,7 +456,7 @@ export const sectionPart = (id: SectionId): SectionPart => BY_ID.get(id) as Sect
 export const finPart = (id: FinId): FinPart => BY_ID.get(id) as FinPart;
 export const isFin = (id: PartId): id is FinId => 'reach' in BY_ID.get(id)!;
 /** Anteil des Gewichts, der Hülle ist und nicht Sprengstoff oder Maschine */
-const SHELL: Record<Part['kind'], number> = { nose: 0.35, tank: 1, charge: 0.35, brain: 0.5, ballast: 0, seek: 0.5, jam: 0.5, engine: 0.5, fin: 1, wing: 1, brake: 1, split: 0.8, boost: 0.3, pod: 0.6, arm: 1, line: 0, strut: 0, rescue: 0, rcs: 0.4, frame: 1, tail: 1, shield: 0, gyro: 0.4, mount: 0.7 };
+const SHELL: Record<Part['kind'], number> = { nose: 0.35, tank: 1, charge: 0.35, brain: 0.5, ballast: 0, seek: 0.5, jam: 0.5, engine: 0.5, fin: 1, wing: 1, brake: 1, split: 0.8, boost: 0.3, pod: 0.6, arm: 1, line: 0, strut: 0, rescue: 0, rcs: 0.4, frame: 1, tail: 1, shield: 0, gyro: 0.4, mount: 0.7, bus: 0.6 };
 export const hasMetal = (id: PartId): boolean => SHELL[BY_ID.get(id)!.kind] > 0;
 const metalMass = (p: Part, metal?: Metal) => (metal ? 1 + (METALS[metal].mass - 1) * SHELL[p.kind] : 1);
 
@@ -514,7 +518,7 @@ export function cleanTrim(id: PartId, t: Trim, metals: readonly Metal[] = Object
   const fill = part.kind === 'tank' ? whole(t.fill, 4) : 0;
   const limit = part.kind === 'engine' ? whole(t.limit, 5) : 0;
   const cells = 'orbit' in part && part.orbit ? whole(t.cells, 3) : 0;
-  const drop = part.kind === 'split' && !part.space ? whole(t.drop, DROPS.length) : 0;
+  const drop = part.kind === 'bus' ? whole(t.drop, DROPS.length - 1) : part.kind === 'split' && !part.space ? whole(t.drop, DROPS.length) : 0;
   const go = ['engine', 'arm', 'boost'].includes(part.kind) && !part.space ? whole(t.go, 11) : 0;
   const cut = part.kind === 'split' && !part.space ? whole(t.cut, 11) : 0;
   const fuze = part.kind === 'nose' && !part.space ? whole(t.fuze, FUZES.length) : 0;
@@ -583,6 +587,8 @@ export interface Stats {
   sneak?: number;
   /** offene Bremsklappen: um so viel langsamer, 0…1 */
   brake?: number;
+  /** Mehrfachträger: damage teilt sich auf n Köpfe auf, die er at Meter vor dem Ziel loslässt */
+  bus?: { readonly n: number; readonly at: number };
 }
 export type StatKey = 'speed' | 'range' | 'damage' | 'agility';
 export const STAT_KEYS: readonly StatKey[] = ['speed', 'range', 'damage', 'agility'];

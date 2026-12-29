@@ -14,10 +14,10 @@ const TEAM = 0.4;
 const EPS = 1e-6;
 
 export const isArm = (f: { readonly id: FinId }): boolean => finPart(f.id).kind === 'arm';
-/** Passt an diesen Seitenträger: keine Trennringe und Halter, keine Nutzlast, kein Staustrahler, und nur Teile von der gleichen Werkbank */
+/** Passt an diesen Seitenträger: keine Trennringe, Halter und Mehrfachträger, keine Nutzlast, kein Staustrahler, und nur Teile von der gleichen Werkbank */
 export const isAside = (s: { readonly id: Section['id'] }, arm: { readonly id: FinId }): boolean => {
   const p = sectionPart(s.id);
-  return !['split', 'mount'].includes(p.kind) && !p.rush && !!p.space === !!finPart(arm.id).space && !(p.space && p.kind === 'nose' && (p.orbit || p.range));
+  return !['split', 'mount', 'bus'].includes(p.kind) && !p.rush && !!p.space === !!finPart(arm.id).space && !(p.space && p.kind === 'nose' && (p.orbit || p.range));
 };
 export const stackOf = (f: Partial<Pick<Fin, 'stack'>>): readonly Section[] => f.stack ?? [];
 export const rackLength = (stack: readonly Section[]): number => stack.reduce((n, s) => n + sectionOf(s).length, 0);

@@ -125,10 +125,15 @@ export function createHud(hooks: { camera(): void; photo(): void; quit(): void; 
     banner.textContent = '';
   };
 
+  /** Mehrfachträger: wie viele Köpfe angekommen sind */
+  const split = (mission: Mission): string => {
+    const heads = mission.shots.at(-1)?.heads;
+    return heads?.hit ? `${heads.hit} of ${heads.of} warheads hit` : '';
+  };
   /** Überschrift und kleine Zeile zu einem Einschlag */
   const say = (outcome: Outcome, damage: number, mission: Mission, zone: Zone | null, guard?: Escort): [string, string] => [
     outcome === 'fail' ? mission.shots.at(-1)?.fail?.title ?? 'Missile lost' : outcome === 'mock' ? 'Plywood!' : outcome === 'miss' ? 'Miss' : outcome === 'shot' ? 'Shot down' : outcome === 'jet' ? 'Aircraft lost' : outcome === 'abort' ? 'Destroyed' : outcome === 'sunk' ? `Target ${isLand(mission.ship.id) ? 'destroyed' : 'sunk'}` : guard ? `${guard.def.name} ${guard.sunk ? 'sunk' : guard.quiet ? 'silenced' : 'hit'}` : damage ? `Hit −${coins(damage)}` : 'Hit',
-    (outcome === 'fail' && mission.shots.at(-1)?.fail?.why) || (!guard && outcome === 'hit' && mission.damage.hits.at(-1)?.note) || (zone && zone !== 'hull' ? zoneName(guard ? guard.def.id : mission.ship.id, zone) : outcome === 'mock' ? 'A decoy site' : outcome === 'jet' ? 'Crew picked up' : '')
+    (outcome === 'fail' && mission.shots.at(-1)?.fail?.why) || (!guard && split(mission)) || (!guard && outcome === 'hit' && mission.damage.hits.at(-1)?.note) || (zone && zone !== 'hull' ? zoneName(guard ? guard.def.id : mission.ship.id, zone) : outcome === 'mock' ? 'A decoy site' : outcome === 'jet' ? 'Crew picked up' : '')
   ];
   /** selbst verschuldete Verluste, der letzte mit Grund */
   const failures = (mission: Mission) => {
@@ -264,7 +269,7 @@ export function createHud(hooks: { camera(): void; photo(): void; quit(): void; 
         setTimeout(() => { if (hint.textContent?.startsWith('Fin')) hint.hidden = true; }, 3200);
       }
       root.toggleAttribute('data-fooled', data.fooled);
-      const warn = data.strain > 0.25 ? 'Ease off! It will tear apart' : data.swim ? 'Torpedo running' : data.wall ? 'Big guns! Climb or turn' : data.sam ? 'Missile inbound! Dive or break' : data.silent ? 'Radar silent! Steer by hand' : data.fooled ? 'Decoys! Steer by hand' : data.smoke ? 'Smoke! Steer by hand' : '';
+      const warn = data.strain > 0.25 ? 'Ease off! It will tear apart' : data.swim ? 'Torpedo running' : data.wall ? 'Big guns! Climb or turn' : data.sam ? 'Missile inbound! Dive or break' : data.silent ? 'Radar silent! Steer by hand' : data.fooled ? 'Decoys! Steer by hand' : data.smoke ? 'Smoke! Steer by hand' : data.heads ? `${data.heads} warheads away` : '';
       if (warn !== warned) {
         warned = warn;
         if (warn) hint.textContent = warn;

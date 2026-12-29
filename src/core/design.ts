@@ -9,6 +9,7 @@ import {
 } from './parts.ts';
 import { isManual, manualLegs, qualms } from './staging.ts';
 import { FALLS, faultOf, hasRush, inKnots, plumbing, rushOf, TITLES, tiltOf, WEAK, type Fault } from './faults.ts';
+import { busOf, headDamage, headsWeigh } from './bus.ts';
 import { clashes, clusterOf, isArm, isAside, phasesOf, RACK_LENGTH, RACK_PARTS, rackLength, racksOf, stackOf, team, type Rack } from './racks.ts';
 
 /** at = Mitte der Flosse in Metern ab Vorderkante des Teils, an dem sie sitzt */
@@ -84,7 +85,7 @@ export function layout(design: Design): Layout {
     const { length, kind } = sectionOf(s);
     starts.push(z);
     // hinter Trennring und Antrieb fängt eine neue Rumpfwand an; an Haltern und Heckkegeln sitzt nichts
-    if (kind === 'split' || kind === 'engine' || kind === 'mount' || kind === 'tail' || kind === 'rescue') zone = null;
+    if (kind === 'split' || kind === 'engine' || kind === 'mount' || kind === 'bus' || kind === 'tail' || kind === 'rescue') zone = null;
     else if (kind !== 'nose') {
       if (zone) (zone as [number, number])[1] = z + length;
       else zones.push(zone = [z, z + length]);
@@ -191,7 +192,7 @@ function hung(design: Design, item: Loose, z: number, own?: number): Placed {
   let host = own ?? 0;
   if (own === undefined) design.forEach((s, i) => {
     const kind = kindOf(s);
-    if ((!['nose', 'engine', 'split', 'mount', 'tail', 'rescue'].includes(kind!) || sectionPart(s.id).solid) && z >= starts[i]! - 1e-6) host = i;
+    if ((!['nose', 'engine', 'split', 'mount', 'bus', 'tail', 'rescue'].includes(kind!) || sectionPart(s.id).solid) && z >= starts[i]! - 1e-6) host = i;
   });
   const fin: Fin = { id: item.id, ...cleanTrim(item.id, item), at: cents(z - starts[host]!), ...(item.stack?.length && { stack: item.stack }) };
   const fins = [...design[host]!.fins, fin].sort((a, b) => a.at - b.at);
@@ -434,6 +435,8 @@ export function addAt(design: Design, id: PartId, stage?: number): Placed | null
       return old >= 0 ? swapAt(design, id, { section: old }) : insertAt(design, [plain(id)], kindOf(design[to]) === 'engine' ? to : to + 1);
     }
     if (kind === 'tail') return insertAt(design, [plain(id)], to + 1);
+    // der Mehrfachträger gehört direkt hinter die Spitze
+    if (kind === 'bus') return kindOf(design[1]) === kind ? swapAt(design, id, { section: 1 }) : insertAt(design, [plain(id)], tipped(design) ? 1 : 0);
     // Ladung und Elektronik nach vorn, Tanks nach hinten: so bleibt das Gewicht vorn
     let index: number;
     if (kind !== 'tank' && kind !== 'shield') index = design.findIndex((s, i) => kindOf(s) === 'tank' && (stage === undefined || own(i)));
@@ -487,7 +490,9 @@ export function attach(design: Design, id: PartId, spot: Spot | null): Placed | 
     const at = { tower: 0, chute: cabin, shield: cabin + 1, retro: podEnd(design) + 1 }[sectionPart(id).rescue!];
     return insertAt(design, [plain(id)], at, true);
   }
-  if (now && spot!.fin === undefined && kindOf(now as Section) === kind && (kind === 'engine' || kind === 'mount')) return swapAt(design, id, spot!);
+  if (now && spot!.fin === undefined && kindOf(now as Section) === kind && ['engine', 'mount', 'bus'].includes(kind)) return swapAt(design, id, spot!);
+  // nichts gewählt oder die Spitze: dort, wo er etwas nützt
+  if (kind === 'bus' && (!spot || (spot.fin === undefined && !spot.section))) return addAt(design, id);
   if (kind === 'mount' && spot?.fin === undefined) {
     // ein Halter gehört vor den Antrieb, auch wenn der gewählt oder das letzte Teil ist
     const at = spot?.section ?? design.length - 1;
@@ -595,6 +600,8 @@ export function report(design: Design): Issue[] {
   }
   design.forEach((s, section) => {
     if (kindOf(s) === 'mount' && kindOf(design[section + 1]) !== 'engine') out.push({ level: 'warn', spot: { section }, text: `${sectionPart(s.id).name} holds no motor` });
+    if (kindOf(s) === 'bus' && (section !== 1 || !busOf(design))) out.push({ level: 'warn', spot: { section }, text: section === 1 && sectionPart(design[0]!.id).effect === 'torpedo' ? `${sectionPart(design[0]!.id).name} does not fit the bus` : `${sectionPart(s.id).name} holds no warhead` });
+    if (kindOf(s) === 'charge' && section <= stages[0]!.to && busOf(design)) out.push({ level: 'warn', spot: { section }, text: `${sectionPart(s.id).name} stays on the bus` });
   });
   // Folge von Hand: was nie drankommt oder zu früh abfällt
   for (const q of qualms(design)) out.push({ level: 'warn', ...q });
@@ -649,7 +656,8 @@ export function balanceOf(design: Design): Balance {
     const p = sectionOf(s);
     const mid = starts[i]! + p.length / 2;
     // auch der Treibstoff einer Feststoffdose kommt mehrfach
-    const n = clusterOf(design, i);
+    const heads = i ? null : busOf(design);
+    const n = heads ? headsWeigh(heads) : clusterOf(design, i);
     weigh(p.mass * n + (p.fuel ?? 0) * (p.solid ? n : 1), mid);
     if (p.kind === 'nose') push(2.4, mid);
     // ohne Spitze drückt die Luft auf die flache Stirn
@@ -732,11 +740,13 @@ const FLAT = 0.35;
 /** Schub eines ganzen Bündels: über diesem Wert zählt nur noch ein Teil */
 const PLENTY = 300;
 const tame = (power: number): number => (power > PLENTY ? PLENTY + (power - PLENTY) * 0.45 : power);
+/** mehrere kleine Köpfe nebeneinander stehen mehr im Wind als eine Spitze */
+const HEADS_DRAG = 1.35;
 /** Widerstand Stück für Stück; spot null = die flache Stirn ohne Spitze. Die Summe ist der Widerstand im Flug */
 export function dragOf(design: Design): { spot: Spot | null; drag: number }[] {
   const out: { spot: Spot | null; drag: number }[] = [];
   if (design[0] && kindOf(design[0]) !== 'nose') out.push({ spot: null, drag: BLUNT });
-  design.forEach((s, section) => out.push({ spot: { section }, drag: wake(sectionOf(s), section === design.length - 1) }));
+  design.forEach((s, section) => out.push({ spot: { section }, drag: wake(sectionOf(s), section === design.length - 1) * (section || !busOf(design) ? 1 : HEADS_DRAG) }));
   for (const f of layout(design).fins) {
     out.push({ spot: f.spot, drag: finOf(f.item).drag });
     const stack = stackOf(f.item);
@@ -759,6 +769,7 @@ export function measure(design: Design, from: number, side?: 'boost' | 'pod', bu
   const own = plumbing(design, from);
   // über eine Leitung brennt auch ein Antrieb ohne eigenen Tank
   const pipes = burn ? { ...own, lit: [...burn.core] } : own;
+  const bus = busOf(design);
   let damage = 0;
   let range = 0;
   let power = 0;
@@ -789,7 +800,8 @@ export function measure(design: Design, from: number, side?: 'boost' | 'pod', bu
   let quiet = 1;
   design.forEach((s, i) => {
     const p = sectionOf(s);
-    damage += p.damage ?? 0;
+    // was hinter dem Träger steckt, bleibt zurück, wenn er die Köpfe loslässt
+    damage += !bus ? p.damage ?? 0 : i ? 0 : bus.n * headDamage(p.damage ?? 0, bus);
     smart ||= p.kind === 'brain';
     if (p.kind === 'gyro') turn = Math.hypot(turn, p.turn! * (p.bends ? bendOf(design, i) : 1));
     if (p.seek && p.seek > (eye?.seek ?? 0)) {
@@ -892,6 +904,7 @@ export function measure(design: Design, from: number, side?: 'boost' | 'pod', bu
     ...(fault?.cause === 'weak' && { sag: Math.round((1 - power / mass / WEAK) * 60 + 28) }),
     // was jede Kurve aushält, muss niemand wissen
     ...(snap && snap.limit < speed * nimble * RAD * 1.6 && { snap: { ...snap, limit: Math.round(snap.limit * 10) / 10 } }),
+    ...(bus && { bus }),
     ...(open < 1 && { brake: Math.min(0.68, Math.round((1 - open) * 100) / 100) })
   };
 }

@@ -1,4 +1,5 @@
 /** Baupläne: Kurzschrift, mitgelieferte Entwürfe und Seitenansicht */
+import { busOf } from './bus.ts';
 import { isArm, rackLength, stackOf } from './racks.ts';
 import { insertAt, layout, mount, fromCode, partsIn, piecesIn, type Design, type Loose, type Section } from './design.ts';
 import type { SiteId } from './sites.ts';
@@ -105,6 +106,7 @@ export function silhouette(d: Design): { body: string; fins: string; length: num
     if (kind === 'nose') return `M${n(a)} ${mid}Q${n(a + (b - a) * 0.45)} ${up} ${n(b)} ${up}V${low}Q${n(a + (b - a) * 0.45)} ${low} ${n(a)} ${mid}Z`;
     if (kind === 'engine') return `M${n(a)} ${up}H${n(a + (b - a) * 0.35)}L${n(a + (b - a) * 0.55)} ${mid - 12}L${n(b)} ${mid - 19}V${mid + 19}L${n(a + (b - a) * 0.55)} ${mid + 12}L${n(a + (b - a) * 0.35)} ${low}H${n(a)}Z`;
     if (kind === 'tail') return `M${n(a)} ${up}Q${n(a + (b - a) * 0.7)} ${up + 4} ${n(b)} ${mid - 5}V${mid + 5}Q${n(a + (b - a) * 0.7)} ${low - 4} ${n(a)} ${low}Z`;
+    if (kind === 'bus') return `M${n(a)} ${up - 8}L${n(b)} ${up}V${low}L${n(a)} ${low + 8}Z`;
     if (kind === 'mount') return `M${n(a)} ${up}L${n(b)} ${up - 9}V${low + 9}L${n(a)} ${low}Z`;
     if (kind === 'shield') return `M${n(a)} ${up}L${n(a + (b - a) * 0.5)} ${up - 14}V${low + 14}L${n(a)} ${low}Z`;
     if (kind === 'frame') return [up, low - 7].map((y) => `M${n(a)} ${y}H${n(b)}V${y + 7}H${n(a)}Z`).join('') + `M${n(a)} ${up + 7}L${n(b)} ${low - 11}V${low - 7}L${n(a)} ${up + 11}Z`;
@@ -112,7 +114,11 @@ export function silhouette(d: Design): { body: string; fins: string; length: num
     if (kind === 'split') return `M${n(a + 0.02)} ${up - 3}H${n(b - 0.02)}V${low + 3}H${n(a + 0.02)}Z`;
     return `M${n(a + 0.012)} ${up}H${n(b - 0.012)}V${low}H${n(a + 0.012)}Z`;
   };
-  hull(d, starts[0] ?? 0, 0, (path) => { body += path; });
+  const bus = busOf(d);
+  // mehrere Köpfe: von der Seite sieht man zwei übereinander
+  const heads = bus && [bus.n === 2 ? -17 : -19, bus.n === 2 ? 17 : 9].map((y) => { const b = sectionOf(d[0]!).length; const r = bus.n === 2 ? 15 : 13.5; const a = b * 0.18; return `M${n(a)} ${y}Q${n(a + (b - a) * 0.45)} ${y - r} ${n(b)} ${y - r}V${y + r}Q${n(a + (b - a) * 0.45)} ${y + r} ${n(a)} ${y}Z`; }).join('');
+  let first = true;
+  hull(d, starts[0] ?? 0, 0, (path) => { body += first && heads ? heads : path; first = false; });
   for (const f of fins) {
     if (isArm(f)) {
       const stack = stackOf(f.item);

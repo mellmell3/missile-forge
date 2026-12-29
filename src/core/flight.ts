@@ -93,7 +93,7 @@ export function direction(f: Flight): Vec3 {
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** Werte eines Abschnitts; side = nur Zusätze fallen ab, der Antrieb läuft weiter */
-export type LegStats = Stats & Trouble & { readonly side?: string; readonly drop?: number; readonly racks?: { readonly last: boolean }; readonly cut?: number | null; readonly hot?: true };
+export type LegStats = Stats & Trouble & { readonly side?: string; readonly drop?: number; readonly racks?: { readonly last: boolean }; readonly cut?: number | null; readonly hot?: true; /** einzelner Kopf eines Mehrfachträgers: gleitet, statt abzukippen */ readonly dart?: true };
 /** So lange fliegt die Rakete nach einer Trennung ohne Schub */
 export const COAST = 0.55;
 
@@ -153,6 +153,9 @@ export function stepFlight(f: Flight, legs: LegStats | readonly LegStats[], stee
     f.fall += ((stats.sag ?? 0) - f.fall) * (1 - Math.exp(-dt / 0.45));
     // zu schwer für ihren Antrieb: hochziehen hilft nicht mehr
     if (stats.sag) f.pitch = Math.min(f.pitch, 0.18);
+  } else if (stats.dart) {
+    f.speed = Math.max(55, f.speed - 5 * dt);
+    f.fall += 1.5 * dt;
   } else {
     // Antrieb leer: langsamer werden, Nase senkt sich, die Rakete fällt
     f.speed = Math.max(55, f.speed - (14 + 60 * drag) * dt);

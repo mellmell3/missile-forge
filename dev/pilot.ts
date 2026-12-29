@@ -38,10 +38,11 @@ export function attach(game: Game) {
     const def = other?.def ?? s.def;
     const t = other ? { ...other.at, speed: s.track.speed, y: 0 } : { ...s.track, ...s.marked };
     const dist = Math.hypot(f.pos.x - t.x, f.pos.z - t.z);
-    const eta = dist / Math.max(60, stats.speed);
+    // ein Kopf ohne Antrieb fliegt, so schnell er eben noch ist
+    const eta = dist / Math.max(60, stats.speed || f.speed);
     const x = t.x + Math.cos(t.heading) * t.speed * eta + pilot.missX - f.pos.x;
     const z = t.z - Math.sin(t.heading) * t.speed * eta - f.pos.z;
-    const y = (t.y || waveHeight(t.x, t.z, 0)) + def.length * 0.03 + pilot.missY + eta * f.fall * 0.5 - f.pos.y;
+    const y = (t.y || waveHeight(t.x, t.z, 0)) + def.length * 0.03 + pilot.missY + eta * f.fall * 0.5 + (stats.speed ? 0 : eta * (f.fall * 0.5 + eta * 0.75)) - f.pos.y;
     const turn = pilot.dodge && dist < 2900 && dist > Math.max(460, f.speed * 2.9) ? pilot.dodge * 0.35 * ((stats.agility * Math.PI) / 180) : 0;
     let yaw = Math.atan2(-x, -z) - f.yaw;
     yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));

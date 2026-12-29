@@ -23,6 +23,7 @@ import { reachOf } from '../core/watch.ts';
 import { SITES, siteById, spinOf } from '../core/sites.ts';
 import { TITLES } from '../core/faults.ts';
 import { onBench } from '../core/parts.ts';
+import { releaseOf, spreadOf } from '../core/bus.ts';
 import { BRACE, isArm, stackOf } from '../core/racks.ts';
 import { courseOf, figuresOf, goalOf, needFor, payloadOf, rocketMissing, rocketReport, SCALE, type Burn } from '../core/rocket.ts';
 import { circle } from '../core/ascent.ts';
@@ -332,6 +333,7 @@ export function createPanel(hooks: Hooks): Panel {
     if (p.kind === 'split') return 'separates';
     if (p.kind === 'frame') return `holds ${coins(Math.round(pounds(p.hold! / 90) / 50) * 50)} lb`;
     if (p.kind === 'mount') return `${p.count} motors`;
+    if (p.kind === 'bus') return `${p.count} warheads`;
     if (p.kind === 'tail') return 'less drag';
     if (p.kind === 'shield') return 'stops exhaust';
     if (p.kind === 'gyro') return p.bends ? 'bends' : 'turns';
@@ -398,7 +400,10 @@ export function createPanel(hooks: Hooks): Panel {
     if (p.thrift) out.push(['Economy', `×${p.thrift.toFixed(2)}`]);
     if (p.turn) out.push(['Steering', String(p.turn)]);
     if (p.seek) out.push(['Homing', `${Math.round(p.seek * 100)} %`], ['Locks at', `${range(p.lock!)} yd`]);
-    if (p.count) out.push(['Motors', `${p.count} ×`], ['Fuel use', `${p.count} ×`]);
+    if (p.kind === 'bus') {
+      const bus = { n: p.count!, at: releaseOf(item as Piece & { drop?: number }) };
+      out.push(['Warheads', String(p.count)], ['Lets go', `${range(bus.at)} yd out`], ['Lands', `${Math.round(feet(spreadOf(bus)))} ft apart`]);
+    } else if (p.count) out.push(['Motors', `${p.count} ×`], ['Fuel use', `${p.count} ×`]);
     if (p.hold) out.push(['Holds', `${coins(Math.round(pounds(p.hold / 90) / 50) * 50)} lb`]);
     if (p.solid) out.push(['Fuel', 'built in']);
     if (p.jam) out.push(['Flak', `−${Math.round(p.jam * 100)} %`]);
@@ -424,7 +429,7 @@ export function createPanel(hooks: Hooks): Panel {
   const gauges = (): Gauge[] => {
     if (!space) {
       const [now, next] = [statsOf(desk.design), statsOf(builder.shown)];
-      return STAT_KEYS.map((key) => ({ name: STAT_NAMES[key], now: now[key], next: next[key], max: STAT_MAX[key], text: `${coins(shown(key, next[key]))}${STAT_UNITS[key] && ` ${STAT_UNITS[key]}`}` }));
+      return STAT_KEYS.map((key) => ({ name: STAT_NAMES[key], now: now[key], next: next[key], max: STAT_MAX[key], text: key === 'damage' && next.bus ? `${next.bus.n} × ${coins(Math.round(next.damage / next.bus.n))}` : `${coins(shown(key, next[key]))}${STAT_UNITS[key] && ` ${STAT_UNITS[key]}`}` }));
     }
     const [now, next] = [figuresOf(desk.design, site()), figuresOf(builder.shown, site())];
     // höchste Kreisbahn mit dieser Nutzlast, für alle vom gewählten Platz aus
@@ -581,6 +586,7 @@ export function createPanel(hooks: Hooks): Panel {
     /** wenige Möglichkeiten mit Namen, über die ganze Breite */
     const words = (name: string, key: 'fuze' | 'aim', list: readonly number[], text: readonly string[], about: readonly string[]) => rows.push(h('div.line.words', null, h('span.name', null, name), h('span.choice', null,
       ...list.map((v) => h('button.chip', { type: 'button', 'data-option': `${key}-${v}`, 'data-on': (item[key] ?? 0) === v ? '' : undefined, title: about[v]!, onclick: set({ [key]: v }) }, text[v]!)))));
+    if (part.kind === 'bus') rows.push(scale('Lets go', 'drop', [0, 1, 2, 3], item.drop ?? 0, (v) => `${range(DROPS[v + 1]!)} yd`, (drop) => ({ drop })));
     if (part.kind === 'split' && !space) rows.push(scale('Drops', 'drop', [0, 4, 3, 2, 1], item.drop ?? 0, (v) => (v ? `${range(DROPS[v]!)} yd` : 'empty'), (drop) => ({ drop })));
     if (part.kind === 'nose' && !space) words('Fuze', 'fuze', [0, 1, 2], FUZES, ['Goes off on contact', 'Goes off deep inside. Passes through small boats', 'Goes off close by. Less damage, clears the deck']);
     if (aimsOf(id).length) words('Aims at', 'aim', aimsOf(id), ['Center', 'Low', 'Engine', 'Bridge'], ['Middle of the ship', 'Waterline', 'Engine room', 'Bridge']);

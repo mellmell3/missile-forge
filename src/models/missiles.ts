@@ -13,6 +13,7 @@ import {
 } from 'three';
 import type { CreateMissile, CreateModule, CreatePart, Glow, Module, Shed } from '../contracts.ts';
 import { crownAt, layout, legsOf, sameSpot, stagesOf, type Design, type Fin, type Spot } from '../core/design.ts';
+import { busOf } from '../core/bus.ts';
 import { rackLength, racksOf, stackOf } from '../core/racks.ts';
 import { createDecal, type Ink } from './decals.ts';
 import { angleOf, COLORS, finPart, isFin, partById, ringOf, sectionOf, sectionPart, spanOf, trimKey, type FinId, type PartId, type SectionId, type Trim } from '../core/parts.ts';
@@ -1692,8 +1693,29 @@ Object.assign(BODY, {
   },
   'mount-2': (b: Builder, L: number) => spread(b, L, 2, 0x5a5f58),
   'mount-3': (b: Builder, L: number) => spread(b, L, 3, 0x50585b),
-  'mount-4': (b: Builder, L: number) => spread(b, L, 4, 0x4a5054)
+  'mount-4': (b: Builder, L: number) => spread(b, L, 4, 0x4a5054),
+  'bus-1': (b: Builder, L: number) => tray(b, L, 2, 0x6b6a5c),
+  'bus-2': (b: Builder, L: number) => tray(b, L, 3, 0x5c6262)
 });
+/** Mehrfachträger: der gleiche Kegel nach vorn gedreht, darauf Klammern und Kabel, die sich lösen */
+function tray(b: Builder, L: number, n: number, hex: number): void {
+  const [scale, off] = SEATS[n]!;
+  const r = R * scale;
+  const cone = 0.26;
+  // halbe Drehung um die Hochachse: Die Plätze bleiben links und rechts gleich
+  b.at(new Matrix4().makeRotationY(Math.PI).setPosition(0, 0, cone), () => spread(b, cone, n, hex));
+  // dahinter das Gerät, das im richtigen Moment loslässt
+  b.turn([IRON, ...JOINT_IN.map(([q, z]) => [q, z + cone] as const), [R + 0.004, cone + 0.012], paint(hex, 0.5, 0.35), [R, cone + 0.014], [R, L - 0.03], IRON, [R + 0.006, L - 0.028], [R + 0.006, L - 0.006], ...jointOut(L)], 72, 0.003);
+  b.around(6, 0.3, () => b.box(0, R + 0.006, (cone + L) / 2, 0.075, 0.016, 0.075, DARK_IRON, 0.006));
+  b.around(6, 0.3, () => { for (const x of [-0.026, 0.026]) b.bolt(x, R + 0.015, (cone + L) / 2, 0.005); });
+  b.around(n, n === 2 ? 0 : Math.PI / 2, () => {
+    // Klammer über die Naht zum Kopf, daneben das Kabel
+    b.at(new Matrix4().setPosition(0, off, 0), () => {
+      for (const x of [-0.05, 0.05]) b.box(x, r + 0.012, 0.018, 0.022, 0.02, 0.058, STEEL, 0.004);
+    });
+    rod(b, DARK_IRON, [0.03, off + r + 0.012, 0.02], [0.03, R + 0.012, cone + 0.03], 0.008);
+  });
+}
 /** halbe Breite eines Gitterstücks */
 const BEAM = 0.148;
 /** Endringe, vier Holme und dazwischen Kreuze (size 0 = keine) */
@@ -1714,10 +1736,10 @@ function lattice(b: Builder, L: number, bar: Tone, beam: number, size: number): 
     }
   });
 }
-/** Plätze der Antriebe hinter einem Halter: Verkleinerung und Abstand von der Achse */
+/** Plätze der Antriebe hinter einem Halter oder der Köpfe vor einem Mehrfachträger: Verkleinerung und Abstand von der Achse */
 const SEATS: Record<number, readonly [scale: number, off: number]> = { 1: [1, 0], 2: [0.68, 0.172], 3: [0.6, 0.188], 4: [0.55, 0.2] };
-const seatsOf = (behind: SectionId | undefined): { x: number; y: number; scale: number }[] => {
-  const n = (behind && sectionPart(behind).kind === 'mount' && sectionPart(behind).count) || 1;
+export const seatsOf = (holder: SectionId | undefined): { x: number; y: number; scale: number }[] => {
+  const n = (holder && ['mount', 'bus'].includes(sectionPart(holder).kind) && sectionPart(holder).count) || 1;
   const [scale, off] = SEATS[n]!;
   const from = n === 2 ? 0 : n === 3 ? Math.PI / 2 : Math.PI / 4;
   return Array.from({ length: n }, (_, i) => ({ x: Math.cos(from + (i / n) * 2 * Math.PI) * off, y: Math.sin(from + (i / n) * 2 * Math.PI) * off, scale }));
@@ -2839,12 +2861,14 @@ export const createModule: CreateModule = (id, trim = {}, behind): Module => {
       }
     }
   } else {
-    // hinter einem Halter sitzt der Antrieb mehrfach, dafür kleiner
-    const seats = (sectionPart(id).kind === 'engine' ? seatsOf(behind) : [{ x: 0, y: 0, scale: 1 }]).map((seat) => {
+    // hinter einem Halter sitzt der Antrieb mehrfach, vor einem Mehrfachträger die Spitze, dafür kleiner
+    const { kind: role } = sectionPart(id);
+    const seats = (role === 'engine' || role === 'nose' ? seatsOf(behind) : [{ x: 0, y: 0, scale: 1 }]).map((seat) => {
       if (seat.scale === 1) return group;
       const own = new Group();
-      own.position.set(seat.x, seat.y, 0);
-      own.scale.set(seat.scale, seat.scale, 0.5 + seat.scale / 2);
+      const deep = 0.5 + seat.scale / 2;
+      own.position.set(seat.x, seat.y, role === 'nose' ? lengthOf(id) * (1 - deep) : 0);
+      own.scale.set(seat.scale, seat.scale, deep);
       group.add(own);
       return own;
     });
@@ -2899,7 +2923,7 @@ export const createModule: CreateModule = (id, trim = {}, behind): Module => {
 };
 
 /** Braucht vorn oder hinten keine Platte: Spitze, Antrieb und alles, was schon einen Deckel hat */
-const closed = (id: SectionId, front: boolean): boolean => (front ? ['nose', 'frame', 'mount', 'rescue'] : ['engine', 'tail', 'frame', 'mount', 'rescue']).includes(sectionPart(id).kind);
+const closed = (id: SectionId, front: boolean): boolean => (front ? ['nose', 'frame', 'mount', 'bus', 'rescue'] : ['engine', 'tail', 'frame', 'mount', 'bus', 'rescue']).includes(sectionPart(id).kind);
 /** Seitenträger mit seinem Stapel, rundherum gleich oft; motors = Antriebe im Stapel, die Treibstoff bekommen */
 function createRack(arm: Fin, motors: readonly number[]): Module {
   const base = createModule(arm.id, arm);
@@ -2950,6 +2974,9 @@ function createRack(arm: Fin, motors: readonly number[]): Module {
   };
 }
 
+/** Teil, nach dem sich dieses richtet: das davor, bei einer Spitze der Mehrfachträger dahinter */
+export const neighbor = (design: Design, i: number): SectionId | undefined => (i || !busOf(design) ? design[i - 1] : design[1])?.id;
+
 export const createMissile: CreateMissile = (design) => {
   const group = new Group();
   group.name = 'missile';
@@ -2966,7 +2993,7 @@ export const createMissile: CreateMissile = (design) => {
     stack.add(module.group);
     pieces.push({ id: item.id, trim: item, group: module.group, module, way: 1, z, section, kind: partById(item.id)!.kind });
   };
-  design.forEach((s, i) => place(s, starts[i]!, i, design[i - 1]?.id));
+  design.forEach((s, i) => place(s, starts[i]!, i, neighbor(design, i)));
   const racks = racksOf(design, starts);
   for (const f of fins) {
     const own = racks.find((r) => sameSpot(r.spot, f.spot));
@@ -3183,7 +3210,7 @@ export function createSatellite(id: string, cells = 0): { group: Group; dispose(
 /** Anschlussplatten, damit man nicht in ein einzelnes Rumpfteil hineinsieht */
 function caps(kit: Kit, id: SectionId, long: number): Mesh {
   const { kind } = sectionPart(id);
-  return kit.mesh(`${['nose', 'engine', 'split', 'frame', 'mount', 'tail', 'rescue'].includes(kind) ? kind : 'body'}/${long.toFixed(2)}/cap`, (b) => {
+  return kit.mesh(`${['nose', 'engine', 'split', 'frame', 'mount', 'bus', 'tail', 'rescue'].includes(kind) ? kind : 'body'}/${long.toFixed(2)}/cap`, (b) => {
     const plate = (z: number, s: number) => {
       const pts: P[] = [[0, z - s * 0.012], [R * 0.5, z - s * 0.012], [R * 0.55, z - s * 0.002], [R - 0.013, z - s * 0.002]];
       b.turn([DARK_IRON, ...(s < 0 ? pts : pts.reverse())], 48);

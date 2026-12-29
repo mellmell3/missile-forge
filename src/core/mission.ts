@@ -23,6 +23,8 @@ export interface Shot {
   from?: number;
   /** so war sie gebaut */
   design?: Design;
+  /** Mehrfachträger: so viele Köpfe haben das Ziel getroffen */
+  heads?: { hit: number; of: number };
 }
 
 export interface Mission {
