@@ -213,7 +213,7 @@ export function createLaunchHud(launcher: Launcher, hooks: { quit(): void }): La
         set(row.time, s.state === 'gone' ? 'dropped' : `${Math.ceil(s.seconds)} s`);
       });
       set(quit, r.phase === 'pad' || r.phase === 'count' ? 'Scrub' : r.phase === 'freed' ? 'Done' : 'End flight');
-      if (r.phase === 'climb' && r.t > 14) hint.hidden = true;
+      hint.hidden = r.t > 14 || r.phase === 'over';
       if (now - lastMap > 400) {
         lastMap = now;
         drawMap();

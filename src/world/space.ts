@@ -3,7 +3,7 @@
  * Örtlicher Raum: +X Flugrichtung, +Y oben, +Z nach Süden (rechts vom Kurs). Kilometer.
  */
 import {
-  BackSide, CanvasTexture, Color, DirectionalLight, HemisphereLight, LinearFilter, Matrix3, Matrix4, Mesh, PlaneGeometry, PMREMGenerator, Scene, ShaderMaterial,
+  BackSide, CanvasTexture, HalfFloatType, LinearMipmapLinearFilter, OrthographicCamera, RedFormat, RepeatWrapping, WebGLRenderTarget, Color, DirectionalLight, HemisphereLight, LinearFilter, Matrix3, Matrix4, Mesh, PlaneGeometry, PMREMGenerator, Scene, ShaderMaterial,
   SphereGeometry, Vector3, type PerspectiveCamera, type Texture, type WebGLRenderer
 } from 'three';
 import { landMask } from './land.ts';
@@ -33,6 +33,7 @@ uniform float uPixel;
 uniform float uTime;
 uniform float uDeck;    // geschlossene Decke am Startplatz
 uniform sampler2D uLand;
+uniform sampler2D uNoise;
 varying vec2 vPos;
 ${SKY}
 float hash(vec2 p) {
@@ -47,26 +48,19 @@ float noise(vec2 p) {
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
 const mat2 TURN = mat2(0.8, 0.6, -0.6, 0.8);
-/** Lagen von gross nach klein; was kleiner ist als ein Bildpunkt, fällt weg */
-float layers(vec2 p, float size, float foot, int count) {
-  float sum = 0.0;
-  float amp = 0.5;
-  for (int i = 0; i < count; i++) {
-    float see = smoothstep(0.35, 1.6, size / foot);
-    sum += amp * mix(0.5, noise(p / size + float(i) * 17.3), see);
-    p = TURN * p;
-    size *= 0.44;
-    amp *= 0.53;
-  }
-  return sum;
+/** Vorberechnete Lagen (jede vierte Grösse); eine Kachel fasst CELLS Zellen, die Unschärfe folgt dem Bildpunkt */
+float baked(vec2 p, float size, float foot) {
+  vec2 uv = p / (size * CELLS) * TEXELS + 0.5;
+  vec2 i = floor(uv);
+  vec2 f = uv - i;
+  uv = (i + f * f * (3.0 - 2.0 * f) - 0.5) / TEXELS;
+  return texture2DLodEXT(uNoise, uv, log2(max(1e-4, foot * TEXELS / (size * CELLS)))).r;
 }
-float cloud(vec2 p, float foot, int count) {
-  vec2 warp = vec2(noise(p / 310.0 + 3.1), noise(p / 270.0 + 9.7)) - 0.5;
-  vec2 q = p + warp * 240.0;
-  float big = noise(q / 420.0) * 0.6 + noise(q / 150.0 + 5.0) * 0.4;
-  float near = uDeck * exp(-dot(p, p) / 26000.0);
-  float cover = mix(0.87 - 0.62 * big, 0.2, near);
-  return layers(q * vec2(1.0, 1.25), 46.0, foot, count) - cover;
+/** Lagen von gross nach klein um 0; was kleiner ist als ein Bildpunkt, mittelt sich weg */
+float layers(vec2 p, float size, float foot) {
+  float sum = baked(p, size, foot) + 0.53 * baked(TURN * p + 17.3, size * 0.47, foot);
+  if (foot < size * 0.03) sum += 0.085 * baked(TURN * TURN * p + 5.1, size * 0.035, foot);
+  return sum * 0.5;
 }
 void main() {
   vec3 rd = normalize(uFrame * vec3(vPos * uLens, -1.0));
@@ -86,35 +80,45 @@ void main() {
     vec3 light = pow(sunlight(0.0, day), vec3(0.42)) * smoothstep(-0.12, 0.05, day);
     vec2 at = vec2(uCam.x + rd.x * t, uCam.z + rd.z * t);
 
-    // Grund: Land mit zerklüfteter Küste, sonst Meer
-    vec3 e = uEarth * up;
-    vec2 map = vec2(atan(e.y, e.x) / 6.28319 + 0.5, 0.5 + asin(clamp(e.z, -1.0, 1.0)) / 3.14159);
-    float shore = texture2D(uLand, map).r + (layers(at, 90.0, foot, 5) - 0.48) * 0.75;
-    float land = smoothstep(0.42, 0.52, shore);
-    float lat = abs(asin(clamp(e.z, -1.0, 1.0)));
-    float dry = smoothstep(0.14, 0.3, lat) * smoothstep(0.72, 0.5, lat) * smoothstep(0.35, 0.6, noise(at / 700.0 + 2.0) + 0.12);
-    float rough = layers(at + 40.0, 60.0, foot, 5);
-    vec3 soil = mix(vec3(0.036, 0.062, 0.03), vec3(0.24, 0.175, 0.105), dry) * (0.55 + rough);
-    soil = mix(soil, vec3(0.7), smoothstep(1.1, 1.25, lat + rough * 0.2));
-    vec3 deep = vec3(0.007, 0.021, 0.04);
-    vec3 mirror = reflect(rd, up);
-    float shine = max(0.0, dot(mirror, uSun));
-    vec3 sea = deep * (0.7 + day) + (pow(shine, 60.0) * 0.5 + pow(shine, 7.0) * 0.045) * light;
-    vec3 base = mix(sea, soil * (day * 1.1 + 0.06) * light, land);
-
-    // Wolken: Licht aus dem Unterschied zur sonnennahen Seite
+    // Wolken: die grossen Züge einmal, dann Licht aus dem Unterschied zur sonnennahen Seite
     vec2 toSun = normalize(uSun.xz + 1e-4);
-    float d = cloud(at, foot, 8);
-    float lift = max(0.7, foot * 1.5);
-    float side = cloud(at + toSun * lift, foot, 7) - d;
-    float wide = cloud(at + toSun * 9.0, max(foot, 3.0), 4) - cloud(at, max(foot, 3.0), 4);
+    vec2 q = at + (vec2(noise(at / 310.0 + 3.1), noise(at / 270.0 + 9.7)) - 0.5) * 240.0;
+    float big = noise(q / 420.0) * 0.6 + noise(q / 150.0 + 5.0) * 0.4;
+    float cover = mix(0.87 - 0.62 * big, 0.2, uDeck * exp(-dot(at, at) / 26000.0)) - 0.528;
+    const vec2 SQUASH = vec2(1.0, 1.25);
+    float d = layers(q * SQUASH, 46.0, foot) - cover;
     float veil = smoothstep(-0.02 * smoothstep(2.0, 14.0, foot), mix(0.13, 0.3, smoothstep(1.5, 14.0, foot)), d);
-    float glow = clamp(0.6 + d * 0.5 - side * 2.9 - wide * 1.1, 0.1, 1.2);
-    vec3 white = (vec3(0.86, 0.87, 0.88) * glow * (0.12 + 0.95 * max(0.0, day)) * light + vec3(0.055, 0.075, 0.1) * smoothstep(-0.1, 0.4, day));
-    // Schatten der Wolken auf dem Grund
-    float dim = smoothstep(0.0, 0.2, cloud(at + toSun * 5.0, max(foot, 1.0), 6));
-    base *= 1.0 - 0.6 * dim;
-    base = mix(base, white, veil * 0.97);
+    vec3 base = vec3(0.0);
+    if (veil < 0.995) {
+      // Grund: Land mit zerklüfteter Küste, sonst Meer
+      vec3 e = uEarth * up;
+      float lat = abs(asin(clamp(e.z, -1.0, 1.0)));
+      vec2 map = vec2(atan(e.y, e.x) / 6.28319 + 0.5, 0.5 + asin(clamp(e.z, -1.0, 1.0)) / 3.14159);
+      float shore = texture2D(uLand, map).r + (layers(at, 90.0, foot) + 0.03) * 0.75;
+      float land = smoothstep(0.42, 0.52, shore);
+      float shine = max(0.0, dot(reflect(rd, up), uSun));
+      base = vec3(0.007, 0.021, 0.04) * (0.7 + day) + (pow(shine, 60.0) * 0.5 + pow(shine, 7.0) * 0.045) * light;
+      if (land > 0.0) {
+        float dry = smoothstep(0.14, 0.3, lat) * smoothstep(0.72, 0.5, lat) * smoothstep(0.35, 0.6, noise(at / 700.0 + 2.0) + 0.12);
+        float rough = layers(at + 40.0, 60.0, foot) + 0.51;
+        vec3 soil = mix(vec3(0.036, 0.062, 0.03), vec3(0.24, 0.175, 0.105), dry) * (0.55 + rough);
+        soil = mix(soil, vec3(0.7), smoothstep(1.1, 1.25, lat + rough * 0.2));
+        base = mix(base, soil * (day * 1.1 + 0.06) * light, land);
+      }
+      // Schatten der Wolken auf dem Grund
+      base *= 1.0 - 0.6 * smoothstep(0.0, 0.2, layers((q + toSun * 5.0) * SQUASH, 46.0, max(foot, 1.0)) - cover);
+    }
+    if (veil > 0.002) {
+      float lift = max(0.7, foot * 1.5);
+      float side = layers((q + toSun * lift) * SQUASH, 46.0, foot) - cover - d;
+      float soft = max(foot, 3.0);
+      float wide = layers((q + toSun * 9.0) * SQUASH, 46.0, soft) - layers(q * SQUASH, 46.0, soft);
+      float glow = clamp(0.6 + d * 0.5 - side * 3.6 - wide * 1.4, 0.12, 1.15);
+      // dicht über der Decke zeigen sich einzelne Kuppen
+      if (foot < 0.2) glow = clamp(glow - (layers((q + toSun * 0.16) * SQUASH, 46.0, foot) - cover - d) * 6.0 * smoothstep(0.2, 0.05, foot), 0.12, 1.15);
+      vec3 white = (vec3(0.72, 0.73, 0.75) * glow * (0.12 + 0.95 * max(0.0, day)) * light + vec3(0.055, 0.075, 0.1) * smoothstep(-0.1, 0.4, day));
+      base = mix(base, white, veil * 0.97);
+    }
 
     // Luft davor
     float tau = max(0.0, column(0.0, face) - column(h, -mu));
@@ -142,6 +146,27 @@ void main() {
   }
   gl_FragColor = vec4(max(color, 0.0) * 3.1, 1.0);
 }`;
+/** Kachelbares Rauschen: drei Lagen, jede viermal feiner als die vorige */
+const [CELLS, TEXELS] = [16, 2048];
+const BAKE = /* glsl */ `
+varying vec2 vPos;
+float hash(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+float noise(vec2 p, float n) {
+  vec2 i = floor(p);
+  vec2 f = p - i;
+  f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  vec2 a = mod(i, n);
+  vec2 b = mod(i + 1.0, n);
+  return mix(mix(hash(a + n), hash(vec2(b.x, a.y) + n), f.x), mix(hash(vec2(a.x, b.y) + n), hash(b + n), f.x), f.y) - 0.5;
+}
+void main() {
+  vec2 p = vPos * 0.5 + 0.5;
+  gl_FragColor = vec4(noise(p * 16.0, 16.0) + 0.281 * noise(p * 64.0 + 0.4, 64.0) + 0.079 * noise(p * 256.0 + 0.7, 256.0), 0.0, 0.0, 1.0);
+}`;
 const VERTEX = /* glsl */ `
 varying vec2 vPos;
 void main() {
@@ -166,11 +191,22 @@ export function createHeights(renderer: WebGLRenderer): Heights {
   const map = new CanvasTexture(landMask());
   map.minFilter = map.magFilter = LinearFilter;
   map.generateMipmaps = false;
+  const paper = new PlaneGeometry(2, 2);
+  const noise = new WebGLRenderTarget(TEXELS, TEXELS, { type: HalfFloatType, format: RedFormat, wrapS: RepeatWrapping, wrapT: RepeatWrapping, magFilter: LinearFilter, minFilter: LinearMipmapLinearFilter, generateMipmaps: true, depthBuffer: false });
+  {
+    const once = new Mesh(paper, new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: BAKE, depthTest: false, depthWrite: false }));
+    once.frustumCulled = false;
+    const before = renderer.getRenderTarget();
+    renderer.setRenderTarget(noise);
+    renderer.render(new Scene().add(once), new OrthographicCamera());
+    renderer.setRenderTarget(before);
+    once.material.dispose();
+  }
   const uniforms = {
-    uCam: { value: new Vector3(0, 3, 0) }, uSun: { value: new Vector3(0, 1, 0) }, uEarth: { value: new Matrix3() }, uFrame: { value: new Matrix3() },
+    uNoise: { value: noise.texture }, uCam: { value: new Vector3(0, 3, 0) }, uSun: { value: new Vector3(0, 1, 0) }, uEarth: { value: new Matrix3() }, uFrame: { value: new Matrix3() },
     uLens: { value: { x: 1, y: 1 } }, uPixel: { value: 0.001 }, uTime: { value: 0 }, uDeck: { value: 1 }, uLand: { value: map }
   };
-  const back = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, depthWrite: false, depthTest: false }));
+  const back = new Mesh(paper, new ShaderMaterial({ uniforms, defines: { CELLS: CELLS.toFixed(1), TEXELS: TEXELS.toFixed(1) }, vertexShader: VERTEX, fragmentShader: FRAGMENT, depthWrite: false, depthTest: false }));
   back.frustumCulled = false;
   back.renderOrder = -10;
   scene.add(back);
@@ -236,6 +272,7 @@ export function createHeights(renderer: WebGLRenderer): Heights {
       back.geometry.dispose();
       back.material.dispose();
       map.dispose();
+      noise.dispose();
       skies.forEach((t) => t.dispose());
     }
   };

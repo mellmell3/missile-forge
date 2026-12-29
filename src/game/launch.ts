@@ -331,6 +331,11 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     trail = null;
     shake = 1;
   };
+  const lose = () => {
+    boom();
+    launcher.onCall(a!.end === 'broke' ? 'Vehicle lost' : a!.end === 'crash' ? 'Crashed' : 'Burned up', true);
+    finish(4);
+  };
   const flown = (): Flown => ({ top: Math.round(top / 100) / 10, end: a!.end, orbit: phase === 'freed' ? placed(design[0]!.id, orbitOf(a!)) : null, id: load, g: Math.round(peak * 10) / 10, hand: byHand });
   const finish = (wait: number) => {
     if (over) return;
@@ -546,7 +551,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
       const front = -w.z;
       w.applyMatrix4(camera.projectionMatrix);
       const off = Math.max(Math.abs(w.x), Math.abs(w.y));
-      const beam = front > 0 ? Math.max(0, Math.min(1, (1.7 - off) / 0.9)) : 0;
+      const beam = front > 0 ? Math.max(0, Math.min(1, high ? (1.08 - off) / 0.2 : (1.7 - off) / 0.9)) : 0;
       film.sun.set(w.x * 0.5 + 0.5, w.y * 0.5 + 0.5, beam * (high ? 0.12 : 0.34));
       if (high) Object.assign(film, { exposure: 1, color: 0.78, bloom: 0.26 });
       else Object.assign(film, { exposure: env.weather.exposure, color: env.weather.color, bloom: 0.22 });
@@ -706,6 +711,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
       if (a.end || phase === 'freed') return;
       if (phase === 'orbit') return finish(0.01);
       a.end = 'broke';
+      lose();
     },
     update(dt) {
       if (!a || !v || !rocket) return;
@@ -745,12 +751,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
         const n = Math.max(1, Math.ceil(span / STEP));
         for (let i = 0; i < n && !a.end; i++) steps(span / n);
         calls();
-        const end = a.end as Ascent['end'];
-        if (end) {
-          boom();
-          launcher.onCall(end === 'broke' ? 'Vehicle lost' : end === 'crash' ? 'Crashed' : 'Burned up', true);
-          finish(4);
-        }
+        if (a.end) lose();
       }
 
       // Wolkendecke
