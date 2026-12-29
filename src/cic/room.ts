@@ -8,14 +8,15 @@ import {
 } from 'three';
 import type { Watch } from '../core/watch.ts';
 import { Firing } from './console.ts';
-import { FIRING, furniture, LAMPS, ORDERS, PLACE, PLOT, PRINTER, ROOM, SAFE, SCOPE, STATUS, TABLE } from './furniture.ts';
+import { FIRING, furniture, LAMPS, ORDERS, PLACE, PLOT, PRINTER, ROOM, SAFE, SCOPE, STATUS, TABLE, TV } from './furniture.ts';
 import { LABEL, Plot, Status } from './glass.ts';
 import { roomMaterial } from './material.ts';
 import { Sheet, Teletype } from './papers.ts';
 import { createPpi, type Ppi, type View } from './ppi.ts';
 import { Sailor } from './sailor.ts';
+import { Tv } from './tv.ts';
 
-export type Station = 'room' | 'orders' | 'order' | 'intel' | 'card' | 'scope' | 'plot' | 'status' | 'chart' | 'weapons' | 'log' | 'door' | 'safe';
+export type Station = 'room' | 'orders' | 'order' | 'intel' | 'card' | 'scope' | 'plot' | 'status' | 'chart' | 'weapons' | 'log' | 'tv' | 'door' | 'safe';
 /** freier Platz auf dem Schirm in Pixeln */
 export interface Free { x: number; y: number; w: number; h: number }
 export interface Hit { station: Station; /** Ort auf der Fläche: 0…1, v von oben */ u: number; v: number }
@@ -27,6 +28,7 @@ export interface CicRoom {
   status: Status;
   firing: Firing;
   teletype: Teletype;
+  tv: Tv;
   order: Sheet;
   intel: Sheet;
   card: Sheet;
@@ -231,6 +233,17 @@ export function createCicRoom(renderer: WebGLRenderer): CicRoom {
   reading.target.position.set(0, 1.05, -0.1);
   desk.add(reading, reading.target);
 
+  // Monitor der Brückenkamera; sein Schein fällt in den Raum
+  const tv = new Tv();
+  const tvFace = face('tv', scene, TV.w, TV.h, { x: TV.x, y: TV.y, z: TV.z, rx: TV.tilt }, 1.12);
+  tv.mesh.position.copy(tvFace.position);
+  tv.mesh.rotation.copy(tvFace.rotation);
+  tv.mesh.translateZ(0.002);
+  scene.add(tv.mesh);
+  const screenGlow = new PointLight(0xc8dcec, 0.16, 1.7, 1.6);
+  screenGlow.position.set(TV.x, TV.y - 0.08, TV.z + 0.3);
+  scene.add(screenGlow);
+
   // Tür zum Raketenmagazin und Panzerschrank
   face('door', scene, 0.84, 1.8, { x: 2.46, y: 1.08, z: ROOM.back + 0.24 });
   face('safe', orders, SAFE.w, SAFE.h, { x: 0.12, y: SAFE.y, z: 0.34 });
@@ -322,7 +335,7 @@ export function createCicRoom(renderer: WebGLRenderer): CicRoom {
   let battle = false;
 
   const room: CicRoom = {
-    scene, camera, ppi, plot, status, firing, teletype, order, intel, card, chart,
+    scene, camera, ppi, plot, status, firing, teletype, tv, order, intel, card, chart,
     get at() { return at; },
     get moving() { return way < 1; },
     go(station, quick = false, space = free) {

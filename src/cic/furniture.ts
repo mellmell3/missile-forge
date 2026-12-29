@@ -460,7 +460,41 @@ export const PLOT = { x: -0.93, y: 1.2, z: -2.08, w: 1.42, h: 1.42 } as const;
 export const STATUS = { x: 0.98, y: 1.29, z: -2.08, w: 1.82, h: 1.244 } as const;
 
 /** Lampen im Drahtkorb: Ort für Licht und Netz */
-export const LAMPS: readonly V3[] = [[-0.35, 2.12, -1.15], [0.95, 2.12, 0.55], [-1.75, 2.12, 0.55], [1.75, 2.12, -1.9]];
+export const LAMPS: readonly V3[] = [[-0.52, 2.12, -1.0], [0.95, 2.12, 0.55], [-1.75, 2.12, 0.55], [1.75, 2.12, -1.9]];
+
+/** Monitor der Brückenkamera: hängt an zwei Rohren von der Decke. Die Bildröhre selbst liegt als eigene Fläche davor. */
+export const TV = { x: -0.07, y: 1.845, z: -1.32, w: 0.4, h: 0.3, tilt: 0.14 } as const;
+function monitor(b: Builder): void {
+  const { x, y, z, w, h, tilt } = TV;
+  b.paint(STEEL, { rough: 0.45, metal: 0.4 });
+  for (const s of [-1, 1]) {
+    b.cyl([x + s * 0.27, y - 0.02, z - 0.16], [x + s * 0.27, ROOM.y, z - 0.16], 0.012, 0.012, 10);
+    b.cyl([x + s * 0.235, y, z - 0.16], [x + s * 0.285, y, z - 0.16], 0.026, 0.026, 14, 2);
+  }
+  b.at({ x, y, z, rx: tilt }, () => {
+    b.paint(0x4c5552, { rough: 0.5, wear: 0.6 });
+    // Gehäuse, hinten schmaler
+    b.soft(0, -h / 2 - 0.055, -0.2, w + 0.07, h + 0.1, 0.34, 0.018, 3, ([px, py, pz]) => {
+      const k = Math.max(0, (-0.12 - pz) / 0.25);
+      return [px * (1 - 0.34 * k), py * (1 - 0.3 * k), pz];
+    });
+    // Blende rund um die Röhre
+    b.paint(BLACK, { rough: 0.4, wear: 0.4 });
+    for (const s of [-1, 1]) {
+      b.soft(s * (w / 2 + 0.013), -h / 2 - 0.05, -0.012, 0.036, h + 0.09, 0.05, 0.008);
+      b.soft(0, s * (h / 2 + 0.02) - 0.018 - (s < 0 ? 0.01 : 0), -0.012, w + 0.06, s < 0 ? 0.05 : 0.036, 0.05, 0.008);
+    }
+    b.at({ z: 0.014 }, () => {
+      for (const [i, px] of [-0.15, -0.1, 0.1, 0.15].entries()) knob(b, px, -h / 2 - 0.022, i % 3 ? 0.009 : 0.012);
+      lamp(b, 0.045, -h / 2 - 0.022, 0xffa24a, 0.8, 0.005);
+    });
+    b.paint(BLACK, { rough: 0.5 });
+    for (let i = 0; i < 6; i++) b.box(0, h / 2 + 0.043, -0.1 - i * 0.022, w * 0.6, 0.004, 0.008);
+  });
+  // Kabel zur Decke
+  b.paint(CABLE, { rough: 0.7 });
+  b.tube([[x + 0.08, y + 0.05, z - 0.3], [x + 0.1, y + 0.14, z - 0.42], [x + 0.12, y + 0.3, z - 0.4], [x + 0.12, ROOM.y, z - 0.38]], 0.01, 8);
+}
 
 export function furniture(): BufferGeometry {
   const b = new Builder(5);
@@ -474,6 +508,7 @@ export function furniture(): BufferGeometry {
   weaponsDesk(b);
   ordersWall(b);
   logDesk(b);
+  monitor(b);
   for (const [x, y, z] of LAMPS) b.at({ x, y, z }, () => {
     b.paint(0x5a6460, { rough: 0.45, metal: 0.3 });
     b.cyl([0, 0.04, 0], [0, 0.24, 0], 0.014, 0.014, 8);

@@ -7,6 +7,7 @@ import { shipById, type ShipId } from './ships.ts';
 import type { Act, CraftId, Duty, Side } from './duties.ts';
 import { airChance, angels, DECK, isPlane, NAVY_ISSUE, PLANES, type Interceptor, type PlaneId } from './planes.ts';
 import { BATTERIES, type Battery } from './refit.ts';
+import { stepLamp } from './signal.ts';
 import { bearing, course, knots, range, skunk } from './units.ts';
 
 export { knots };
@@ -43,12 +44,12 @@ const RANK: readonly Emitter[] = ['none', 'nav', 'search', 'fire', 'jam'];
 /** ab hier trifft ein Gegner unser Schiff mit Geschützen, und wie stark */
 export const ATTACK: Record<ShipId, { at: number; power: number }> = {
   dinghy: { at: 500, power: 1 }, speedboat: { at: 600, power: 1 }, trawler: { at: 500, power: 1 },
-  patrol: { at: 1000, power: 1 }, corvette: { at: 1500, power: 2 }, frigate: { at: 1900, power: 2 }, freighter: { at: 0, power: 0 }
+  patrol: { at: 1000, power: 1 }, corvette: { at: 1500, power: 2 }, frigate: { at: 1900, power: 2 }, freighter: { at: 0, power: 0 }, raft: { at: 0, power: 0 }
 };
 /** Abwehr gegen selbstlenkende Raketen: so viele holt das Schiff auf einmal herunter */
-export const POINT_DEFENSE: Record<ShipId, number> = { dinghy: 0, speedboat: 0, trawler: 0, patrol: 0, corvette: 1, frigate: 1, freighter: 0 };
+export const POINT_DEFENSE: Record<ShipId, number> = { dinghy: 0, speedboat: 0, trawler: 0, patrol: 0, corvette: 1, frigate: 1, freighter: 0, raft: 0 };
 export type Echo = 'small' | 'medium' | 'large';
-const ECHOES: Record<ShipId, Echo> = { dinghy: 'small', speedboat: 'small', trawler: 'medium', patrol: 'medium', corvette: 'large', frigate: 'large', freighter: 'large' };
+const ECHOES: Record<ShipId, Echo> = { dinghy: 'small', speedboat: 'small', trawler: 'medium', patrol: 'medium', corvette: 'large', frigate: 'large', freighter: 'large', raft: 'large' };
 
 /** Was man von einem Schiff oder Flugzeug wissen muss */
 const typeOf = (id: CraftId): { name: string; length: number; speed: number; hp: number; reward: number } => (isPlane(id) ? PLANES[id] : shipById(id));
@@ -159,6 +160,8 @@ export interface Contact extends Spot {
   wounds: number;
   /** Geschütze ausgeschaltet: Der Luftangriff war da */
   muted: boolean;
+  /** schon mit der Lampe angerufen */
+  flashed: boolean;
   /** Raketen im Magazin des Gegners und wann die nächste kommt */
   shots: number;
   nextShot: number;
@@ -202,6 +205,8 @@ export interface Watch {
   /** eigene Schiffe, die heute draussen sind */
   forces: string[];
   harbour: Spot;
+  /** laufender Anruf mit der Morselampe; letter '' = keine Antwort */
+  lamp: { id: number; at: number; letter: string } | null;
   /** Fahrstrasse und der Weg des Konvois, falls einer kommt */
   lane: Spot[];
   route: Spot[] | null;
@@ -266,13 +271,13 @@ const SHORE_RELOAD = 14;
 const CALLS = ['COPPERHEAD', 'TOP HAT', 'MUSTANG', 'SILVER FOX', 'HIGH NOON', 'BULLDOG', 'LONGBOW', 'BLACK JACK', 'IRONWOOD', 'RED BARN'];
 const NAMES = ['MARY ELLEN', 'NORTHERN STAR', 'SEA BREEZE', 'ANNA K', 'OCEAN GIFT', 'LADY LUCK', 'BLUE HERON', 'PROVIDER', 'KITTIWAKE', 'EVELYN MAY', 'WESTWIND', 'SAINT PETER'];
 const FREIGHT = ['CAPE LORNE', 'GRANITE STATE', 'HARBOR PRIDE', 'PINE RIDGE', 'AMBER COAST', 'LONE EAGLE'];
-const WORDS = ['TUNGSTEN', 'HARVEST', 'LANTERN', 'GRANITE', 'COMPASS', 'PRAIRIE', 'THUNDER', 'ORCHARD', 'SADDLE', 'BEACON'];
+const WORDS = ['TUNGSTEN', 'HARVEST', 'LANTERN', 'GRANITE', 'COMPASS', 'PRAIRIE', 'MIDNIGHT', 'ORCHARD', 'SADDLE', 'BEACON'];
 const PORT = 'PORT STERLING';
 const TRADE: Partial<Record<ShipId, string>> = { dinghy: 'small craft', speedboat: 'motor launch', trawler: 'fishing vessel', freighter: 'motor vessel' };
 /** was der Hubschrauber aus der Nähe sieht */
 const LOOKS: Record<CraftId, string> = {
   attack: 'single-seat jet', bomber: 'four-engine bomber', fighter: 'twin-tail fighter', airliner: 'four-engine airliner', prop: 'single-engine light plane',
-  dinghy: 'open skiff', speedboat: 'motor boat', trawler: 'trawler', patrol: 'patrol boat', corvette: 'corvette', frigate: 'frigate', freighter: 'cargo ship' };
+  dinghy: 'open skiff', speedboat: 'motor boat', trawler: 'trawler', patrol: 'patrol boat', corvette: 'corvette', frigate: 'frigate', freighter: 'cargo ship', raft: 'raft' };
 export const typeName = (side: Side, craft: CraftId): string => {
   const trade = side === 'neutral' && !isPlane(craft) && TRADE[craft];
   return trade ? trade[0]!.toUpperCase() + trade.slice(1) : typeOf(craft).name;
@@ -317,7 +322,7 @@ export function newWatch(duty: Duty, seed: number, gear: Gear = BASIC_GEAR, sam:
   const freight = duty.cast.some((e) => e.act === 'charge') ? shuffled(FREIGHT) : [];
   const type = BATTERIES[gear.shore - 1];
   const watch: Watch = {
-    duty, gear, time: 0, challenge, reply, stale, forces: [], harbour, lane, route: freight.length ? route : null, life: SHIP_LIFE + gear.hull, hull: SHIP_LIFE + gear.hull, convoy: 0, shore: type ? { type, left: type.shots, reload: 0 } : null,
+    duty, gear, time: 0, challenge, reply, stale, forces: [], harbour, lane, lamp: null, route: freight.length ? route : null, life: SHIP_LIFE + gear.hull, hull: SHIP_LIFE + gear.hull, convoy: 0, shore: type ? { type, left: type.shots, reload: 0 } : null,
     missiles: duty.missiles + gear.rounds, chaff: duty.chaff + gear.tubes, strikes: duty.strikes + gear.strikes, sams: duty.sams ? duty.sams + gear.rounds : 0, sam, reload: 0,
     radiating: true, cloud: 0, course: (side * Math.PI) / 2, ordered: (side * Math.PI) / 2, helmAt: 0, quarters: { state: 'off', until: 0, since: 0 }, helo: { state: 'deck', id: 0, x: 0, z: 0 }, cap: { state: 'deck', id: 0, ...STATION },
     waiting: [], contacts: [], vampires: [], birds: [], pending: [], lines: [], over: false, random
@@ -346,7 +351,7 @@ export function newWatch(duty: Duty, seed: number, gear: Gear = BASIC_GEAR, sam:
       // die Langsamen teilen sich den Anfang, der Rest kommt gleichmässig verteilt
       born: e.act === 'charge' ? i * 0.1 : e.late !== undefined ? e.late + between(0, 8) : i < slow ? Math.max(0, i - watch.convoy) * between(5, 9) : 7 + ((i - slow) + between(0, 0.6)) * ((duty.length - 50) / Math.max(1, order.length - slow)),
       squawk: false, answer: '', claim: '', tell: '', emits: 'none', slip: 0, esm: null, asked: {}, shown: null, sighted: '', tag: 'unknown', mark: null, held: 0,
-      turned: false, halt: 0, inZone: false, struck: 0, warnedFirst: false, attacked: false, gunned: false, prey: e.prey, wounds: 0, muted: false, shots: 0, nextShot: 0, fate: null
+      turned: false, halt: 0, inZone: false, struck: 0, warnedFirst: false, attacked: false, gunned: false, prey: e.prey, wounds: 0, muted: false, flashed: false, shots: 0, nextShot: 0, fate: null
     };
     const from = e.flank === undefined ? between(-0.72, 0.72) : e.flank * between(0.5, 0.85);
     const start = polar(from, REACH - 60);
@@ -585,7 +590,7 @@ export function trend(s: Watch, c: Contact): 'inbound' | 'port' | 'passing' | 's
   return miss({ x: 0, z: 0 }) < 700 ? 'inbound' : miss(s.harbour) < 700 ? 'port' : 'passing';
 }
 
-const say = (s: Watch, id: number, from: Line['from'], code: Code, text: string, tone?: Line['tone'], query?: Query): void => {
+export const say = (s: Watch, id: number, from: Line['from'], code: Code, text: string, tone?: Line['tone'], query?: Query): void => {
   s.lines.push({ t: s.time, id, from, code, text, ...(tone && { tone }), ...(query && { query }) });
 };
 
@@ -902,6 +907,7 @@ export function stepWatch(s: Watch, dt: number): void {
     if (!c.fate) listen(s, c);
   }
   sweep(s, before);
+  stepLamp(s);
   for (const v of inbound(s)) defend(s, v, dt);
   for (const b of s.birds) if (!b.done) fly(s, b, dt);
   s.birds = s.birds.filter((b) => !b.done);

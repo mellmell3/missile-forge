@@ -87,6 +87,8 @@
 
 /* Pult der Brücke, nur beim Radar */
 .bridge { position: absolute; right: 16px; bottom: 122px; display: none; grid-template-columns: 46px 118px 46px; gap: 6px; padding: 10px; border-radius: 4px; pointer-events: auto; background: linear-gradient(rgb(40 47 45 / 0.95), rgb(24 29 28 / 0.97)); box-shadow: 0 0 0 1.5px #0b0e0e, inset 0 1px 0 rgb(255 255 255 / 0.14), 0 10px 26px rgb(0 0 0 / 0.55); }
+/* Morselampe: nur an der Brückenkamera */
+.central:not([data-station='tv']) [data-do='lamp'] { display: none; }
 .central[data-mode='radar'][data-station='scope'] .bridge { display: grid; }
 .bridge .key { min-height: 0; padding: 20px 6px 8px; }
 .bridge .key .icon { width: 24px; height: 24px; }

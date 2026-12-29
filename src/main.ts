@@ -29,6 +29,8 @@ import { createSound } from './sound/sound.ts';
 import { createCentral } from './ui/central.ts';
 import type { Desk } from './ui/builder.ts';
 import { h, typing } from './ui/dom.ts';
+import { dressOf, hullOf } from './core/dress.ts';
+import { createLookout } from './game/lookout.ts';
 import { createHud } from './ui/hud.ts';
 import { createLaunchHud } from './ui/launch.ts';
 import { moodAt, type Mood } from './world/moods.ts';
@@ -216,6 +218,7 @@ const central = createCentral({
     toWorkshop();
   },
   heard: (kind) => sound.tap(kind),
+  look: (target, sight, dt) => (lookout.show(target, sight, dt) ? { gain: sight ? lookout.gain(sight.mood) : 1 } : null),
   aboard: (cue) => sound.aboard(cue),
   sound: () => toggleSound(),
   gear: () => withRefit(withSats(gearOf(save), save.sats), save.refits),
@@ -229,6 +232,7 @@ const central = createCentral({
   }
 });
 const battle = createBattle(renderer, input);
+const lookout = createLookout(renderer, battle.stage, () => battle.phase === 'idle');
 const launcher = createLauncher(renderer, battle);
 const launchHud = createLaunchHud(launcher, { quit: () => launcher.stop() });
 ui.append(panel.root, hud.root, launchHud.root, central.root, research.root, refit.root);
@@ -283,6 +287,7 @@ async function startMission(def: ShipDef): Promise<void> {
   input.mode = save.steering === 'tilt' && (await allowTilt()) ? 'tilt' : 'finger';
   enterBattle();
   contact = null;
+  lookout.clear();
   battle.begin(def, save.design, carrier(), undefined, moodOf(def.id));
   hud.begin(battle.mission!, hint());
 }
@@ -292,13 +297,14 @@ async function shootAt(target: Contact): Promise<void> {
   const { watch } = central;
   // Flugzeuge bekämpft nur die Abwehrrakete, von Hand fliegt man auf Schiffe
   if (!watch || contact || isPlane(target.ship)) return;
-  const def = shipById(target.ship);
+  const def = shipById(hullOf(target));
   contact = target;
   input.mode = save.steering === 'tilt' && (await allowTilt()) ? 'tilt' : 'finger';
   enterBattle();
   fireAt(watch, target);
   const { x, z, heading, hp } = target;
-  battle.begin(def, save.design, carrier(), { x, z, heading, hp, speed: target.halt > 0 ? 0 : target.speed, armed: target.side === 'hostile' && target.act !== 'decoy' && !target.muted, course: watch.course, refits: save.refits }, moodAt(watch.duty.start, watch.duty.rough));
+  lookout.clear();
+  battle.begin(def, save.design, carrier(), { x, z, heading, hp, speed: target.halt > 0 ? 0 : target.speed, armed: target.side === 'hostile' && target.act !== 'decoy' && !target.muted, dress: dressOf(target), course: watch.course, refits: save.refits }, moodAt(watch.duty.start, watch.duty.rough));
   hud.begin(battle.mission!, Object.keys(save.sunk).length || Object.keys(save.marks).length ? '' : hint(), { name: title(target), left: watch.missiles });
 }
 // ───────────── Raketenstart ─────────────
@@ -309,6 +315,7 @@ function startLaunch(): void {
   if (rocketMissing(save.rocket, site)) return;
   cancel();
   sound.hush();
+  lookout.clear();
   battle.leave();
   launcher.leave();
   if (!launcher.begin(save.rocket, (['dawn', 'day', 'dusk'] as const)[mornings++ % 3]!, site)) return;
@@ -350,6 +357,7 @@ function backToRadar(): void {
   contact = null;
   cancel();
   sound.hush();
+  lookout.clear();
   battle.leave();
   hud.clear();
   paused = false;
@@ -367,6 +375,7 @@ function toCentral(): void {
 function toWorkshop(): void {
   cancel();
   sound.hush();
+  lookout.clear();
   battle.leave();
   launcher.leave();
   launchHud.clear();
@@ -450,6 +459,8 @@ battle.onImpact = (outcome, damage) => {
   }));
 };
 
+/** Buchstaben nach der Beschriftung: Auf Schweizer Tastaturen liegen Y und Z anders als der Code sagt */
+const codeOf = (e: KeyboardEvent): string => (/^[a-z]$/i.test(e.key) ? `Key${e.key.toUpperCase()}` : e.code);
 window.addEventListener('keydown', (e) => {
   // wer einen Namen tippt, bedient nicht das Spiel
   if (typing(e)) return;
@@ -458,13 +469,13 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (refit.open) {
-    if (refit.key(e.code)) e.preventDefault();
+    if (refit.key(codeOf(e))) e.preventDefault();
     return;
   }
   if (screen === 'workshop' && e.key.toLowerCase() === 'r' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) return research.show();
   if (screen === 'workshop' && e.code === 'KeyB' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) return swapBench(!space);
   if (e.code === 'KeyM' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) toggleSound();
-  if (screen === 'central' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && central.key(e.code)) return e.preventDefault();
+  if (screen === 'central' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && central.key(codeOf(e))) return e.preventDefault();
   if (screen === 'launch' && !e.metaKey && !e.ctrlKey && !e.altKey) {
     const button = launchHud.root.querySelector<HTMLButtonElement>('[data-primary]');
     if (button && (e.code === 'Space' || e.code === 'Enter')) {

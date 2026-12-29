@@ -10,6 +10,7 @@ import { fooledBy, newLures, stepLures, type Lure, type Lures } from '../core/lu
 import { homing } from '../core/seeker.ts';
 import type { Stats } from '../core/parts.ts';
 import type { ShipDef } from '../core/ships.ts';
+import type { Dress } from '../core/dress.ts';
 import { startTrack, stepTrack, type Track } from '../core/track.ts';
 import { waveHeight } from '../core/waves.ts';
 import { createBooster, type Booster } from '../models/booster.ts';
@@ -34,6 +35,8 @@ export interface Post {
   hp: number;
   /** nur Gegner schiessen zurück */
   armed: boolean;
+  /** Flagge, Geschütz, Netze */
+  dress?: Dress;
   /** Kurs des eigenen Schiffs, 0 = Norden, im Uhrzeigersinn */
   course: number;
   /** Umbauten aus der Werft, am Schiff zu sehen */
@@ -678,7 +681,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
         if (!own) scene.add((own = createOwnShip(post.refits)).group);
         own.group.visible = true;
       }
-      const boat = createShip(shipDef.id);
+      const boat = createShip(shipDef.id, post?.dress);
       ship = boat;
       scene.add(boat.group);
       sinking = false;

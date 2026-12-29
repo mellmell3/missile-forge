@@ -8,6 +8,7 @@ import type { Box } from './core/flight.ts';
 import type { Design, Loose, Section, Spot } from './core/design.ts';
 import type { PartId, SectionId, Trim } from './core/parts.ts';
 import type { JetTier } from './core/jets.ts';
+import type { Dress } from './core/dress.ts';
 import type { ShipId } from './core/ships.ts';
 import type { Mood, Weather } from './world/moods.ts';
 
@@ -92,7 +93,7 @@ export interface Ship {
   update(time: number, dt: number, fx: Fx): void;
   dispose(): void;
 }
-export type CreateShip = (id: ShipId) => Ship;
+export type CreateShip = (id: ShipId, dress?: Dress) => Ship;
 
 /** src/models/missiles.ts → createModule(id): ein steckbares Teil, Rumpfteile mit Vorderkante bei z = 0, Flossen um ihre Mitte */
 export interface Module {

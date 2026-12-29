@@ -2,6 +2,7 @@
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import { ATTACK, clock, OWN_CALL, OWN_SHIP, POINT_DEFENSE, REACH, ZONE, type Watch } from '../core/watch.ts';
 import { DUTIES } from '../core/duties.ts';
+import { signs } from '../core/signal.ts';
 import { isHigh, passOf, SERVICE, type Sat } from '../core/satellites.ts';
 import { airChance, isPlane, PLANES, type PlaneId } from '../core/planes.ts';
 import { SHIPS, shipById, type ShipId } from '../core/ships.ts';
@@ -218,6 +219,8 @@ export function drawCard(s: Sheet, w: Watch): void {
   const at = (y: number) => (convoy.length ? 86 + (y - 86) * 0.82 : y);
   s.type('AUTHENTICATION', x, 86, 44, INK, true);
   s.type(`CALL SIGN  ${OWN_CALL}`, x, at(146), 32);
+  // erster Buchstabe der Antwort für die Morselampe
+  s.type(`BY LIGHT ${w.reply[0]}  ${signs(w.reply[0]!)}`, x + 372, at(146), 26);
   s.type('CHALLENGE', x, at(226), 30);
   s.type(w.challenge, x + 250, at(226), 42, INK, true);
   s.type('REPLY', x, at(292), 30);

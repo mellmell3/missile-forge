@@ -16,8 +16,10 @@ import { dinghy, speedboat } from './ship-small.ts';
 import { trawler } from './ship-trawler.ts';
 import { freighter } from './ship-freighter.ts';
 import { corvette, frigate, patrol } from './ship-navy.ts';
+import { raft } from './ship-raft.ts';
+import { banner, dressUp } from './ship-dress.ts';
 
-const MODELS: Record<ShipId, () => ShipModel> = { dinghy, speedboat, trawler, patrol, corvette, frigate, freighter };
+const MODELS: Record<ShipId, () => ShipModel> = { dinghy, speedboat, trawler, patrol, corvette, frigate, freighter, raft };
 
 interface Fire {
   emitter: Emitter;
@@ -74,11 +76,12 @@ function nearest(g: BufferGeometry, count: number, p: Vector3, out: Vector3): Ve
   return out;
 }
 
-export const createShip: CreateShip = (id): Ship => {
+export const createShip: CreateShip = (id, dress): Ship => {
   const def = shipById(id);
   const model = MODELS[id]();
   const { build, hull, look } = model;
   const L = def.length;
+  if (dress) dressUp(build, id, dress);
   build.bakeShade(hull.ground, model.shade);
   const solid = build.solidCount;
   const geometry = build.build();
@@ -106,6 +109,8 @@ export const createShip: CreateShip = (id): Ship => {
   halves[1]!.visible = false;
   const lamps: Points = createLamps(model.lamps, uniforms.uPower);
   halves[0]!.add(lamps);
+  const colors = dress?.flag ? banner(id, dress.flag) : null;
+  if (colors) halves[0]!.add(colors.mesh);
   const spinGeometry = model.spin?.build.build();
   const spinner = spinGeometry ? new Mesh(spinGeometry, mats.halves[0].material) : null;
   if (spinner && model.spin) {
@@ -320,6 +325,7 @@ export const createShip: CreateShip = (id): Ship => {
     const step = clamp(dt, 0, 0.25);
     now += step;
     uniforms.uTime.value = time % 1000;
+    colors?.wave(time);
     list += (listGoal - list) * (1 - Math.exp(-step / (1.2 + L * 0.02)));
     for (let i = 0; i < MAX_HITS; i++) {
       const age = now - heatBorn[i]!;
@@ -414,6 +420,7 @@ export const createShip: CreateShip = (id): Ship => {
       for (const f of fires) f.emitter.stop();
       fires.length = 0;
       for (const g of owned) g.dispose();
+      colors?.dispose();
       lamps.geometry.dispose();
       (lamps.material as { dispose(): void }).dispose();
       mats.dispose();

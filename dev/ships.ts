@@ -12,6 +12,8 @@ import { SHIPS, shipById, type ShipId } from '../src/core/ships.ts';
 import { WAVES_GLSL } from '../src/core/waves.ts';
 import { createRenderer } from '../src/game/renderer.ts';
 import { createShip } from '../src/models/ships.ts';
+import { dressOf } from '../src/core/dress.ts';
+import type { Act, Side } from '../src/core/duties.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#c')!;
 const renderer = createRenderer(canvas);
@@ -185,6 +187,9 @@ type View = 'watch' | 'bow' | 'stern' | 'side' | 'far' | 'top' | 'cut' | 'cut2' 
 interface Shot {
   id: ShipId;
   view?: View;
+  /** Rolle: Flagge, Geschütz, Netze */
+  act?: Act;
+  side?: Side;
   /** Kamera im Schiffsraum [x, y, z] und Blickpunkt, in Schiffslängen */
   cam?: [number, number, number];
   look?: [number, number, number];
@@ -245,7 +250,7 @@ function tile(s: Shot, aspect: number): Tile {
   const v = VIEWS[s.view ?? 'bow'];
   const camera = new PerspectiveCamera(s.fov ?? v.fov ?? 45, aspect, 0.3, 14000);
   const start = performance.now();
-  const ship = createShip(s.id);
+  const ship = createShip(s.id, s.act ? dressOf({ ship: s.id, act: s.act, side: s.side ?? 'hostile' }) : undefined);
   const made = performance.now() - start;
   scene.add(ship.group);
   const fx = world && s.fx !== false ? world.createFx(scene) : simpleFx(scene);

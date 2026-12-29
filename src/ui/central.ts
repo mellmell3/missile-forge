@@ -9,6 +9,10 @@ import {
   type Contact, type Gear, type Line, type Mode, type Profile, type Query, type Review, type Tag, type Watch
 } from '../core/watch.ts';
 import { shipById, type ShipId } from '../core/ships.ts';
+import { dressOf, hullOf } from '../core/dress.ts';
+import { flash, holdLamp, lit } from '../core/signal.ts';
+import type { Sight } from '../game/lookout.ts';
+import { moodAt } from '../world/moods.ts';
 import { createAboard, type Cue } from '../core/aboard.ts';
 import { airChance, DECK } from '../core/planes.ts';
 import { interceptors, loadedSam, markOf, nextUp, openTo, type Save } from '../core/save.ts';
@@ -23,7 +27,7 @@ import { h, icons, money } from './dom.ts';
 import type { DutyBrief } from './panel.ts';
 import { ring, script, sketch, tick } from './pencil.ts';
 import './cic.css';
-import type { Camera, Scene, WebGLRenderer } from 'three';
+import type { Camera, Scene, WebGLRenderer, WebGLRenderTarget } from 'three';
 
 export interface Central {
   root: HTMLElement;
@@ -65,6 +69,8 @@ interface Hooks {
   open(): boolean;
   pictures(): Partial<Record<ShipId, string>>;
   gear?(): Gear;
+  /** Bild der Brückenkamera; null = kein Ziel, false = Kamera besetzt */
+  look?(target: WebGLRenderTarget, sight: Sight | null, dt: number): { gain: number } | null;
   /** Rakete von Hand auf einen Kontakt fliegen */
   fire(contact: Contact): void;
   build(): void;
@@ -84,7 +90,7 @@ interface Hooks {
 }
 const QUERIES: readonly (readonly [Query, string])[] = [['iff', 'IFF'], ['hail', 'Hail'], ['advise', 'Advise'], ['warn', 'Warn'], ['helo', 'Helo']];
 const TAGS: readonly (readonly [Tag, string, string])[] = [['friend', 'Friend', 'Y'], ['neutral', 'Neutral', 'N'], ['hostile', 'Hostile', 'H']];
-const STATIONS: readonly (readonly [Station, string, string])[] = [['orders', 'Orders', 'O'], ['chart', 'Chart', 'C'], ['scope', 'Radar', 'R'], ['plot', 'Plot', 'P'], ['status', 'Status', 'B'], ['weapons', 'Weapons', 'W'], ['log', 'Log', 'L']];
+const STATIONS: readonly (readonly [Station, string, string])[] = [['orders', 'Orders', 'O'], ['chart', 'Chart', 'C'], ['scope', 'Radar', 'R'], ['plot', 'Plot', 'P'], ['status', 'Status', 'B'], ['tv', 'Bridge TV', 'V'], ['weapons', 'Weapons', 'W'], ['log', 'Log', 'L']];
 const NAMES: Partial<Record<Station, string>> = { ...Object.fromEntries(STATIONS.map(([id, name]) => [id, name])), order: 'Operation order', intel: 'Recognition', card: 'Authentication', door: 'Missile house', safe: 'Research' };
 const PAPER_RED = [170, 40, 28] as const;
 const PAPER_GREEN = [40, 78, 56] as const;
@@ -122,11 +128,12 @@ export function createCentral(hooks: Hooks): Central {
   const strike = press('strike', 'K', 'Air strike', () => pull('strike'));
   const chaff = press('chaff', 'X', 'Chaff', () => pull('chaff'));
   const emcon = press('radar', 'E', 'Radar', () => pull('radar'));
+  const beam = press('lamp', 'I', 'Signal light', () => blink());
   const fire = h('button.go.fire', { type: 'button', onclick: () => shoot() }, 'Fire');
   const strip = h('section.strip');
   const consoleParts = [
     card,
-    h('div.group', { 'aria-label': 'Interrogate' }, ...askButtons.values()),
+    h('div.group', { 'aria-label': 'Interrogate' }, ...askButtons.values(), beam),
     h('div.group', { 'aria-label': 'Identify' }, ...tagButtons.values()),
     h('div.group.arms', { 'aria-label': 'Weapons' }, guide, strike, chaff, emcon),
     fire
@@ -180,6 +187,14 @@ export function createCentral(hooks: Hooks): Central {
     if (!watch || chosen === null || !ask(watch, chosen, q)) return;
     hooks.heard(q === 'iff' ? 'ping' : 'radio');
     if (q !== 'iff') aboard.hush(1.1);
+    drawDesk();
+  };
+  /** Morselampe: nur an der Kamera, dort sieht man die Antwort */
+  const blink = () => {
+    const c = target();
+    if (!watch || mode !== 'radar' || room.at !== 'tv' || holdLamp(watch, c)) return;
+    flash(watch, c!);
+    hooks.heard('click');
     drawDesk();
   };
   const tag = (t: Tag) => {
@@ -360,6 +375,32 @@ export function createCentral(hooks: Hooks): Central {
       h('button.go', { type: 'button', 'data-primary': '', onclick: () => { leaving = false; sheet.replaceChildren(); } }, 'Stay'))));
   };
 
+  // ————— Brückenkamera —————
+  let tvRest = 0;
+  let tvGain = 1;
+  let tvOn = 0;
+  /** Bild holen: an der Station jedes zweite Bild, im Raum seltener, sonst gar nicht */
+  const film = (s: Watch | null, dt: number) => {
+    const c = s && chosen !== null ? contactById(s, chosen) : undefined;
+    const sea = !!c && !inAir(c);
+    tvRest += dt;
+    const wait = room.at === 'tv' ? 0.03 : room.at === 'room' ? 0.16 : Infinity;
+    if (tvRest >= wait && hooks.look) {
+      const got = hooks.look(room.tv.target, s && c && sea ? {
+        key: `${seed}-${c.id}`, ship: hullOf(c), dress: dressOf(c), x: c.x, z: c.z, heading: c.heading,
+        way: c.halt > 0 ? 0 : Math.min(1, c.speed / shipById(c.ship as ShipId).speed), time: 40 + s.time, mood: moodAt(s.duty.start, s.duty.rough), lamp: lit(s, c.id)
+      } : null, tvRest);
+      tvRest = 0;
+      if (got) tvGain = got.gain;
+      tvOn = got && sea ? 1 : 0;
+    }
+    const m = c?.mark;
+    room.tv.update(s?.time ?? time, dt, {
+      on: tvOn, gain: tvGain,
+      text: c && s ? [`BRG ${bearing(c.x, c.z)}`, sea ? (m ? `RNG ${yd(away(m))}` : '') : '', sea ? title(c) : 'SURFACE CONTACTS ONLY'] : ['', '', mode === 'radar' ? 'SELECT A CONTACT' : 'STAND BY']
+    });
+  };
+
   // ————— Leiste nachführen —————
   const caption = (l: Pick<Line, 'text' | 'from' | 'tone'>, id = 0) => {
     const who = l.from === 'us' ? 'You' : l.from === 'them' ? (id ? skunk(id) : 'Radio') : 'CIC';
@@ -379,7 +420,7 @@ export function createCentral(hooks: Hooks): Central {
     const air = !!c && inAir(c);
     const hold = c ? (m ? holdFire(s, c, reach(), battery.mode, air ? battery.pair : battery.salvo) : 'No radar track') : 'x';
     const danger = c ? menace(s, c) : null;
-    const state = [danger?.ship.id, danger && Math.round(danger.pass / 50), battery.profile, battery.pair, s.sams, s.cap.state, m?.alt, chosen, m?.at, c?.tag, c?.esm, c?.shown, c?.sighted, waiting.join(), hold, s.pending.length, s.helo.state, c && Object.keys(c.asked).length, live(s).length > 0, s.missiles, s.chaff, s.strikes, s.radiating, battery.mode, battery.salvo, s.birds.length, s.cloud > s.time].join('|');
+    const state = [danger?.ship.id, danger && Math.round(danger.pass / 50), battery.profile, battery.pair, s.sams, s.cap.state, m?.alt, chosen, m?.at, c?.tag, c?.esm, c?.shown, c?.sighted, waiting.join(), hold, s.pending.length, s.helo.state, c && Object.keys(c.asked).length, live(s).length > 0, s.missiles, s.chaff, s.strikes, s.radiating, battery.mode, battery.salvo, s.birds.length, s.cloud > s.time, holdLamp(s, c), !!s.lamp].join('|');
     if (state === drawn) return;
     drawn = state;
     if (!c) card.replaceChildren(h('strong', null, live(s).some((e) => e.mark) ? 'Select a contact' : 'Searching …'));
@@ -414,6 +455,8 @@ export function createCentral(hooks: Hooks): Central {
     set(strike, 'Air strike', String(s.strikes), false, !s.strikes || air || c?.tag !== 'hostile');
     set(chaff, 'Chaff', String(s.chaff), s.cloud > s.time, !s.chaff);
     set(emcon, 'Radar', s.radiating ? 'on' : 'off', s.radiating);
+    const dark = holdLamp(s, c);
+    set(beam, 'Signal light', dark === 'No target' ? '' : dark.toLowerCase(), !!s.lamp, !!dark);
     fire.disabled = !c || !!hold;
     fire.textContent = c && hold ? hold : 'Fire';
   };
@@ -647,6 +690,7 @@ export function createCentral(hooks: Hooks): Central {
           go('room');
         }
       }
+      film(mode === 'radar' ? s : null, dt);
       const wrote = [room.status.pane.update(dt, 900), room.plot.pane.update(dt, 620)];
       if (wrote.some(Boolean) && mode === 'radar') hooks.heard('pencil');
       const typed = room.teletype.update(dt);
@@ -685,6 +729,7 @@ export function createCentral(hooks: Hooks): Central {
       else if (code === 'KeyQ') alert();
       else if (code === 'KeyS') pull('shore');
       else if (code === 'KeyJ') pull('profile');
+      else if (code === 'KeyI') blink();
       else if (code === 'Tab') {
         const list = tracked(watch);
         if (!list.length) return true;
