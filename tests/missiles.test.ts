@@ -30,7 +30,7 @@ test('jedes Teil hat in jeder Grösse eine saubere Form', () => {
       const [a, b] = finPart(id).reach;
       assert.ok(box.min.z >= -a - 0.03 && box.max.z <= b + 0.03, `${id} ${size}: ${box.min.z} ${box.max.z}`);
       // nie breiter als der Kreuzflügel, sonst stösst er am Jet an
-      for (const g of [body!, ...rest]) assert.ok(Math.max(Math.hypot(g.boundingBox!.max.y, 0)) <= RADIUS + 0.82, `${id} ${size}: ${g.boundingBox!.max.y}`);
+      if (!finPart(id).space) for (const g of [body!, ...rest]) assert.ok(Math.max(Math.hypot(g.boundingBox!.max.y, 0)) <= RADIUS + 0.82, `${id} ${size}: ${g.boundingBox!.max.y}`);
       continue;
     }
     const { length } = sectionOf({ id: id as SectionId, size });

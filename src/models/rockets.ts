@@ -7,7 +7,7 @@ export interface RocketShapes {
   nose: Record<string, (b: Builder) => void>;
   body: Record<string, (b: Builder, L: number, at: Along) => void>;
   engine: Record<string, (b: Builder) => void>;
-  fins: Record<'strap-1' | 'strap-2' | 'strap-3' | 'vane-1' | 'vane-2', FinPlan>;
+  fins: Record<'strap-1' | 'strap-2' | 'strap-3' | 'vane-1' | 'vane-2' | 'leg-1', FinPlan>;
   /** Satelliten ohne Verkleidung, um ihre Mitte, in echten Metern; cells = Stufe der Solarflügel */
   sats: Record<string, (b: Builder, cells: number) => void>;
   /** Verkleidung über dem eigenen Satelliten: so lang, so weit */
@@ -481,6 +481,33 @@ export function rocketShapes(k: Tools): RocketShapes {
     'strap-1': { pod: [R + 0.13, 0.39], blade: (b) => strapOn(b, 0.09, 0.8, 0xa9aaa3, 0x202427) },
     'strap-2': { pod: [R + 0.185, 0.94], blade: (b) => strapOn(b, 0.145, 1.9, 0xa9aaa3, 0x202427) },
     'strap-3': { pod: [R + 0.1, 0.23], blade: (b) => strapOn(b, 0.06, 0.48, 0xa9aaa3, 0x202427) },
+    // Landebeine: schwarze Schalen, die am Rumpf anliegen; am Gelenk unten klappen sie heraus
+    'leg-1': {
+      hinge: [R + 0.03, 0.02],
+      flap: true,
+      swing: { shut: -Math.PI / 2, open: 0.78, strut: [R + 0.012, -0.78], out: 0.6 },
+      fixed: (b, _y, ring) => {
+        hoop(b, SHADE, R, 0.02, 0.07, 0.008, 72);
+        ring(() => {
+          for (const x of [-0.052, 0.052]) b.box(x, R + 0.024, 0.02, 0.018, 0.05, 0.09, IRON, 0.005);
+          b.box(0, R + 0.012, -0.78, 0.05, 0.026, 0.06, IRON, 0.005);
+          b.box(0, R + 0.004, -0.4, 0.03, 0.01, 0.76, SHADE, 0.003);
+        });
+      },
+      blade: (b) => {
+        const y0 = R + 0.03;
+        // Schale: unten breit, zum Fuss hin schmal, aussen gewölbt
+        b.fin([[y0 - 0.02, -0.02, 0.03, 0.084], [y0 + 0.12, -0.014, 0.042, 0.098], [y0 + 0.55, -0.01, 0.036, 0.062], [y0 + 0.95, -0.006, 0.022, 0.034]], BLACK, 0.3, 0.3);
+        b.box(0, y0 + 0.44, -0.012, 0.024, 0.82, 0.018, IRON, 0.005);
+        b.box(0, y0, 0.004, 0.084, 0.03, 0.03, IRON, 0.006);
+        b.box(0, y0 + 0.6, -0.014, 0.05, 0.05, 0.03, IRON, 0.006);
+        // Fuss: Teller auf einer Gabel
+        b.at(new Matrix4().makeRotationX(-0.78).setPosition(0, y0 + 0.98, 0.012), () => {
+          b.box(0, 0, 0, 0.1, 0.1, 0.022, IRON, 0.008);
+          b.box(0, 0, 0.014, 0.12, 0.12, 0.01, STEEL, 0.004);
+        });
+      }
+    },
     // grosse Stahlflossen mit Rippen und Beschlägen
     'vane-2': {
       fixed: (b) => { for (const z of [-0.24, 0.02, 0.26]) hoop(b, SHADE, R, z, 0.034, 0.006, 72); },

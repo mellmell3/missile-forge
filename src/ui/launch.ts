@@ -1,6 +1,7 @@
 /** Anzeige beim Raketenstart: Missionsuhr, Lageplan, Kurszeiger, Stufen, Durchsagen, Ergebnis */
 import type { Launcher, LaunchReadout, StageLight } from '../game/launch.ts';
 import type { MoonResult } from '../game/moonshot.ts';
+import type { Touch } from '../core/landing.ts';
 import { LOW_ORBIT, type End, type Orbit } from '../core/ascent.ts';
 import { BESIDE } from '../core/crew.ts';
 import { AREA, SPOT } from '../core/moon.ts';
@@ -16,6 +17,8 @@ import { carriedRow } from './honors.ts';
 /** Überschrift nach einem verlorenen Flug */
 const ENDS: Record<End, string> = { orbit: '', broke: 'Vehicle lost', crash: 'Crashed', reentry: 'Burned up', blast: 'Blew up', pad: 'Burned on the pad', dud: 'Nothing lit', snap: 'Came apart' };
 
+/** erste Stufe zurück */
+const BACK: Record<Touch, string> = { dot: 'First stage, right on the dot', pad: 'First stage, on the pad', rough: 'First stage, bent legs', beside: 'First stage, beside the pad', tipped: 'First stage tipped over', hard: 'First stage crashed', sea: 'First stage in the sea' };
 /** Überschrift, wenn jemand an Bord war */
 const crewed = ({ way, from, off }: Crew, top: number): string =>
   way === 'stranded' ? 'Stranded in orbit' : way === 'lost' ? 'Crew lost' : from === 'tower' ? 'Saved by the tower' : off !== null && off <= BESIDE ? 'Home, beside the ship' : from === 'orbit' ? 'Home from orbit' : top >= 100 ? 'Home from space' : 'Crew home';
@@ -35,6 +38,8 @@ export interface LaunchResult {
   sat: Sat | null;
   /** selbst gebaut: was davon funktioniert */
   run?: Run | null;
+  /** Prämie für die geborgene erste Stufe */
+  prize?: number;
   firsts: SpaceFirst[];
   science: number;
   orders: readonly { label: string; coins: number }[];
@@ -291,7 +296,7 @@ export function createLaunchHud(launcher: Launcher, hooks: { quit(): void; photo
       clearTimeout(bannerTimer);
       bannerTimer = window.setTimeout(() => (banner.className = 'banner'), 2600);
     },
-    result({ flown, orbit, sat, run, firsts, science, orders, news, moon, again, workshop, central }) {
+    result({ prize, flown, orbit, sat, run, firsts, science, orders, news, moon, again, workshop, central }) {
       root.hidden = false;
       root.toggleAttribute('data-moon', !!moon);
       const name = sat?.name ?? (flown.id ? partById(flown.id)!.name : 'Nothing');
@@ -318,6 +323,7 @@ export function createLaunchHud(launcher: Launcher, hooks: { quit(): void; photo
           ...(run?.why ? [] : run?.idle ?? []).map((x) => row(x.name, x.why)),
           sat?.naps && row('Night side', 'dark, works every other watch'),
           sat?.film && row('Film capsule', 'after your next watch'),
+          flown.back && row(BACK[flown.back], prize ? `+${money(prize)}` : '–'),
           flown.g > 0 && row('Peak load', `${flown.g.toFixed(1)} g`),
           ...orders.map((o) => carriedRow(o.label, `+${money(o.coins)}`)),
           ...firsts.map((f) => h('li.first', null, h('span', null, f.name), h('b', null, `+${f.science}`, icons.flask())))),

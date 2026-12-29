@@ -317,6 +317,16 @@ function range(b: Builder): void {
 function complex(b: Builder, lamps: Lamp[]): void {
   const [x, z] = [PAD_X, -150];
   b.paint(0x8b8981, CONCRETE).cyl([x, 0, z], [x, G + 0.5, z], 44, 43, 44, 2);
+  // Landeplatz daneben
+  b.at({ x: x - 60, z: z + 42 }, () => {
+    b.paint(0x86847b, CONCRETE).cyl([0, 0, 0], [0, G + 0.5, 0], 18.5, 18, 40, 2);
+    b.paint(0xc4c2b4, { rough: 0.7, wear: 1 });
+    for (let i = 0; i < 40; i++) {
+      const a = (i / 40) * Math.PI * 2;
+      b.at({ x: Math.cos(a) * 15.6, z: Math.sin(a) * 15.6, ry: -a }, () => b.box(0, G + 0.5, 0, 1, 0.07, 2.5));
+    }
+    for (const a of [Math.PI / 4, -Math.PI / 4]) b.at({ ry: a }, () => b.box(0, G + 0.5, 0, 9, 0.07, 1.3));
+  });
   // Flammengraben nach Osten, Sockel, Auflager
   b.paint(0x2e2d2b, { rough: 1, wear: 1 }).box(x + 22, G + 0.5, z, 38, 0.06, 9, { bottom: true });
   b.paint(0x98968d, CONCRETE);

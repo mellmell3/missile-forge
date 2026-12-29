@@ -4,6 +4,7 @@ import { partById, sectionPart, type SectionId } from './parts.ts';
 import { BESIDE } from './crew.ts';
 import { SPOT } from './moon.ts';
 import type { SiteId } from './sites.ts';
+import type { Touch } from './landing.ts';
 import type { Gear } from './watch.ts';
 
 export type SatId = 'sat-1' | 'sat-2' | 'sat-3' | 'sat-4' | 'sat-5' | 'sat-6' | 'sat-7' | 'sat-8';
@@ -159,6 +160,8 @@ export interface Launch {
   miss: number | null;
   /** Mondsonde: so weit neben dem Ziel eingeschlagen, in km; fehlt oder null = den Mond nicht erreicht */
   moon?: number | null;
+  /** erste Stufe zurück; fehlt = kam nicht zurück */
+  back?: Touch;
   /** Mensch an Bord; fehlt oder null = niemand */
   crew?: Crew | null;
 }
@@ -181,6 +184,8 @@ export const SPACE_FIRSTS: readonly SpaceFirst[] = [
   { id: 'x-bull', name: 'First bullseye', science: 30, test: (l) => l.miss !== null && l.miss <= BULLSEYE },
   // kein Start: siehe markCatch
   { id: 'x-catch', name: 'First film caught in the air', science: 40, test: () => false },
+  { id: 'x-legs', name: 'First stage back on its feet', science: 60, test: (l) => l.back === 'dot' || l.back === 'pad' },
+  { id: 'x-dot', name: 'First landing on the dot', science: 40, test: (l) => l.back === 'dot' },
   { id: 'x-moon', name: 'First on the moon', science: 80, test: (l) => typeof l.moon === 'number' },
   { id: 'x-spot', name: 'First hit on the marked spot', science: 50, test: (l) => typeof l.moon === 'number' && l.moon <= SPOT },
   { id: 'x-man', name: 'First man in space and back', science: 40, test: (l) => l.crew?.way === 'home' && l.top >= 100 },

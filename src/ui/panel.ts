@@ -348,6 +348,7 @@ export function createPanel(hooks: Hooks): Panel {
       if (id === 'sat-8') return 'your own';
       if (part.kind === 'panel') return `+${(part as { watts?: number }).watts!} kW`;
       if (part.kind === 'dish') return 'high orbits';
+      if (part.kind === 'leg') return 'lands a stage';
       if (part.kind === 'cargo') {
         const c = sectionPart(id as SectionId);
         return c.like ? `needs ${c.watts} kW` : c.store ? 'for the night' : `+${c.stay} watches`;

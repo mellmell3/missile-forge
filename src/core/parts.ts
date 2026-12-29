@@ -29,7 +29,7 @@ export type Effect = 'pierce' | 'cluster' | 'hunt' | 'pulse' | 'torpedo';
 export const EFFECT_NAMES: Record<Effect, string> = { pierce: 'Armor piercing', cluster: 'Bomblets', hunt: 'Radar hunter', pulse: 'Blackout', torpedo: 'Torpedo' };
 /** Teile, die im Kreis aussen am Rumpf sitzen: fin = bewegliche Ruder, wing = feste Flügel, boost = Zusatzraketen, pod = Abwurftanks,
  * arm = trägt einen eigenen Stapel, line und strut = Leitung und Strebe, die man an einen solchen Träger legt, rcs = kleine Lenkdüsen */
-export type FinId = 'fin-1' | 'fin-2' | 'fin-3' | 'fin-4' | 'fin-5' | 'fin-6' | 'spin-1' | 'wing-1' | 'wing-2' | 'wing-3' | 'wing-4' | 'wing-5' | 'wing-6' | 'boost-1' | 'boost-2' | 'pod-1' | 'strap-1' | 'strap-2' | 'vane-1' | 'brake-1' | 'arm-1' | 'arm-2' | 'line-1' | 'strut-1' | 'rcs-1' | 'boost-3' | 'vane-2' | 'strap-3' | 'arm-3' | 'arm-4' | 'sun-1' | 'sun-2' | 'dish-1';
+export type FinId = 'fin-1' | 'fin-2' | 'fin-3' | 'fin-4' | 'fin-5' | 'fin-6' | 'spin-1' | 'wing-1' | 'wing-2' | 'wing-3' | 'wing-4' | 'wing-5' | 'wing-6' | 'boost-1' | 'boost-2' | 'pod-1' | 'strap-1' | 'strap-2' | 'vane-1' | 'brake-1' | 'arm-1' | 'arm-2' | 'line-1' | 'strut-1' | 'rcs-1' | 'boost-3' | 'vane-2' | 'strap-3' | 'arm-3' | 'arm-4' | 'sun-1' | 'sun-2' | 'dish-1' | 'leg-1';
 export type PartId = SectionId | FinId;
 
 /** Material: Alu ist normal, Stahl hält mehr Flak aus, Carbon ist leicht und heikel, Titan beides ein wenig, Tarnhaut sieht das Radar spät */
@@ -184,7 +184,7 @@ export interface SectionPart extends Common {
 }
 export interface FinPart extends Common {
   id: FinId;
-  kind: 'fin' | 'wing' | 'boost' | 'pod' | 'brake' | 'arm' | 'line' | 'strut' | 'rcs' | 'panel' | 'dish';
+  kind: 'fin' | 'wing' | 'boost' | 'pod' | 'brake' | 'arm' | 'line' | 'strut' | 'rcs' | 'panel' | 'dish' | 'leg';
   /** Solarflügel: Strom, alle zusammen */
   watts?: number;
   /** Träger: so viel Kraft hält er quer aus, in N */
@@ -350,7 +350,8 @@ export const PARTS: readonly Part[] = [
   { id: 'unit-8', space: true, shelf: 'nose', kind: 'cargo', name: 'Heat Eye', price: 3000, mass: 700, drag: 0.1, length: 0.26, watts: 2, like: 'sat-6' },
   { id: 'sun-1', space: true, shelf: 'nose', kind: 'panel', name: 'Solar Panels', price: 300, mass: 90, drag: 0.3, reach: [0.1, 0.1], lift: 0, turn: 0, count: 2, watts: 2 },
   { id: 'sun-2', space: true, shelf: 'nose', kind: 'panel', name: 'Long Panels', price: 900, mass: 240, drag: 0.5, reach: [0.15, 0.15], lift: 0, turn: 0, count: 2, watts: 4 },
-  { id: 'dish-1', space: true, shelf: 'nose', kind: 'dish', name: 'Dish', price: 500, mass: 70, drag: 0.2, reach: [0.095, 0.095], lift: 0, turn: 0, count: 1 }
+  { id: 'dish-1', space: true, shelf: 'nose', kind: 'dish', name: 'Dish', price: 500, mass: 70, drag: 0.2, reach: [0.095, 0.095], lift: 0, turn: 0, count: 1 },
+  { id: 'leg-1', space: true, shelf: 'wings', kind: 'leg', name: 'Landing Legs', price: 3600, mass: 3400, drag: 0.7, reach: [0.82, 0.12], lift: 1, turn: 0, count: 4 }
 ];
 
 /** Baujahr (für die Forschung) und ein Satz für das Regal */
@@ -486,7 +487,8 @@ export const LORE: Record<PartId, readonly [year: number, about: string]> = {
   'unit-8': [1970, 'Sees a launch by its heat. Needs a high orbit.'],
   'sun-1': [1960, 'Folded for the ride, open in orbit.'],
   'sun-2': [1966, 'Twice the power, and more than twice the weight.'],
-  'dish-1': [1964, 'High up nobody hears you without one.']
+  'dish-1': [1964, 'High up nobody hears you without one.'],
+  'leg-1': [1985, 'Four legs and fuel for the way down. Bring the first stage home.']
 };
 
 const BY_ID = new Map<string, Part>(PARTS.map((p) => [p.id, p]));
@@ -497,7 +499,7 @@ export const sectionPart = (id: SectionId): SectionPart => BY_ID.get(id) as Sect
 export const finPart = (id: FinId): FinPart => BY_ID.get(id) as FinPart;
 export const isFin = (id: PartId): id is FinId => 'reach' in BY_ID.get(id)!;
 /** Anteil des Gewichts, der Hülle ist und nicht Sprengstoff oder Maschine */
-const SHELL: Record<Part['kind'], number> = { nose: 0.35, tank: 1, charge: 0.35, brain: 0.5, ballast: 0, seek: 0.5, jam: 0.5, engine: 0.5, fin: 1, wing: 1, brake: 1, split: 0.8, boost: 0.3, pod: 0.6, arm: 1, line: 0, strut: 0, rescue: 0, rcs: 0.4, frame: 1, tail: 1, shield: 0, gyro: 0.4, mount: 0.7, bus: 0.6, cargo: 0, panel: 0, dish: 0 };
+const SHELL: Record<Part['kind'], number> = { nose: 0.35, tank: 1, charge: 0.35, brain: 0.5, ballast: 0, seek: 0.5, jam: 0.5, engine: 0.5, fin: 1, wing: 1, brake: 1, split: 0.8, boost: 0.3, pod: 0.6, arm: 1, line: 0, strut: 0, rescue: 0, rcs: 0.4, frame: 1, tail: 1, shield: 0, gyro: 0.4, mount: 0.7, bus: 0.6, cargo: 0, panel: 0, dish: 0, leg: 0 };
 export const hasMetal = (id: PartId): boolean => SHELL[BY_ID.get(id)!.kind] > 0;
 const metalMass = (p: Part, metal?: Metal) => (metal ? 1 + (METALS[metal].mass - 1) * SHELL[p.kind] : 1);
 

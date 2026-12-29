@@ -130,6 +130,7 @@ export const TECHS: readonly Tech[] = [
   t('r6', 1968, 'Hydrogen Stage', 58, 'r4', 'The lightest fuel there is, colder than anything on earth.', { parts: ['bell-5'] }),
   t('rd', 1970, 'Early Warning', 60, 'rc r6', 'Sees a launch the moment it happens.', { parts: ['sat-6', 'unit-8'] }),
   t('r7', 1973, 'Heavy Launcher', 64, 'r6', 'Thin steel tanks and very large solids.', { parts: ['tank-3', 'tank-4', 'strap-2'] }),
+  t('rl', 1985, 'Landing Legs', 88, 'r3 r4', 'A first stage that comes back and stands next to its pad.', { parts: ['leg-1'] }),
   t('r8', 2010, 'Nine-Engine Stage', 120, 'r7', 'Many small engines, built on a line.', { parts: ['bell-3'] })
 ];
 const BY_ID = new Map(TECHS.map((x) => [x.id, x]));

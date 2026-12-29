@@ -1,0 +1,28 @@
+.homing .gate .spot { stroke: #eef1ea; stroke-width: 2; }
+.homing .gate .fallsat { stroke: var(--warn); stroke-width: 2.5; }
+.homing .gate .tie { stroke: rgb(238 241 234 / 0.4); stroke-width: 1.2; stroke-dasharray: 3 5; }
+.homing .gate[data-in] .fallsat { stroke: var(--brass); }
+.homing .veil { background: #c9ced0; transition: none; }
+.homing .data b[data-warn] { color: var(--warn); }
+.homing .data div { min-width: 92px; }
+/* Höhenband links: heller Strich = Stufe, Marke = hier zünden */
+.homing .tape { position: absolute; left: 34px; top: 24%; bottom: 22%; width: 5px; border-radius: 3px; background: rgb(10 13 14 / 0.62); box-shadow: 0 0 0 1px rgb(238 241 234 / 0.18); }
+.homing .tape s { position: absolute; left: 0; width: 9px; height: 1px; background: rgb(238 241 234 / 0.5); text-decoration: none; }
+.homing .tape s span { position: absolute; left: 15px; top: -8px; font-size: 12.5px; color: rgb(238 241 234 / 0.72); text-shadow: 0 1px 4px rgb(0 0 0 / 0.8); }
+.homing .tape i { position: absolute; left: -7px; width: 19px; height: 5px; margin-bottom: -2px; border-radius: 2px; }
+.homing .tape .here { background: #fff; box-shadow: 0 0 6px rgb(0 0 0 / 0.6); }
+.homing .tape .fire { background: var(--warn); }
+.homing .tape .fire span { position: absolute; left: 62px; top: -8px; font: 400 18px/1 var(--label); color: var(--warn); font-style: normal; text-shadow: 0 1px 5px rgb(0 0 0 / 0.8); }
+.homing .helm { position: absolute; left: 50%; bottom: 76px; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; width: max-content; padding: 12px 16px; border-radius: 4px; background: rgb(10 13 14 / 0.62); pointer-events: auto; }
+.homing .helm .go { height: 46px; min-width: 150px; font-size: 23px; }
+.homing .helm .auto { height: 46px; }
+.homing .helm .auto[aria-pressed='true'] { color: var(--brass); box-shadow: inset 0 0 0 1px var(--brass); }
+.homing .lever { display: grid; gap: 7px; width: 150px; }
+.homing .lever small { color: var(--dim); font-size: 12.5px; }
+.homing .lever .bar { display: block; height: 7px; border-radius: 3px; background: rgb(238 241 234 / 0.16); overflow: hidden; }
+.homing .lever .bar b { display: block; height: 100%; background: var(--text); }
+.homing[data-hot] .helm .go { background: var(--warn); animation: homing-hot 0.5s steps(2) infinite; }
+@keyframes homing-hot { 50% { filter: brightness(1.3); } }
+.homing[data-phase='down'] :is(.gate, .keys, .data, .tape, .helm, header) { visibility: hidden; }
+/* Meldungen unter der Stufe, damit sie frei bleibt */
+.homing .word { top: auto; bottom: 196px; font-size: 36px; }

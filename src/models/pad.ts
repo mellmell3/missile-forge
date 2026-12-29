@@ -3,7 +3,9 @@
  * Drei Orte: Sandinsel, Felsküste, Plattform auf Stelzen.
  * Örtlich: +X zum Meer (Flugrichtung), +Y oben, +Z zur Kamera. Ursprung unter der Rakete auf Meereshöhe. Erfundene Anlage.
  */
-import { BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardMaterial, PointLight, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Group, Mesh, PointLight, Vector3 } from 'three';
+import { blank, grain, groundMaterial, surfMaterial } from './base-ground.ts';
+import { LANDING, PAD } from '../core/landing.ts';
 import type { SiteId } from '../core/sites.ts';
 import { Builder, mix, random, smooth, type V3 } from './ship-build.ts';
 import { crane, lattice, louvre, rail, stairs, STEEL } from './ship-kit.ts';
@@ -32,65 +34,91 @@ const CONCRETE = { rough: 0.92, wear: 0.9, panel: 0.35, rust: 0.05 } as const;
 const PAINTED = { rough: 0.6, metal: 0.1, wear: 0.75, rust: 0.3 } as const;
 const OXIDE = 0x7a4436;
 
-/** Küste: flache Sandinsel mit Gestrüpp, oder raue Felsküste mit Klippen und Hügeln dahinter */
-function island(rocky: boolean): Mesh {
+/** Küste: flache Sandinsel mit Gestrüpp, oder raue Felsküste mit Klippen und Hügeln dahinter; davor Brandung */
+function island(rocky: boolean) {
   const rnd = random(rocky ? 131 : 77);
-  const grid = new Float32Array(64 * 64).map(() => rnd());
+  const lattice64 = new Float32Array(64 * 64).map(() => rnd());
   const noise = (x: number, z: number): number => {
     const [u, v] = [((x % 64) + 64) % 64, ((z % 64) + 64) % 64];
     const [i, j] = [Math.floor(u), Math.floor(v)];
     const [a, b] = [smooth(0, 1, u - i), smooth(0, 1, v - j)];
-    const at = (p: number, q: number) => grid[(q % 64) * 64 + (p % 64)]!;
+    const at = (p: number, q: number) => lattice64[(q % 64) * 64 + (p % 64)]!;
     return mix(mix(at(i, j), at(i + 1, j), a), mix(at(i, j + 1), at(i + 1, j + 1), a), b);
   };
-  const [nx, nz] = [150, 130];
-  const pos: number[] = [];
-  const color: number[] = [];
-  const index: number[] = [];
-  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
-    // in der Mitte feiner
-    const [s, t] = [(i / nx) * 2 - 1, (j / nz) * 2 - 1];
-    const x = -420 + 420 * s * (0.35 + 0.65 * Math.abs(s)) * 1.36;
-    const z = 860 * t * (0.3 + 0.7 * Math.abs(t));
+  const inlandAt = (x: number, z: number): number => {
     const edge = noise(x / 90 + 7, z / 90) * 110 + noise(x / 31, z / 31) * 26;
-    const inland = Math.min(150 - x - edge * 0.7, x + 960 - edge, 830 - Math.abs(z) - edge * 1.6);
-    const flat = smooth(95, 135, Math.hypot(x, z));
-    const dune = (noise(x / 24, z / 24) * 1.7 + noise(x / 9, z / 9) * 0.5) * flat * smooth(6, 70, inland);
+    return Math.min(150 - x - edge * 0.7, x + 960 - edge, 830 - Math.abs(z) - edge * 1.6);
+  };
+  const spot = LANDING.cape;
+  const [nx, nz] = [220, 190];
+  const pos: number[] = [];
+  const shore: number[] = [];
+  const index: number[] = [];
+  const flatSea: number[] = [];
+  const depth: number[] = [];
+  const surfIndex: number[] = [];
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
+    // in der Mitte feiner; der Rand liegt draussen im Wasser
+    const [s, t] = [(i / nx) * 2 - 1, (j / nz) * 2 - 1];
+    const x = -420 + 480 * s * (0.35 + 0.65 * Math.abs(s)) * 1.36;
+    const z = 960 * t * (0.3 + 0.7 * Math.abs(t));
+    const inland = inlandAt(x, z);
+    flatSea.push(x, 0.55, z);
+    depth.push(-inland * 0.8, 0);
+    // auch rund um den Landeplatz und seine Zufahrt ist es eben
+    // davor auch, dort steht die Kamera
+    const front = Math.min(170, Math.max(0, z - spot.z));
+    const clear = smooth(40, 95, Math.hypot(x - spot.x + front * 0.3, z - spot.z - front)) * (z > 0 && z < spot.z ? smooth(12, 40, Math.abs(x - spot.x)) : 1);
+    const flat = smooth(95, 135, Math.hypot(x, z)) * clear;
+    // unter den Platten liegt der Boden tiefer, sonst schimmert er von weit oben durch
+    const under = 1.6 * (Math.max(smooth(75, 66, Math.hypot(x, z)), smooth(24, 15, Math.hypot(x - spot.x, z - spot.z))));
     if (rocky) {
-      const free = smooth(110, 230, Math.hypot(x * 0.8, z));
+      const free = smooth(110, 230, Math.hypot(x * 0.8, z)) * clear;
       // Zufahrt bleibt flach
       const road = 1 - smooth(60, 22, Math.abs(z)) * smooth(-40, -90, x);
       const rough = Math.abs(noise(x / 40 + 11, z / 40) - 0.5) * 2;
       const crag = (1 - rough) * 15 + noise(x / 13, z / 13) * 5 + noise(x / 5 + 3, z / 5) * 1.6;
-      const hill = smooth(-260, -900, x) * (60 + 90 * noise(x / 210 + 2, z / 210)) * smooth(0, 160, inland) * smooth(70, 260, Math.abs(z + 30));
-      const y = Math.min(GROUND - 0.25, -5 + inland * 0.34) + (crag * smooth(2, 46, inland) * free + hill) * road;
-      pos.push(x, y, z);
-      const bare = Math.min(1, smooth(0.35, 0.7, noise(x / 9 + 40, z / 9) * 0.7 + rough * 0.4) + smooth(40, 14, inland));
-      const tint = 0.8 + 0.36 * noise(x / 4 + 3, z / 4);
-      const damp = smooth(30, 12, inland);
-      const c: V3 = [mix(0.105, 0.165, bare), mix(0.115, 0.15, bare), mix(0.062, 0.128, bare)];
-      color.push(...c.map((v) => v * tint * (1 - 0.55 * damp)));
+      const hill = smooth(-260, -900, x) * (60 + 90 * noise(x / 210 + 2, z / 210)) * smooth(0, 160, inland) * smooth(70, 260, Math.abs(z + 30)) * (z > 0 ? smooth(60, 200, Math.hypot(x - spot.x, z - spot.z)) : 1);
+      pos.push(x, Math.min(GROUND - 0.25, -5 + inland * 0.34) + (crag * smooth(2, 46, inland) * free + hill) * road - under, z);
+      const bare = Math.min(1, smooth(0.35, 0.7, noise(x / 9 + 40, z / 9) * 0.7 + rough * 0.4) * (0.35 + 0.65 * free) + smooth(40, 14, inland));
+      shore.push(inland, bare, noise(x / 120 + 1, z / 120 + 4));
       continue;
     }
-    pos.push(x, Math.min(GROUND - 0.25, -3 + inland * 0.09) + dune, z);
-    const scrub = smooth(0.42, 0.62, noise(x / 17 + 30, z / 17) * 0.6 + noise(x / 5, z / 5 + 9) * 0.4) * smooth(26, 60, inland) * flat;
-    const damp = smooth(44, 28, inland);
-    const tint = 0.86 + 0.28 * noise(x / 6 + 3, z / 6);
-    const c: V3 = [mix(0.43, 0.115, scrub), mix(0.385, 0.125, scrub), mix(0.29, 0.07, scrub)];
-    color.push(...c.map((v) => v * tint * (1 - 0.5 * damp)));
+    const dune = (noise(x / 24, z / 24) * 1.7 + noise(x / 9, z / 9) * 0.5) * flat * smooth(6, 70, inland);
+    pos.push(x, Math.min(GROUND - 0.25, -3 + inland * 0.09) + dune - under, z);
+    // breiter Strand: Der Boden hält ihn für näher am Wasser, als er ist
+    const scrub = smooth(0.36, 0.62, noise(x / 17 + 30, z / 17) * 0.6 + noise(x / 5, z / 5 + 9) * 0.4);
+    shore.push(inland * 0.36, scrub * (0.4 + 0.6 * flat), noise(x / 120 + 1, z / 120 + 4) * 0.7 + 0.3);
   }
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const a = j * (nx + 1) + i;
-    index.push(a, a + nx + 1, a + 1, a + 1, a + nx + 1, a + nx + 2);
+    const near = [a, a + 1, a + nx + 1, a + nx + 2].map((n) => depth[n * 2]! / -0.8);
+    if (near.some((d) => d > -60)) index.push(a, a + nx + 1, a + 1, a + 1, a + nx + 1, a + nx + 2);
+    if (near.some((d) => d > -130 && d < 12)) surfIndex.push(a, a + nx + 1, a + 1, a + 1, a + nx + 1, a + nx + 2);
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-  g.setAttribute('color', new BufferAttribute(new Float32Array(color), 3));
+  g.setAttribute('shore', new BufferAttribute(new Float32Array(shore), 3));
   g.setIndex(index);
   g.computeVertexNormals();
-  const mesh = new Mesh(g, new MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
-  mesh.receiveShadow = true;
-  return mesh;
+  const [tile, none] = [grain(), blank()];
+  const material = groundMaterial({ pave: none, mask: none, tile, area: { x: 9e4, z: 9e4, w: 1, h: 1 } }, rocky);
+  const land = new Mesh(g, material);
+  land.receiveShadow = true;
+  const w = new BufferGeometry();
+  w.setAttribute('position', new BufferAttribute(new Float32Array(flatSea), 3));
+  w.setAttribute('depth', new BufferAttribute(new Float32Array(depth), 2));
+  w.setIndex(surfIndex);
+  const surf = surfMaterial(tile);
+  const water = new Mesh(w, surf.material);
+  water.renderOrder = 950;
+  return {
+    meshes: [land, water],
+    update: (time: number) => { surf.uTime.value = time; },
+    dispose() {
+      for (const x of [g, w, material, surf.material, tile, none]) x.dispose();
+    }
+  };
 }
 
 /** Plattform auf hoher See: Deck auf dicken Beinen, Verstrebungen, Hubschrauberdeck, Wohnblock, Kräne */
@@ -161,6 +189,50 @@ function rig(b: Builder, lamps: Lamp[]): void {
     b.box(0, GROUND + 8, 0, 6.8, 0.05, 1.2);
     b.paint(0x4c5252, STEEL);
     for (const [x, z] of [[-9, -9], [9, -9], [9, 9], [-9, 9]] as const) b.cyl([x, GROUND, z], [x * 1.15, GROUND + 7, z * 1.15], 0.6, 0.6, 8);
+  });
+}
+
+/** Landeplatz: Betonscheibe an Land, auf See ein Lastkahn mit eigenem Deck. Ring und Kreuz zeigen die Mitte */
+function landing(b: Builder, lamps: Lamp[], place: SiteId): void {
+  const spot = LANDING[place];
+  const y = spot.y - liftOf(place);
+  b.at({ x: spot.x, z: spot.z }, () => {
+    if (spot.land) {
+      b.paint(0x8b8981, CONCRETE).cyl([0, 0.4, 0], [0, y, 0], PAD.half + 10, PAD.half + 8, 64, 2);
+      b.paint(0x716f68, { ...CONCRETE, wear: 1, panel: 0.6 }).cyl([0, y - 0.1, 0], [0, y + 0.05, 0], PAD.half, PAD.half, 64, 2);
+      b.paint(0x5d5b55, { ...CONCRETE, wear: 1 }).box(0, 1.9, -spot.z / 2 - 6, 11, 1.02, spot.z - 40);
+      // Wasserwerfer gegen den Brand danach
+      for (const [x, z] of [[-31, -14], [31, 14]] as const) {
+        b.paint(0x7c2f24, PAINTED).cyl([x, y, z], [x, y + 1.8, z], 0.5, 0.4, 12);
+        b.cyl([x, y + 1.9, z], [x - Math.sign(x) * 2.6, y + 2.7, z * 0.94], 0.24, 0.15, 10);
+      }
+    } else {
+      const [w, d] = [PAD.half * 2 + 34, PAD.half * 2 + 6];
+      const low = y - spot.y - 3;
+      b.paint(0x3d4446, { ...PAINTED, panel: 0.8, rust: 0.6 }).prism([[-w / 2, d / 2 - 5], [-w / 2 + 6, d / 2], [w / 2 - 6, d / 2], [w / 2, d / 2 - 5], [w / 2, 5 - d / 2], [w / 2 - 6, -d / 2], [6 - w / 2, -d / 2], [-w / 2, 5 - d / 2]], low, y - 0.05);
+      b.paint(0x4a5052, { ...PAINTED, panel: 1.2, wear: 1, rust: 0.3 }).box(0, y - 0.05, 0, w - 13, 0.1, d - 1);
+      // an beiden Enden Wände, dahinter Aggregate
+      for (const s of [-1, 1]) {
+        b.paint(0x596063, { ...PAINTED, panel: 0.5 }).box(s * (w / 2 - 8), y, 0, 0.8, 5.4, d - 14, { bottom: true });
+        b.paint(0x8d9089, { ...PAINTED, panel: 0.4 }).box(s * (w / 2 - 4.4), y, -9, 5, 4.4, 9, { bottom: true });
+        b.paint(0x6d3a30, { ...PAINTED, rust: 0.45 }).box(s * (w / 2 - 4.4), y, 7, 4.6, 2.6, 7, { bottom: true });
+      }
+    }
+    const ring = (r: number, wide: number, color: number, n = 72) => {
+      b.paint(color, { rough: 0.7, wear: 1 });
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        b.at({ x: Math.cos(a) * r, z: Math.sin(a) * r, ry: -a }, () => b.box(0, y + 0.06, 0, wide, 0.05, (2 * Math.PI * r) / n + 0.05));
+      }
+    };
+    ring(PAD.half - 2, 1.3, 0xc4c2b4);
+    ring(PAD.dot, 0.9, 0xb99a3a, 40);
+    b.paint(0xc4c2b4, { rough: 0.7, wear: 1 });
+    for (const a of [Math.PI / 4, -Math.PI / 4]) b.at({ ry: a }, () => b.box(0, y + 0.06, 0, 8.6, 0.05, 1.1));
+    // Russ von früheren Landungen
+    b.paint(0x3c3a37, { rough: 0.95, wear: 1 });
+    for (let i = 0; i < 7; i++) b.at({ x: Math.cos(i * 2.4) * (3 + i * 1.6), z: Math.sin(i * 2.4) * (3 + i * 1.6), ry: i }, () => b.box(0, y + 0.055, 0, 2.4 + (i % 3), 0.02, 0.5));
+    for (let i = 0; i < 12; i++) lamps.push({ x: spot.x + Math.cos((i / 12) * Math.PI * 2) * (PAD.half + 1), y: y + 0.7, z: spot.z + Math.sin((i / 12) * Math.PI * 2) * (PAD.half + 1), color: i % 3 ? WARM : RED, size: 0.9 });
   });
 }
 
@@ -271,6 +343,7 @@ export function createPad(tall: number, joints: readonly number[], place: SiteId
   const lamps: Lamp[] = [];
   const b = new Builder(53);
   works(b, lamps, tall, place);
+  landing(b, lamps, place);
   b.bakeShade((_x, y) => Math.max(0, y - GROUND), 3);
   // auf See fängt der Rost an den Beinen erst weit unten an
   const mats = createShipMaterials({ bottom: 0x6b675d, bootTop: -60, frame: 6, tear: 1 });
@@ -285,7 +358,7 @@ export function createPad(tall: number, joints: readonly number[], place: SiteId
   const land = place === 'sea' ? null : island(place === 'west');
   const flood = createLamps(lamps, mats.uniforms.uPower);
   const main = solid(b);
-  if (land) group.add(land);
+  if (land) group.add(...land.meshes);
   group.add(main, flood);
 
   // Arme: greifen vom Turm an die Rakete, abwechselnd nach beiden Seiten weg
@@ -314,6 +387,7 @@ export function createPad(tall: number, joints: readonly number[], place: SiteId
     group,
     vents: [new Vector3(46, 7, 0), new Vector3(-44, 7, 0), new Vector3(24, 8, 0), new Vector3(-22, 8, 0)],
     update(open, fire, time) {
+      land?.update(time);
       const t = open * open * (3 - 2 * open);
       for (const { mesh, way } of arms) mesh.rotation.y = way * t * 1.75;
       flame.intensity = fire ? 17_000 * fire * (0.86 + 0.14 * Math.sin(time * 61) * Math.sin(time * 37)) : 0;
@@ -321,8 +395,7 @@ export function createPad(tall: number, joints: readonly number[], place: SiteId
     dispose() {
       group.removeFromParent();
       for (const mesh of [main, ...arms.map((a) => a.mesh)]) mesh.geometry.dispose();
-      land?.geometry.dispose();
-      (land?.material as MeshStandardMaterial | undefined)?.dispose();
+      land?.dispose();
       flood.geometry.dispose();
       flame.dispose();
       mats.dispose();

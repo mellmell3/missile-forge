@@ -158,6 +158,7 @@ export function createResearch(hooks: Hooks): Research {
       const p = finPart(id);
       if (p.watts) return `Gives ${p.watts} kW`;
       if (p.kind === 'dish') return 'For high orbits';
+      if (p.kind === 'leg') return 'Lands the first stage';
       return p.power ? `+${knots(p.power)} kn` : p.range ? `+${range(p.range)} yd` : p.turn ? `Steering ${p.turn}` : p.kind === 'brake' ? `−${Math.round((p.brake ?? 0) * 100)}% speed` : p.kind === 'strut' ? 'Braces a side stack' : `Lift ${p.lift}`;
     }
     const p = sectionPart(id);

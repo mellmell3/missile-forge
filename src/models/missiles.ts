@@ -1827,6 +1827,8 @@ export interface FinPlan {
   hinge?: readonly [number, number];
   /** Bremsklappe: am gleichen Gelenk, aber nur auf Befehl offen und nicht ganz senkrecht */
   flap?: true;
+  /** Landebeine: Winkel ums Gelenk angelegt und ausgeklappt (0 = quer weg, minus = nach vorn), dazu eine Strebe von [y, z] am Rumpf bis so weit draussen am Bein */
+  swing?: { shut: number; open: number; strut: readonly [number, number]; out: number };
   /** Zusätze, die abfallen: Abstand ihrer Achse und Lage der Düse */
   pod?: readonly [number, number];
 }
@@ -1840,7 +1842,7 @@ const boss = (b: Builder, ring: Ring, z: number, size = 0.055): void => {
     b.at(m, () => b.turn([IRON, [0, -0.02], [size * 0.8, -0.02], [size, -0.006], [size, 0.02]], 24, 0.003));
   });
 };
-const FINS: Record<Exclude<FinId, 'strap-1' | 'strap-2' | 'strap-3' | 'vane-1' | 'vane-2' | 'wing-6' | 'sun-1' | 'sun-2' | 'dish-1'>, FinPlan> = {
+const FINS: Record<Exclude<FinId, 'strap-1' | 'strap-2' | 'strap-3' | 'vane-1' | 'vane-2' | 'wing-6' | 'sun-1' | 'sun-2' | 'dish-1' | 'leg-1'>, FinPlan> = {
   'fin-1': {
     fixed: (b, y, ring) => {
       hoop(b, WING_TONES.klein, R, -0.01, 0.36, 0.009);
@@ -2684,6 +2686,10 @@ class Blades {
   }
 }
 
+/** ausziehbares Rohr von 0 bis 1 entlang +Y */
+const LEG_STRUT = (b: Builder): void => {
+  b.at(new Matrix4().makeRotationX(-Math.PI / 2), () => b.turn([paint(0x8d918c, 0.5, 0.35), [0, 0], [0.017, 0], [0.017, 0.52], STEEL, [0.012, 0.525], [0.012, 1], [0, 1]], 14, 0.001));
+};
 /** Klappflügel: vier Blätter, die um ein Gelenk nach hinten schwenken */
 class Folding {
   readonly mesh: InstancedMesh;
@@ -2692,9 +2698,18 @@ class Folding {
   private t = new Matrix4();
 
   private angles: readonly number[];
+  private swing: FinPlan['swing'];
+  /** Streben der Landebeine, je Bein eine, auf Länge gezogen */
+  readonly struts: InstancedMesh | null = null;
 
-  constructor(geometry: BufferGeometry, material: MeshStandardMaterial, hinge: readonly [number, number], angles: readonly number[]) {
+  constructor(geometry: BufferGeometry, material: MeshStandardMaterial, hinge: readonly [number, number], angles: readonly number[], swing?: FinPlan['swing'], strut?: BufferGeometry) {
     this.hinge = hinge;
+    this.swing = swing;
+    if (strut) {
+      this.struts = new InstancedMesh(strut, material, angles.length);
+      this.struts.castShadow = true;
+      this.struts.frustumCulled = false;
+    }
     this.angles = angles;
     this.mesh = new InstancedMesh(geometry, material, angles.length);
     this.mesh.name = 'folding';
@@ -2706,12 +2721,21 @@ class Folding {
   /** 0 = nach hinten gelegt … 1 = ausgeklappt */
   open(amount: number): void {
     const [y, z] = this.hinge;
+    const { swing, struts } = this;
+    const turn = swing ? swing.shut + (swing.open - swing.shut) * amount : ((1 - amount) * Math.PI) / 2;
     this.angles.forEach((a, i) => {
       this.m.makeRotationZ(a - Math.PI / 2).multiply(this.t.makeTranslation(0, y, z))
-        .multiply(this.t.makeRotationX(((1 - amount) * Math.PI) / 2)).multiply(this.t.makeTranslation(0, -y, -z));
+        .multiply(this.t.makeRotationX(turn)).multiply(this.t.makeTranslation(0, -y, -z));
       this.mesh.setMatrixAt(i, this.m);
+      if (!swing || !struts) return;
+      // von der Bordwand bis zum Bein: Das Rohr zieht sich dabei aus
+      const [dy, dz] = [y + Math.cos(turn) * swing.out - swing.strut[0], z + Math.sin(turn) * swing.out - swing.strut[1]];
+      this.m.makeRotationZ(a - Math.PI / 2).multiply(this.t.makeTranslation(0, ...swing.strut)).multiply(this.t.makeRotationX(Math.atan2(dz, dy)))
+        .multiply(this.t.makeScale(1, Math.hypot(dy, dz), 1));
+      struts.setMatrixAt(i, this.m);
     });
     this.mesh.instanceMatrix.needsUpdate = true;
+    if (struts) struts.instanceMatrix.needsUpdate = true;
   }
 }
 
@@ -2860,7 +2884,8 @@ export const createModule: CreateModule = (id, look = {}, behind): Module => {
     if (plan.blade) {
       const geometry = kit.geometry(`${id}/blade`, (b) => plan.blade!(b, y), trim);
       if (plan.hinge) {
-        folding = new Folding(geometry, kit.skin.material, plan.hinge, angles);
+        folding = new Folding(geometry, kit.skin.material, plan.hinge, angles, plan.swing, plan.swing && kit.geometry(`${id}/strut`, (b) => LEG_STRUT(b)));
+        if (folding.struts) group.add(folding.struts);
         if ((flap = !!plan.flap)) folding.open(0);
       }
       else if (plan.pod) {
@@ -2916,7 +2941,7 @@ export const createModule: CreateModule = (id, look = {}, behind): Module => {
       for (const swivel of swivels) swivel.rotation.set(-(y * c - x * s) * MAX_SWIVEL, (x * c + y * s) * MAX_SWIVEL, 0);
     },
     unfold: (amount) => { if (!flap) folding?.open(amount); },
-    brake: (amount) => { if (flap) folding?.open(amount * 0.76); },
+    brake: (amount) => { if (flap) folding?.open(isFin(id) && RINGS_OF[id].swing ? amount : amount * 0.76); },
     fling: (t) => pods.forEach((p) => p.fling(t)),
     scatter(t) {
       const mesh = (blades ?? folding)?.mesh;

@@ -137,6 +137,7 @@ export function silhouette(d: Design): { body: string; fins: string; length: num
         const half = f.id === 'boost-3' ? 0.27 : f.id === 'strap-2' ? 0.92 : f.id === 'strap-1' ? 0.38 : f.id === 'strap-3' ? 0.22 : f.id === 'boost-2' ? 0.66 : 0.45;
         out += `M${n(f.z - half)} ${y(16)}Q${n(f.z - half * 0.6)} ${y(3)} ${n(f.z - half * 0.4)} ${y(3)}H${n(f.z + half)}V${y(28)}H${n(f.z - half * 0.4)}Q${n(f.z - half * 0.6)} ${y(28)} ${n(f.z - half)} ${y(16)}Z`;
       } else if (f.id === 'rcs-1' || f.id === 'spin-1') out += `M${n(f.z - 0.07)} ${y(0)}H${n(f.z + 0.07)}V${y(9)}H${n(f.z - 0.07)}Z`;
+      else if (f.id === 'leg-1') out += `M${n(f.z - 0.8)} ${y(0)}V${y(6)}H${n(f.z)}L${n(f.z + 0.1)} ${y(0)}Z`;
       else if (f.id === 'wing-4') out += `M${n(f.z - 0.18)} ${y(33)}H${n(f.z + 0.18)}V${y(37)}H${n(f.z - 0.18)}Z`;
       else {
         const long = f.id === 'wing-1' ? 0.6 : f.id === 'wing-2' ? 0.72 : f.id === 'wing-3' ? 0.4 : f.id === 'wing-5' ? 0.1 : f.id === 'vane-2' ? 0.32 : 0.18;

@@ -486,7 +486,7 @@ export function addAt(design: Design, id: PartId, stage?: number): Placed | null
   if (old) return mountAt(remove(design, old.spot), { id, ...heir(design, id, now) }, old.z);
   const { starts, length } = layout(design);
   const zone = zones.find(([a]) => a >= (starts[from] ?? 0) - 1e-6 && a < (starts[to + 1] ?? length)) ?? zones.at(-1)!;
-  return mountAt(design, id, kind === 'fin' ? zone[1] : kind === 'wing' ? zone[0] + (zone[1] - zone[0]) * 0.62 : (zone[0] + zone[1]) / 2);
+  return mountAt(design, id, kind === 'fin' || kind === 'leg' ? zone[1] : kind === 'wing' ? zone[0] + (zone[1] - zone[0]) * 0.62 : (zone[0] + zone[1]) / 2);
 }
 /** Frei anstecken, ohne mitzudenken: hinter das gewählte Teil, sonst ganz ans Ende. Ist ein gleichartiges Teil gewählt, wird es getauscht. */
 export function attach(design: Design, id: PartId, spot: Spot | null): Placed | null {

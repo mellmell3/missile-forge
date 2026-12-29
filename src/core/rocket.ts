@@ -4,6 +4,7 @@ import {
   type Ascent, type Goal, type Side, type Span, type Stage, type Tank, type Vehicle
 } from './ascent.ts';
 import { podAdvice, podOf } from './crew.ts';
+import { legAdvice } from './landing.ts';
 import { kitAdvice, kitOf, rides } from './cargo.ts';
 import { BRACE, isArm, stackOf } from './racks.ts';
 import { balanceOf, crownAt, layout, stagesOf, type Design, type Fin, type Issue, type Section } from './design.ts';
@@ -245,6 +246,7 @@ export function rocketReport(d: Design, site: Site = CAPE): Issue[] {
   const load = payloadOf(d);
   if (!load) out.push({ level: 'warn', text: 'No payload' });
   if (load) out.push(...kitAdvice(d, { peri: goalOf(load, site).low / 1000, apo: goalOf(load, site).far / 1000 }, site.id));
+  out.push(...legAdvice(d));
   for (const { level, section, text } of podAdvice(d)) out.push({ level, spot: { section }, text });
   if (!podOf(d)) d.forEach((s, section) => { if (kindIs(s, 'rescue')) out.push({ level: 'warn', spot: { section }, text: `${nameOf(s)} without a capsule on top` }); });
   for (let i = stages.length - 1; i >= 0; i--) {

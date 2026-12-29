@@ -5,7 +5,7 @@
  */
 import {
   BufferAttribute, BufferGeometry, CanvasTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, RepeatWrapping, RGBAFormat,
-  ShaderMaterial, SRGBColorSpace, Vector3
+  ShaderMaterial, SRGBColorSpace, Vector3, type Texture
 } from 'three';
 import { mix, random, smooth } from './ship-build.ts';
 
@@ -55,7 +55,7 @@ export function heightAt(x: number, z: number): number {
 }
 
 /** Rauschen als Kachel: fein, Büschel, Streifen, gross */
-function grain(): DataTexture {
+export function grain(): DataTexture {
   const n = 256;
   const data = new Uint8Array(n * n * 4);
   const layer = (seed: number, octaves: readonly number[], gain: number) => {
@@ -104,6 +104,8 @@ const EARTH = 0x7a6a4e;
 const ROADS: readonly { way: readonly Spot2[]; wide: number; line?: boolean }[] = [
   { way: [[-348, -9], [18, -9]], wide: 8.5, line: true },
   { way: [[14, -30], [236, -30], [262, -62], [PAD_X - 4, -100]], wide: 8.5, line: true },
+  // Zufahrt zum Landeplatz
+  { way: [[256, -56], [PAD_X - 60, -100]], wide: 6.5 },
   { way: [[-200, -9], [-200, 96]], wide: 8, line: true },
   // Hofflächen vor den Toren
   { way: [[-330, -14], [-182, -14]], wide: 7 },
@@ -466,6 +468,13 @@ const GROUND_COLOR = /* glsl */ `
   bare = max(bare, smoothstep(0.78, 0.92, n2.a * 0.7 + n1.g * 0.3) * 0.7);
   vec3 soil = mix(vec3(0.120, 0.090, 0.055), vec3(0.235, 0.190, 0.125), n1.r * 0.7 + n1.b * 0.3);
   vec3 c = mix(grass, soil, bare);
+#ifdef ROCKY
+  // Klippen: geschichteter Fels, in den Spalten dunkel
+  float strata = 0.5 + 0.5 * sin(vGround.y * 2.6 + n2.a * 9.0 + n1.g * 2.0);
+  vec3 rock = mix(vec3(0.085, 0.078, 0.066), vec3(0.215, 0.195, 0.165), n1.r * 0.5 + strata * 0.3 + n2.r * 0.2);
+  rock *= 1.0 - 0.55 * smoothstep(0.62, 0.86, n1.g);
+  c = mix(c, rock, smoothstep(0.30, 0.62, vShore.y + (n2.r - 0.5) * 0.5 + (n1.g - 0.5) * 0.25));
+#endif
   // Strand: trockener Sand, dunkler Saum, wo die Wellen hinkommen
   float sandy = smoothstep(21.0, 12.0, vShore.x + (n2.r - 0.5) * 13.0 + (n1.g - 0.5) * 4.0);
   vec3 sand = mix(vec3(0.33, 0.275, 0.190), vec3(0.50, 0.435, 0.325), n1.r * 0.6 + n2.b * 0.4);
@@ -490,6 +499,81 @@ const GROUND_COLOR = /* glsl */ `
   float hz = texture2D(uGrain, (P + vec2(0.0, e)) / 11.0).r - n1.r;
   gTilt = vec3(-hx, 0.0, -hz) * mix(1.5, 0.30, max(gPave, sandy * 0.6));
 }`;
+
+/** Boden, je Bildpunkt gemischt. rocky = Fels statt Gestrüpp, wo shore.y es sagt */
+export function groundMaterial(o: { pave: Texture; mask: Texture; tile: Texture; area: { x: number; z: number; w: number; h: number } }, rocky = false): MeshStandardMaterial {
+  const material = new MeshStandardMaterial({ roughness: 1 });
+  const shared = { uPave: { value: o.pave }, uMask: { value: o.mask }, uGrain: { value: o.tile }, uArea: { value: [o.area.x, o.area.z, o.area.w, o.area.h] } };
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, shared);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 shore;\nvarying vec3 vGround;\nvarying vec3 vShore;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvGround = ${rocky ? 'position' : '(modelMatrix * vec4(position, 1.0)).xyz'};\nvShore = shore;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${rocky ? '#define ROCKY\n' : ''}${GROUND_HEAD}`)
+      .replace('#include <color_fragment>', GROUND_COLOR)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(1.0, 0.82, gPave), 0.34, gWet);')
+      .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(gTilt, 0.0)).xyz);');
+  };
+  material.customProgramCacheKey = () => (rocky ? 'base-ground-rocky' : 'base-ground');
+  return material;
+}
+/** Flachwasser mit Brandung; Attribut depth = Tiefe in Metern hinter der Küste, ruhig 0…1 */
+export function surfMaterial(tile: Texture): { material: ShaderMaterial; uTime: { value: number } } {
+  const uTime = { value: 0 };
+  const uLight = { value: new Vector3(1, 1, 1) };
+  const material = new ShaderMaterial({
+    uniforms: { uTime, uGrain: { value: tile }, uLight },
+    vertexShader: /* glsl */ `
+attribute vec2 depth;
+varying vec2 vDepth;
+varying vec2 vAt;
+void main() {
+  vDepth = depth;
+  vAt = position.xz;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`,
+    fragmentShader: /* glsl */ `
+uniform float uTime;
+uniform sampler2D uGrain;
+uniform vec3 uLight;
+varying vec2 vDepth;
+varying vec2 vAt;
+void main() {
+  vec4 a = texture2D(uGrain, vAt / 38.0 + vec2(0.004, 0.002) * uTime);
+  vec4 b = texture2D(uGrain, vec2(vAt.y, -vAt.x) / 131.0 - vec2(0.002, 0.003) * uTime);
+  vec4 c = texture2D(uGrain, vAt / 9.0 + vec2(-0.01, 0.006) * uTime);
+  float open = 1.0 - vDepth.y;
+  float d = vDepth.x + (b.a - 0.5) * 9.0 + (a.a - 0.5) * 2.0;
+  // Grund: Sand und dunkles Seegras scheinen durch, je tiefer, desto weniger
+  float clearness = exp(-max(d, 0.0) / 24.0) * open;
+  vec3 floor_ = mix(vec3(0.125, 0.165, 0.130), vec3(0.030, 0.052, 0.046), smoothstep(0.50, 0.68, b.g * 0.6 + a.r * 0.4));
+  vec3 col = floor_ * vec3(0.62, 1.0, 0.94) * uLight;
+  float alpha = clearness * 0.80;
+  // Brecher: drei Linien, die auf den Strand zulaufen und sich auflösen
+  float run = d / 11.0 + uTime * 0.11 + b.a * 1.6;
+  float crest = fract(run);
+  float power = smoothstep(30.0, 5.0, d) * open;
+  float torn = c.r * 0.5 + a.r * 0.5;
+  float foam = smoothstep(0.62, 0.98, crest) * (1.0 - smoothstep(0.98, 1.0, crest)) * smoothstep(0.30, 0.75, torn + 0.25 * a.a) * power * 0.75;
+  foam = max(foam, smoothstep(0.1, 0.95, crest) * smoothstep(0.55, 0.85, torn) * power * 0.35);
+  // Saum: läuft auf und zieht zurück
+  float lap = 1.6 + 1.5 * sin(uTime * 0.45 + b.a * 9.0);
+  foam = max(foam, smoothstep(3.6, 0.2, abs(d + lap - 1.0)) * smoothstep(0.15, 0.75, torn) * open * 0.8);
+  alpha = max(alpha * smoothstep(-6.0, -2.0, d), foam * 0.9);
+  col = mix(col, vec3(0.80, 0.82, 0.80) * uLight, clamp(foam * 1.2, 0.0, 1.0));
+  gl_FragColor = vec4(col, alpha);
+}`,
+    transparent: true, depthWrite: false, toneMapped: false
+  });
+  return { material, uTime };
+}
+/** für Gelände ohne gemaltes Bild */
+export function blank(): DataTexture {
+  const t = new DataTexture(new Uint8Array(4), 1, 1, RGBAFormat);
+  t.needsUpdate = true;
+  return t;
+}
 
 /** Gelände als Gitter, in der Mitte feiner. keep = nur diese Tiefe im Land */
 function grid(nx: number, nz: number, put: (x: number, z: number) => void, keep?: (x: number, z: number) => boolean): BufferGeometry {
@@ -554,23 +638,7 @@ export function createGround(): Ground {
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
   geometry.setAttribute('shore', new BufferAttribute(new Float32Array(info), 3));
   geometry.computeVertexNormals();
-  const shared = {
-    uPave: { value: paveMap }, uMask: { value: maskMap }, uGrain: { value: tile },
-    uArea: { value: [AREA.x, AREA.z, AREA.w, AREA.h] }
-  };
-  const material = new MeshStandardMaterial({ roughness: 1 });
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, shared);
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 shore;\nvarying vec3 vGround;\nvarying vec3 vShore;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = (modelMatrix * vec4(position, 1.0)).xyz;\nvShore = shore;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${GROUND_HEAD}`)
-      .replace('#include <color_fragment>', GROUND_COLOR)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(1.0, 0.82, gPave), 0.34, gWet);')
-      .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(gTilt, 0.0)).xyz);');
-  };
-  material.customProgramCacheKey = () => 'base-ground';
+  const material = groundMaterial({ pave: paveMap, mask: maskMap, tile, area: AREA });
   const land = new Mesh(geometry, material);
   land.receiveShadow = true;
   land.name = 'land';
@@ -590,52 +658,7 @@ export function createGround(): Ground {
   }, near);
   water.setAttribute('position', new BufferAttribute(new Float32Array(spots), 3));
   water.setAttribute('depth', new BufferAttribute(new Float32Array(depth), 2));
-  const uTime = { value: 0 };
-  const uLight = { value: new Vector3(1, 1, 1) };
-  const surf = new ShaderMaterial({
-    uniforms: { uTime, uGrain: { value: tile }, uLight },
-    vertexShader: /* glsl */ `
-attribute vec2 depth;
-varying vec2 vDepth;
-varying vec2 vAt;
-void main() {
-  vDepth = depth;
-  vAt = position.xz;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}`,
-    fragmentShader: /* glsl */ `
-uniform float uTime;
-uniform sampler2D uGrain;
-uniform vec3 uLight;
-varying vec2 vDepth;
-varying vec2 vAt;
-void main() {
-  vec4 a = texture2D(uGrain, vAt / 38.0 + vec2(0.004, 0.002) * uTime);
-  vec4 b = texture2D(uGrain, vec2(vAt.y, -vAt.x) / 131.0 - vec2(0.002, 0.003) * uTime);
-  vec4 c = texture2D(uGrain, vAt / 9.0 + vec2(-0.01, 0.006) * uTime);
-  float open = 1.0 - vDepth.y;
-  float d = vDepth.x + (b.a - 0.5) * 9.0 + (a.a - 0.5) * 2.0;
-  // Grund: Sand und dunkles Seegras scheinen durch, je tiefer, desto weniger
-  float clearness = exp(-max(d, 0.0) / 24.0) * open;
-  vec3 floor_ = mix(vec3(0.125, 0.165, 0.130), vec3(0.030, 0.052, 0.046), smoothstep(0.50, 0.68, b.g * 0.6 + a.r * 0.4));
-  vec3 col = floor_ * vec3(0.62, 1.0, 0.94) * uLight;
-  float alpha = clearness * 0.80;
-  // Brecher: drei Linien, die auf den Strand zulaufen und sich auflösen
-  float run = d / 11.0 + uTime * 0.11 + b.a * 1.6;
-  float crest = fract(run);
-  float power = smoothstep(30.0, 5.0, d) * open;
-  float torn = c.r * 0.5 + a.r * 0.5;
-  float foam = smoothstep(0.62, 0.98, crest) * (1.0 - smoothstep(0.98, 1.0, crest)) * smoothstep(0.30, 0.75, torn + 0.25 * a.a) * power * 0.75;
-  foam = max(foam, smoothstep(0.1, 0.95, crest) * smoothstep(0.55, 0.85, torn) * power * 0.35);
-  // Saum: läuft auf und zieht zurück
-  float lap = 1.6 + 1.5 * sin(uTime * 0.45 + b.a * 9.0);
-  foam = max(foam, smoothstep(3.6, 0.2, abs(d + lap - 1.0)) * smoothstep(0.15, 0.75, torn) * open * 0.8);
-  alpha = max(alpha * smoothstep(-6.0, -2.0, d), foam * 0.9);
-  col = mix(col, vec3(0.80, 0.82, 0.80) * uLight, clamp(foam * 1.2, 0.0, 1.0));
-  gl_FragColor = vec4(col, alpha);
-}`,
-    transparent: true, depthWrite: false, toneMapped: false
-  });
+  const { material: surf, uTime } = surfMaterial(tile);
   const shallows = new Mesh(water, surf);
   shallows.renderOrder = 950;
   shallows.name = 'shallows';

@@ -88,6 +88,8 @@ export interface Launcher {
   readonly scene: Scene;
   readonly camera: PerspectiveCamera;
   readonly readout: LaunchReadout;
+  /** erste Stufe heil abgeworfen */
+  readonly dropped: boolean;
   film(through?: PerspectiveCamera): Film;
   subject(): Subject;
   floor(x: number, z: number): number;
@@ -1042,6 +1044,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
   const launcher: Launcher = {
     get scene() { return scene(); },
     camera, readout,
+    get dropped() { return !!a && a.stage > 0; },
     onCall: () => {},
     onNoise: () => {},
     onEnd: () => {},
