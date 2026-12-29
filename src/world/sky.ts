@@ -38,6 +38,10 @@ export const DITHER_GLSL = /* glsl */ `
 float ditherNoise(vec2 p) {
   return (fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
 }
+/** so grob rundet das Bildformat der Filmstufe (6 Bit für Rot und Grün, 5 für Blau) */
+vec3 ditherPacked(vec2 p) {
+  return 1.0 + ditherNoise(p) * 255.0 * vec3(0.0156, 0.0156, 0.0312);
+}
 `;
 
 const PASS_VERTEX = /* glsl */ `
@@ -350,7 +354,7 @@ void main() {
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 #ifndef FOR_REFLECTION
-  gl_FragColor.rgb += ditherNoise(gl_FragCoord.xy);
+  gl_FragColor.rgb *= ditherPacked(gl_FragCoord.xy);
 #endif
 }
 `;

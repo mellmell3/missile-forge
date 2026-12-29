@@ -4,7 +4,7 @@
  */
 import {
   BufferAttribute, BufferGeometry, HalfFloatType, LinearFilter, Mesh, OrthographicCamera, Scene, ShaderMaterial, Vector2, Vector3, Vector4,
-  WebGLRenderTarget, type Camera, type WebGLRenderer
+  RGBFormat, UnsignedInt101111Type, WebGLRenderTarget, type Camera, type WebGLRenderer
 } from 'three';
 
 export interface Film {
@@ -107,6 +107,7 @@ uniform vec4 uFilm;   // Glühen, Rand, Korn, Sättigung
 uniform vec4 uMore;   // Strahlen, Regen, Fernsehbild, abgerissen
 uniform float uCold;
 uniform float uFlakes;
+uniform vec2 uSharp;   // Schärfe, Belichtung
 varying vec2 vUv;
 float hash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -150,6 +151,25 @@ void main() {
     uv = mix(uv, 0.5 + c * (1.0 + 0.10 * dot(c, c)), tv);
   }
   vec3 col = texture2D(uScene, uv).rgb;
+  if (tv < 0.5) {
+    // nachschärfen: feine Kanten kräftiger, harte Kanten und Rauschen kaum
+    vec2 px = 1.0 / uSize;
+    vec3 n = texture2D(uScene, uv + vec2(0.0, px.y)).rgb;
+    vec3 s = texture2D(uScene, uv - vec2(0.0, px.y)).rgb;
+    vec3 e = texture2D(uScene, uv + vec2(px.x, 0.0)).rgb;
+    vec3 w = texture2D(uScene, uv - vec2(px.x, 0.0)).rgb;
+    vec3 k = vec3(0.3, 0.55, 0.15);
+    // gestaucht rechnen, sonst bekommen helle Punkte einen dunklen Rand
+    vec4 around = vec4(dot(n, k), dot(s, k), dot(e, k), dot(w, k)) * uSharp.y;
+    around /= 1.0 + around;
+    float mid = dot(col, k) * uSharp.y;
+    mid /= 1.0 + mid;
+    float low = min(mid, min(min(around.x, around.y), min(around.z, around.w)));
+    float high = max(mid, max(max(around.x, around.y), max(around.z, around.w)));
+    float amount = uSharp.x * sqrt(clamp(min(low, 1.0 - high) / max(high, 1e-4), 0.0, 1.0));
+    float to = clamp(mid + (mid * 4.0 - around.x - around.y - around.z - around.w) * amount, low * 0.8, min(high * 1.15, 0.99));
+    col *= (to / max(1.0 - to, 0.01)) / max(mid / max(1.0 - mid, 0.01), 1e-4);
+  }
   col += texture2D(uGlow, uv).rgb * uFilm.x;
   col += texture2D(uRays, uv).rgb * uMore.x;
   if (uMore.y > 0.0) {
@@ -199,9 +219,15 @@ export function createPost(renderer: WebGLRenderer): Post {
   stage.add(quad);
   const pass = (fragmentShader: string, uniforms: Record<string, { value: unknown }>, toneMapped = false) =>
     new ShaderMaterial({ vertexShader: VERTEX, fragmentShader, uniforms, depthTest: false, depthWrite: false, toneMapped });
-  const buffer = (samples = 0, depth = false) => new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples, depthBuffer: depth, minFilter: LinearFilter, magFilter: LinearFilter, generateMipmaps: false });
+  const buffer = () => new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter, generateMipmaps: false });
 
-  const picture = buffer(4, true);
+  // halb so gross wie vier 16-Bit-Kanäle: spart auf einem Bildschirm mit feinen Punkten rund 3 ms je Bild
+  const gl = renderer.getContext() as WebGL2RenderingContext;
+  const packed = !!gl.getExtension('EXT_color_buffer_float') && (gl.getInternalformatParameter(gl.RENDERBUFFER, gl.R11F_G11F_B10F, gl.SAMPLES) as Int32Array | null)?.[0]! >= 4;
+  const picture = new WebGLRenderTarget(1, 1, {
+    ...(packed ? { format: RGBFormat, type: UnsignedInt101111Type } : { type: HalfFloatType }),
+    samples: 4, depthBuffer: true, resolveDepthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter, generateMipmaps: false
+  });
   const small = Array.from({ length: LEVELS }, () => buffer());
   const wide = Array.from({ length: LEVELS - 1 }, () => buffer());
   const rays = buffer();
@@ -210,7 +236,7 @@ export function createPost(renderer: WebGLRenderer): Post {
   const shine = pass(RAYS, { uFrom: { value: null }, uSun: { value: new Vector2() } });
   const finish = pass(FINISH, {
     uScene: { value: picture.texture }, uGlow: { value: wide[0]!.texture }, uRays: { value: rays.texture }, uSize: { value: new Vector2(1, 1) },
-    uTime: { value: 0 }, uFilm: { value: new Vector4() }, uMore: { value: new Vector4() }, uCold: { value: 0 }, uFlakes: { value: 0 }
+    uTime: { value: 0 }, uFilm: { value: new Vector4() }, uMore: { value: new Vector4() }, uCold: { value: 0 }, uFlakes: { value: 0 }, uSharp: { value: new Vector2() }
   }, true);
   const size = new Vector2();
 
@@ -264,6 +290,7 @@ export function createPost(renderer: WebGLRenderer): Post {
       (finish.uniforms.uMore!.value as Vector4).set(sun ? sun.z : 0, film.rain ?? 0, film.tv ?? 0, film.torn ?? 0);
       finish.uniforms.uCold!.value = film.heat ?? 0;
       finish.uniforms.uFlakes!.value = film.flakes ?? 0;
+      (finish.uniforms.uSharp!.value as Vector2).set(0.3, film.exposure);
       finish.uniforms.uTime!.value = time % 1000;
       const before = renderer.toneMappingExposure;
       renderer.toneMappingExposure = film.exposure;

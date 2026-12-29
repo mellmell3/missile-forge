@@ -2,7 +2,8 @@ import { ACESFilmicToneMapping, PCFShadowMap, SRGBColorSpace, WebGLRenderer } fr
 
 /** Der eine Renderer für Werkstatt und Flug (auch auf den Prüfseiten in dev/) */
 export function createRenderer(canvas: HTMLCanvasElement): WebGLRenderer {
-  const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  // die Kanten glättet die Filmstufe; hier noch einmal zu glätten kostet nur Zeit
+  const renderer = new WebGLRenderer({ canvas, antialias: false,  powerPreference: 'high-performance' });
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1;

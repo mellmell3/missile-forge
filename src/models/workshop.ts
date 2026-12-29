@@ -458,7 +458,8 @@ reflectedLight.indirectDiffuse += flM * flGloss;`);
 
   /** Spiegelbild klein vorab zeichnen (Kamera unter dem Boden) */
   private reflect(renderer: WebGLRenderer, scene: Scene, camera: Camera): void {
-    if (renderer.getRenderTarget() !== null) return;
+    const before = renderer.getRenderTarget();
+    if (before === this.target) return;
     const m = this.mirror;
     m.matrixWorldInverse.copy(this.flip).multiply(camera.matrixWorldInverse).multiply(this.under);
     m.matrixWorld.copy(m.matrixWorldInverse).invert();
@@ -473,7 +474,7 @@ reflectedLight.indirectDiffuse += flM * flGloss;`);
     renderer.setRenderTarget(this.target);
     renderer.clear();
     renderer.render(scene, m);
-    renderer.setRenderTarget(null);
+    renderer.setRenderTarget(before);
     for (const o of this.hidden) o.visible = true;
     this.mesh.visible = true;
     renderer.shadowMap.autoUpdate = auto;

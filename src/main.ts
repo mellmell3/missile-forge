@@ -47,6 +47,7 @@ import { bank, newPatrol, PATROL, patrolOpen, waveShip, type Patrol } from './co
 import { flagOpen, regionOf, type RegionId } from './core/regions.ts';
 import { allowTilt, createInput } from './game/input.ts';
 import { createLauncher } from './game/launch.ts';
+import { createPace } from './game/pace.ts';
 import { createPost, type Film } from './game/post.ts';
 import { createRenderer } from './game/renderer.ts';
 import { shipLines } from './game/ship-lines.ts';
@@ -898,7 +899,6 @@ function toBase(): void {
   if (!seenBase) renderer.compile(battle.scene, base.camera);
   seenBase = true;
   baseSheet.show();
-  ratio = START_RATIO;
   resize();
 }
 let seenBase = false;
@@ -943,7 +943,6 @@ function toWorkshop(): void {
   setTimeout(() => (panel.root.inert = false), 350);
   if (tested) panel.draw();
   else panel.refresh();
-  ratio = START_RATIO;
   resize();
 }
 
@@ -1259,7 +1258,9 @@ canvas.addEventListener('webglcontextrestored', () => {
 });
 
 const START_RATIO = Math.min(devicePixelRatio, 2);
+const pace = createPace(START_RATIO);
 let ratio = START_RATIO;
+let paced = '';
 function resize(): void {
   const w = innerWidth;
   const h = innerHeight;
@@ -1284,32 +1285,10 @@ function resize(): void {
 }
 window.addEventListener('resize', resize);
 
-/**
- * Wird es zäh, sinkt die Auflösung. Bringt das nichts (etwa weil das Handy im Stromsparmodus auf 30 Bilder
- * begrenzt), kommt die volle Auflösung zurück.
- */
-const pace = { frames: -10, sum: 0, before: 0, settled: false };
-const setRatio = (next: number) => {
-  ratio = next;
-  pace.frames = -10;
-  pace.sum = 0;
-  resize();
-};
 const adapt = (dt: number) => {
-  if (pace.settled || START_RATIO <= 1) return;
-  if (++pace.frames <= 0) return;
-  pace.sum += dt;
-  if (pace.frames < 60) return;
-  const mean = pace.sum / pace.frames;
-  pace.frames = 0;
-  pace.sum = 0;
-  if (ratio > 1 && mean > 1 / 50) {
-    pace.before = mean;
-    setRatio(1);
-  } else if (ratio <= 1) {
-    pace.settled = true;
-    if (mean > pace.before * 0.9) setRatio(START_RATIO);
-  }
+  if (!pace.frame(dt)) return;
+  ratio = pace.ratio;
+  resize();
 };
 
 let last = 0;
@@ -1325,6 +1304,14 @@ const ABOVE: Film = { exposure: 1, color: 0.92, bloom: 0.14, edge: 0.4, grain: 0
 function draw(now: number, dt: number): void {
   // wer den Schirm wechselt, legt die Kamera weg
   if (photo.active && screen !== 'battle' && screen !== 'launch' && screen !== 'air') togglePhoto();
+  // der neue Schirm bekommt die Auflösung, die er schon einmal flüssig geschafft hat
+  if (screen !== paced && !photo.active) {
+    pace.enter((paced = screen));
+    if (ratio !== pace.ratio) {
+      ratio = pace.ratio;
+      resize();
+    }
+  }
   const still = paused || photo.active;
   if (sound.held !== still) sound.held = still;
   sound.update(screen === 'battle' ? battle.ear() : screen === 'launch' ? launcher.ear() : screen === 'air' && snatch.active ? snatch.ear() : screen === 'central' ? { ...inside, phones: central.phones, storm: central.watch?.duty.storm ? 1 : central.watch?.duty.rough ? 0.45 : 0 } : screen === 'workshop' && workshop.air ? { ...quiet, speed: workshop.air.wind } : screen === 'workshop' && workshop.stand ? { ...quiet, thrust: workshop.stand.thrust } : quiet);
@@ -1333,6 +1320,7 @@ function draw(now: number, dt: number): void {
   if (screen !== 'base' && base.group.parent) base.group.removeFromParent();
   if (screen === 'base') {
     const { env } = battle.stage;
+    adapt(dt);
     base.update(now / 1000, dt);
     baseSheet.frame(innerWidth, innerHeight);
     env.focusShadow(base.center, base.reach);
@@ -1376,10 +1364,12 @@ function draw(now: number, dt: number): void {
     return post.render(launcher.scene, launcher.camera, launcher.film(), now / 1000);
   }
   if (screen === 'hangar') {
+    adapt(dt);
     hall!.update(dt);
     return post.render(hall!.scene, hall!.camera, SHOP, now / 1000);
   }
   if (screen === 'workshop') {
+    adapt(dt);
     workshop.update(now / 1000, dt);
     panel.frame();
     post.render(workshop.scene, workshop.camera, SHOP, now / 1000);
