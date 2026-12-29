@@ -1,7 +1,7 @@
 /** Baupläne: Kurzschrift, mitgelieferte Entwürfe und Seitenansicht */
 import { insertAt, layout, mount, fromCode, partsIn, type Design, type Section } from './design.ts';
 import type { SiteId } from './sites.ts';
-import { cleanTrim, partById, sectionOf, sectionPart, type FinId, type Metal, type PartId, type SectionId, type Trim } from './parts.ts';
+import { cleanTrim, METALS, partById, sectionOf, sectionPart, type FinId, type Metal, type PartId, type SectionId, type Trim } from './parts.ts';
 
 export interface Craft { name: string; design: Design }
 export const NAME_MAX = 22;
@@ -65,8 +65,12 @@ export const ROCKETS: readonly { name: string; note: string; text: string; site?
   { name: 'Skyhook', note: 'Hydrogen for a high orbit', text: 'sat-5 tank-2 bell-5 ring-1 tank-2 tank-1 bell-2', site: 'sea' },
   { name: 'Overwatch', note: 'The biggest one we have', text: 'sat-6 tank-2 bell-5 ring-1 tank-2 tank-2 bell-3', site: 'sea' }
 ];
-/** Teile, die für diesen Entwurf noch fehlen */
-export const lacking = (d: Design, owned: readonly PartId[]): PartId[] => partsIn(d).filter((id) => !owned.includes(id));
+/** Teile und Materialien, die für diesen Entwurf noch fehlen */
+export function lacking(d: Design, { owned, metals }: { readonly owned: readonly PartId[]; readonly metals: readonly Metal[] }): (PartId | Metal)[] {
+  const used = new Set(d.flatMap((s) => [s, ...s.fins].flatMap((x) => x.metal ?? [])));
+  return [...partsIn(d).filter((id) => !owned.includes(id)), ...[...used].filter((m) => !metals.includes(m))];
+}
+export const wareName = (id: PartId | Metal): string => (id in METALS ? METALS[id as Metal].name : partById(id)!.name);
 
 /** Seitenansicht als SVG-Pfad in Zentimetern: Rumpf und Flossen, Spitze links. Mitte bei y = 0 */
 export function silhouette(d: Design): { body: string; fins: string; length: number } {

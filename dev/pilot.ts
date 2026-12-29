@@ -5,7 +5,7 @@ import type { Central } from '../src/ui/central.ts';
 import type { Save } from '../src/core/save.ts';
 import { partsIn, statsOf, type Design } from '../src/core/design.ts';
 import { jetNeeded } from '../src/core/jets.ts';
-import { techOf, techOfJet, withNeeds } from '../src/core/research.ts';
+import { techOf, techOfJet, TECHS, withNeeds } from '../src/core/research.ts';
 import { FLAK_STOP, GUN_TYPES } from '../src/core/flak.ts';
 import { PARTS, partById } from '../src/core/parts.ts';
 import { SHIPS, shipById, type ShipDef, type ShipId } from '../src/core/ships.ts';
@@ -13,7 +13,7 @@ import { DUTIES, levelOf, type DutyId } from '../src/core/duties.ts';
 import { waveHeight } from '../src/core/waves.ts';
 import { design } from './design.ts';
 
-interface Game { central: Central; resize?(): void; toCentral(): void; panel: { refresh(): void }; swapBench(space: boolean): void; battle: Battle; input: Input; save: Save; renderer: { setAnimationLoop(f: null): void }; draw(now: number, dt: number): void; startMission(def: ShipDef): Promise<void> }
+interface Game { central: Central; resize?(): void; toCentral(): void; panel: { refresh(): void }; swapBench(bench: 'missiles' | 'rockets' | 'protos'): void; battle: Battle; input: Input; save: Save; renderer: { setAnimationLoop(f: null): void }; draw(now: number, dt: number): void; startMission(def: ShipDef): Promise<void> }
 
 export function attach(game: Game) {
   const human = game.input.read;
@@ -68,10 +68,11 @@ export function attach(game: Game) {
       game.save.rocket = d;
       game.save.rocketName = name;
       game.save.tech = withNeeds([...new Set([...game.save.tech, ...partsIn(d).map((id) => techOf(id).id)])]);
-      game.swapBench(true);
+      game.swapBench('rockets');
       game.panel.refresh();
     },
-    guns: GUN_TYPES, flakStop: FLAK_STOP, part: partById,
+    everything: () => TECHS.map((x) => x.id),
+    plan: design, guns: GUN_TYPES, flakStop: FLAK_STOP, part: partById,
     stats: () => statsOf(game.save.design),
     ship: shipById,
     /** Schicht i öffnen und beginnen; alle davor gelten als bestanden */

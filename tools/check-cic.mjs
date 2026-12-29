@@ -454,7 +454,7 @@ const tests = {
     await read();
     await p.evaluate(() => { game.launcher.stop(); for (let i = 0; i < 200; i++) game.launcher.update(1 / 30); });
     await read();
-    await p.evaluate(() => { game.toWorkshop(); game.swapBench(false); });
+    await p.evaluate(() => { game.toWorkshop(); game.swapBench('missiles'); });
     await start(p, 'diversion');
     await read();
     await p.evaluate(() => {

@@ -1,4 +1,4 @@
-import { cleanName, design as planOf, ROCKETS, type Craft } from './blueprint.ts';
+import { cleanName, design as planOf, lacking, ROCKETS, type Craft } from './blueprint.ts';
 import { fromLoadout, missing, parseDesign, STARTER, statsOf, type Design } from './design.ts';
 import { NAVY_ISSUE, type Interceptor } from './planes.ts';
 import { reachOf } from './watch.ts';
@@ -23,7 +23,11 @@ export interface Save extends Progress {
   sam: string;
   /** Name dieser Rakete und die Mappe mit Bauplänen */
   craft: string;
+  /** eigene Mappe; Entwürfe aus dem Versuchsbau dürfen Teile enthalten, die noch fehlen */
   crafts: Craft[];
+  /** Versuchsbau: alles darf verbaut, aber nur auf dem Testgelände geflogen werden */
+  proto: Design;
+  protoName: string;
   /** Trägerrakete, ihr Name und ihre Mappe */
   rocket: Design;
   rocketName: string;
@@ -61,7 +65,7 @@ type Store = Pick<Storage, 'getItem' | 'setItem'>;
 export const FIRST_ROCKET: Design = planOf(ROCKETS[0]!.text);
 export const newSave = (): Save => ({
   version: 1, coins: 0, owned: PARTS.filter((p) => p.price === 0 && !p.space).map((p) => p.id),
-  metals: [], design: STARTER, sam: '', craft: 'Trainer', crafts: [], rocket: FIRST_ROCKET, rocketName: ROCKETS[0]!.name, rockets: [], kits: [], rocketKits: [], sats: [], sites: ['cape'], site: 'cape', refits: {}, sunk: {}, target: 'dinghy', science: 0, tech: [], firsts: [], marks: {}, steering: 'finger', sound: true
+  metals: [], design: STARTER, sam: '', craft: 'Trainer', crafts: [], proto: STARTER, protoName: 'Prototype', rocket: FIRST_ROCKET, rocketName: ROCKETS[0]!.name, rockets: [], kits: [], rocketKits: [], sats: [], sites: ['cape'], site: 'cape', refits: {}, sunk: {}, target: 'dinghy', science: 0, tech: [], firsts: [], marks: {}, steering: 'finger', sound: true
 });
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -80,6 +84,12 @@ function oldDesign(raw: Record<string, unknown>, owned: PartId[]): Design {
   };
   return fromLoadout({ nose: had('nose'), body: had('body'), wings: had('wings'), engine: had('engine') });
 }
+
+/** Für Mappe und Versuchsbau: alles, was es gibt */
+const MISSILE_PARTS: readonly PartId[] = PARTS.filter((p) => !p.space).map((p) => p.id);
+const EVERY_METAL = Object.keys(METALS) as Metal[];
+/** Spielstand, wie ihn der Versuchsbau sieht: alles gehört uns */
+export const testbed = (save: Save): Save => new Proxy(save, { get: (s, key) => (key === 'owned' ? MISSILE_PARTS : key === 'metals' ? EVERY_METAL : Reflect.get(s, key)) });
 
 /** Nimmt nur, was gültig ist; Kaputtes fällt auf den Anfang zurück. */
 export function parseSave(text: string | null): Save {
@@ -108,8 +118,12 @@ export function parseSave(text: string | null): Save {
   save.craft = cleanName(raw.craft) || (JSON.stringify(save.design) === JSON.stringify(STARTER) ? save.craft : 'Untitled');
   for (const c of Array.isArray(raw.crafts) ? raw.crafts.slice(0, CRAFTS_MAX) : []) {
     const { name, design } = (c ?? {}) as Record<string, unknown>;
-    const plan = parseDesign(design, save.owned, save.metals);
+    const plan = parseDesign(design, MISSILE_PARTS, EVERY_METAL);
     if (plan && cleanName(name)) keep(save, { name: cleanName(name), design: plan });
+  }
+  if (raw.proto !== undefined) {
+    save.proto = parseDesign(raw.proto, MISSILE_PARTS, EVERY_METAL) ?? STARTER;
+    save.protoName = cleanName(raw.protoName) || 'Prototype';
   }
   const sunk = (raw.sunk ?? {}) as Record<string, unknown>;
   for (const ship of SHIPS) {
@@ -133,7 +147,7 @@ export function parseSave(text: string | null): Save {
     }
   }
   // Gekauftes bleibt immer benutzbar: es gilt als erforscht, samt allem davor
-  save.tech = Array.isArray(raw.tech) ? withNeeds([...raw.tech.map(String), ...paidFor(save.owned, save.metals)]) : implied(save.owned, save.metals, [save.design, ...save.crafts.map((c) => c.design)]);
+  save.tech = Array.isArray(raw.tech) ? withNeeds([...raw.tech.map(String), ...paidFor(save.owned, save.metals)]) : implied(save.owned, save.metals, [save.design, ...save.crafts.map((c) => c.design)].filter((d) => !lacking(d, save).length));
   save.science = Array.isArray(raw.tech) ? count(raw.science) : earned(save.sunk, save.marks);
   grantFree(save);
   if (raw.rocket !== undefined) {
@@ -148,7 +162,7 @@ export function parseSave(text: string | null): Save {
   for (const [folder, own] of [['kits', false], ['rocketKits', true]] as const) {
     for (const c of Array.isArray(raw[folder]) ? raw[folder].slice(0, CRAFTS_MAX) : []) {
       const { name, design } = (c ?? {}) as Record<string, unknown>;
-      const chunk = parseDesign(design, save.owned, save.metals, own, true);
+      const chunk = parseDesign(design, own ? save.owned : MISSILE_PARTS, own ? save.metals : EVERY_METAL, own, true);
       if (chunk?.length && cleanName(name)) keep(save, { name: cleanName(name), design: chunk }, folder);
     }
   }
@@ -221,6 +235,22 @@ export function buyRefit(save: Save, id: RefitId): boolean {
   return true;
 }
 
+/** Bestellung für einen Entwurf: was noch fehlt, was es kostet und das erste Projekt, das erst erforscht werden muss */
+export interface Order { parts: PartId[]; metals: Metal[]; price: number; tech: string | null }
+export function orderFor(save: Save, design: Design): Order {
+  const need = lacking(design, save);
+  const parts = need.filter((id): id is PartId => !(id in METALS));
+  const metals = need.filter((id): id is Metal => id in METALS);
+  const open = [...parts.map(techOf), ...metals.map(techOfMetal)].filter((t) => !knows(save, t)).sort((a, b) => a.year - b.year)[0];
+  return { parts, metals, price: parts.reduce((n, id) => n + partById(id)!.price, 0) + metals.reduce((n, m) => n + METALS[m].price, 0), tech: open?.id ?? null };
+}
+/** alles Fehlende auf einmal kaufen */
+export function placeOrder(save: Save, design: Design): boolean {
+  const { parts, metals, price, tech } = orderFor(save, design);
+  if (tech || save.coins < price) return false;
+  return parts.every((id) => buy(save, id)) && metals.every((m) => buyMetal(save, m));
+}
+
 export const CRAFTS_MAX = 40;
 /** Bauplan ablegen; gleicher Name ersetzt den alten. false = Mappe voll */
 export function keep(save: Save, craft: Craft, folder: 'crafts' | 'rockets' | 'kits' | 'rocketKits' = 'crafts'): boolean {
@@ -233,9 +263,9 @@ export function keep(save: Save, craft: Craft, folder: 'crafts' | 'rockets' | 'k
 }
 
 /** Was gegen Flugzeuge in den Werfer passt: die Rakete der Navy, die von der Werkbank und die ganze Mappe */
-export function interceptors(save: Pick<Save, 'design' | 'craft' | 'crafts'>): Interceptor[] {
+export function interceptors(save: Pick<Save, 'design' | 'craft' | 'crafts' | 'owned' | 'metals'>): Interceptor[] {
   const own = [{ name: save.craft, design: save.design }, ...save.crafts.filter((c) => c.name !== save.craft)];
-  return [NAVY_ISSUE, ...own.filter((c) => !missing(c.design)).map(({ name, design }) => {
+  return [NAVY_ISSUE, ...own.filter((c) => !missing(c.design) && !lacking(c.design, save).length).map(({ name, design }) => {
     const stats = statsOf(design);
     return { name, stats, reach: Math.min(5200, reachOf(stats.range)) };
   })];

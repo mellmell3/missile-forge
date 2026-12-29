@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { design, kitName, ROCKETS, STOCK } from '../src/core/blueprint.ts';
+import { design, kitName, lacking, ROCKETS, STOCK } from '../src/core/blueprint.ts';
 import { chunkAt, insertAt, layout, lengthOf, MAX_LENGTH, missing, parseDesign, stagesOf, type Design } from '../src/core/design.ts';
 import { PARTS } from '../src/core/parts.ts';
 import { keep, newSave, parseSave } from '../src/core/save.ts';
@@ -21,10 +21,11 @@ test('Jede Stufe und jedes Teil lässt sich speichern und kommt nach dem Laden g
     }
   }
 });
-test('Fehlt ein Teil oder ist etwas falsch, fällt nur diese Baugruppe weg', () => {
+test('Ist etwas falsch, fällt nur diese Baugruppe weg; fehlende Teile bleiben als Entwurf', () => {
   const save = newSave();
   const raw = { ...save, kits: [{ name: 'A', design: [{ id: 'body-1' }] }, { name: 'B', design: [{ id: 'engine-3' }] }, { name: '', design: [{ id: 'body-1' }] }, 7, { name: 'C', design: [] }, { name: 'D', design: [{ id: 'split-1' }, { id: 'split-1' }] }] };
-  assert.deepEqual(parseSave(JSON.stringify(raw)).kits.map((k) => k.name), ['A']);
+  assert.deepEqual(parseSave(JSON.stringify(raw)).kits.map((k) => k.name), ['A', 'B']);
+  assert.deepEqual(lacking(design('nose-1 engine-3[steel]'), save), ['engine-3', 'steel']);
   const { kits: _, rocketKits: __, ...old } = save;
   assert.deepEqual(parseSave(JSON.stringify(old)), save, 'älterer Spielstand ohne Baugruppen');
 });
@@ -35,7 +36,8 @@ test('Ein Bauplan darf weiterhin nicht mit einem Trennring beginnen', () => {
 });
 test('Einsetzen: untere Stufe hinten dran, vorderste Stufe löst die alte ab, Flossen kommen mit', () => {
   const two = design('nose-2 ballast-1 body-1 engine-2 split-1 body-2 engine-1 | fin-1@1.98 fin-2@4.55');
-  const [front, back] = stagesOf(two).map(({ from, to }) => two.slice(from, to + 1)) as [Design, Design];
+  const [front, back] = stagesOf(two).map(({ from, to }) => two.slice(from, to + 1));
+  assert.ok(front && back);
   const one = design('nose-1 body-1 engine-1 | fin-1@1.2');
   const long = insertAt(one, back)!.design;
   assert.equal(ids(long), 'nose-1 body-1 engine-1 split-1 body-2 engine-1');

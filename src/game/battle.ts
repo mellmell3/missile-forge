@@ -4,7 +4,8 @@ import { BOOST_TIME, DROP_TIME, LAUNCH_ALTITUDE, RAMP, STEP, direction, hitMargi
 import { JETS, type JetDef } from '../core/jets.ts';
 import { HULL, newFlak, resetFlak, stepFlak, type Flak } from '../core/flak.ts';
 import { applyHit, fire, newMission, seep, type Mission } from '../core/mission.ts';
-import { copyDamage, lowOf, record, stepDamage, type Damage, type Zone } from '../core/damage.ts';
+import { copyDamage, lowOf, record, stepDamage, ZONE_NAMES, type Damage, type Zone } from '../core/damage.ts';
+import { closeTape, mark, newTape, tapeStep, type Tape } from '../core/recorder.ts';
 import { legsOf, STARTER, type Design, type Leg } from '../core/design.ts';
 import type { Telemetry } from '../core/research.ts';
 import { fooledBy, newLures, stepLures, type Lure, type Lures } from '../core/lures.ts';
@@ -81,7 +82,10 @@ export interface Battle {
   readonly readout: Readout;
   /** Trägerflugzeug bereitstellen, am besten schon in der Werkstatt */
   prepare(jet: JetDef): void;
-  begin(def: ShipDef, design: Design, jet: JetDef, post?: Post, mood?: Mood): void;
+  /** range = Testgelände: ein altes Schiff, das stillliegt und sich nicht wehrt; der Flugschreiber läuft */
+  begin(def: ShipDef, design: Design, jet: JetDef, post?: Post, mood?: Mood, range?: boolean): void;
+  /** Flugschreiber des Testflugs, sonst null */
+  readonly tape: Tape | null;
   /** Einstellungen der Filmstufe für dieses Bild */
   film(): Film;
   /** Rakete in der Luft sprengen */
@@ -169,6 +173,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   /** brennende Leuchtfackeln */
   let torches: { lure: Lure; fire: Emitter; at: Vector3 }[] = [];
   let sinking = false;
+  let tape: Tape | null = null;
   let tempo = 1;
   /** Rakete mit abgerissener Flosse zieht zur Seite */
   const torn = { x: 0, y: 0 };
@@ -263,6 +268,8 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       watch.lift = watch.radius * 0.24 + 3;
     }
     if (card && height <= 480 && camera.aspect > 1) camera.setViewOffset(width, height, width * 0.213, 0, width, height);
+    // der Streifen ist breit und deckt die untere Hälfte zu: alles nach oben rücken
+    else if (card && tape) camera.setViewOffset(width, height, 0, height * 0.24, width, height);
     else if (camera.view?.enabled) camera.clearViewOffset();
   };
 
@@ -273,6 +280,10 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     if (!post && mission && mission.left === 0 && !sinking && seep(mission, mission.damage.flood)) {
       goDown(leak);
       outcome = 'sunk';
+    }
+    if (tape && def) {
+      mark(tape, zone ? ZONE_NAMES[zone] : 'Splash');
+      closeTape(tape, outcome === 'hit' || outcome === 'sunk', def.length / 2);
     }
     battle.onImpact(outcome, damage, zone);
   };
@@ -535,9 +546,19 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     const ay = f.pos.y;
     const az = f.pos.z;
     const hanging = !isFree(f);
+    const fuelled = f.phase === 'burn';
     const was = f.leg ?? 0;
     const quiet = f.coast ?? 0;
     stepFlight(f, legs, steer, STEP);
+    if (tape) {
+      const { samples } = tape;
+      const lit = isFree(f) && hanging;
+      tapeStep(tape, f, { x: track.x, y: def.length * 0.03 + 1.5, z: track.z });
+      if (lit) mark(tape, 'Ignition');
+      if (f.phase === 'empty' && fuelled) mark(tape, 'Burnout');
+      if (readout.lock && !tape.notes.some((n) => n.text === 'Lock-on')) mark(tape, 'Lock-on');
+      if ((f.leg ?? 0) !== was && samples.length) mark(tape, legs[was]!.side ? (legs[was]!.side === 'pod' ? 'Tanks off' : 'Boosters off') : 'Staging');
+    }
     if (isFree(f)) {
       telemetry.speed = Math.max(telemetry.speed, f.speed);
       telemetry.flown = f.flown;
@@ -730,6 +751,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     get phase() { return phase; },
     get mission() { return mission; },
     readout, telemetry,
+    get tape() { return tape; },
     onImpact: () => {},
     onNoise: () => {},
     peace: false,
@@ -745,7 +767,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       const nose = phase === 'fly' ? smooth(Math.max(0, blend * 2 - 1)) : 0;
       return Object.assign(film, { exposure, color, rain: rain > 0.9 ? 1 : 0, tv: nose, torn: nose * Math.max(0, 1 - readout.distance / 45) });
     },
-    begin(shipDef, parts, next, from, wanted = 'dusk') {
+    begin(shipDef, parts, next, from, wanted = 'dusk', range = false) {
       battle.leave();
       light(wanted);
       post = from ?? null;
@@ -759,6 +781,11 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       mission = newMission(shipDef);
       const side = Math.random() < 0.5 ? 1 : -1;
       track = startTrack(shipDef, side, (Math.random() - 0.5) * 0.7);
+      tape = range ? newTape() : null;
+      if (range) {
+        mission.left = 1;
+        track.speed = 0;
+      }
       if (post) {
         Object.assign(mission, { hp: post.hp, left: 1, ...(post.hurt && { damage: copyDamage(post.hurt) }) });
         Object.assign(track, { x: post.x, z: post.z, heading: post.heading, course: post.heading, speed: post.speed });
@@ -776,7 +803,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       ship = boat;
       scene.add(boat.group);
       sinking = false;
-      flak = newFlak(post && !post.armed ? 'dinghy' : shipDef.id);
+      flak = newFlak(range || (post && !post.armed) ? 'dinghy' : shipDef.id);
       readout.armed = flak.guns.length > 0;
       view = 'auto';
       time = 20 + Math.random() * 60;
@@ -796,7 +823,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       stats = legs[0]!;
       Object.assign(telemetry, { speed: 0, flown: 0, stages: 0, boosts: 0, hit: false, damage: 0, sunk: false, homing: false });
       readout.lock = readout.fooled = false;
-      lures = newLures(post && !readout.armed ? 'dinghy' : def.id, Math.random() < 0.5 ? 1 : -1);
+      lures = newLures((post || tape) && !readout.armed ? 'dinghy' : def.id, Math.random() < 0.5 ? 1 : -1);
       if (flak) resetFlak(flak);
       torn.x = torn.y = readout.torn = 0;
       if (post && own) return shootFromDeck(design, own, track);

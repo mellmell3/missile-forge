@@ -5,13 +5,15 @@ import type { ShipId } from '../core/ships.ts';
 import type { First } from '../core/research.ts';
 import { ZONE_NAMES, type Zone } from '../core/damage.ts';
 import { payout, type Mission } from '../core/mission.ts';
-import { range as far } from '../core/units.ts';
+import { knots, range as far, yards } from '../core/units.ts';
+import { summary, type Tape } from '../core/recorder.ts';
+import { strip } from './strip.ts';
 import { coins, h, icons, money } from './dom.ts';
 
 export interface Hud {
   root: HTMLElement;
-  /** post = Schuss aus der Zentrale: Kontakt statt Schiffsname, Raketen auf Vorrat */
-  begin(mission: Mission, hint: string, post?: { name: string; left: number }): void;
+  /** post = Schuss aus der Zentrale: Kontakt statt Schiffsname, Raketen auf Vorrat; 'range' = Testgelände */
+  begin(mission: Mission, hint: string, post?: { name: string; left: number } | 'range'): void;
   frame(data: Readout, input: Input, flying: boolean): void;
   impact(outcome: Outcome, damage: number, mission: Mission, zone: Zone | null): void;
   /** «Nächste Rakete» anbieten */
@@ -20,6 +22,8 @@ export interface Hud {
   offerBack(go: () => void, mission: Mission): void;
   /** science = Forschungspunkte samt Bestmarken, news = was neu frei ist */
   result(mission: Mission, gain: { science: number; firsts: readonly First[]; news: string }, again: { label: string; go: () => void }, workshop: () => void): void;
+  /** Testflug: Streifen des Flugschreibers, before = der vorige */
+  report(mission: Mission, tape: Tape, before: Tape | null, again: () => void, workshop: () => void): void;
   pause(resume: () => void): void;
   clear(): void;
   /** Ränder neu messen (Kerbe, Home-Balken) */
@@ -101,13 +105,15 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
 
   return {
     root,
-    begin(mission, text, post) {
+    begin(mission, text, from) {
+      const post = typeof from === 'object' && from;
       calm();
       root.hidden = false;
       root.dataset.flying = '';
-      if (post) ammo.replaceChildren(icons.missile(), String(post.left));
+      if (from === 'range') ammo.replaceChildren(h('span', null, 'Test range'));
+      else if (post) ammo.replaceChildren(icons.missile(), String(post.left));
       else drawAmmo(mission.left, mission.ship.missiles);
-      name.textContent = post?.name ?? mission.ship.name;
+      name.textContent = post ? post.name : mission.ship.name;
       root.toggleAttribute('data-post', !!post);
       quit.replaceChildren(...(post ? ['Abort'] : [icons.close()]));
       quit.setAttribute('aria-label', post ? 'Self-destruct' : 'End mission');
@@ -242,6 +248,27 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
         h('p.sum', null, money(pay.total), science > 0 && h('span.gain', { title: 'Research points' }, `+${science}`, icons.flask())),
         news && h('p.news', null, news),
         h('div.row', null, h('button.quiet', { type: 'button', onclick: workshop }, 'Workshop'), primary(again.label, again.go)));
+    },
+    report(mission, tape, before, again, workshop) {
+      const { ship, hp, damage } = mission;
+      const { hits } = damage;
+      const { speed, g, seconds, flown } = summary(tape);
+      const { miss } = tape;
+      const loss = ship.hp - hp;
+      delete root.dataset.flying;
+      root.removeAttribute('data-nose');
+      hint.hidden = ring.hidden = true;
+      banner.className = 'banner';
+      const fact = (label: string, value: string) => h('li', null, h('span', null, label), h('b', null, value));
+      sheet.className = 'sheet on card tape';
+      sheet.replaceChildren(
+        h('h2', null, hits.length ? `Hit: ${ZONE_NAMES[hits.at(-1)!.zone].toLowerCase()}` : miss ? `Missed by ${coins(Math.max(1, yards(miss.distance)))} yd, ${miss.side}` : 'Lost'),
+        strip(tape, before, ship.distance),
+        h('ul', null,
+          fact('Top speed', `${coins(knots(speed))} kn`), fact('Hardest turn', `${g.toFixed(1)} g`),
+          fact('Flight', `${seconds.toFixed(0)} s, ${far(flown)} yd`),
+          hits.length > 0 ? fact('Damage', hp <= 0 ? `sinks a ${ship.name}` : `${coins(loss)} of ${coins(ship.hp)}`) : ''),
+        h('div.row', null, h('button.quiet', { type: 'button', onclick: workshop }, 'Workshop'), primary('Fly again', again)));
     },
     pause(resume) {
       sheet.className = 'sheet on';

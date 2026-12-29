@@ -219,6 +219,71 @@ async function kits() {
   return 'Baugruppen: Stufe und Teil speichern, antippen, ziehen, neu laden, löschen, beide Werkbänke';
 }
 
+/** Testgelände und Versuchsbau: kostet nichts, bringt nichts, danach bestellen und bauen */
+async function range() {
+  const { p, close } = await open({ viewport: { width: 1280, height: 720 } }, old);
+  await p.evaluate(() => { game.build('nose-2 charge-1 body-2 engine-2 | fin-2@2.6'); game.save.coins = 0; });
+  const both = () => p.evaluate(() => JSON.stringify(game.save) + localStorage.getItem('missile-forge'));
+  await p.mouse.move(600, 660);
+  const before = await both();
+  const bench = '.workshop:not([hidden])';
+  const fly = (missX) => p.evaluate((m) => { game.pilot.on = true; game.pilot.missX = m; game.run(() => game.battle.phase !== 'fly', 60); return [game.battle.mission.hp, game.battle.readout.armed]; }, missX);
+  // angesehen, aber nicht gekauft: fliegt trotzdem mit
+  await p.click(`${bench} .test`);
+  await p.waitForFunction(() => game.battle.phase === 'fly');
+  assert.deepEqual(await fly(90), [40, false], 'daneben, und niemand schiesst zurück');
+  await p.waitForSelector('.trace', { timeout: 6000 });
+  assert.match(await p.locator('.sheet.tape h2').innerText(), /^Missed by \d+ yd, right$/);
+  await p.waitForTimeout(450);
+  await p.click('.sheet [data-primary]');
+  await p.waitForFunction(() => game.battle.phase === 'fly');
+  assert.equal((await fly(0))[0], 0);
+  await p.waitForSelector('.trace', { timeout: 6000 });
+  assert.match(await p.locator('.sheet.tape h2').innerText(), /^Hit: /);
+  assert.match(await p.locator('.sheet.tape').innerText(), /sinks a Skiff/);
+  assert.equal(await p.locator('.trace .o').count(), 1, 'voriger Flug blass darunter');
+  await p.waitForTimeout(350);
+  await p.evaluate(() => game.draw(9000, 0.016));
+  await p.screenshot({ path: '.shots/bau/t-streifen.png' });
+  await p.waitForTimeout(100);
+  await p.keyboard.press('Escape');
+  await p.waitForSelector(`${bench} .test`, { state: 'visible' });
+  assert.equal(await both(), before, 'Spielstand unverändert');
+  // Versuchsbau: alles da, jedes Ziel offen
+  await p.waitForTimeout(400);
+  await p.keyboard.press('b');
+  assert.equal(await p.locator(`${bench} .card .price, ${bench} .card [data-lock]`).count(), 0);
+  await p.evaluate(() => { game.save.owned = game.save.owned.filter((id) => id !== 'nose-3' && id !== 'engine-3'); game.panel.builder.load(game.plan('nose-3 charge-1 body-2 engine-3 | fin-2@2.6'), 'Big idea'); });
+  assert.match(await p.locator(`${bench} .plane`).innerText(), /2 parts missing/);
+  assert.equal(await p.evaluate(() => game.save.design[0].id), 'nose-2');
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: '.shots/bau/t-versuchsbau.png' });
+  // ein Schiff, das noch gesperrt ist
+  for (let i = 0; i < 3; i++) await p.click(`${bench} [aria-label="Larger ship"]`);
+  assert.equal(await p.evaluate(() => game.save.target), 'dinghy');
+  await p.click(`${bench} .go`);
+  await p.waitForFunction(() => game.battle.phase === 'fly');
+  assert.notEqual(await p.evaluate(() => game.battle.mission.ship.id), 'dinghy');
+  assert.equal(await p.evaluate(() => game.battle.carry > 0), true);
+  await p.keyboard.press('Escape');
+  await p.waitForSelector(`${bench} .go`, { state: 'visible' });
+  await p.waitForTimeout(400);
+  assert.match(await p.locator(`${bench} .goal strong`).innerText(), /^(?!Skiff)/, 'gleiches Ziel wie vorher');
+  // forschen, zu wenig Geld, bestellen
+  const button = p.locator(`${bench} .post`);
+  assert.equal(await button.innerText(), 'Research');
+  await p.evaluate(() => { game.save.tech = game.everything(); game.save.coins = 10; game.panel.draw(); });
+  assert.equal(await button.innerText(), 'Order');
+  assert.equal(await button.isDisabled(), true);
+  await p.evaluate(() => { game.save.coins = 1e5; game.panel.draw(); });
+  const price = await p.evaluate(() => game.part('nose-3').price + game.part('engine-3').price);
+  await button.click();
+  assert.deepEqual(await p.evaluate(() => [game.save.design[0].id, game.save.craft, 1e5 - game.save.coins]), ['nose-3', 'Big idea', price]);
+  assert.equal(await p.locator(`${bench} [data-bench=missiles]`).getAttribute('aria-selected'), 'true');
+  await close();
+  return 'Testgelände: nichts verbucht, Flugschreiber; Versuchsbau: gratis testen, dann bestellen';
+}
+
 /** Unter dem Zeiger liegt genau das Teil, das man bekommt; danach alles abnehmen und neu bauen */
 async function exact() {
   const { p, close } = await open({ viewport: { width: 1280, height: 800 } }, old);
@@ -290,7 +355,7 @@ async function exact() {
 }
 
 const stop = setTimeout(() => { console.log('Zeit um'); process.exit(1); }, 45000);
-const done = await Promise.allSettled((process.env.TEIL ?? 'maus,stufen,genau,gruppen').split(',').map((n) => ({ maus: mouse, stufen: staged, genau: exact, gruppen: kits })[n]()));
+const done = await Promise.allSettled((process.env.TEIL ?? 'maus,stufen,genau,gruppen,test').split(',').map((n) => ({ maus: mouse, stufen: staged, genau: exact, gruppen: kits, test: range })[n]()));
 clearTimeout(stop);
 for (const d of done) console.log(d.status === 'fulfilled' ? `ok: ${d.value}` : `FEHLER ${d.reason.stack}`);
 console.log(errors.length ? `Seitenfehler:\n${errors.join('\n')}` : 'keine Seitenfehler');
