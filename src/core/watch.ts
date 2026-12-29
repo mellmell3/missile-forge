@@ -564,7 +564,8 @@ export function launchChaff(s: Watch): boolean {
 export function turnShip(s: Watch, steps: number): void {
   if (s.over) return;
   s.ordered += steps * RUDDER;
-  s.helmAt = s.time;
+  // 0 heisst «kein Befehl offen», auch wenn man gleich zu Beginn steuert
+  s.helmAt = Math.max(s.time, 0.001);
 }
 const degrees = (a: number): string => String(((Math.round((a * 180) / Math.PI) % 360) + 360) % 360).padStart(3, '0');
 export const courseText = (s: Pick<Watch, 'course'>): string => degrees(s.course);

@@ -346,6 +346,11 @@ test('Ruder: das Schiff dreht langsam, über den Bug kann der Werfer nicht schie
   assert.equal(holdFire(s, c, 9999), 'Does not bear');
   assert.equal(s.lines.filter((l) => /rudder/.test(l.text)).length, 1, 'eine Ansage für mehrere Schritte');
   assert.ok(s.lines.some((l) => l.text === `Steady on course ${courseText(s)}.`));
+  // Befehl in der allerersten Sekunde wird auch gesprochen
+  const early = newWatch(duty('bogey'), 3);
+  turnShip(early, 1);
+  for (let i = 0; i < 40; i++) stepWatch(early, 0.1);
+  assert.ok(early.lines.some((l) => /standard rudder/.test(l.text)));
 });
 
 test('Bug voraus helfen Düppel, quer die Geschütze; Gefechtsalarm hilft beidem', () => {

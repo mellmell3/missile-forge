@@ -224,7 +224,7 @@ const tests = {
     await p.click('[data-bridge=right]');
     assert.equal(await course(), was - 30);
     await tick(p, 's.course === s.ordered && !s.helmAt', 12);
-    assert.match(await p.textContent('.captions'), /standard rudder/);
+    assert.ok(await p.evaluate(() => game.central.watch.lines.some((l) => /standard rudder/.test(l.text))));
     await p.keyboard.press('d');
     await p.keyboard.press('q');
     assert.equal(await p.evaluate(() => game.central.watch.quarters.state), 'setting');
