@@ -1,6 +1,6 @@
 /**
  * Prüft die Kommandozentrale in einem eigenen, leeren Browser: node tools/check-cic.mjs [teil…] [breite x höhe]
- * Teile: plan maus tasten hand auto spaet innocent englisch zeit satellit luft konvoi werft kamera zonen
+ * Teile: plan maus tasten hand auto spaet innocent englisch zeit satellit luft konvoi werft kamera zonen sonar
  */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
@@ -353,6 +353,57 @@ const tests = {
     await p.waitForSelector('.log');
     assert.match(await p.textContent('.log'), /SS [A-Z ]+/);
     assert.ok(await p.evaluate(() => game.central.watch.lines.some((l) => l.code === 'convoy')));
+  },
+  async sonar() {
+    const p = await open();
+    await start(p, 'silent');
+    await p.evaluate(() => game.renderer.setAnimationLoop(null));
+    const deep = (act) => p.evaluate((a) => { const c = game.central.watch.contacts.find((e) => e.act === a && !e.fate); return c && { id: c.id, side: (Math.atan2(c.x, -c.z) * 180) / Math.PI, heard: !!c.heard, mark: !!c.mark }; }, act);
+    await tick(p, "s.contacts.some((c) => c.act === 'sister' && c.heard)", 300);
+    // eigenes Boot: nur Peilung, am Horchgerät auf die Spur klicken
+    await p.keyboard.press('u');
+    assert.equal(await p.evaluate(() => game.central.station), 'sonar');
+    for (let i = 0; i < 6; i++) await p.evaluate(() => game.central.update(0.1));
+    await see(p);
+    const touch = async (c) => {
+      const at = await p.evaluate((side) => game.central.at('sonar', (60 + ((side + 90) / 180) * 690) / 1536, 230 / 1044), c.side);
+      await p.mouse.click(at.x, at.y);
+    };
+    const own = await deep('sister');
+    await touch(own);
+    assert.match(await p.textContent('.track h2, .track strong'), /SIERRA/);
+    assert.equal(await p.evaluate(() => game.central.phones.kind), 'own');
+    assert.doesNotMatch(await p.textContent('.track'), /friend|battery|ours|whale|hz/i, 'die Karte verrät das Muster nicht');
+    assert.deepEqual(await p.locator('[data-ask] span').allTextContents(), ['Ping', 'Phone', 'Advise', 'Charges', 'Helo']);
+    assert.ok(await p.isDisabled('.go.fire'));
+    await p.keyboard.press('2');
+    await tick(p, `s.lines.some((l) => l.id === ${own.id} && l.code === 'auth')`, 30);
+    assert.ok(await p.evaluate((id) => { const s = game.central.watch; return s.lines.find((l) => l.id === id && l.code === 'auth').text.includes(s.reply); }, own.id), 'das Telefon nennt das heutige Wort');
+    await p.keyboard.press('y');
+    assert.equal(await p.evaluate((id) => game.central.watch.contacts.find((c) => c.id === id).tag, own.id), 'friend');
+    // Gegner: hören, anpingen, Raketentorpedo; X wirft gegen Torpedos Lärm statt Düppel
+    await tick(p, "s.contacts.some((c) => c.act === 'lurk' && c.heard && !c.fate)", 300);
+    const foe = await deep('lurk');
+    await touch(foe);
+    assert.equal(await p.evaluate(() => game.central.phones.kind === 'battery' || game.central.phones.kind === 'snorkel'), true);
+    await p.keyboard.press('h');
+    await see(p);
+    const stock = await p.evaluate(() => game.central.watch.torps);
+    for (let i = 0; i < 5; i++) {
+      await p.keyboard.press(i % 2 ? '5' : '1');
+      await tick(p, `!document.querySelector('.go.fire').disabled || s.contacts.find((c) => c.id === ${foe.id}).fate`, 40);
+      if (await p.isEnabled('.go.fire')) {
+        await p.keyboard.press('f');
+        assert.ok(await p.evaluate(() => game.central.watch.birds.some((e) => e.kind === 'torp')), 'Raketentorpedo unterwegs');
+        await tick(p, "!s.birds.length", 40);
+      }
+      if ((await p.evaluate((id) => game.central.watch.contacts.find((c) => c.id === id).fate, foe.id)) === 'sunk') break;
+    }
+    assert.ok(await p.evaluate((n) => game.central.watch.torps < n, stock));
+    assert.equal(await p.evaluate((id) => game.central.watch.contacts.find((c) => c.id === id).fate, foe.id), 'sunk');
+    // jede Wache hat ihr Horchgerät; zurück mit der gleichen Taste
+    await p.keyboard.press('u');
+    assert.equal(await p.evaluate(() => game.central.station), 'room');
   },
   async werft() {
     const p = await open();

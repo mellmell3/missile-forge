@@ -1,5 +1,6 @@
 /** Lautstärken. Reine Rechnung, damit sie sich prüfen lässt. */
 import type { ClipName } from './recipes.ts';
+import type { Voice as Below } from '../core/sonar.ts';
 
 /** Was gerade zu hören sein soll; wird jeden Frame neu gesetzt, darum bleibt nie etwas hängen. */
 export interface Scene {
@@ -17,11 +18,25 @@ export interface Scene {
   tense: boolean;
   /** Trägerrakete: Höhe in m; im Vakuum hört man sie nur noch durch die Hülle */
   height?: number;
+  /** Kopfhörer am Horchgerät: was dort zu hören ist und wie stark 0…1 */
+  phones?: { kind: Below['kind']; beat: number; loud: number } | null;
 }
-export type LoopName = 'jet' | 'prop' | 'engine' | 'wind' | 'sea' | 'room' | 'music' | 'tension';
-export const LOOPS: readonly LoopName[] = ['jet', 'prop', 'engine', 'wind', 'sea', 'room', 'music', 'tension'];
+export type LoopName = 'jet' | 'prop' | 'engine' | 'wind' | 'sea' | 'room' | 'screw' | 'hum' | 'diesel' | 'whale' | 'music' | 'tension';
+export const LOOPS: readonly LoopName[] = ['jet', 'prop', 'engine', 'wind', 'sea', 'room', 'screw', 'hum', 'diesel', 'whale', 'music', 'tension'];
 export interface Level { gain: number; pitch: number }
 
+type Phone = 'screw' | 'hum' | 'diesel' | 'whale';
+/** Horchgerät: je nach Muster eine andere Schleife; die Schraube läuft im Takt des Kontakts, unser Netz brummt höher */
+function phones(p: Scene['phones']): Record<Phone, Level> {
+  const out: Record<Phone, Level> = { screw: { gain: 0, pitch: 1 }, hum: { gain: 0, pitch: 1 }, diesel: { gain: 0, pitch: 1 }, whale: { gain: 0, pitch: 1 } };
+  if (!p || !(p.loud > 0)) return out;
+  const gain = 0.07 + 0.2 * p.loud;
+  if (p.kind === 'whale') out.whale.gain = gain;
+  else if (p.kind === 'snorkel') out.diesel.gain = gain;
+  else if (p.kind === 'battery' || p.kind === 'own') out.hum = { gain: gain * 0.8, pitch: p.kind === 'own' ? 1.2 : 1 };
+  else out.screw = { gain, pitch: Math.max(0.6, Math.min(2.2, p.beat / 2)) };
+  return out;
+}
 export function levels(s: Scene): Record<LoopName, Level> {
   const air = s.place === 'battle';
   const fast = Math.min(1.4, s.speed / 160);
@@ -29,7 +44,7 @@ export function levels(s: Scene): Record<LoopName, Level> {
     const dense = Math.exp(-(s.height ?? 0) / 16_000);
     const off = { gain: 0, pitch: 1 };
     return {
-      jet: off, prop: off, room: off, tension: off,
+      jet: off, prop: off, room: off, tension: off, ...phones(null),
       // grosse Triebwerke dröhnen tief
       engine: { gain: 0.34 * s.thrust * (0.3 + 0.7 * dense), pitch: 0.5 + 0.12 * dense },
       wind: { gain: 0.09 * fast * dense, pitch: 0.7 + 0.25 * fast },
@@ -44,7 +59,8 @@ export function levels(s: Scene): Record<LoopName, Level> {
     wind: { gain: air && s.speed > 0 ? 0.11 * fast * (0.35 + 0.9 * s.nose) : 0, pitch: 0.8 + 0.3 * fast },
     sea: { gain: air ? (s.speed > 0 ? 0.04 : 0.17) : 0, pitch: 1 },
     // in der Zentrale trägt der Raum, die Musik ist kaum mehr da
-    room: { gain: s.place === 'central' ? 0.05 : 0, pitch: 1 },
+    room: { gain: s.place === 'central' ? (s.phones ? 0.02 : 0.05) : 0, pitch: 1 },
+    ...phones(s.place === 'central' ? s.phones : null),
     music: { gain: air ? (s.tense ? 0 : 0.1) : s.place === 'central' ? 0.02 : 0.17, pitch: 1 },
     tension: { gain: air && s.tense ? 0.16 : 0, pitch: 1 }
   };

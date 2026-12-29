@@ -6,7 +6,7 @@ import {
   soundQuarters, stepWatch, SWEEP, trend, turnShip, typeName, WAIT, type Contact, type Query, type Review, type Watch
 } from '../src/core/watch.ts';
 import { isPlane, PLANES } from '../src/core/planes.ts';
-import { carry, isDeep, kindOf, TORPEDO, type Voice } from '../src/core/sonar.ts';
+import { carry, isDeep, kindOf, spectrum, TOP_HZ, TORPEDO, traces, VOICES, type Voice } from '../src/core/sonar.ts';
 import { shipById, type ShipId } from '../src/core/ships.ts';
 import { mark } from '../src/core/units.ts';
 
@@ -515,6 +515,32 @@ test('Torpedos auf uns: Geschütze helfen nicht, der Köder schon; ein Ping lock
   };
   assert.equal(end(true), 'decoyed');
   assert.equal(end(false), 'hit');
+});
+
+test('Peilschreiber: jede hörbare Quelle hat eine Spur, Torpedos auch, Flugzeuge und Flösse nicht', () => {
+  const s = newWatch(duty('silent'), 5);
+  const seen = new Set<string>();
+  for (let i = 0; i < 1800 && !s.over; i++) {
+    stepWatch(s, 1 / 10);
+    for (const t of traces(s)) {
+      assert.ok(t.strength > 0 && t.strength <= 1 && Math.abs(t.at) <= 180);
+      const c = s.contacts.find((e) => e.id === t.id);
+      if (c) seen.add(c.act);
+      else seen.add('fish');
+      assert.ok(!c || (!c.fate && c.act !== 'decoy' && !c.alt));
+    }
+  }
+  for (const act of ['lurk', 'sister', 'whale', 'fish']) assert.ok(seen.has(act), act);
+});
+
+test('Klangbild: die Linien stehen, wo die Karte sie zeigt; 50 und 60 Hz sind klar getrennt', () => {
+  const out = new Float32Array(257);
+  const top = (kind: Voice['kind']) => { spectrum(VOICES[kind], 3, out); const i = out.indexOf(Math.max(...out)); return ((i + 0.5) / out.length) * TOP_HZ; };
+  assert.ok(Math.abs(top('battery') - 50) < 0.7 && Math.abs(top('own') - 60) < 0.7);
+  spectrum(VOICES.battery, 3, out);
+  const at = (hz: number) => out[Math.floor((hz / TOP_HZ) * out.length)]!;
+  assert.ok(at(50) > 0.7 && at(60) < 0.1);
+  for (const kind of Object.keys(VOICES) as Voice['kind'][]) { spectrum(VOICES[kind], 7, out); assert.ok(out.every((v) => v >= 0 && v <= 1), kind); }
 });
 
 test('Klangbilder: Freund und Feind unterscheiden sich im Brummen, nichts verrät es im Text', () => {

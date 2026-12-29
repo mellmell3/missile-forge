@@ -762,7 +762,7 @@ const inside = { ...quiet, place: 'central' } as const;
 const SHOP: Film = { exposure: 1, color: 0.95, bloom: 0.16, edge: 0.35, grain: 0.5 };
 function draw(now: number, dt: number): void {
   if (sound.held !== paused) sound.held = paused;
-  sound.update(screen === 'battle' ? battle.ear() : screen === 'launch' ? launcher.ear() : screen === 'central' ? inside : quiet);
+  sound.update(screen === 'battle' ? battle.ear() : screen === 'launch' ? launcher.ear() : screen === 'central' ? { ...inside, phones: central.phones } : quiet);
   if (screen === 'central') {
     if (!paused) adapt(dt);
     central.update(dt);

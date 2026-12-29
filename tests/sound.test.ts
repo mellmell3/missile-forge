@@ -52,6 +52,20 @@ test('In der Zentrale trägt der Raumton, die Musik tritt zurück; im Flug ist e
   assert.equal(levels(calm).room.gain, 0);
 });
 
+test('Horchgerät: jedes Muster hat seinen Klang, unser Netz brummt höher als ihres', () => {
+  const at = (kind: NonNullable<Scene['phones']>['kind'], beat = 2) => levels({ ...calm, place: 'central', phones: { kind, beat, loud: 0.6 } });
+  const on = (kind: Parameters<typeof at>[0]) => (['screw', 'hum', 'diesel', 'whale'] as const).filter((n) => at(kind)[n].gain > 0);
+  assert.deepEqual(on('merchant'), ['screw']);
+  assert.deepEqual(on('warship'), ['screw']);
+  assert.deepEqual(on('battery'), ['hum']);
+  assert.deepEqual(on('own'), ['hum']);
+  assert.deepEqual(on('snorkel'), ['diesel']);
+  assert.deepEqual(on('whale'), ['whale']);
+  assert.ok(at('own').hum.pitch / at('battery').hum.pitch === 1.2 && at('small', 4).screw.pitch > at('merchant', 1.6).screw.pitch);
+  // zu weit weg, nicht am Gerät oder im Flug: still
+  for (const s of [{ ...calm, place: 'central' as const, phones: null }, { ...calm, place: 'central' as const, phones: { kind: 'whale' as const, beat: 0, loud: 0 } }, { ...calm, phones: { kind: 'whale' as const, beat: 0, loud: 1 } }]) assert.equal(levels(s).whale.gain, 0);
+});
+
 test('weiter weg ist leiser und dumpfer', () => {
   const list = [0, 100, 400, 1500].map((d) => distant(120, d));
   assert.deepEqual(list[0], { gain: 1, cut: 15000 });

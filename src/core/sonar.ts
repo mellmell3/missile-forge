@@ -75,3 +75,41 @@ export function level(s: Pick<Watch, 'time' | 'duty' | 'gear'>, c: Contact): num
   const d = Math.hypot(c.x, c.z);
   return d > far ? 0 : Math.min(1, 0.3 + 0.7 * (1 - d / far)) * (isDeep(c.ship) && !exposed(s, c) ? 0.72 : 1);
 }
+
+/** Eine Geräuschspur: Peilung -180…180 Grad, Stärke 0…1, Breite in Grad. id = Kontakt, null = Torpedo oder Blasen */
+export interface Trace { id: number | null; at: number; strength: number; wide: number }
+const side = (x: number, z: number): number => (Math.atan2(x, -z) * 180) / Math.PI;
+/** Alles, was der Schreiber im Horchraum gerade aufzeichnet */
+export function traces(s: Watch): Trace[] {
+  const out: Trace[] = [];
+  for (const c of s.contacts) {
+    const strength = level(s, c);
+    if (strength > 0) out.push({ id: c.id, at: side(c.x, c.z), strength, wide: isDeep(c.ship) && !exposed(s, c) ? 0.9 : 1.7 });
+    if (c.bubble && c.bubble.until > s.time && !c.fate) out.push({ id: null, at: side(c.bubble.x, c.bubble.z), strength: 0.75, wide: 4.5 });
+  }
+  for (const v of s.vampires) if (v.fish) out.push({ id: null, at: side(v.start.x, v.start.z), strength: 1, wide: 0.8 });
+  for (const b of s.birds) if (b.kind === 'torp' && b.wet !== undefined && !b.done) out.push({ id: null, at: side(b.x, b.z), strength: 0.8, wide: 0.8 });
+  return out;
+}
+
+/** oberes Ende des Tonspektrums in Hz */
+export const TOP_HZ = 120;
+/** Eine Zeile des Klangbilds: Stärke über der Tonhöhe, zur Zeit t. Die gedruckte Karte entsteht aus der gleichen Rechnung. */
+export function spectrum(v: Omit<Voice, 'kind'>, t: number, out: Float32Array): void {
+  const n = out.length;
+  const thump = v.beat ? 0.45 + 0.55 * Math.max(0, Math.sin(t * v.beat * 6.2832)) : 1;
+  const hz = (i: number) => ((i + 0.5) / n) * TOP_HZ;
+  for (let i = 0; i < n; i++) out[i] = v.hiss * 0.42 * thump * (0.55 + 0.45 * Math.min(1, hz(i) / 30));
+  const line = (f: number, strength: number, wide: number) => {
+    const from = Math.max(0, Math.floor(((f - wide * 3) / TOP_HZ) * n));
+    const to = Math.min(n - 1, Math.ceil(((f + wide * 3) / TOP_HZ) * n));
+    for (let i = from; i <= to; i++) out[i] = Math.min(1, out[i]! + strength * Math.exp(-(((hz(i) - f) / wide) ** 2)));
+  };
+  for (const [f, strength] of v.lines) line(f, strength, 0.75);
+  if (v.song) {
+    const f = 46 + 24 * Math.sin(t * 1.3) + 9 * Math.sin(t * 3.1);
+    const loud = Math.max(0, Math.sin(t * 0.9 + 0.6)) ** 0.5;
+    line(f, 0.9 * loud, 1.5);
+    line(f * 1.6, 0.5 * loud, 1.5);
+  }
+}

@@ -399,6 +399,59 @@ export const RECIPES = {
     for (const [f, level] of [[50, 0.1], [100, 0.12], [150, 0.05], [237, 0.05], [400, 0.045], [800, 0.012]] as const) t.add(t.tone(() => f), level);
     return endless(t, 1, 0.8);
   },
+  // --- Kopfhörer am Horchgerät
+  /** Schiffsschraube unter Wasser: Rauschen, das im Takt der Blätter anschwillt; zwei Schläge pro Sekunde */
+  screw: () => {
+    const t = new Track(RATE, 6.5, 251);
+    const n = t.noise();
+    // jedes vierte Blatt schlägt etwas stärker
+    const beat = (x: number) => (0.5 + 0.5 * Math.sin(6.2832 * 2 * x)) ** 2.4 * (1 + 0.35 * Math.sin((6.2832 * 2 * x) / 4));
+    t.add(t.filter(n, 'band', 520, 0.8), (x) => 0.14 + 1.1 * beat(x)).add(t.filter(n, 'band', 1300, 0.7), (x) => 0.05 + 0.4 * beat(x + 0.03)).add(t.filter(n, 'low', 160), (x) => 0.3 + 0.9 * beat(x));
+    return endless(t, 0.5, 0.85);
+  },
+  /** Netzbrummen auf Batterie: 50 Hz mit Obertönen, damit man es auch auf kleinen Lautsprechern hört */
+  hum: () => {
+    const t = new Track(RATE, 5, 257);
+    for (const [f, a] of [[50, 0.5], [100, 0.6], [150, 0.34], [200, 0.3], [300, 0.2], [450, 0.07]] as const) t.add(t.tone(() => f), a);
+    t.add(t.filter(t.noise(), 'band', 380, 0.7), (x) => 0.13 + 0.05 * Math.sin((6.2832 * x) / 2));
+    return endless(t, 1, 0.8);
+  },
+  /** Diesel am Schnorchel: 13 Zündungen pro Sekunde, dumpf durch den Rumpf */
+  diesel: () => {
+    const t = new Track(RATE, 5, 263);
+    const n = t.noise();
+    const puff = (x: number) => Math.max(0, Math.sin(6.2832 * 6.5 * x)) ** 6 + 0.75 * Math.max(0, Math.sin(6.2832 * 6.5 * x + 3.1416)) ** 6;
+    t.add(t.filter(n, 'low', 300, 0.9), (x) => 0.25 + 2.1 * puff(x)).add(t.filter(n, 'band', 900, 0.8), (x) => 0.05 + 0.4 * puff(x + 0.01));
+    for (const [f, a] of [[52, 0.24], [100, 0.16], [104, 0.12], [150, 0.06]] as const) t.add(t.tone(() => f), a);
+    return endless(t.drive(0.7), 1, 0.85);
+  },
+  /** Walgesang: lange gleitende Töne mit Nachhall aus der Tiefe */
+  whale: () => {
+    const t = new Track(RATE, 10.6, 269);
+    const calls = [[0.5, 1.9, 190, 330], [3.0, 1.3, 420, 250], [5.1, 2.3, 160, 390], [8.0, 1.2, 520, 610]] as const;
+    for (const [at, long, a, b] of calls) {
+      const glide = (x: number) => { const y = Math.max(0, Math.min(1, (x - at) / long)); return a + (b - a) * y * y * (3 - 2 * y) + 9 * Math.sin(x * 21); };
+      const loud = (x: number) => { const y = (x - at) / long; return y > 0 && y < 1 ? Math.sin(Math.PI * y) ** 1.4 : 0; };
+      t.add(t.tone(glide), (x) => 0.7 * loud(x)).add(t.tone((x) => glide(x) * 2.01), (x) => 0.24 * loud(x) ** 2);
+    }
+    for (const [delay, back] of [[0.31, 0.42], [0.47, 0.34], [0.73, 0.22]] as const) {
+      const d = Math.round(delay * RATE);
+      for (let i = d; i < t.data.length; i++) t.data[i] = t.data[i]! + t.data[i - d]! * back;
+    }
+    t.data.set(t.filter(t.data, 'low', 1500));
+    t.add(t.filter(t.noise(), 'low', 260), 0.1);
+    return endless(t, 0.6, 0.8);
+  },
+  /** Aktives Sonar: ein Ton ins Wasser, der lange nachhallt */
+  sonar: () => {
+    const t = new Track(RATE, 2.6, 271);
+    t.add(t.tone((x) => 1180 - 26 * Math.min(1, x)), (x) => (x < 0.02 ? x / 0.02 : Math.exp(-(x - 0.02) * 4.2)));
+    for (const [delay, back] of [[0.19, 0.4], [0.37, 0.33], [0.61, 0.26]] as const) {
+      const d = Math.round(delay * RATE);
+      for (let i = d; i < t.data.length; i++) t.data[i] = t.data[i]! + t.data[i - d]! * back;
+    }
+    return once(t, 0.85, 0.5);
+  },
   music: () => ({ rate: MUSIC_RATE, data: score('calm'), loop: true }),
   tension: () => ({ rate: MUSIC_RATE, data: score('tense'), loop: true })
 } satisfies Record<string, () => Clip>;

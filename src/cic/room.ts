@@ -8,15 +8,16 @@ import {
 } from 'three';
 import type { Watch } from '../core/watch.ts';
 import { Firing } from './console.ts';
-import { FIRING, furniture, LAMPS, ORDERS, PLACE, PLOT, PRINTER, ROOM, SAFE, SCOPE, STATUS, TABLE, TV } from './furniture.ts';
+import { FIRING, furniture, LAMPS, ORDERS, PLACE, PLOT, PRINTER, ROOM, SAFE, SCOPE, SONAR, STATUS, TABLE, TV } from './furniture.ts';
 import { LABEL, Plot, Status } from './glass.ts';
+import { FALL, FRONT, GRAM, Listening, type Patch } from './listen.ts';
 import { roomMaterial } from './material.ts';
 import { Sheet, Teletype } from './papers.ts';
 import { createPpi, type Ppi, type View } from './ppi.ts';
 import { Sailor } from './sailor.ts';
 import { Tv } from './tv.ts';
 
-export type Station = 'room' | 'orders' | 'order' | 'intel' | 'card' | 'scope' | 'plot' | 'status' | 'chart' | 'weapons' | 'log' | 'tv' | 'door' | 'safe';
+export type Station = 'room' | 'orders' | 'order' | 'intel' | 'card' | 'scope' | 'plot' | 'status' | 'chart' | 'weapons' | 'log' | 'tv' | 'sonar' | 'door' | 'safe';
 /** freier Platz auf dem Schirm in Pixeln */
 export interface Free { x: number; y: number; w: number; h: number }
 export interface Hit { station: Station; /** Ort auf der Fläche: 0…1, v von oben */ u: number; v: number }
@@ -29,6 +30,7 @@ export interface CicRoom {
   firing: Firing;
   teletype: Teletype;
   tv: Tv;
+  sonar: Listening;
   order: Sheet;
   intel: Sheet;
   card: Sheet;
@@ -244,6 +246,24 @@ export function createCicRoom(renderer: WebGLRenderer): CicRoom {
   screenGlow.position.set(TV.x, TV.y - 0.08, TV.z + 0.3);
   scene.add(screenGlow);
 
+  // Horchgerät: feste Front, darauf die zwei laufenden Papiere
+  const sonar = new Listening();
+  const rack = face('sonar', scene, SONAR.w, SONAR.h, { x: SONAR.x, y: SONAR.y, z: SONAR.z, rx: SONAR.tilt }, 1.05);
+  rack.translateZ(0.006);
+  const papers = new Group();
+  papers.position.copy(rack.position);
+  papers.quaternion.copy(rack.quaternion);
+  scene.add(papers);
+  const patch = (map: Texture, p: Patch, z: number, lit: number) => {
+    const k = SONAR.w / FRONT.w;
+    const m = new Mesh(new PlaneGeometry(p.w * k, p.h * k), new MeshStandardMaterial({ map, roughness: 0.9, metalness: 0, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: lit }));
+    m.position.set((p.x + p.w / 2 - FRONT.w / 2) * k, (FRONT.h / 2 - p.y - p.h / 2) * k, z);
+    papers.add(m);
+  };
+  patch(sonar.front.texture, { x: 0, y: 0, ...FRONT }, 0, 0.3);
+  patch(sonar.fall.texture, FALL, 0.002, 0.42);
+  patch(sonar.gram.texture, GRAM, 0.002, 0.42);
+
   // Tür zum Raketenmagazin und Panzerschrank
   face('door', scene, 0.84, 1.8, { x: 2.46, y: 1.08, z: ROOM.back + 0.24 });
   face('safe', orders, SAFE.w, SAFE.h, { x: 0.12, y: SAFE.y, z: 0.34 });
@@ -335,7 +355,7 @@ export function createCicRoom(renderer: WebGLRenderer): CicRoom {
   let battle = false;
 
   const room: CicRoom = {
-    scene, camera, ppi, plot, status, firing, teletype, tv, order, intel, card, chart,
+    scene, camera, ppi, plot, status, firing, teletype, tv, sonar, order, intel, card, chart,
     get at() { return at; },
     get moving() { return way < 1; },
     go(station, quick = false, space = free) {
@@ -422,6 +442,7 @@ export function createCicRoom(renderer: WebGLRenderer): CicRoom {
       camera.setViewOffset(size.w, size.h, -now.sx, -now.sy, size.w, size.h);
       camera.updateMatrixWorld();
       ppi.update(dt, s.watch, s.view);
+      sonar.update(s.watch, s.view.chosen, at === 'sonar');
       const flicker = 0.9 + 0.1 * Math.sin(performance.now() * 0.0024 * Math.PI);
       tube.intensity = (s.watch?.radiating === false ? 0.12 : 0.42) * flicker;
       const pen = (pane: { pen: { x: number; y: number } | null }, g: typeof PLOT | typeof STATUS) => (pane.pen ? { x: g.x + (pane.pen.x - 0.5) * g.w, y: g.y + (0.5 - pane.pen.y) * g.h, z: g.z - 0.02 } : null);

@@ -17,7 +17,7 @@ import type { Sight } from '../game/lookout.ts';
 import { moodAt } from '../world/moods.ts';
 import { createAboard, type Cue } from '../core/aboard.ts';
 import { airChance, DECK } from '../core/planes.ts';
-import { COLD, exposed } from '../core/sonar.ts';
+import { COLD, exposed, level as level_, voice, type Voice } from '../core/sonar.ts';
 import { interceptors, loadedSam, markOf, nextUp, openTo, type Save } from '../core/save.ts';
 import { bearing, letter, mark as gradeText, range as yd, skunk } from '../core/units.ts';
 import { createCicRoom, type Station } from '../cic/room.ts';
@@ -48,6 +48,8 @@ export interface Central {
   readonly watch: Watch | null;
   readonly mode: 'plan' | 'radar' | 'log';
   readonly station: Station;
+  /** was im Kopfhörer am Horchgerät zu hören ist */
+  readonly phones: { kind: Voice['kind']; beat: number; loud: number } | null;
   go(station: Station, now?: boolean): void;
   /** Taste gedrückt; true = verbraucht */
   key(code: string): boolean;
@@ -82,7 +84,7 @@ interface Hooks {
   /** Werft */
   yard?(): void;
   home(): void;
-  heard(kind: 'click' | 'ping' | 'radio' | 'alarm' | 'type' | 'bell' | 'pencil' | 'quarters' | 'hatch'): void;
+  heard(kind: 'click' | 'ping' | 'radio' | 'alarm' | 'type' | 'bell' | 'pencil' | 'quarters' | 'hatch' | 'sonar'): void;
   /** Spielstand sichern */
   changed?(): void;
   /** Geräusch an Bord */
@@ -96,7 +98,7 @@ export interface Booked { science: number; orders: readonly { label: string; coi
 const BELOW: Record<Query, string> = { iff: 'Ping', hail: 'Phone', advise: 'Advise', warn: 'Charges', helo: 'Helo' };
 const QUERIES: readonly (readonly [Query, string])[] = [['iff', 'IFF'], ['hail', 'Hail'], ['advise', 'Advise'], ['warn', 'Warn'], ['helo', 'Helo']];
 const TAGS: readonly (readonly [Tag, string, string])[] = [['friend', 'Friend', 'Y'], ['neutral', 'Neutral', 'N'], ['hostile', 'Hostile', 'H']];
-const STATIONS: readonly (readonly [Station, string, string])[] = [['orders', 'Orders', 'O'], ['chart', 'Chart', 'C'], ['scope', 'Radar', 'R'], ['plot', 'Plot', 'P'], ['status', 'Status', 'B'], ['tv', 'Bridge TV', 'V'], ['weapons', 'Weapons', 'W'], ['log', 'Log', 'L']];
+const STATIONS: readonly (readonly [Station, string, string])[] = [['orders', 'Orders', 'O'], ['chart', 'Chart', 'C'], ['scope', 'Radar', 'R'], ['plot', 'Plot', 'P'], ['status', 'Status', 'B'], ['sonar', 'Sonar', 'U'], ['tv', 'Bridge TV', 'V'], ['weapons', 'Weapons', 'W'], ['log', 'Log', 'L']];
 const NAMES: Partial<Record<Station, string>> = { ...Object.fromEntries(STATIONS.map(([id, name]) => [id, name])), order: 'Operation order', intel: 'Recognition', card: 'Authentication', door: 'Missile house', safe: 'Research' };
 const PAPER_RED = [170, 40, 28] as const;
 const PAPER_GREEN = [40, 78, 56] as const;
@@ -191,7 +193,8 @@ export function createCentral(hooks: Hooks): Central {
   // ————— Handeln —————
   const send = (q: Query) => {
     if (!watch || chosen === null || !ask(watch, chosen, q)) return;
-    hooks.heard(q === 'iff' ? 'ping' : 'radio');
+    const c = target();
+    hooks.heard(q !== 'iff' ? 'radio' : c && domain(c) === 'deep' ? 'sonar' : 'ping');
     if (q !== 'iff') aboard.hush(1.1);
     drawDesk();
   };
@@ -578,6 +581,7 @@ export function createCentral(hooks: Hooks): Central {
       const near = tracked(s).filter((c) => c.mark).map((c) => ({ id: c.id, d: Math.hypot((c.mark!.x / 6000) * 0.456 - (hit.u - 0.5), (c.mark!.z / 6000) * 0.456 - (hit.v - 0.5)) })).sort((a, b) => a.d - b.d)[0];
       return { station: 'plot', id: near && near.d < 0.04 ? near.id : null };
     }
+    if (hit.station === 'sonar') return { station: 'sonar', id: room.sonar.pick(s, hit.u, hit.v) ?? chosen };
     if (hit.station === 'weapons') return { station: 'weapons', switch: room.firing.pick(hit.u, hit.v) };
     return { station: hit.station };
   };
@@ -625,6 +629,12 @@ export function createCentral(hooks: Hooks): Central {
     get watch() { return watch; },
     get mode() { return mode; },
     get station() { return room.at; },
+    get phones() {
+      const c = target();
+      if (!watch || !c || mode !== 'radar' || room.at !== 'sonar') return null;
+      const { kind, beat } = voice(watch, c);
+      return { kind, beat, loud: level_(watch, c) };
+    },
     brief: goal,
     noted: (id) => room.status.text(id),
     plan(wanted) {

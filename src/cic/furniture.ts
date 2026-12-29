@@ -496,6 +496,39 @@ function monitor(b: Builder): void {
   b.tube([[x + 0.08, y + 0.05, z - 0.3], [x + 0.1, y + 0.14, z - 0.42], [x + 0.12, y + 0.3, z - 0.4], [x + 0.12, ROOM.y, z - 0.38]], 0.01, 8);
 }
 
+/** Horchgerät zwischen den Glastafeln: schmaler Schrank, oben die Front mit den Papierschreibern (eigene Bilder) */
+export const SONAR = { x: -0.09, y: 1.4, z: -1.55, w: 0.46, h: 0.3127, tilt: -0.14 } as const;
+function sonarRack(b: Builder): void {
+  const { x, y, z, w, h, tilt } = SONAR;
+  b.at({ x, z }, () => {
+    b.paint(STEEL, { rough: 0.5, wear: 0.6 });
+    b.soft(0, 0.05, -0.12, w + 0.02, y - h / 2 - 0.07, 0.26, 0.022, 3);
+    b.addShade([-w / 2, 0.05, -0.25], [w / 2, y - h / 2, 0.02]);
+    b.paint(BLACK, { rough: 0.6 });
+    b.box(0, 0, -0.12, w - 0.04, 0.05, 0.2);
+    for (let i = 0; i < 8; i++) b.box(0, 0.42 + i * 0.024, 0.012, w * 0.6, 0.01, 0.004);
+    b.at({ y, rx: tilt }, () => {
+      b.paint(0x4b5452, { rough: 0.45, wear: 0.5 });
+      b.soft(0, -h / 2 - 0.045, -0.11, w + 0.07, h + 0.09, 0.2, 0.018, 3);
+      b.addShade([-w / 2 - 0.03, -h / 2 - 0.04, -0.21], [w / 2 + 0.03, h / 2 + 0.04, -0.02]);
+      // Rahmen um die Front, davor zwei Griffe
+      b.paint(0x33393a, { rough: 0.4, metal: 0.4, wear: 0.4 });
+      for (const s of [-1, 1]) {
+        b.soft(s * (w / 2 + 0.01), -h / 2 - 0.02, -0.002, 0.02, h + 0.04, 0.026, 0.005);
+        b.soft(0, s * (h / 2 + 0.01) - 0.01, -0.002, w + 0.04, 0.02, 0.026, 0.005);
+      }
+      b.paint(0x98a29d, { rough: 0.3, metal: 0.9 });
+      for (const s of [-1, 1]) b.tube([[s * 0.243, -0.09, -0.02], [s * 0.243, -0.09, 0.03], [s * 0.243, 0.09, 0.03], [s * 0.243, 0.09, -0.02]], 0.006, 8, { caps: true });
+    });
+    // Kopfhörer am Haken
+    b.at({ x: w / 2 + 0.035, y: y - 0.3, z: -0.05, ry: 1.2 }, () => {
+      b.paint(BLACK, { rough: 0.45, wear: 0.2 });
+      b.tube(Array.from({ length: 13 }, (_, i): V3 => [Math.cos((i / 12) * Math.PI) * 0.07, Math.sin((i / 12) * Math.PI) * 0.085, 0]), 0.006, 8, { caps: true });
+      for (const s of [-1, 1]) b.cyl([s * 0.075, -0.015, 0], [s * 0.05, -0.015, 0], 0.03, 0.026, 18, 2);
+    });
+  });
+}
+
 export function furniture(): BufferGeometry {
   const b = new Builder(5);
   shell(b);
@@ -509,6 +542,7 @@ export function furniture(): BufferGeometry {
   ordersWall(b);
   logDesk(b);
   monitor(b);
+  sonarRack(b);
   for (const [x, y, z] of LAMPS) b.at({ x, y, z }, () => {
     b.paint(0x5a6460, { rough: 0.45, metal: 0.3 });
     b.cyl([0, 0.04, 0], [0, 0.24, 0], 0.014, 0.014, 8);
