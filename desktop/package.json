@@ -1,0 +1,10 @@
+{
+  "name": "missile-forge-desktop",
+  "private": true,
+  "type": "module",
+  "scripts": { "pack": "node pack.mjs" },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.8.2"
+  }
+}

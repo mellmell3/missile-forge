@@ -1,0 +1,63 @@
+# Jeder Stand (Marke v2.38.0 usw.) wird als Programm verpackt, kurz gespielt und als ZIP unter «Releases» abgelegt
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  pack:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, platform: win32, arch: x64, zip: Missile-Forge-Windows.zip, exe: 'Missile Forge.exe' }
+          - { os: macos-latest, platform: darwin, arch: arm64, zip: Missile-Forge-Mac.zip, exe: 'Missile Forge.app/Contents/MacOS/Missile Forge' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci && npm ci --prefix desktop
+      - run: npm run build
+      - run: node desktop/pack.mjs ${{ matrix.platform }} ${{ matrix.arch }}
+      - name: Programm starten und kurz spielen
+        env:
+          SOFT_GPU: '1'
+        run: |
+          node desktop/check.mjs "desktop/out/${{ matrix.platform }}-${{ matrix.arch }}/Missile Forge/${{ matrix.exe }}" shot.png > check.txt 2>&1 || {
+            cat check.txt
+            echo "::error::$(tail -c 1500 check.txt | tr '\n' ' ')"
+            exit 1
+          }
+          cat check.txt
+      - name: ZIP für Windows
+        if: runner.os == 'Windows'
+        run: cd "desktop/out/win32-x64" && 7z a -tzip -mx=9 "$GITHUB_WORKSPACE/${{ matrix.zip }}" "Missile Forge" > /dev/null
+      - name: ZIP für den Mac
+        if: runner.os == 'macOS'
+        run: ditto -c -k --keepParent "desktop/out/darwin-arm64/Missile Forge" "${{ matrix.zip }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.zip }}
+          path: |
+            ${{ matrix.zip }}
+            shot.png
+  publish:
+    needs: pack
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" */Missile-Forge-*.zip --title "Stand ${v%.0}" --notes "Unzip the whole folder, then start **Missile Forge**. No browser and no installation needed."
