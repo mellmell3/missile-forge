@@ -3,7 +3,7 @@
  * und klingt danach aus. Die Fettstift-Zeichen auf dem Schutzglas liegen als eigene Schicht darüber.
  */
 import { CanvasTexture, CircleGeometry, Group, Mesh, MeshBasicMaterial, ShaderMaterial, SRGBColorSpace, Vector4 } from 'three';
-import { away, emission, inbound, live, REACH, strobes, SWEEP, ZONE, type Contact, type Watch } from '../core/watch.ts';
+import { away, echo, emission, inbound, live, REACH, strobes, SWEEP, ZONE, type Contact, type Watch } from '../core/watch.ts';
 import { letter } from '../core/units.ts';
 import { PENS, ring, script, stroke, trace, wax, type Ink } from '../ui/pencil.ts';
 
@@ -13,7 +13,6 @@ const TAU = Math.PI * 2;
 /** Der Schirm zeigt etwas mehr als die Reichweite */
 export const SCALE = 1 / (REACH * 1.03);
 const ECHO = { small: 0.6, medium: 1, large: 1.55 } as const;
-const SIZE: Record<Contact['ship'], keyof typeof ECHO> = { dinghy: 'small', speedboat: 'small', trawler: 'medium', patrol: 'medium', corvette: 'large', frigate: 'large' };
 /** Pixel der Fettstift-Schicht */
 const PX = 1536;
 
@@ -229,9 +228,9 @@ void main() {
         for (const key of others.keys()) if (!seen.has(key)) others.delete(key);
         for (const c of watch.contacts) {
           if (!c.mark || time - c.mark.at > 9) continue;
-          add(c.mark.x, c.mark.z, ECHO[SIZE[c.ship]], c.mark.at);
+          add(c.mark.x, c.mark.z, ECHO[echo(c)], c.mark.at);
           const last = c.mark.trail[0];
-          if (last && c.mark.speed > 0.5) add(last.x, last.z, ECHO[SIZE[c.ship]] * 0.55, c.mark.at - SWEEP);
+          if (last && c.mark.speed > 0.5) add(last.x, last.z, ECHO[echo(c)] * 0.55, c.mark.at - SWEEP);
         }
         for (const o of others.values()) add(o.x, o.y, o.z, o.w);
         const noise = strobes(watch);

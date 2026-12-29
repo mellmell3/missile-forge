@@ -1,4 +1,5 @@
 /** Die Wachen im CIC: Lage, Besetzung und was die Rakete können muss. Alles erfunden. */
+import type { PlaneId } from './planes.ts';
 import type { ShipId } from './ships.ts';
 
 export type Side = 'friend' | 'neutral' | 'hostile';
@@ -11,16 +12,21 @@ export type Side = 'friend' | 'neutral' | 'hostile';
  * Neutrale: lane = Fahrstrasse, fish = fischt, lost = verirrt, deaf = verirrt und Funk aus,
  *   tattle = Spionageschiff in internationalen Gewässern: verrät unseren Ort, darf aber nicht beschossen werden.
  * Freunde: patrol = Rundfahrt, home = kommt heim, mute = kommt heim, Kennung kaputt.
+ * In der Luft: strafe = greift an, bomber = schiesst aus der Ferne, airliner = auf der Luftstrasse,
+ *   stray = verirrtes Sportflugzeug, cap = eigene Jäger kommen heim, lame = eigener Jäger, Kennung kaputt.
  */
 export type Act =
   | 'raid' | 'mask' | 'spy' | 'creep' | 'boat' | 'jam' | 'mayday' | 'decoy'
-  | 'lane' | 'fish' | 'lost' | 'deaf' | 'tattle' | 'patrol' | 'home' | 'mute';
-/** flank = kommt von dieser Seite: -1 Westen, 1 Osten; late = so viele Sekunden nach Beginn */
-export interface Cast { act: Act; ships: readonly ShipId[]; count: readonly [number, number]; flank?: -1 | 1; late?: number }
+  | 'lane' | 'fish' | 'lost' | 'deaf' | 'tattle' | 'patrol' | 'home' | 'mute'
+  | 'strafe' | 'bomber' | 'airliner' | 'stray' | 'cap' | 'lame';
+/** alles, was auf dem Radar vorkommt */
+export type CraftId = ShipId | PlaneId;
+/** flank = kommt von dieser Seite: -1 Westen, 1 Osten; late = so viele Sekunden nach Beginn; low = im Tiefflug */
+export interface Cast { act: Act; ships: readonly CraftId[]; count: readonly [number, number]; flank?: -1 | 1; late?: number; low?: boolean }
 
 /** die ersten zwölf Wachen in ihrer alten Reihenfolge, für ältere Spielstände */
 export const FIRST_TWELVE = ['first', 'colors', 'word', 'vampire', 'ghost', 'strobe', 'shadow', 'diversion', 'heavy', 'mayday', 'night', 'quarters'] as const;
-export type DutyId = (typeof FIRST_TWELVE)[number];
+export type DutyId = (typeof FIRST_TWELVE)[number] | 'bogey' | 'standoff' | 'deck';
 
 export interface Duty {
   /** bleibt für immer gleich: Unter diesem Namen steht die Note im Spielstand */
@@ -41,6 +47,8 @@ export interface Duty {
   chaff: number;
   /** Luftangriffe vom Träger */
   strikes: number;
+  /** Abwehrraketen gegen Flugzeuge; ohne Angabe kommen keine */
+  sams?: number;
   cast: readonly Cast[];
   /** Empfehlung: Reichweite in m und das stärkste Schiff */
   range: number;
@@ -49,7 +57,7 @@ export interface Duty {
   hits: number;
 }
 
-const cast = (act: Act, ships: readonly ShipId[], min = 1, max = min, more: Pick<Cast, 'flank' | 'late'> = {}): Cast => ({ act, ships, count: [min, max], ...more });
+const cast = (act: Act, ships: readonly CraftId[], min = 1, max = min, more: Pick<Cast, 'flank' | 'late' | 'low'> = {}): Cast => ({ act, ships, count: [min, max], ...more });
 const BOATS = ['dinghy', 'speedboat'] as const;
 const TRADE = ['trawler', 'trawler', 'speedboat'] as const;
 
@@ -65,6 +73,12 @@ export const DUTIES: readonly Duty[] = [
     brief: ['One raider is posing as a merchant.', 'Merchants keep to the shipping lane and use commercial radar.'],
     roe: 'Weapons tight. Protect neutral shipping.',
     cast: [cast('mask', ['trawler', 'speedboat']), cast('raid', BOATS, 1, 2), cast('lane', TRADE, 2), cast('fish', ['trawler']), cast('deaf', BOATS), cast('home', ['patrol'])]
+  },
+  {
+    id: 'bogey', name: 'Bogey Dope', start: 8, night: false, length: 145, missiles: 4, chaff: 2, strikes: 0, sams: 7, range: 1900, toughest: 'speedboat', hits: 2,
+    brief: ['Orange jets are up, and so is the morning airline traffic.', 'Airliners squawk civilian and hold their altitude. Attackers dive.'],
+    roe: 'Weapons tight. Never fire on an airliner.',
+    cast: [cast('strafe', ['attack'], 2), cast('airliner', ['airliner'], 1, 2), cast('stray', ['prop']), cast('cap', ['fighter']), cast('raid', ['speedboat']), cast('lane', TRADE), cast('home', ['patrol'])]
   },
   {
     id: 'word', name: 'Yesterday\u2019s Word', start: 12, night: false, length: 150, missiles: 6, chaff: 2, strikes: 0, range: 2100, toughest: 'patrol', hits: 3,
@@ -85,6 +99,12 @@ export const DUTIES: readonly Duty[] = [
     cast: [cast('decoy', ['corvette', 'patrol'], 2), cast('raid', ['patrol'], 1, 1, { late: 45 }), cast('creep', BOATS), cast('mute', ['corvette']), cast('lane', TRADE, 1, 2), cast('fish', ['trawler']), cast('lost', ['trawler'])]
   },
   {
+    id: 'standoff', name: 'Standoff', start: 16, night: false, length: 160, missiles: 5, chaff: 6, strikes: 0, sams: 8, range: 2500, toughest: 'patrol', hits: 2,
+    brief: ['Bombers launch missiles from far out, then run for home.', 'One of our own fighters is coming back with a dead IFF set.'],
+    roe: 'Weapons tight. Authenticate before you shoot.',
+    cast: [cast('bomber', ['bomber'], 1, 2), cast('strafe', ['attack'], 1), cast('lame', ['fighter']), cast('airliner', ['airliner']), cast('raid', BOATS), cast('mask', ['trawler']), cast('lane', TRADE), cast('fish', ['trawler'])]
+  },
+  {
     id: 'strobe', name: 'Strobe', start: 8, night: false, length: 160, missiles: 7, chaff: 4, strikes: 1, range: 2600, toughest: 'patrol', hits: 2,
     brief: ['A jammer hides tracks behind a bright strobe.', 'It burns through at close range, or let the helo hold the track.'],
     roe: 'Weapons tight. A jammer is hostile.',
@@ -101,6 +121,12 @@ export const DUTIES: readonly Duty[] = [
     brief: ['Orange draws fire on one side and strikes from the other.', 'Watch the quiet side. The real strike keeps its radar off.'],
     roe: 'Weapons tight. Keep missiles in reserve.',
     cast: [cast('raid', BOATS, 3, 3, { flank: -1 }), cast('decoy', ['patrol'], 1, 1, { flank: -1 }), cast('creep', ['corvette', 'patrol'], 1, 1, { flank: 1, late: 30 }), cast('mute', ['patrol'], 1, 1, { flank: 1 }), cast('lane', TRADE, 2), cast('fish', ['trawler'])]
+  },
+  {
+    id: 'deck', name: 'On the Deck', start: 4, night: true, length: 165, missiles: 7, chaff: 5, strikes: 1, sams: 9, range: 2800, toughest: 'corvette', hits: 2,
+    brief: ['Orange jets come in below our radar.', 'Rackets give the bearing first. Then you have seconds.'],
+    roe: 'Weapons tight. Nothing civilian flies that low and fast.',
+    cast: [cast('strafe', ['attack'], 2, 3, { low: true }), cast('bomber', ['bomber']), cast('boat', ['patrol', 'corvette']), cast('cap', ['fighter']), cast('stray', ['prop']), cast('airliner', ['airliner']), cast('mute', ['patrol']), cast('lane', TRADE), cast('deaf', ['speedboat'])]
   },
   {
     id: 'heavy', name: 'Heavy Echoes', rough: true, start: 12, night: false, length: 170, missiles: 9, chaff: 6, strikes: 1, range: 2900, toughest: 'corvette', hits: 2,

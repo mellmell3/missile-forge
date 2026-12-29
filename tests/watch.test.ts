@@ -2,15 +2,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DUTIES, levelOf, type Duty, type DutyId } from '../src/core/duties.ts';
 import {
-  ask, ATTACK, away, callStrike, canAsk, clock, contactById, cpa, designate, emission, fireAt, fireAuto, holdFire, inbound, launchChaff, live, newWatch, PASS, reachOf, REACH, review, seeded, setRadar, settle, sideOf,
-  stepWatch, SWEEP, trend, typeName, WAIT, type Contact, type Query, type Review, type Watch
+  ask, attackOf, away, bears, courseText, callStrike, canAsk, clock, contactById, cpa, designate, emission, fireAt, fireAuto, fireSam, holdFire, inAir, inbound, launchChaff, live, newWatch, PASS, reachOf, REACH, review, SAM_RELOAD, seeded, setRadar, settle, sideOf, speedOf,
+  soundQuarters, stepWatch, SWEEP, trend, turnShip, typeName, WAIT, type Contact, type Query, type Review, type Watch
 } from '../src/core/watch.ts';
-import { shipById } from '../src/core/ships.ts';
+import { isPlane, PLANES } from '../src/core/planes.ts';
+import { shipById, type ShipId } from '../src/core/ships.ts';
 import { mark } from '../src/core/units.ts';
 
 const duty = (id: DutyId): Duty => DUTIES[levelOf(id)]!;
 /** Was man im CIC weiss; Entscheide dürfen nur davon abhängen */
-interface Seen { id: number; far: number; to: string; pass: number; shown: Contact['shown']; claim: string; esm: Contact['esm']; sighted: string; knots: number; asked: Contact['asked']; since: number }
+interface Seen { id: number; far: number; to: string; pass: number; shown: Contact['shown']; air: boolean; alt: number; claim: string; esm: Contact['esm']; sighted: string; knots: number; asked: Contact['asked']; since: number }
 type Verdict = Query | 'fire' | null;
 type Policy = (c: Seen, s: Watch) => Verdict;
 
@@ -31,11 +32,17 @@ function play(duty: Duty, seed: number, policy: Policy, rocket = { damage: 0, ai
     for (const c of list) {
       const heard = s.lines.some((l) => l.id === c.id && l.from === 'them' && l.query === 'hail');
       const act = policy({
-        id: c.id, far: away(c.mark!), to: trend(s, c), pass: cpa(c.mark!).pass, shown: c.shown, claim: heard ? c.claim : '', esm: c.esm, sighted: c.sighted, knots: c.mark!.speed * 1.944,
+        id: c.id, far: away(c.mark!), to: trend(s, c), pass: cpa(c.mark!).pass, shown: c.shown, air: inAir(c), alt: c.mark!.alt, claim: heard ? c.claim : '', esm: c.esm, sighted: c.sighted, knots: speedOf(c, c.mark!.speed),
         asked: c.asked, since: s.time - Math.max(0, ...Object.values(c.asked))
       }, s);
       if (!act) continue;
       if (act === 'fire') {
+        if (inAir(c)) {
+          designate(s, c.id, 'hostile');
+          if (holdFire(s, c, range, 'auto') || s.birds.some((b) => b.target === c.id)) continue;
+          fireSam(s, c);
+          break;
+        }
         // grosse Schiffe überlässt man den Flugzeugen, solange welche da sind
         if (strikes && ['corvette', 'frigate'].includes(c.ship) && c.mark!.at > s.time - SWEEP * 2) {
           designate(s, c.id, 'hostile');
@@ -44,7 +51,7 @@ function play(duty: Duty, seed: number, policy: Policy, rocket = { damage: 0, ai
         if (holdFire(s, c, range)) continue;
         fireAt(s, c);
         // während des Flugs fährt das Schiff weiter
-        const way = (c.halt > 0 ? 0 : shipById(c.ship).speed) * (3 + away(c) / rocket.speed);
+        const way = (c.halt > 0 ? 0 : shipById(c.ship as ShipId).speed) * (3 + away(c) / rocket.speed);
         settle(s, c, dice() < rocket.aim ? c.hp - damage : c.hp, { x: c.x + Math.cos(c.heading) * way, z: c.z - Math.sin(c.heading) * way });
         break;
       }
@@ -59,9 +66,23 @@ function play(duty: Duty, seed: number, policy: Policy, rocket = { damage: 0, ai
 }
 
 const ours = (c: Seen, s: Watch) => c.shown === 'friend' || c.claim === `AUTH ${s.reply}` || /Stars/.test(c.sighted);
+/** Flugzeuge: Zivile Kennung ist echt; schnell, tief und auf uns zu ist es nicht. Es bleibt weniger Zeit. */
+const carefulAir: Policy = (c, s) => {
+  const proven = c.esm === 'fire' || /Orange/.test(c.sighted) || (/^AUTH/.test(c.claim) && !ours(c, s));
+  if (c.shown === 'civil') return null;
+  if (!c.shown) return 'iff';
+  const fast = c.knots > 200;
+  if (proven || (fast && c.alt < 500)) return c.asked.warn === undefined ? 'warn' : 'fire';
+  if (c.asked.hail === undefined) return 'hail';
+  if (c.asked.helo === undefined && fast && canAsk(s, c.id, 'helo')) return 'helo';
+  if (c.to !== 'inbound') return null;
+  if (c.asked.warn === undefined) return c.since > 1.2 ? (fast ? 'warn' : 'advise') : null;
+  return fast && c.since > 1.6 && c.asked.hail !== undefined && c.alt < 9500 ? 'fire' : null;
+};
 /** Wer auf uns zufährt, wird der Reihe nach geprüft; alle Hinweise zählen */
 const careful: Policy = (c, s) => {
-  if (ours(c, s) || /reflector/.test(c.sighted)) return null;
+  if (ours(c, s) || /reflector|passengers|confused/.test(c.sighted)) return null;
+  if (c.air) return carefulAir(c, s);
   if (/MERIDIAN/.test(c.claim)) return c.asked.warn === undefined ? 'warn' : null;
   const proven = c.esm === 'jam' || c.esm === 'fire' || /Orange|deck gun/.test(c.sighted) || (/^AUTH/.test(c.claim) && !ours(c, s));
   if (proven) return c.asked.warn === undefined && c.far > 2600 ? 'warn' : c.asked.warn !== undefined && c.since < 1.6 ? null : 'fire';
@@ -124,8 +145,11 @@ test('Jeder Gegner verrät sich, bevor er trifft', () => {
       assert.ok(c.tell, 'Erklärung fürs Log');
       assert.ok(!c.squawk && !c.answer.includes(s.reply), 'kennt die richtige Antwort nie');
       if (c.act === 'decoy') continue;
-      const time = (REACH - ATTACK[c.ship].at) / (c.speed * 10);
-      assert.ok(time > ladder + 6, `${c.ship} ${c.act}: ${time.toFixed(1)} s`);
+      if (c.act === 'bomber') continue;
+      // Tiefflieger verraten sich mit Höhe und Tempo, da genügt eine kurze Prüfung
+      const low = c.alt > 0 && c.alt < 500;
+      const time = ((low ? s.gear.low : REACH) - attackOf(c.ship).at) / (c.speed * 10);
+      assert.ok(time > (low ? 13 : ladder + 6), `${c.ship} ${c.act}: ${time.toFixed(1)} s`);
     }
   }
 });
@@ -148,7 +172,7 @@ test('Antworten: Freunde kennen das Wort, Neutrale drehen ab, alle Rollen kommen
       if (c.side === 'friend') assert.ok(s.lines.some((l) => l.id === c.id && l.text.includes(s.reply)));
     }
   }
-  assert.equal(seen.size, 16);
+  assert.equal(seen.size, 22);
 });
 
 test('Log: Unschuldige zu treffen heisst schlechteste Note und kein Geld, daneben ist noch gut gegangen', () => {
@@ -274,4 +298,94 @@ test('Gleicher Zufall, gleiche Wache; die Uhr läuft vier Stunden', () => {
   assert.equal(clock({ duty: duty('first') }, 999), '1159');
   assert.equal(clock({ duty: duty('colors') }, duty('colors').length / 2), '0159');
   assert.ok(SWEEP > 1);
+});
+
+test('Flugzeuge: genug Zeit für mindestens zwei Abwehrraketen der Navy', () => {
+  for (const d of DUTIES) for (let i = 0; i < 60; i++) for (const c of newWatch(d, i * 37).waiting) {
+    if (c.act !== 'strafe') continue;
+    const s = newWatch(d, i * 37);
+    const low = c.alt < 500;
+    // im Bereich der Abwehr, nach der kurzen oder langen Prüfung, bis zum Bombenwurf
+    const seen = low ? s.gear.low : REACH;
+    const ready = seen - c.speed * 1.05 * 10 * (low ? 1 + 2 + SWEEP : 1 + 2.4 + 2 + SWEEP);
+    const window = (Math.min(s.sam.reach, ready) - PLANES.attack.at) / (c.speed * 1.05 * 10);
+    assert.ok(window > SAM_RELOAD + 1.5, `${d.id}: ${window.toFixed(1)} s für zwei Schüsse`);
+  }
+});
+
+test('Abwehrraketen: nur gegen erklärte Feinde in der Luft, eigenes Magazin, Schiffe bekommen keine', () => {
+  const { s, c } = alone('bogey', 'strafe');
+  s.random = seeded(5);
+  until(s, () => away(c) < 2800);
+  assert.equal(holdFire(s, c, 9999, 'manual'), 'Not hostile');
+  assert.equal(callStrike(s, c), false);
+  designate(s, c.id, 'hostile');
+  assert.equal(holdFire(s, c, 10, 'manual'), '', 'die Reichweite der Schiffsrakete ist egal');
+  const [birds, sams] = [s.missiles, s.sams];
+  fireSam(s, c);
+  assert.deepEqual([s.missiles, s.sams], [birds, sams - 1]);
+  assert.equal(holdFire(s, c, 10), 'Reloading');
+  s.sams = 0;
+  s.reload = 0;
+  assert.equal(holdFire(s, c, 10), 'No SAMs');
+  assert.ok(isPlane(c.ship));
+});
+
+test('Ruder: das Schiff dreht langsam, hinter dem Heck ist der Werfer blind', () => {
+  const { s, c } = alone('vampire', 'boat');
+  until(s, () => away(c) < 2500);
+  assert.equal(holdFire(s, c, 9999), '');
+  // Heck zum Gegner drehen
+  const stern = Math.atan2(c.x, -c.z) + Math.PI;
+  turnShip(s, Math.round(stern / (Math.PI / 6)));
+  stepWatch(s, 0.5);
+  assert.equal(holdFire(s, c, 9999), '', 'dreht nicht sofort');
+  c.halt = 99;
+  c.shots = 0;
+  until(s, () => s.course === s.ordered, 30);
+  assert.ok(!bears(s, c));
+  assert.equal(holdFire(s, c, 9999), 'Does not bear');
+  assert.equal(s.lines.filter((l) => /rudder/.test(l.text)).length, 1, 'eine Ansage für mehrere Schritte');
+  assert.ok(s.lines.some((l) => l.text === `Steady on course ${courseText(s)}.`));
+});
+
+test('Bug voraus helfen Düppel, quer die Geschütze; Gefechtsalarm hilft beidem', () => {
+  const run = (steps: number, chaff: boolean, alarm: boolean) => {
+    let hits = 0;
+    for (let i = 0; i < 300; i++) {
+      const { s, c } = alone('vampire', 'boat', i % 40);
+      s.random = seeded(i * 31 + 7);
+      if (alarm) soundQuarters(s);
+      until(s, () => s.vampires.length > 0);
+      c.shots = 0;
+      const v = s.vampires[0]!;
+      s.course = s.ordered = Math.atan2(v.start.x, -v.start.z) + steps * (Math.PI / 2);
+      until(s, () => (s.time - v.at) / v.time > 0.45);
+      if (chaff) launchChaff(s);
+      until(s, () => v.state !== 'in');
+      if (s.life < 3) hits++;
+    }
+    return hits / 300;
+  };
+  const [bow, beam] = [run(0, true, false), run(1, true, false)];
+  const [bare, wide, ready] = [run(0, false, false), run(1, false, false), run(1, false, true)];
+  assert.ok(bow < beam - 0.03, `mit Düppeln: Bug ${bow}, quer ${beam}`);
+  assert.ok(wide < bare - 0.2, `ohne Düppel: quer ${wide}, Bug ${bare}`);
+  assert.ok(ready < wide - 0.12, `Alarm ${ready} statt ${wide}`);
+});
+
+test('Gefechtsalarm: braucht Zeit, hält eine Minute, dann ist die Mannschaft müde', () => {
+  const { s } = alone('vampire', 'fish');
+  assert.ok(soundQuarters(s));
+  assert.equal(soundQuarters(s), false);
+  until(s, () => s.quarters.state === 'set', 8);
+  assert.ok(s.time > 4.5 && s.time < 6);
+  until(s, () => s.quarters.state === 'tired', 90);
+  assert.ok(s.time > 64 && s.time < 67);
+  assert.equal(soundQuarters(s), false, 'müde');
+  until(s, () => s.quarters.state === 'off', 60);
+  assert.ok(soundQuarters(s));
+  until(s, () => s.quarters.state === 'set', 8);
+  assert.ok(soundQuarters(s), 'früher abblasen');
+  assert.ok(s.quarters.state === 'tired' && s.quarters.until - s.time < 5, 'kurz gebraucht, kurz müde');
 });

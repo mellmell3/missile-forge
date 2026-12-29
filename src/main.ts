@@ -5,6 +5,7 @@ import { missing } from './core/design.ts';
 import { jetFor, tooMuch } from './core/jets.ts';
 import { partById, type PartId } from './core/parts.ts';
 import { gearOf, jetsOf, knows, newFirsts, sortieScience, techOf, type First } from './core/research.ts';
+import { isPlane } from './core/planes.ts';
 import { rocketMissing } from './core/rocket.ts';
 import { siteById } from './core/sites.ts';
 import { deploy, isSat, launchScience, newSpaceFirsts, withSats } from './core/satellites.ts';
@@ -272,13 +273,15 @@ async function startMission(def: ShipDef): Promise<void> {
 /** Schuss aus der Zentrale: gleicher Flug, aber vom Deck des eigenen Schiffs. Verbucht wird erst am Schichtende. */
 async function shootAt(target: Contact): Promise<void> {
   const { watch } = central;
-  if (!watch || contact) return;
+  // Flugzeuge bekämpft nur die Abwehrrakete, von Hand fliegt man auf Schiffe
+  if (!watch || contact || isPlane(target.ship)) return;
+  const def = shipById(target.ship);
   contact = target;
   input.mode = save.steering === 'tilt' && (await allowTilt()) ? 'tilt' : 'finger';
   enterBattle();
   fireAt(watch, target);
   const { x, z, heading, hp } = target;
-  battle.begin(shipById(target.ship), save.design, carrier(), { x, z, heading, hp, speed: target.halt > 0 ? 0 : target.speed, armed: target.side === 'hostile' && target.act !== 'decoy' }, moodAt(watch.duty.start, watch.duty.rough));
+  battle.begin(def, save.design, carrier(), { x, z, heading, hp, speed: target.halt > 0 ? 0 : target.speed, armed: target.side === 'hostile' && target.act !== 'decoy' }, moodAt(watch.duty.start, watch.duty.rough));
   hud.begin(battle.mission!, Object.keys(save.sunk).length || Object.keys(save.marks).length ? '' : hint(), { name: title(target), left: watch.missiles });
 }
 // ───────────── Raketenstart ─────────────
