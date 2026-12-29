@@ -16,6 +16,7 @@ export type SectionId =
   | 'body-1' | 'body-2' | 'body-3' | 'body-4' | 'body-5' | 'body-6' | 'charge-1' | 'charge-2' | 'charge-3' | 'brain-1' | 'ballast-1'
   | 'seek-1' | 'seek-2' | 'seek-3' | 'seek-4' | 'seek-5' | 'jam-1'
   | 'engine-1' | 'engine-2' | 'engine-3' | 'engine-4' | 'engine-5' | 'engine-6' | 'engine-7' | 'engine-8' | 'engine-9'
+  | 'engine-11' | 'body-7' | 'body-8' | 'joint-1'
   | 'split-1' | 'split-2' | 'truss-1' | 'truss-2' | 'tail-1' | 'shield-1' | 'gyro-1' | 'engine-10' | 'mount-2' | 'mount-3' | 'mount-4'
   | 'sat-1' | 'sat-2' | 'sat-3' | 'sat-4' | 'sat-5' | 'sat-6' | 'sat-7' | 'cap-1' | 'moon-1' | 'tank-1' | 'tank-2' | 'tank-3' | 'comp-1' | 'ring-1' | 'bell-1' | 'bell-2' | 'bell-3' | 'bell-4' | 'bell-5'
   | 'cone-1' | 'tank-4' | 'can-1' | 'can-2' | 'bell-6' | 'bell-7' | 'ring-2' | 'truss-3' | 'gyro-2'
@@ -27,7 +28,7 @@ export type Effect = 'pierce' | 'cluster' | 'hunt' | 'pulse' | 'torpedo';
 export const EFFECT_NAMES: Record<Effect, string> = { pierce: 'Armor piercing', cluster: 'Bomblets', hunt: 'Radar hunter', pulse: 'Blackout', torpedo: 'Torpedo' };
 /** Teile, die im Kreis aussen am Rumpf sitzen: fin = bewegliche Ruder, wing = feste Flügel, boost = Zusatzraketen, pod = Abwurftanks,
  * arm = trägt einen eigenen Stapel, line und strut = Leitung und Strebe, die man an einen solchen Träger legt, rcs = kleine Lenkdüsen */
-export type FinId = 'fin-1' | 'fin-2' | 'fin-3' | 'fin-4' | 'fin-5' | 'wing-1' | 'wing-2' | 'wing-3' | 'wing-4' | 'wing-5' | 'wing-6' | 'boost-1' | 'boost-2' | 'pod-1' | 'strap-1' | 'strap-2' | 'vane-1' | 'brake-1' | 'arm-1' | 'arm-2' | 'line-1' | 'strut-1' | 'rcs-1' | 'boost-3' | 'vane-2' | 'strap-3' | 'arm-3' | 'arm-4';
+export type FinId = 'fin-1' | 'fin-2' | 'fin-3' | 'fin-4' | 'fin-5' | 'fin-6' | 'spin-1' | 'wing-1' | 'wing-2' | 'wing-3' | 'wing-4' | 'wing-5' | 'wing-6' | 'boost-1' | 'boost-2' | 'pod-1' | 'strap-1' | 'strap-2' | 'vane-1' | 'brake-1' | 'arm-1' | 'arm-2' | 'line-1' | 'strut-1' | 'rcs-1' | 'boost-3' | 'vane-2' | 'strap-3' | 'arm-3' | 'arm-4';
 export type PartId = SectionId | FinId;
 
 /** Material: Alu ist normal, Stahl hält mehr Flak aus, Carbon ist leicht und heikel, Titan beides ein wenig, Tarnhaut sieht das Radar spät */
@@ -133,8 +134,14 @@ export interface SectionPart extends Common {
   thrift?: number;
   /** Antrieb schwenkt, Kreisel dreht: lenkt mit */
   turn?: number;
-  /** Gitterstück: so viel Kraft hält es quer aus, in N */
+  /** Gitterstück, Gelenk oder dünner Tank: so viel Kraft hält es quer aus, in N */
   hold?: number;
+  /** Staustrahler: zündet erst, wenn sie schon so schnell ist, in m/s */
+  rush?: number;
+  /** heikler Treibstoff: geht hoch, wenn ein brennender Antrieb direkt anliegt */
+  cooks?: true;
+  /** Gelenk: lenkt nur mit, wenn vorne und hinten etwas daran hängt */
+  bends?: true;
   /** Antrieb mit eigenem Treibstoff: braucht keinen Tank und teilt nicht */
   solid?: true;
   /** offener Trennring: Die obere Stufe zündet, ohne zu warten */
@@ -166,6 +173,10 @@ export interface FinPart extends Common {
   kind: 'fin' | 'wing' | 'boost' | 'pod' | 'brake' | 'arm' | 'line' | 'strut' | 'rcs';
   /** Träger: so viel Kraft hält er quer aus, in N */
   hold?: number;
+  /** Flosse: reisst ab, sobald sie schneller ist, in m/s */
+  rips?: number;
+  /** Drallraketen: Die Rakete dreht sich um sich selbst, schiefer Schub hebt sich auf */
+  spins?: true;
   /** Träger: lässt seinen Stapel los, wenn er leer ist */
   drops?: true;
   /** üblich so viele rundherum */
@@ -301,7 +312,14 @@ export const PARTS: readonly Part[] = [
   { id: 'tow-1', space: true, shelf: 'wings', kind: 'rescue', rescue: 'tower', name: 'Escape Tower', price: 700, mass: 420, drag: 0.6, length: 0.5, kick: 4.6e5 },
   { id: 'chute-1', space: true, shelf: 'wings', kind: 'rescue', rescue: 'chute', name: 'Parachute', price: 200, mass: 110, drag: 0.2, length: 0.2, cloth: 560, steps: [-1, 2] },
   { id: 'heat-1', space: true, shelf: 'wings', kind: 'rescue', rescue: 'shield', name: 'Heat Shield', price: 500, mass: 260, drag: 0.1, length: 0.1 },
-  { id: 'retro-1', space: true, shelf: 'wings', kind: 'rescue', rescue: 'retro', name: 'Retro Pack', price: 400, mass: 240, drag: 0.1, length: 0.14, kick: 3.6e5 }
+  { id: 'retro-1', space: true, shelf: 'wings', kind: 'rescue', rescue: 'retro', name: 'Retro Pack', price: 400, mass: 240, drag: 0.1, length: 0.14, kick: 3.6e5 },
+  // Teile mit einem Haken: gut, solange man an ihn denkt
+  { id: 'engine-11', shelf: 'engine', kind: 'engine', name: 'Stovepipe', extra: true, price: 340, mass: 36, drag: 0.04, length: 1.15, power: 240, thrift: 1.3, rush: 160 / 1.944 },
+  { id: 'body-7', shelf: 'body', kind: 'tank', name: 'Hot Mix', extra: true, price: 220, mass: 34, drag: 0.05, length: 1.5, fuel: 92, range: 2050, steps: [0, 7], cooks: true },
+  { id: 'body-8', shelf: 'body', kind: 'tank', name: 'Eggshell', extra: true, price: 160, mass: 6, drag: 0.04, length: 1.5, fuel: 84, range: 1450, steps: [0, 7], hold: 17_000 },
+  { id: 'joint-1', shelf: 'body', kind: 'gyro', name: 'Flex Joint', extra: true, price: 260, mass: 15, drag: 0.03, length: 0.34, turn: 34, hold: 24_000, bends: true },
+  { id: 'spin-1', shelf: 'wings', kind: 'rcs', name: 'Spin Motors', extra: true, price: 140, mass: 14, drag: 0.03, reach: [0.1, 0.1], lift: 0, turn: 0, spins: true },
+  { id: 'fin-6', shelf: 'wings', kind: 'fin', name: 'Plywood Fins', extra: true, price: 20, mass: 4, drag: 0.05, reach: [0.3, 0.3], lift: 15, turn: 56, steps: [-2, 3], rips: 310 / 1.944 }
 ];
 
 /** Baujahr (für die Forschung) und ein Satz für das Regal */
@@ -348,7 +366,7 @@ export const LORE: Record<PartId, readonly [year: number, about: string]> = {
   'wing-6': [1976, 'Long crescents from the Monsoon’s hangar. They carry far.'],
   'engine-1': [1944, 'Small solid motor. Slow but free.'],
   'engine-2': [1950, 'Rocket motor with a proper bell.'],
-  'engine-3': [1962, 'Ramjet with four intakes. The fastest.'],
+  'engine-3': [1962, 'Ramjet with four intakes. Brings its own starter.'],
   'engine-4': [1957, 'Jet engine. Slow, but sips fuel.'],
   'engine-5': [1974, 'Swivel nozzle. Steers without fins.'],
   'engine-6': [1945, 'Loud buzzing pipe. Slow, but goes a long way for its price.'],
@@ -359,6 +377,12 @@ export const LORE: Record<PartId, readonly [year: number, about: string]> = {
   'split-2': [1959, 'Open truss decoupler. The next motor lights right through it.'],
   'nose-14': [1944, 'Just a cone. Cuts the air, does not explode.'],
   'body-6': [1946, 'A sip of fuel for tight spots.'],
+  'engine-11': [1957, 'Hollow pipe, no moving parts. A booster has to push it to 160 kn first.'],
+  'body-7': [1957, 'Mixed with metal powder. Goes far, cooks off next to a burning motor.'],
+  'body-8': [1957, 'Walls like a soda can. Weighs nothing, folds in hard turns.'],
+  'joint-1': [1958, 'The hull bends in the middle. Fuel passes. Too much weight tears it.'],
+  'spin-1': [1952, 'Rolls the missile like a rifle bullet. Crooked thrust evens out, turns get wider.'],
+  'fin-6': [1944, 'Birch and glue. Light, grips well, tears off above 310 kn.'],
   'arm-1': [1946, 'Bolts a whole stack of parts to the side. Stays on.'],
   'arm-2': [1952, 'Holds a side stack and lets go when it is empty.'],
   'line-1': [1953, 'Drop it on a side stack. The core drinks from there first.'],

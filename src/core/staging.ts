@@ -6,7 +6,7 @@
 import { cleanTrim, DROPS, finPart, partById, sectionPart, type SectionId } from './parts.ts';
 import { balanceOf, corePool, layout, measure, stagesOf, strip, type Design, type Fin, type Leg, type Section, type Spot } from './design.ts';
 import { clusterOf, isArm, racksOf, stackOf, type Rack } from './racks.ts';
-import { plumbing } from './faults.ts';
+import { plumbing, rushOf, tooSlow } from './faults.ts';
 
 const nameOf = (design: Design, i: number) => partById(design[i]!.id)!.name;
 
@@ -162,7 +162,8 @@ export function manualLegs(design: Design): Leg[] {
     /** was in diesem Augenblick brennt */
     const state = () => {
       const feeders = all.flatMap((r, i) => (loose(r, i) && r.line && left[i]! > EPS ? [i] : []));
-      const main = [...core].filter((i) => { const s = stageOf(i); return (wet[i] && own[s]! > EPS) || feeders.some((k) => stageOf(all[k]!.spot.section) === s); }).sort((a, b) => a - b);
+      const fast = out.at(-1)?.speed ?? 0;
+      const main = [...core].filter((i) => { const s = stageOf(i); if (rushOf(design[i]) > fast) return false; return (wet[i] && own[s]! > EPS) || feeders.some((k) => stageOf(all[k]!.spot.section) === s); }).sort((a, b) => a - b);
       const lit = [...side].filter((i) => loose(all[i]!, i) && all[i]!.motors.length && (left[i]! > EPS || (all[i]!.line && own[stageOf(all[i]!.spot.section)]! > EPS))).sort((a, b) => a - b);
       return { feeders, main, lit };
     };
@@ -175,7 +176,8 @@ export function manualLegs(design: Design): Leg[] {
       leg(step, { span: 0, core: main, lit }, kind);
       for (const f of mine) swap(f, null);
       // danach schiebt nichts mehr
-      if (kind === 'boost' && !main.length && !lit.length) leg(step, { span: 0, core: [], lit: [] });
+      const then = kind === 'boost' ? state() : null;
+      if (then && !then.main.length && !then.lit.length) leg(step, { span: 0, core: [], lit: [] });
     }
     /** Stufen, deren Rumpftank in diesem Schritt leer wird */
     const spent = new Set<number>();
@@ -242,6 +244,10 @@ export function manualLegs(design: Design): Leg[] {
     const motor = now.findIndex((s, k) => kindOf(s.id) === 'engine' && !burnt.has(k));
     if (motor < 0 || !['dry', 'none'].includes(l.fault.cause)) return;
     const asked = core.has(motor);
+    if (asked && rushOf(design[motor]) && wet[motor]) {
+      l.fault = tooSlow(design, motor);
+      return;
+    }
     if (!asked || wet[motor]) l.fault = { cause: 'dry', after: 0, section: motor, text: asked ? `${nameOf(design, motor)} lit too late. The tanks were empty.` : `${nameOf(design, motor)} was never told to light.` };
   });
   return out;

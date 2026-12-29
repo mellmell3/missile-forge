@@ -115,6 +115,8 @@ export interface Module {
   brake(amount: number): void;
   /** nur Zusatzraketen und Abwurftanks: Sekunden seit dem Abwurf */
   fling(t: number): void;
+  /** nur Flossen: Sekunden, seit die Blätter abgerissen sind; der Beschlag bleibt */
+  scatter(t: number): void;
   dispose(): void;
 }
 /** behind = Teil davor im Stapel; ein Trennring hinter einem Antrieb bekommt eine Verkleidung um dessen Düse */
@@ -155,6 +157,8 @@ export interface Missile {
   shed(): Shed | null;
   /** Ein Seitenstapel reisst ab, ausser der Reihe */
   tear(spot: Spot): Shed | null;
+  /** Flossen an diesem Rumpfteil verlieren ihre Blätter */
+  pluck(section: number, fins: PartId): Shed | null;
   /** Zerlegt sich: jedes Rumpfteil mit seinen Flossen einzeln; danach ist die Rakete leer */
   burst(): Shed[];
   /** Rest rückt langsam in die Mitte */

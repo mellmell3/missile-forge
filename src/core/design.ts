@@ -8,7 +8,7 @@ import {
   type FinId, type Metal, type PartId, type SectionId, type Stats, type Trim
 } from './parts.ts';
 import { isManual, manualLegs, qualms } from './staging.ts';
-import { FALLS, faultOf, plumbing, TITLES, tiltOf, WEAK, type Fault } from './faults.ts';
+import { FALLS, faultOf, hasRush, inKnots, plumbing, rushOf, TITLES, tiltOf, WEAK, type Fault } from './faults.ts';
 import { clashes, clusterOf, isArm, isAside, phasesOf, RACK_LENGTH, RACK_PARTS, rackLength, racksOf, stackOf, team, type Rack } from './racks.ts';
 
 /** at = Mitte der Flosse in Metern ab Vorderkante des Teils, an dem sie sitzt */
@@ -468,7 +468,11 @@ export function attach(design: Design, id: PartId, spot: Spot | null): Placed | 
   // am Seitenträger gewählt: dort weiterbauen
   if (arm) {
     const { sub } = spot!;
-    if (sub !== undefined && kind === 'engine' && kindOf(now as Section) === kind) return { design: restack(design, arm, (stack) => stack.map((s, k) => (k === sub ? plain(id) : s))), spot: spot! };
+    if (sub !== undefined && kind === 'engine' && kindOf(now as Section) === kind) {
+      if (!isAside({ id }, itemAt(design, arm) as Fin)) return null;
+      const out = restack(design, arm, (stack) => stack.map((s, k) => (k === sub ? plain(id) : s)));
+      return rackLength(stackOf(itemAt(out, arm) as Fin)) > RACK_LENGTH + 1e-6 || tighter(design, out) ? null : { design: out, spot: spot! };
+    }
     return stackAt(design, arm, [plain(id)], sub === undefined ? Infinity : sub + 1);
   }
   if (kind === 'nose') {
@@ -566,6 +570,11 @@ export function report(design: Design): Issue[] {
   if (!layout(last).fins.some((f) => finPart(f.id).turn > 0) && !last.some((s) => sectionPart(s.id).turn)) stop('No control fins', 0);
   if (out.length) return out;
   // je Stufe nur einmal, auch wenn sie in mehreren Abschnitten fliegt
+  // der Staustrahler, der nie auf Tempo kommt
+  if (hasRush(design)) {
+    const lit = new Set(legsOf(design).flatMap((l) => l.lit));
+    design.forEach((s, section) => { if (rushOf(s) && !lit.has(section)) out.push({ level: 'warn', spot: { section }, text: `${sectionPart(s.id).name} needs a ${inKnots(rushOf(s))} kn push first` }); });
+  }
   const said = new Set<string>();
   const warn = (stage: number, text: string) => { if (!said.has(text)) out.push({ level: 'warn', stage, text }); said.add(text); };
   for (const leg of legsOf(design)) {
@@ -597,7 +606,7 @@ export function report(design: Design): Issue[] {
     out.push({ level: 'warn', spot: snap.spot, text: snap.fault.cause === 'snap' ? 'Side stack tears off in hard turns' : `${sectionPart(design[snap.spot.section]!.id).name} snaps in hard turns` });
   }
   // Pannen an der Seite und hinter Gittern sieht man dem Stapel nicht an
-  const bad = racks.length || isManual(design) || design.some((s) => kindOf(s) === 'frame') ? verdict(design) : null;
+  const bad = racks.length || isManual(design) || fussy(design) ? verdict(design) : null;
   if (bad) out.push({ level: 'stop', spot: { section: bad.section }, text: TITLES[bad.cause] });
   design.forEach((s, section) => {
     if (section <= stages[0]!.to) return;
@@ -607,6 +616,11 @@ export function report(design: Design): Issue[] {
   });
   return out;
 }
+/** Hat Teile, denen man die Panne nicht am Stapel ansieht */
+const fussy = (design: Design): boolean => design.some((s) => {
+  const p = sectionPart(s.id);
+  return p.kind === 'frame' || p.cooks || p.hold || p.rush || s.fins.some((f) => finPart(f.id).rips);
+});
 /** Was einer Rakete fehlt, die ohne Panne fliegen soll. Selbst gebaute dürfen trotzdem starten, siehe grounded() */
 export const missing = (design: Design): string | null => report(design).find((i) => i.level === 'stop')?.text ?? null;
 
@@ -675,7 +689,7 @@ const AGILE = 60;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** was beim Fliegen schiefgeht: Panne, Zug zur Seite in Grad je Sekunde, Sinken in m/s */
-export interface Trouble { /** Schub je Gewicht, gemessen an dem, was es zum Fliegen braucht; 1 = gerade genug */ push?: number; fault?: Fault; tilt?: { x: number; y: number }; sag?: number; snap?: Snap }
+export interface Trouble { /** Schub je Gewicht, gemessen an dem, was es zum Fliegen braucht; 1 = gerade genug */ push?: number; fault?: Fault; /** dreht sich im Flug um sich selbst */ rolls?: true; tilt?: { x: number; y: number }; sag?: number; snap?: Snap }
 /** Was zuerst nachgibt: ab limit m/s² quer zum Flug, spot = Seitenträger oder Gitterstück */
 export interface Snap { readonly limit: number; readonly spot: Spot; readonly fault: Fault }
 const RAD = Math.PI / 180;
@@ -698,6 +712,16 @@ function weakest(design: Design, racks: readonly Rack[]): Snap | null {
   });
   return out.sort((a, b) => a.limit - b.limit)[0] ?? null;
 }
+/** Gelenk an Stelle i: Es knickt nur, wenn auf beiden Seiten etwas hängt; genau in der Mitte am besten */
+function bendOf(design: Design, i: number): number {
+  const [front, back] = [design.slice(0, i), design.slice(i + 1)].map((half) => (half.length ? balanceOf(half).mass : 0)) as [number, number];
+  return front + back ? (2 * Math.min(front, back)) / (front + back) : 0;
+}
+/** Dreht sie sich um sich selbst? */
+export const spins = (design: Design): boolean => design.some((s) => s.fins.some((f) => finPart(f.id).spins));
+/** so viel bleibt im Drall vom Zug zur Seite übrig */
+const ROLL = 0.1;
+const evenOut = ({ x, y }: { x: number; y: number }): { x: number; y: number } | null => (Math.hypot(x, y) * ROLL < 1 ? null : { x: Math.round(x * ROLL * 10) / 10, y: Math.round(y * ROLL * 10) / 10 });
 /** Widerstand einer flachen Stirn */
 const BLUNT = 0.9;
 /** Was mit Seitenstapeln gerade brennt: span wie in Phase, core = Antriebe im Rumpf, lit = brennende Stapel */
@@ -767,7 +791,7 @@ export function measure(design: Design, from: number, side?: 'boost' | 'pod', bu
     const p = sectionOf(s);
     damage += p.damage ?? 0;
     smart ||= p.kind === 'brain';
-    if (p.kind === 'gyro') turn = Math.hypot(turn, p.turn!);
+    if (p.kind === 'gyro') turn = Math.hypot(turn, p.turn! * (p.bends ? bendOf(design, i) : 1));
     if (p.seek && p.seek > (eye?.seek ?? 0)) {
       eye = p;
       look = s.aim ?? 0;
@@ -800,7 +824,7 @@ export function measure(design: Design, from: number, side?: 'boost' | 'pod', bu
         const q = sectionOf(s);
         damage += (q.damage ?? 0) * n;
         smart ||= q.kind === 'brain';
-        if (q.kind === 'gyro') turn = Math.hypot(turn, q.turn! * Math.sqrt(n));
+        if (q.kind === 'gyro' && !q.bends) turn = Math.hypot(turn, q.turn! * Math.sqrt(n));
         if (q.jam) quiet *= 1 - q.jam;
         if (q.seek && q.seek > (eye?.seek ?? 0)) {
           eye = q;
@@ -839,10 +863,13 @@ export function measure(design: Design, from: number, side?: 'boost' | 'pod', bu
     const hot = burn?.lit.find((r) => r.front === q.front && r.angle === q.angle);
     return { angle: q.angle, n: hot ? hot.power * 0.75 : -4 - 4 * q.length };
   });
-  const tilt = tiltOf(design, from, side, mass, lone);
-  const agility = turn * light ** 0.52 * (1 + lift / 160) * nervous * (smart ? 1.12 : 1);
+  // im Drall hebt sich schiefer Zug fast auf, aber sie lenkt träger
+  const rolls = spins(design);
+  const pull = tiltOf(design, from, side, mass, lone);
+  const tilt = pull && rolls ? evenOut(pull) : pull;
+  const agility = turn * light ** 0.52 * (1 + lift / 160) * nervous * (smart ? 1.12 : 1) * (rolls ? 0.72 : 1);
   const nimble = Math.round(AGILE * Math.tanh(agility / AGILE));
-  const fault = faultOf(design, { from, side, pipes, power, mass, margin, smart, agility: nimble, tilt,
+  const fault = faultOf(design, { from, speed, side, pipes, power, mass, margin, smart, agility: nimble, tilt,
     ...(burn && { racks: burn.lit.map((q) => ({ stack: q.stack, section: q.spot.section, motors: q.motors, tail: q.front + q.length, angles: spread(q),
       behind: beside.filter((o) => o.front > q.front + q.length - 0.05).map((o) => ({ id: o.stack[0]!.id, z: o.front, angles: spread(o) })) })) }), z: (section, at) => starts[section]! + at });
   const snap = weakest(design, beside);
@@ -851,7 +878,7 @@ export function measure(design: Design, from: number, side?: 'boost' | 'pod', bu
     range: Math.round((work * (1 + glide) * slim ** 0.1 * light ** 0.03) / 10) * 10,
     damage,
     agility: nimble,
-    wobble: clamp((CALM - margin - (smart ? 0.9 : 0)) / 1.8, 0, 1),
+    wobble: clamp((CALM - margin - (smart ? 0.9 : 0)) / 1.8, 0, 1) * (rolls ? 0.4 : 1),
     soft: Math.round((soft / area) * 100) / 100,
     ...(eye && { seek: eye.seek!, lock: eye.lock!, ...(eye.bait && { bait: eye.bait }), ...(eye.effect === 'hunt' && { hunts: true as const }), ...(look && { aim: look }) }),
     ...(design[0] && sectionPart(design[0].id).effect && { effect: sectionPart(design[0].id).effect! }),
@@ -861,6 +888,7 @@ export function measure(design: Design, from: number, side?: 'boost' | 'pod', bu
     ...(fault && { fault }),
     push: Math.round((power / mass / WEAK) * 100) / 100,
     ...(tilt && { tilt }),
+    ...(rolls && { rolls }),
     ...(fault?.cause === 'weak' && { sag: Math.round((1 - power / mass / WEAK) * 60 + 28) }),
     // was jede Kurve aushält, muss niemand wissen
     ...(snap && snap.limit < speed * nimble * RAD * 1.6 && { snap: { ...snap, limit: Math.round(snap.limit * 10) / 10 } }),
@@ -903,7 +931,8 @@ export const strip = (design: Design, from: number, gone: readonly string[]): De
   design.map((s, i) => (i >= from && s.fins.some((f) => gone.includes(finPart(f.id).kind)) ? { ...s, fins: s.fins.filter((f) => !gone.includes(finPart(f.id).kind)) } : s));
 /** Flug der Reihe nach: hinterste Stufe zuerst, je Stufe zuerst Zusatzraketen, dann Abwurftanks, dann der eigene Tank */
 export function legsOf(design: Design): Leg[] {
-  if (isManual(design)) return manualLegs(design);
+  // ein Staustrahler wartet auf Anlauf, auch in der Folge von selbst
+  if (isManual(design) || hasRush(design)) return manualLegs(design);
   const stages = stagesOf(design);
   const out: Leg[] = [];
   for (let stage = stages.length - 1; stage >= 0; stage--) {

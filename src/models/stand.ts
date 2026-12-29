@@ -259,7 +259,7 @@ export class TestStand implements Stand {
       }
       if (run.scorch && !this.burnt && now >= run.scorch.at) {
         this.burnt = true;
-        for (const b of bodies) if (b.spot?.section === run.scorch.section && b.spot.fin !== undefined && b.spot.sub === undefined && !['boost', 'pod', 'arm'].includes(kindOf(b)!)) {
+        for (const b of bodies) if (b.spot?.section === run.scorch.section && b.item.id === run.scorch.fins && b.spot.sub === undefined) {
           this.lost.add(b);
           b.module.group.visible = false;
           fx.sparks(room.world(this.v.copy(b.goal)), 40, 7);

@@ -19,6 +19,10 @@ export interface Fault {
   readonly section: number;
   /** Ursache in einem Satz, für den Bericht danach */
   readonly text: string;
+  /** Flossen, die sie dabei verliert */
+  readonly fins?: PartId;
+  /** nur im Fahrtwind, nicht am Prüfstand */
+  readonly air?: true;
 }
 /** Überschrift nach dem Flug */
 export const TITLES: Record<Cause, string> = {
@@ -58,6 +62,19 @@ export function plumbing(design: Design, from = 0): Pipes {
     tanks.forEach((k) => fed.add(k));
   });
   return { lit, fed };
+}
+
+/** Zündet dieser Staustrahler erst mit Anlauf? 0 = nein */
+export const rushOf = (s: Section | undefined): number => (s ? sectionPart(s.id).rush ?? 0 : 0);
+export const hasRush = (design: Design): boolean => design.some((s) => rushOf(s));
+const KNOTS = 1.944;
+/** Tempo rund in Knoten, für den Bericht */
+export const inKnots = (speed: number): number => Math.round((speed * KNOTS) / 10) * 10;
+/** heikler Treibstoff direkt vor dem Antrieb i, ein Halter dazwischen zählt nicht; -1 = keiner */
+export function cooking(stack: readonly Section[], i: number): number {
+  let k = i - 1;
+  while (kindOf(stack[k]) === 'mount') k--;
+  return stack[k] && sectionPart(stack[k]!.id).cooks ? k : -1;
 }
 
 /** So viel weniger Kraft je Kilo, und sie sinkt schneller, als man sie hochziehen kann */
@@ -127,7 +144,7 @@ function singed(design: Design, r: Burning, z: (section: number, at: number) => 
 /** Seitenstapel, wie er in diesem Abschnitt brennt: Winkel, Ende, Teile und was seitlich dahinter hängt */
 export interface Burning { stack: readonly Section[]; section: number; motors: readonly number[]; angles: readonly number[]; tail: number; behind?: readonly { id: PartId; z: number; angles: readonly number[] }[] }
 /** was measure() schon weiss */
-export interface Known { from: number; racks?: readonly Burning[]; side?: 'boost' | 'pod' | undefined; pipes: Pipes; power: number; mass: number; margin: number; smart: boolean; agility: number; tilt: { x: number; y: number } | null; z(section: number, at: number): number }
+export interface Known { from: number; speed: number; racks?: readonly Burning[]; side?: 'boost' | 'pod' | undefined; pipes: Pipes; power: number; mass: number; margin: number; smart: boolean; agility: number; tilt: { x: number; y: number } | null; z(section: number, at: number): number }
 /** Die Panne dieses Abschnitts; die schlimmste zuerst. null = fliegt */
 export function faultOf(design: Design, k: Known): Fault | null {
   const { from, pipes, power } = k;
@@ -150,6 +167,7 @@ export function faultOf(design: Design, k: Known): Fault | null {
   }
   if (!power) {
     const motor = design.findIndex((s, i) => i >= from && kindOf(s) === 'engine');
+    if (rushOf(design[motor]) && pipes.fed.size) return tooSlow(design, motor);
     return motor < 0 ? { cause: 'none', after: 0, section: design.length - 1, text: 'Nothing pushed. It just fell.' }
       : { cause: 'dry', after: 0, section: motor, text: `${nameOf(design[motor]!.id)} never lit. No tank feeds it.` };
   }
@@ -157,12 +175,36 @@ export function faultOf(design: Design, k: Known): Fault | null {
   if (k.tilt && Math.hypot(k.tilt.x, k.tilt.y) > k.agility * 0.92) return { cause: 'spin', after: 0.55, section: from, text: k.side === 'boost' ? 'The booster pushed on one side only.' : k.racks?.length ? 'The side stack pushed on one side only.' : 'The drag sat on one side only.' };
   if (k.side === 'boost') {
     const hot = scorched(design, from, k.z);
-    if (hot) return { cause: 'scorch', after: 1.1, section: hot.section, text: `${nameOf(hot.by)} burned off the ${nameOf(hot.what)}.` };
+    if (hot) return { cause: 'scorch', after: 1.1, section: hot.section, fins: hot.what, text: `${nameOf(hot.by)} burned off the ${nameOf(hot.what)}.` };
   }
   for (const r of k.racks ?? []) {
     const hot = r.motors.length ? singed(design, r, k.z) : null;
-    if (hot) return { cause: 'scorch', after: 1.1, section: hot.section, text: `${nameOf(r.stack[r.motors.at(-1)!]!.id)} on the side burned off the ${nameOf(hot.what)}.` };
+    if (hot) return { cause: 'scorch', after: 1.1, section: hot.section, fins: hot.what, text: `${nameOf(r.stack[r.motors.at(-1)!]!.id)} on the side burned off the ${nameOf(hot.what)}.` };
   }
+  const wood = torn(design, k.speed);
+  if (wood) return wood;
   if (power / k.mass < WEAK) return { cause: 'weak', after: 0, section: design.length - 1, text: 'The motor could not hold it up.' };
+  // zuletzt, was erst nach einer Weile hochgeht
+  for (const i of pipes.lit) {
+    const at = cooking(design, i);
+    if (at >= 0) return { cause: 'burn', after: COOK, section: at, text: `${nameOf(design[at]!.id)} cooked off right next to the ${nameOf(design[i]!.id)}.` };
+  }
+  for (const r of k.racks ?? []) for (const i of r.motors) {
+    const at = cooking(r.stack, i);
+    if (at >= 0) return { cause: 'burn', after: COOK, section: r.section, text: `${nameOf(r.stack[at]!.id)} on the side cooked off right next to the ${nameOf(r.stack[i]!.id)}.` };
+  }
+  return null;
+}
+/** so lange hält heikler Treibstoff die Hitze aus */
+const COOK = 1.2;
+/** Der Staustrahler wartet vergeblich auf Fahrtwind */
+export const tooSlow = (design: Design, motor: number): Fault =>
+  ({ cause: 'dry', after: 0, section: motor, text: `${nameOf(design[motor]!.id)} never lit. It needs a ${inKnots(rushOf(design[motor]))} kn push first.` });
+/** Flossen, die bei diesem Tempo abreissen */
+function torn(design: Design, speed: number): Fault | null {
+  for (const [section, s] of design.entries()) for (const f of s.fins) {
+    const { rips } = finPart(f.id);
+    if (rips && speed > rips) return { cause: 'scorch', after: 1.1, section, fins: f.id, air: true, text: `The ${nameOf(f.id)} tore off above ${inKnots(rips)} kn.` };
+  }
   return null;
 }

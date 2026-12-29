@@ -1377,6 +1377,37 @@ const BODY: Record<string, (b: Builder, L: number, at: Along) => void> = {
       IRON, [R + 0.006, L - 0.085], [R + 0.006, L - 0.06], skin, [R, L - 0.06], ...jointOut(L)]);
     for (const a of [0, Math.PI]) b.around(1, a, () => { b.box(0, R + 0.014, L / 2, 0.06, 0.016, 0.06, DARK_IRON, 0.004); b.bolt(0, R + 0.022, L / 2, 0.014); });
   },
+  // heikler Treibstoff: Kühlrippen vorne und hinten, rote Bänder, zwei Entlüfter
+  'body-7': (b, L, at) => {
+    const skin = paint(0x6c6f68, 0.5, 1);
+    const red = paint(0x6d2a22, 0.6, 0.2);
+    const ribs = (z0: number): (P | Tone)[] => Array.from({ length: 5 }, (_, i): (P | Tone)[] => {
+      const z = z0 + i * 0.032;
+      return [DARK_IRON, [R - 0.008, z], [R + 0.014, z + 0.003], [R + 0.014, z + 0.011], [R - 0.008, z + 0.014]];
+    }).flat();
+    b.turn([IRON, ...JOINT_IN, [R + 0.004, 0.006], [R + 0.004, 0.04], ...ribs(0.05), red, [R, 0.215], [R, 0.27], skin, [R, 0.27],
+      [R, L - 0.27], red, [R, L - 0.27], [R, L - 0.215], ...ribs(L - 0.21), IRON, [R + 0.004, L - 0.04], [R + 0.004, L - 0.006], ...jointOut(L)], 64, 0.002);
+    for (const a of [0, Math.PI]) {
+      b.decal('warn', a - 0.5, at(0.55), 0.17, skin);
+      b.decal('port', a + 0.6, at(0.9), 0.12, skin);
+      b.around(1, a, () => {
+        b.box(0, R + 0.01, at(0.75), 0.09, 0.026, 0.13, IRON, 0.006);
+        for (const z of [-0.03, 0.03]) b.at(new Matrix4().makeRotationX(Math.PI / 2).setPosition(0, R + 0.02, at(0.75) + z), () => b.turn([STEEL, [0, -0.03], [0.012, -0.03], [0.018, -0.022], [0.018, 0.004]], 18, 0.002));
+      });
+    }
+  },
+  // hauchdünn: blankes Blech, das zwischen den Nähten einfällt
+  'body-8': (b, L) => {
+    const foil: Tone = { ...tone(0x8d9396, 0.9, 0.34, 0.95, 1), bare: true };
+    const n = Math.max(3, Math.round(L / 0.3));
+    const step = (L - 0.12) / n;
+    b.turn([IRON, ...JOINT_IN, [R + 0.005, 0.006], [R + 0.005, 0.045], ...Array.from({ length: n }, (_, i): (P | Tone)[] => {
+      const z = 0.06 + i * step;
+      return [foil, ...curve(7, (t) => [R - 0.011 * Math.sin(t * Math.PI) ** 0.8, z + 0.006 + t * (step - 0.018)] as const), STEEL, [R + 0.003, z + step - 0.009], [R + 0.003, z + step - 0.003]];
+    }).flat(), IRON, [R + 0.005, L - 0.045], [R + 0.005, L - 0.006], ...jointOut(L)], 72, 0.0015);
+    b.around(2, 0, () => b.box(0, R - 0.002, L / 2, 0.012, 0.012, L - 0.14, STEEL, 0.002));
+    for (const a of [Math.PI / 2, -Math.PI / 2]) b.decal('center', a, L / 2, 0.1, foil);
+  },
   'body-2': (b, L, at) => {
     const skin = paint(0x58636a, 0.5, 1);
     const light = paint(0x7b8383, 0.52, 0);
@@ -1642,6 +1673,23 @@ Object.assign(BODY, {
       for (const x of [-0.032, 0.032]) for (const z of [0.045, L - 0.045]) b.bolt(x, R + 0.037, z, 0.0065);
     });
   },
+  // Gelenk: Faltenbalg zwischen zwei Flanschen, vier Stellzylinder
+  'joint-1': (b: Builder, L: number) => {
+    const skin = paint(0x474f50, 0.5, 0.3);
+    const [a, c] = [0.075, L - 0.075];
+    const folds = 5;
+    b.turn([IRON, ...JOINT_IN, [R + 0.008, 0.006], [R + 0.008, 0.028], skin, [R, 0.03], [R, a], ...Array.from({ length: folds }, (_, i): (P | Tone)[] => {
+      const z = a + (i * (c - a)) / folds;
+      const w = (c - a) / folds;
+      return [RUBBER, [R - 0.042, z + 0.002], [R - 0.008, z + w * 0.42], [R - 0.008, z + w * 0.58], [R - 0.042, z + w - 0.002]];
+    }).flat(), skin, [R, c], [R, L - 0.03], IRON, [R + 0.008, L - 0.028], [R + 0.008, L - 0.006], ...jointOut(L)], 64, 0.003);
+    b.around(4, Math.PI / 4, () => {
+      for (const z of [a - 0.022, c + 0.022]) { b.box(0, R + 0.016, z, 0.056, 0.04, 0.04, IRON, 0.006); b.bolt(0, R + 0.036, z, 0.01); }
+      rod(b, DARK_IRON, [0, R + 0.018, a - 0.01], [0, R + 0.018, L / 2 + 0.015], 0.03);
+      rod(b, STEEL, [0, R + 0.018, L / 2], [0, R + 0.018, c + 0.01], 0.016);
+    });
+    b.around(12, 0.13, () => { b.bolt(0, R + 0.008, 0.017, 0.006); b.bolt(0, R + 0.008, L - 0.017, 0.006); });
+  },
   'mount-2': (b: Builder, L: number) => spread(b, L, 2, 0x5a5f58),
   'mount-3': (b: Builder, L: number) => spread(b, L, 3, 0x50585b),
   'mount-4': (b: Builder, L: number) => spread(b, L, 4, 0x4a5054)
@@ -1759,6 +1807,8 @@ export interface FinPlan {
 }
 type Ring = (draw: (i: number) => void) => void;
 const WING_TONES = { klein: paint(0x363c3f, 0.66), delta: paint(0x4d5453, 0.66, 0.55), kreuz: paint(0x434944, 0.66, 0.5) };
+const PLY = paint(0x8f7850, 0.62, 0.5);
+const PLY_EDGE = paint(0x6b5636, 0.66);
 const boss = (b: Builder, ring: Ring, z: number, size = 0.055): void => {
   ring(() => {
     const m = new Matrix4().makeRotationX(Math.PI / 2).setPosition(0, R, z);
@@ -1786,6 +1836,18 @@ const FINS: Record<Exclude<FinId, 'strap-1' | 'strap-2' | 'strap-3' | 'vane-1' |
     blade: (b, y) => {
       b.fin([[R + 0.025, -0.1, 0.15, 0.028], [y(0.5), -0.1, 0.1, 0.012]], paint(0x3b4143, 0.5), 0.03, 0.03);
       b.box(0, R + 0.03, 0, 0.045, 0.03, 0.12, IRON, 0.006);
+    }
+  },
+  // Sperrholz: heller Lack auf Birke, mit Leisten und Nägeln
+  'fin-6': {
+    fixed: (b, _y, ring) => {
+      hoop(b, WING_TONES.klein, R, 0, 0.3, 0.007);
+      ring(() => { for (const x of [-0.024, 0.024]) b.box(x, R + 0.02, 0, 0.022, 0.034, 0.4, PLY_EDGE, 0.004); });
+    },
+    blade: (b, y) => {
+      b.fin([[R + 0.012, -0.28, 0.24, 0.024], [y(0.2), -0.17, 0.24, 0.022], [y(0.38), -0.02, 0.23, 0.018]], PLY, 0.02, 0.014);
+      for (const z of [0.02, 0.14]) for (const s of [-1, 1]) b.box(s * 0.013, (R + y(0.36)) / 2 + 0.01, z, 0.008, y(0.33) - R, 0.022, PLY_EDGE, 0.002);
+      for (const z of [-0.12, -0.02, 0.08, 0.18]) for (const s of [-1, 1]) b.box(s * 0.036, R + 0.024, z, 0.004, 0.009, 0.009, STEEL, 0.001);
     }
   },
   // Entenflügel: kleine Dreiecke, die ganz schwenken
@@ -2028,6 +2090,18 @@ const FINS: Record<Exclude<FinId, 'strap-1' | 'strap-2' | 'strap-3' | 'vane-1' |
   },
   'line-1': { fixed: (b, _y, ring) => ring(() => hose(b)) },
   'strut-1': { fixed: (b, _y, ring) => ring(() => brace(b)) },
+  // Drallraketen: vier kurze Rohre, schräg auf dem Rumpf
+  'spin-1': {
+    fixed: (b, _y, ring) => ring(() => {
+      const skin = paint(0x7d7a66, 0.55, 0.3);
+      b.box(0, R + 0.004, 0, 0.13, 0.016, 0.15, IRON, 0.004);
+      for (const x of [-0.05, 0.05]) for (const z of [-0.055, 0.055]) b.bolt(x, R + 0.012, z, 0.0075);
+      b.at(new Matrix4().makeRotationY(0.75).setPosition(0, R + 0.046, 0), () => {
+        b.turn([skin, [0, -0.112], [0.012, -0.11], [0.026, -0.098], [0.032, -0.08], [0.032, 0.05], IRON, [0.036, 0.05], [0.036, 0.066], DARK_IRON, [0.016, 0.068], ...curve(5, (t) => [0.016 + 0.014 * t, 0.07 + t * 0.03, heat(0.2 + t * 0.7)] as const), SOOT, [0.026, 0.1], VOID, [0.012, 0.072], [0, 0.072]], 28, 0.002);
+        for (const z of [-0.05, 0.02]) b.turn([DARK_IRON, [0.03, z - 0.01], [0.037, z - 0.01], [0.037, z + 0.01], [0.03, z + 0.01]], 28, 0.001);
+      });
+    })
+  },
   // Lenkdüsen: vier kleine Blöcke mit je vier Düsen
   'rcs-1': {
     fixed: (b, _y, ring) => ring(() => {
@@ -2199,6 +2273,21 @@ Object.assign(ENGINE, {
     b.box(R + 0.006, 0, end / 2, 0.022, 0.036, end - 0.12, paint(0x33383b), 0.004);
     studs(b, 0.028, 16, 0.007); studs(b, end - 0.008, 16, 0.0075);
     b.decal('warn', 0.95, 0.44, 0.09, skin); b.decal('warn', 0.95 + Math.PI, 0.44, 0.09, skin);
+  },
+  // Staurohr: Stachel, offener Ringspalt, dahinter ein langes leeres Rohr
+  'engine-11': (b: Builder) => {
+    const L = lengthOf('engine-11');
+    const skin = paint(0x5a615f, 0.5, 0.6);
+    const pipe = (t: number): number => 0.212 + 0.014 * Math.sin(t * Math.PI) - 0.016 * t;
+    b.turn([skin, ...JOINT_IN, [R, 0.05], IRON, [R + 0.005, 0.05], [R + 0.005, 0.08], DARK_IRON, ...curve(9, (t) => [0.2 - 0.135 * t ** 0.8, 0.085 + t * 0.2] as const), VOID, [0.05, 0.3], [0, 0.3]], 64, 0.003);
+    b.turn([VOID, [0.17, 0.3], SOOT, [0.196, 0.24], STEEL, [0.203, 0.205], [0.212, 0.198], [0.22, 0.21], skin, ...curve(12, (t) => [pipe(t) + 0.006, 0.23 + t * (L - 0.5)] as const),
+      ...curve(9, (t) => [pipe(1) + 0.006 + 0.012 * t * t, L - 0.27 + t * 0.255, heat(0.12 + t * 0.8)] as const), IRON, [0.222, L - 0.008], [0.22, L], [0.206, L], SOOT, ...curve(5, (t) => [0.204 - 0.014 * t, L - 0.01 - t * 0.3] as const), VOID, [0.19, L - 0.36], [0, L - 0.36]], 72, 0.003);
+    // Flammenhalter: zwei Ringe an einem Kreuz, tief im Rohr
+    for (const r of [0.075, 0.14]) b.turn([tone(0x5a4a40, 1, 0.45, 0, -0.35), [r, L - 0.3], [r + 0.014, L - 0.31], [r + 0.014, L - 0.27], [r, L - 0.27], [r, L - 0.3]], 40, 0.002);
+    b.around(4, 0, () => b.box(0, 0.1, L - 0.285, 0.014, 0.18, 0.022, tone(0x4a3d36, 1, 0.5, 0, -0.35), 0.002));
+    b.around(4, Math.PI / 4, () => { strut(b, 0.17, 0.09, 0.212, 0.3, 0.03, IRON); b.box(0, 0.226, 0.36, 0.06, 0.018, 0.16, DARK_IRON, 0.006); });
+    for (const z of [0.52, 0.86]) { hoop(b, IRON, 0.226, z, 0.026, 0.006); b.around(12, 0.1, () => b.bolt(0, 0.23, z, 0.006)); }
+    b.decal('warn', 0.95, 0.66, 0.1, skin, 0.231); b.decal('warn', 0.95 + Math.PI, 0.66, 0.1, skin, 0.231);
   },
   // Turbine: offener Ringspalt mit Schaufeln, dahinter eine dicke Gondel
   'engine-4': (b: Builder) => {
@@ -2388,6 +2477,7 @@ interface FlameLook {
   core: readonly [number, number, number];
 }
 const FLAMES: Record<string, FlameLook> = {
+  'engine-11': { length: 3.2, radius: 0.17, diamonds: 3, outer: [0.85, 0.27, 0.11], inner: [0.8, 0.55, 0.42], core: [0.8, 0.86, 0.95] },
   'engine-10': { length: 2.6, radius: 0.15, diamonds: 2, outer: [1.0, 0.3, 0.05], inner: [1.0, 0.62, 0.22], core: [1.0, 0.86, 0.6] },
   'boost-3': { length: 1.3, radius: 0.06, diamonds: 1, outer: [1.0, 0.3, 0.05], inner: [1.0, 0.62, 0.22], core: [1.0, 0.86, 0.6] },
   'engine-1': { length: 1.7, radius: 0.12, diamonds: 0, outer: [1.0, 0.25, 0.035], inner: [1.0, 0.5, 0.11], core: [1.0, 0.8, 0.45] },
@@ -2786,6 +2876,14 @@ export const createModule: CreateModule = (id, trim = {}, behind): Module => {
     unfold: (amount) => { if (!flap) folding?.open(amount); },
     brake: (amount) => { if (flap) folding?.open(amount * 0.76); },
     fling: (t) => pods.forEach((p) => p.fling(t)),
+    scatter(t) {
+      const mesh = (blades ?? folding)?.mesh;
+      if (!mesh) return;
+      const m = new Matrix4();
+      anglesOf(id as FinId, trim).forEach((a, i) => mesh.setMatrixAt(i, flung(m, a, i, R + 0.15, t)));
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.frustumCulled = false;
+    },
     dispose() {
       if (!alive) return;
       alive = false;
@@ -2860,13 +2958,13 @@ export const createMissile: CreateMissile = (design) => {
   group.add(stack);
   const { length, starts, fins, hull } = layout(design);
   const front = -length / 2;
-  interface Piece { group: Object3D; module?: Module; /** Ruder vor dem Schwerpunkt schlagen umgekehrt aus */ way: number; z: number; section: number; kind: string; /** Seitenstapel: sein Platz */ rack?: Spot }
+  interface Piece { id?: PartId; trim?: Trim; group: Object3D; module?: Module; /** Ruder vor dem Schwerpunkt schlagen umgekehrt aus */ way: number; z: number; section: number; kind: string; /** Seitenstapel: sein Platz */ rack?: Spot }
   let pieces: Piece[] = [];
   const place = (item: { readonly id: PartId } & Trim, z: number, section: number, behind?: SectionId) => {
     const module = createModule(item.id, item, behind);
     module.group.position.z = front + z;
     stack.add(module.group);
-    pieces.push({ group: module.group, module, way: 1, z, section, kind: partById(item.id)!.kind });
+    pieces.push({ id: item.id, trim: item, group: module.group, module, way: 1, z, section, kind: partById(item.id)!.kind });
   };
   design.forEach((s, i) => place(s, starts[i]!, i, design[i - 1]?.id));
   const racks = racksOf(design, starts);
@@ -2995,6 +3093,21 @@ export const createMissile: CreateMissile = (design) => {
       if (!gone.length) return null;
       pieces = pieces.filter((p) => !gone.includes(p));
       return loosen(gone, front + gone[0]!.z, 0, true);
+    },
+    pluck(section, fins) {
+      const lost = pieces.filter((p) => p.section === section && p.id === fins);
+      if (!lost.length) return null;
+      // der Beschlag bleibt am Rumpf, die Blätter fliegen als eigener Kranz davon
+      const only = (module: Module, blades: boolean) => module.group.children.forEach((c) => { c.visible = ['blades', 'folding'].includes(c.name) === blades; });
+      const loose = lost.map((p) => {
+        only(p.module!, false);
+        const module = createModule(p.id!, p.trim);
+        only(module, true);
+        module.group.position.copy(p.group.position);
+        stack.add(module.group);
+        return { group: module.group, module, way: 1, z: p.z, section, kind: p.kind };
+      });
+      return { ...loosen(loose, front + lost[0]!.z, 0, true), fling: (t) => loose.forEach((p) => p.module.scatter(t)) };
     },
     burst() {
       const all = pieces;

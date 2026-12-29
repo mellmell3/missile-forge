@@ -1,4 +1,4 @@
-/** Pannen im Spiel: jede Ursache einmal geflogen, Blindgänger, verlorener Einsatz, Zentrale: TEIL=pannen,blind,einsatz,zentrale node tools/check-fails.mjs */
+/** Pannen im Spiel: jede Ursache einmal geflogen, Blindgänger, verlorener Einsatz, Zentrale: TEIL=pannen,haken,blind,einsatz,zentrale node tools/check-fails.mjs */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 const only = process.env.TEIL?.split(',');
@@ -31,12 +31,18 @@ const BAD = {
   spin: ['nose-1 body-1 body-1 body-1 engine-1 | boost-2[n1]@1.8 fin-1@3', 'Spun out'],
   scorch: ['nose-1 body-2 body-2 engine-1 | boost-1@1.4 fin-1[t45]@3.3', 'Lost its fins']
 };
+/** Teile mit einem Haken: gleiche Titel, andere Gründe */
+const HOOKS = {
+  rush: ['nose-2 body-2 engine-11 | fin-2@2.3', 'No ignition', /needs a 160 kn push/],
+  cook: ['nose-2 body-7 engine-2 | fin-2@2.3', 'Blew up', /Hot Mix cooked off/],
+  rip: ['nose-2 body-2 engine-2 | fin-6@2.3', 'Lost its fins', /Plywood Fins tore off/]
+};
 const PARTS = {
-  async pannen() {
+  async pannen(list = BAD) {
     const { p, close } = await open();
     const times = [];
     await p.evaluate('game.renderer.setAnimationLoop(null)');
-    for (const [cause, [text, title]] of Object.entries(BAD)) {
+    for (const [cause, [text, title, why]] of Object.entries(list)) {
       const r = await p.evaluate(([t]) => {
         game.build(t);
         game.startTest(game.save.design, game.ship('patrol'));
@@ -47,7 +53,8 @@ const PARTS = {
       assert.equal(r.phase, 'impact', cause);
       assert.equal(r.last.outcome, 'fail', `${cause}: ${r.last.outcome}`);
       assert.equal(r.last.fail.title, title);
-      if (['tumble', 'spin', 'scorch'].includes(cause)) assert.ok(r.loose > 0.5, `${cause} taumelt nicht sichtbar: ${r.loose}`);
+      if (why) assert.match(r.last.fail.why, why);
+      if (['tumble', 'spin', 'scorch', 'rip'].includes(cause)) assert.ok(r.loose > 0.5, `${cause} taumelt nicht sichtbar: ${r.loose}`);
       times.push(`${cause} ${r.t.toFixed(1)} s`);
       // Bericht nennt die Ursache
       await p.evaluate('for (let i = 0; i < 260; i++) game.battle.update(1 / 60); game.draw(90000, 0)');
@@ -62,6 +69,29 @@ const PARTS = {
     assert.equal(await left(), 0, 'alte Trümmer');
     await close();
     return times.join(', ');
+  },
+  /** neue Teile falsch gebaut, dann richtig: Anlauf mit Seitenstapeln, Drall gegen den schiefen Schub */
+  async haken() {
+    const bad = await PARTS.pannen(HOOKS);
+    const { p, close } = await open();
+    const good = [];
+    for (const [name, text] of [['Staurohr', 'nose-2 body-2 engine-11 | fin-2@2.3 arm-2(nose-14+engine-10)@1.6'], ['Drall', 'nose-2 body-2 engine-2 | fin-2@2.3 arm-2[n1](nose-14+engine-10)@1.6 spin-1@0.9']]) {
+      const r = await p.evaluate(([t]) => {
+        game.renderer.setAnimationLoop(null);
+        game.build(t);
+        game.pilot.on = true;
+        game.battle.peace = true;
+        game.startTest(game.save.design, game.ship('patrol'));
+        for (let i = 0; i < 90; i++) game.battle.update(1 / 60);
+        game.battle.dropNow();
+        return { ...fly(), top: Math.round(game.battle.telemetry.speed) };
+      }, [text]);
+      assert.notEqual(r.last.outcome, 'fail', `${name}: ${JSON.stringify(r.last.fail)}`);
+      good.push(`${name} ${r.t.toFixed(1)} s ${r.last.outcome} ${r.top} m/s`);
+      await p.evaluate('game.toWorkshop()');
+    }
+    await close();
+    return `${bad}; ${good.join(', ')}`;
   },
   /** ohne Sprengkopf: trifft, prallt ab, Schiff bleibt heil */
   async blind() {

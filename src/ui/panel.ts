@@ -324,16 +324,17 @@ export function createPanel(hooks: Hooks): Panel {
       if (part.kind === 'arm') return id === 'arm-4' ? 'drops a stack' : 'holds a stack';
       return part.kind === 'nose' ? 'empty' : part.kind === 'gyro' ? 'turns' : part.kind === 'brain' ? 'flies itself' : part.kind === 'fin' ? 'steadies' : id === 'ring-2' ? 'lights early' : 'separates';
     }
-    if (isFin(id)) return part.kind === 'fin' ? 'steers' : part.kind === 'brake' ? 'slows down' : part.kind === 'boost' ? `+${knots((part as { power?: number }).power!)} kn` : part.kind === 'pod' ? `${range((part as { range?: number }).range!)} yd` : id === 'arm-1' ? 'holds a stack' : id === 'arm-2' ? 'drops a stack' : id === 'line-1' ? 'feeds the core' : id === 'strut-1' ? 'stiffens' : part.kind === 'rcs' ? 'turns' : 'lifts';
+    if (isFin(id)) return part.kind === 'fin' ? ('rips' in part && part.rips ? `to ${knots(part.rips)} kn` : 'steers') : 'spins' in part ? 'rolls' : part.kind === 'brake' ? 'slows down' : part.kind === 'boost' ? `+${knots((part as { power?: number }).power!)} kn` : part.kind === 'pod' ? `${range((part as { range?: number }).range!)} yd` : id === 'arm-1' ? 'holds a stack' : id === 'arm-2' ? 'drops a stack' : id === 'line-1' ? 'feeds the core' : id === 'strut-1' ? 'stiffens' : part.kind === 'rcs' ? 'turns' : 'lifts';
     const p = sectionPart(id);
     if (p.effect) return p.effect === 'pierce' ? `Piercing ${p.damage}` : p.effect === 'torpedo' ? `Torpedo ${p.damage}` : EFFECT_NAMES[p.effect];
+    if (p.rush) return `from ${knots(p.rush)} kn`;
     if (p.range) return `${range(p.range)} yd`;
     if (p.kind === 'split') return 'separates';
     if (p.kind === 'frame') return `holds ${coins(Math.round(pounds(p.hold! / 90) / 50) * 50)} lb`;
     if (p.kind === 'mount') return `${p.count} motors`;
     if (p.kind === 'tail') return 'less drag';
     if (p.kind === 'shield') return 'stops exhaust';
-    if (p.kind === 'gyro') return 'turns';
+    if (p.kind === 'gyro') return p.bends ? 'bends' : 'turns';
     if (p.seek) return `${range(p.lock!)} yd`;
     if (p.jam) return 'jams flak';
     // was die beiden besonderen Antriebe ausmacht

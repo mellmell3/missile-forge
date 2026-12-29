@@ -5,7 +5,7 @@ import { finPart, isFin, type FinId } from './parts.ts';
 /** innere Länge in m */
 export const BERTH = 5.5;
 /** Flossen und Flügel, die schmal genug sind oder sich falten */
-const SLIM: readonly FinId[] = ['fin-1', 'fin-3', 'fin-4', 'fin-5', 'wing-1', 'wing-4', 'wing-5', 'brake-1', 'rcs-1', 'boost-3', 'line-1', 'strut-1'];
+const SLIM: readonly FinId[] = ['fin-1', 'fin-3', 'fin-4', 'fin-5', 'wing-1', 'wing-4', 'wing-5', 'brake-1', 'rcs-1', 'spin-1', 'boost-3', 'line-1', 'strut-1'];
 export type Misfit = 'long' | 'stacks' | 'wide';
 export const MISFIT: Record<Misfit, string> = { long: 'Too long for the boat', stacks: 'No room for side stacks', wide: 'Wings too wide' };
 /** Warum diese Rakete nicht ins Boot passt; null = passt */

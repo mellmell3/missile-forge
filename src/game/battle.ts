@@ -19,7 +19,7 @@ import { balanceOf, legsOf, sameSpot, statsOf, STARTER, type Design, type Leg, t
 import type { Telemetry } from '../core/research.ts';
 import { fooledBy, newLures, stepLures, type Lure, type Lures } from '../core/lures.ts';
 import { homing } from '../core/seeker.ts';
-import { PROXIMITY, type Stats } from '../core/parts.ts';
+import { PROXIMITY, type PartId, type Stats } from '../core/parts.ts';
 import { gapTo, isLand, type LandId, type ShipDef } from '../core/ships.ts';
 import { groundAt, levelOf, SHORES } from '../core/shore.ts';
 import type { Dress } from '../core/dress.ts';
@@ -237,6 +237,9 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
   let legs: Leg[] = [];
   let stats: Stats = { speed: 0, range: 1, damage: 0, agility: 1, wobble: 0, soft: 1 };
   let reach = 1;
+  /** Drallraketen: Winkel, um den sie sich schon gedreht hat, und wie schnell, in rad */
+  let whirl = 0;
+  let twist = 0;
   let mission: Mission | null = null;
   let ship: Ship | null = null;
   let track: Track | null = null;
@@ -402,7 +405,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
     readPose(f, ahead);
     if (!missile) return;
     missile.group.position.copy(pos);
-    missile.group.quaternion.copy(quat).multiply(roll.setFromAxisAngle(v.set(0, 0, 1), f.roll));
+    missile.group.quaternion.copy(quat).multiply(roll.setFromAxisAngle(v.set(0, 0, 1), f.roll + whirl));
     if (f.loose) missile.group.quaternion.multiply(roll.setFromAxisAngle(f.loose.fault.cause === 'spin' ? v.set(0.35, 0.94, 0) : v.set(0.96, 0.28, 0), flipOf(f)));
   };
 
@@ -1075,11 +1078,14 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
     const quiet = f.coast ?? 0;
     const shut = !(f.brake ?? 0);
     stepFlight(f, legs, { ...steer, brake: input.brake }, STEP, Math.hypot(marked.x - f.pos.x, marked.z - f.pos.z));
+    // fallen die Drallraketen mit ihrer Stufe ab, dreht sie langsam aus
+    if (isFree(f) && !f.loose && (twist > 0.01 || legs[f.leg ?? 0]!.rolls)) whirl += (twist += ((legs[f.leg ?? 0]!.rolls ? 9 : 0) - twist) * (1 - Math.exp(-STEP / 0.5))) * STEP;
     if (f.fail) return comeApart(f, f.fail);
     if (f.loose && steady) {
       noise('flaps', v.set(f.pos.x, f.pos.y, f.pos.z));
       shake = Math.min(1, shake + 0.4);
       if (f.loose.fault.cause === 'snap') tearOff(f, legs[f.leg ?? 0]!.snap!.spot);
+      else if (f.loose.fault.fins) tearOff(f, f.loose.fault.fins);
     }
     // kurz bevor etwas nachgibt, zittert und knarrt sie
     if ((f.strain ?? 0) > 0.3) {
@@ -1151,14 +1157,14 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
   };
 
   /** Leere Stufe oder leere Zusätze fallen ab */
-  /** Ein Seitenstapel reisst mitten in der Kurve ab */
-  const tearOff = (f: Flight, spot: Spot) => {
+  /** Ein Seitenstapel reisst mitten in der Kurve ab, oder Flossen verlieren ihre Blätter */
+  const tearOff = (f: Flight, spot: Spot | PartId) => {
     if (!missile) return;
     readPose(f, 0);
     missile.group.position.copy(pos);
-    missile.group.quaternion.copy(quat).multiply(roll.setFromAxisAngle(v.set(0, 0, 1), f.roll));
+    missile.group.quaternion.copy(quat).multiply(roll.setFromAxisAngle(v.set(0, 0, 1), f.roll + whirl));
     missile.group.updateMatrixWorld(true);
-    const piece = missile.tear(spot);
+    const piece = typeof spot === 'object' ? missile.tear(spot) : missile.pluck(f.loose!.fault.section, spot);
     if (!piece) return;
     const at = piece.group.getWorldPosition(new Vector3());
     falling.add(piece, w.copy(dir).multiplyScalar(f.speed).setY(dir.y * f.speed - f.fall), v.copy(dir).negate());
@@ -1171,7 +1177,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
     if (!missile) return;
     readPose(f, 0);
     missile.group.position.copy(pos);
-    missile.group.quaternion.copy(quat).multiply(roll.setFromAxisAngle(v.set(0, 0, 1), f.roll));
+    missile.group.quaternion.copy(quat).multiply(roll.setFromAxisAngle(v.set(0, 0, 1), f.roll + whirl));
     missile.group.updateMatrixWorld(true);
     const joint = missile.nozzle.clone();
     const piece = missile.shed();
@@ -1490,6 +1496,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
       dropWing();
       late = [];
       hush = 0;
+      whirl = twist = 0;
       if (other) load(other);
       stats = legs[0]!;
       Object.assign(telemetry, { speed: 0, flown: 0, stages: 0, boosts: 0, hit: false, damage: 0, sunk: false, homing: false });

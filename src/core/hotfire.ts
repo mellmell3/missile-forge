@@ -4,7 +4,7 @@
  */
 import { layout, legsOf, sameSpot, stagesOf, type Design, type Leg, type Spot } from './design.ts';
 import { TITLES, type Fault } from './faults.ts';
-import { finPart, partById, ringOf, sectionPart } from './parts.ts';
+import { finPart, partById, ringOf, sectionPart, type PartId } from './parts.ts';
 import { racksOf, stackOf } from './racks.ts';
 
 /** So lange brennt der ganze Versuch höchstens, in Sekunden; längere laufen schneller ab */
@@ -43,7 +43,7 @@ export interface HotFire {
   end: number;
   bang: { fault: Fault; title: string } | null;
   /** verbrannte Flossen: ab wann, und welche */
-  scorch: { at: number; section: number; text: string } | null;
+  scorch: { at: number; section: number; fins?: PartId | undefined; text: string } | null;
   /** zum Schluss zündet nichts (mehr) */
   dud: { cause: Fault['cause']; text: string } | null;
 }
@@ -83,7 +83,7 @@ export function hotFire(design: Design): HotFire | null {
     };
     const was = old ? keysOf(old) : [];
     blazes.push({ ...blaze, fresh: keysOf(blaze).filter((k) => !was.includes(k)), carry: !!old && old.end === at && keysOf(blaze).some((k) => was.includes(k)) });
-    if (fault?.cause === 'scorch' && !scorch) scorch = { at: at + Math.min(fault.after / pace, time * 0.8), section: fault.section, text: fault.text };
+    if (fault?.cause === 'scorch' && !fault.air && !scorch) scorch = { at: at + Math.min(fault.after / pace, time * 0.8), section: fault.section, fins: fault.fins, text: fault.text };
     at += time;
     if (fault?.cause === 'burn') {
       bang = { fault, title: TITLES.burn };

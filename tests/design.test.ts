@@ -237,7 +237,8 @@ test('vierzehntausend Zufallsraketen: immer gültig, nie übermächtig', () => {
     // grosse Schiffe brauchen weiterhin mehrere Treffer
     for (const ship of SHIPS.slice(4)) if (s.range > ship.distance * 1.05) assert.ok(hitsFor(ship.hp, s.damage) > 1 && s.damage <= (modern(d) ? 960 : 700), `${ship.name}: ${ids(d)} ${s.damage}`);
   }
-  assert.ok(flying > 400, `nur ${flying} flugfähig`);
+  // Teile mit einem Haken scheitern blind zusammengesteckt öfter
+  assert.ok(flying > 300, `nur ${flying} flugfähig`);
 });
 
 test('Bauplan lesen: Fremdes und Kaputtes fällt weg', () => {

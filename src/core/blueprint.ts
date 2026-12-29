@@ -108,6 +108,7 @@ export function silhouette(d: Design): { body: string; fins: string; length: num
     if (kind === 'mount') return `M${n(a)} ${up}L${n(b)} ${up - 9}V${low + 9}L${n(a)} ${low}Z`;
     if (kind === 'shield') return `M${n(a)} ${up}L${n(a + (b - a) * 0.5)} ${up - 14}V${low + 14}L${n(a)} ${low}Z`;
     if (kind === 'frame') return [up, low - 7].map((y) => `M${n(a)} ${y}H${n(b)}V${y + 7}H${n(a)}Z`).join('') + `M${n(a)} ${up + 7}L${n(b)} ${low - 11}V${low - 7}L${n(a)} ${up + 11}Z`;
+    if (s.id === 'joint-1') return [0, 1, 2, 3].map((i) => `M${n(a + 0.03 + (i * (b - a - 0.06)) / 4)} ${up + (i % 2 ? 4 : 0)}H${n(a + 0.01 + ((i + 1) * (b - a - 0.06)) / 4)}V${low - (i % 2 ? 4 : 0)}H${n(a + 0.03 + (i * (b - a - 0.06)) / 4)}Z`).join('');
     if (kind === 'split') return `M${n(a + 0.02)} ${up - 3}H${n(b - 0.02)}V${low + 3}H${n(a + 0.02)}Z`;
     return `M${n(a + 0.012)} ${up}H${n(b - 0.012)}V${low}H${n(a + 0.012)}Z`;
   };
@@ -127,7 +128,7 @@ export function silhouette(d: Design): { body: string; fins: string; length: num
       if (f.id.startsWith('boost') || f.id.startsWith('strap') || f.id === 'pod-1') {
         const half = f.id === 'boost-3' ? 0.27 : f.id === 'strap-2' ? 0.92 : f.id === 'strap-1' ? 0.38 : f.id === 'strap-3' ? 0.22 : f.id === 'boost-2' ? 0.66 : 0.45;
         out += `M${n(f.z - half)} ${y(16)}Q${n(f.z - half * 0.6)} ${y(3)} ${n(f.z - half * 0.4)} ${y(3)}H${n(f.z + half)}V${y(28)}H${n(f.z - half * 0.4)}Q${n(f.z - half * 0.6)} ${y(28)} ${n(f.z - half)} ${y(16)}Z`;
-      } else if (f.id === 'rcs-1') out += `M${n(f.z - 0.07)} ${y(0)}H${n(f.z + 0.07)}V${y(9)}H${n(f.z - 0.07)}Z`;
+      } else if (f.id === 'rcs-1' || f.id === 'spin-1') out += `M${n(f.z - 0.07)} ${y(0)}H${n(f.z + 0.07)}V${y(9)}H${n(f.z - 0.07)}Z`;
       else if (f.id === 'wing-4') out += `M${n(f.z - 0.18)} ${y(33)}H${n(f.z + 0.18)}V${y(37)}H${n(f.z - 0.18)}Z`;
       else {
         const long = f.id === 'wing-1' ? 0.6 : f.id === 'wing-2' ? 0.72 : f.id === 'wing-3' ? 0.4 : f.id === 'wing-5' ? 0.1 : f.id === 'vane-2' ? 0.32 : 0.18;
