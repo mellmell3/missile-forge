@@ -6,7 +6,8 @@ import { BESIDE } from '../core/crew.ts';
 import { AREA, SPOT } from '../core/moon.ts';
 import { miles } from './moon.ts';
 import { partById } from '../core/parts.ts';
-import { BULLSEYE, IN_AREA, SERVICE, type Crew, type Launch, type Sat, type SpaceFirst } from '../core/satellites.ts';
+import type { Run } from '../core/cargo.ts';
+import { BULLSEYE, IN_AREA, SERVICE, WORK, type Crew, type Launch, type Sat, type SpaceFirst } from '../core/satellites.ts';
 import { nmi } from '../core/units.ts';
 import { drawCoasts, drawLand } from '../world/land.ts';
 import { h, icons, money } from './dom.ts';
@@ -32,6 +33,8 @@ export interface LaunchResult {
   orbit: Orbit;
   /** neuer Satellit im Dienst */
   sat: Sat | null;
+  /** selbst gebaut: was davon funktioniert */
+  run?: Run | null;
   firsts: SpaceFirst[];
   science: number;
   orders: readonly { label: string; coins: number }[];
@@ -288,15 +291,15 @@ export function createLaunchHud(launcher: Launcher, hooks: { quit(): void; photo
       clearTimeout(bannerTimer);
       bannerTimer = window.setTimeout(() => (banner.className = 'banner'), 2600);
     },
-    result({ flown, orbit, sat, firsts, science, orders, news, moon, again, workshop, central }) {
+    result({ flown, orbit, sat, run, firsts, science, orders, news, moon, again, workshop, central }) {
       root.hidden = false;
       root.toggleAttribute('data-moon', !!moon);
-      const name = flown.id ? partById(flown.id)!.name : 'Nothing';
+      const name = sat?.name ?? (flown.id ? partById(flown.id)!.name : 'Nothing');
       const row = (a: string, b: string) => h('li', null, h('span', null, a), h('b', null, b));
       banner.className = 'banner';
       const { miss } = flown;
       const { crew } = flown;
-      const title = crew ? crewed(crew, flown.top) : moon ? (moon.miss <= SPOT ? 'On the marked spot' : moon.miss <= AREA ? 'On the moon, in the area' : 'On the moon') : flown.id === 'moon-1' && !flown.end ? (orbit.apo > r.goal.far ? 'Flew past the moon' : 'Short of the moon') : miss !== null ? (miss <= BULLSEYE ? 'Dead center' : miss <= IN_AREA ? 'Splashdown in the area' : 'Splashdown, wide of the area') : sat ? `${name} in orbit` : flown.end ? ENDS[flown.end] : flown.orbit ? `${name} in orbit` : !flown.id && orbit.peri >= LOW_ORBIT ? 'In orbit with nothing aboard' : flown.top >= 100 ? 'Reached space, no orbit' : 'Fell short';
+      const title = crew ? crewed(crew, flown.top) : moon ? (moon.miss <= SPOT ? 'On the marked spot' : moon.miss <= AREA ? 'On the moon, in the area' : 'On the moon') : flown.id === 'moon-1' && !flown.end ? (orbit.apo > r.goal.far ? 'Flew past the moon' : 'Short of the moon') : miss !== null ? (miss <= BULLSEYE ? 'Dead center' : miss <= IN_AREA ? 'Splashdown in the area' : 'Splashdown, wide of the area') : run?.why ? 'In orbit, but silent' : sat ? `${name} in orbit` : flown.end ? ENDS[flown.end] : flown.orbit ? `${name} in orbit` : !flown.id && orbit.peri >= LOW_ORBIT ? 'In orbit with nothing aboard' : flown.top >= 100 ? 'Reached space, no orbit' : 'Fell short';
       sheet.className = 'sheet on card';
       sheet.replaceChildren(
         h('h2', null, title),
@@ -310,7 +313,10 @@ export function createLaunchHud(launcher: Launcher, hooks: { quit(): void; photo
           sat ? row('Orbit', `${nmi(orbit.peri / 1000)} × ${nmi(orbit.apo / 1000)} nmi`) : !moon && row('Highest point', tall(flown.top * 1000)),
           crew && crew.off !== null && row('Off the ship', `${nmi(crew.off)} nmi`),
           sat && row('In service', `${sat.left} watch${sat.left > 1 ? 'es' : ''}${flown.orbit === 'off' ? ', off target' : ''}`),
-          sat && sat.id !== 'sat-1' && row('CIC', SERVICE[sat.id].does),
+          sat && sat.id !== 'sat-1' && sat.id !== 'sat-8' && row('CIC', SERVICE[sat.id].does),
+          ...(sat?.does ?? []).map((x) => row(WORK[x]![0]!.toUpperCase() + WORK[x]!.slice(1), SERVICE[x]!.does)),
+          ...(run?.why ? [] : run?.idle ?? []).map((x) => row(x.name, x.why)),
+          sat?.naps && row('Night side', 'dark, works every other watch'),
           sat?.film && row('Film capsule', 'after your next watch'),
           flown.g > 0 && row('Peak load', `${flown.g.toFixed(1)} g`),
           ...orders.map((o) => carriedRow(o.label, `+${money(o.coins)}`)),

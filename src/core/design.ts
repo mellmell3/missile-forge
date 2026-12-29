@@ -58,11 +58,26 @@ export function podEnd(design: Design): number {
   while (kindOf(design[i + 1]) === 'rescue') i++;
   return i;
 }
+/** letztes Teil des eigenen Satelliten: alle Geräte direkt hinter dem Rahmen; -1 = keiner */
+export function kitEnd(design: Design): number {
+  let i = crownAt(design);
+  if (design[i]?.id !== 'sat-8') return -1;
+  while (kindOf(design[i + 1]) === 'cargo') i++;
+  return i;
+}
+/** dorthin kommen Flügel und Schüssel von selbst: vorn an den Rahmen, ganz hinten an die Geräte */
+function seatOf(design: Design, kind: 'panel' | 'dish'): number {
+  const { starts } = layout(design);
+  const end = kitEnd(design);
+  return kind === 'panel' ? starts[crownAt(design)]! + FRAME_NOSE + 0.1 : starts[end]! + sectionOf(design[end]!).length - 0.1;
+}
 const tipped = (design: Design): boolean => kindOf(design[crownAt(design)]) === 'nose';
 const loose = (item: FinId | Loose): Loose => (typeof item === 'string' ? { id: item } : item);
 /** + 0 macht aus -0 eine gewöhnliche Null */
 const cents = (v: number) => Math.round(v * 100) / 100 + 0;
 
+/** so weit läuft der offene Rahmen vorn spitz zu */
+export const FRAME_NOSE = 0.26;
 /** so lang ist die Düse einer Feststoffdose; dort hält keine Flosse */
 const CAN_TAIL = 0.34;
 export interface Layout {
@@ -86,8 +101,10 @@ export function layout(design: Design): Layout {
     starts.push(z);
     // hinter Trennring und Antrieb fängt eine neue Rumpfwand an; an Haltern und Heckkegeln sitzt nichts
     if (kind === 'split' || kind === 'engine' || kind === 'mount' || kind === 'bus' || kind === 'tail' || kind === 'rescue') zone = null;
-    else if (kind !== 'nose') {
-      if (zone) (zone as [number, number])[1] = z + length;
+    else if (kind !== 'nose' || s.id === 'sat-8') {
+      // am offenen Rahmen halten Flügel und Schüssel, sobald er so breit ist wie der Rumpf
+      if (s.id === 'sat-8') zones.push(zone = [z + FRAME_NOSE, z + length]);
+      else if (zone) (zone as [number, number])[1] = z + length;
       else zones.push(zone = [z, z + length]);
     }
     // eine Feststoffdose ist bis kurz vor der Düse glatter Rumpf
@@ -118,7 +135,7 @@ export function stagesOf(design: Design): Stage[] {
   const out: Stage[] = [];
   let from = 0;
   // die Kapsel löst sich selbst: Ein Ring direkt darunter macht aus ihr keine Stufe
-  const pod = podEnd(design);
+  const pod = Math.max(podEnd(design), kitEnd(design));
   design.forEach((s, i) => {
     if (kindOf(s) !== 'split' || i === 0 || (pod >= 0 && i === pod + 1)) return;
     out.push({ from, to: i - 1 });
@@ -192,7 +209,7 @@ function hung(design: Design, item: Loose, z: number, own?: number): Placed {
   let host = own ?? 0;
   if (own === undefined) design.forEach((s, i) => {
     const kind = kindOf(s);
-    if ((!['nose', 'engine', 'split', 'mount', 'bus', 'tail', 'rescue'].includes(kind!) || sectionPart(s.id).solid) && z >= starts[i]! - 1e-6) host = i;
+    if ((!['nose', 'engine', 'split', 'mount', 'bus', 'tail', 'rescue'].includes(kind!) || sectionPart(s.id).solid || s.id === 'sat-8') && z >= starts[i]! - 1e-6) host = i;
   });
   const fin: Fin = { id: item.id, ...cleanTrim(item.id, item), at: cents(z - starts[host]!), ...(item.stack?.length && { stack: item.stack }) };
   const fins = [...design[host]!.fins, fin].sort((a, b) => a.at - b.at);
@@ -436,6 +453,8 @@ export function addAt(design: Design, id: PartId, stage?: number): Placed | null
     }
     if (kind === 'tail') return insertAt(design, [plain(id)], to + 1);
     // der Mehrfachträger gehört direkt hinter die Spitze
+    // Geräte gehören hinter den Rahmen
+    if (kind === 'cargo') return insertAt(design, [plain(id)], Math.max(kitEnd(design), tipped(design) ? crownAt(design) : -1) + 1, true);
     if (kind === 'bus') return kindOf(design[1]) === kind ? swapAt(design, id, { section: 1 }) : insertAt(design, [plain(id)], tipped(design) ? 1 : 0);
     // Ladung und Elektronik nach vorn, Tanks nach hinten: so bleibt das Gewicht vorn
     let index: number;
@@ -446,6 +465,8 @@ export function addAt(design: Design, id: PartId, stage?: number): Placed | null
   }
   const { zones, fins } = layout(design);
   const kind = finPart(id).kind;
+  // Flügel vorn an den Rahmen, die Schüssel dahinter
+  if ((kind === 'panel' || kind === 'dish') && kitEnd(design) >= 0 && !fins.some((f) => f.id === id)) return mountAt(design, id, seatOf(design, kind), 0.01);
   const old = fins.filter((f) => finPart(f.id).kind === kind && own(f.spot.section)).at(-1);
   if (old) return mountAt(remove(design, old.spot), { id, ...heir(design, id, now) }, old.z);
   const { starts, length } = layout(design);
@@ -465,6 +486,8 @@ export function attach(design: Design, id: PartId, spot: Spot | null): Placed | 
       return mountAt(remove(design, spot!), { id, ...cleanTrim(id, { ...now, size: undefined, ...(!isArm({ id }) && { count: undefined, turn: undefined }) }), ...(stack && { stack }) }, z);
     }
     const { starts, zones } = layout(design);
+    const { kind } = finPart(id);
+    if (!spot && (kind === 'panel' || kind === 'dish') && kitEnd(design) >= 0) return mountAt(design, id, seatOf(design, kind), 0.01);
     return mountAt(design, id, spot && design[spot.section] ? starts[spot.section]! + sectionOf(design[spot.section]!).length / 2 : zones.at(-1)![1]);
   }
   const { kind } = sectionPart(id);
@@ -493,6 +516,7 @@ export function attach(design: Design, id: PartId, spot: Spot | null): Placed | 
   if (now && spot!.fin === undefined && kindOf(now as Section) === kind && ['engine', 'mount', 'bus'].includes(kind)) return swapAt(design, id, spot!);
   // nichts gewählt oder die Spitze: dort, wo er etwas nützt
   if (kind === 'bus' && (!spot || (spot.fin === undefined && !spot.section))) return addAt(design, id);
+  if (kind === 'cargo' && !spot) return addAt(design, id);
   if (kind === 'mount' && spot?.fin === undefined) {
     // ein Halter gehört vor den Antrieb, auch wenn der gewählt oder das letzte Teil ist
     const at = spot?.section ?? design.length - 1;

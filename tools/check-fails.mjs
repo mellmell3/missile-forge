@@ -277,12 +277,14 @@ PARTS.busse = async () => {
 PARTS.bussink = async () => {
   const { p, close } = await open();
   await bus(p);
-  const go = async (code) => {
-    await p.evaluate((t) => { game.toWorkshop(); game.build(t); game.everything(); game.save.salvo = 1; delete game.save.plane; game.go('frigate'); }, 'nose-2 bus-2 body-3 body-2 engine-2 | fin-2@4.8');
+  const go = async (code, ship = 'frigate') => {
+    await p.evaluate(([t, ship]) => { game.toWorkshop(); game.build(t); game.everything(); game.save.salvo = 1; delete game.save.plane; game.go(ship); }, [`nose-2 bus-2${ship === 'cruiser' ? '[d3]' : ''} body-3 body-2 engine-2 | fin-2@4.8`, ship]);
     await p.waitForFunction(() => game.battle.phase === 'fly');
-    return p.evaluate((code) => {
+    return p.evaluate(([code, ship]) => {
       const { battle } = game;
       battle.peace = true;
+      // beim Kreuzer gilt der Anflug dem Begleiter
+      game.pilot.guard = ship === 'cruiser' ? 0 : -1;
       window.told = [];
       const [say, m] = [battle.onImpact, battle.mission];
       battle.onImpact = (...a) => { told.push([a[0], a[3]?.def.id ?? null]); say(...a); };
@@ -297,7 +299,7 @@ PARTS.bussink = async () => {
       battle.onImpact = say;
       const last = m.shots.at(-1);
       return { told, shots: m.shots.length, outcome: last?.outcome, heads: last?.heads, hp: m.hp, dealt: m.dealt, awards: m.awards?.length ?? 0, left: m.left - left, sunk: battle.telemetry.sunk, bodies: bodies() };
-    }, code);
+    }, [code, ship]);
   };
   // ein anderer Kopf versenkt es, dann trifft der gelenkte das Wrack
   const wreck = await go('({ m }) => { m.hp = 40; }');
@@ -311,8 +313,28 @@ PARTS.bussink = async () => {
   // das Schiff läuft voll, während die Köpfe noch fliegen: Rakete zurück, kein Eintrag
   const flood = await go('({ battle, m }) => { m.hp = 0.01; m.damage.flood = 400; for (let i = 0; i < 30; i++) battle.update(1 / 60); }');
   assert.deepEqual([flood.told, flood.shots, flood.left, flood.bodies], [[['sunk', null]], 0, 1, 0], JSON.stringify(flood));
+  // ein Kopf hat schon getroffen, dann läuft es voll: Die Rakete ist verbraucht, ein Eintrag
+  const late = await go('({ battle, m }) => { const full = m.hp; for (let i = 0; i < 1500 && battle.phase === "fly" && m.hp === full; i++) battle.update(1 / 60); if (battle.phase !== "fly" || m.hp <= 1) throw new Error("zu spät"); m.hp = 0.01; m.damage.flood = 400; for (let i = 0; i < 30; i++) battle.update(1 / 60); }');
+  assert.deepEqual([late.told, late.shots, late.outcome, late.left, late.bodies, late.heads.of], [[['sunk', null]], 1, 'sunk', 0, 0, 3], JSON.stringify(late));
+  assert.ok(late.heads.hit > 0);
+  // nur ein Begleiter bekommt etwas ab: Der gelenkte Kopf ist schon weg, die anderen fliegen in ihn hinein
+  // so weit gestreut, dass einer der anderen Köpfe ihn trifft
+  await p.evaluate(() => { game.pilot.missX = -52; });
+  const side = await go(`({ battle }) => {
+    for (let i = 0; i < 1500 && battle.phase === 'fly'; i++) {
+      const { flight, guards } = battle.state();
+      const { at } = guards[0];
+      if (Math.hypot(at.x - flight.pos.x, at.z - flight.pos.z) < 60) flight.pos.y = 700;
+      battle.update(1 / 60);
+      if (flight.pos.y > 600) { flight.pos.x += 900; break; }
+    }
+    for (let i = 0; i < 900 && battle.phase === 'fly'; i++) { battle.state().flight.pitch = -1.2; battle.update(1 / 60); }
+    game.pilot.guard = -1;
+  }`, 'cruiser');
+  await p.evaluate(() => { game.pilot.missX = 0; game.pilot.guard = -1; });
+  assert.deepEqual([side.told, side.shots, side.outcome, side.heads, side.dealt, side.bodies], [[['guard', 'patrol']], 1, 'guard', { hit: 0, of: 3 }, 0, 0], JSON.stringify(side));
   await close();
-  return `Wrack ${wreck.heads.hit}, daneben ${past.heads.hit}, abgebrochen ${quit.heads.hit} von 3, vollgelaufen: Rakete zurück`;
+  return `Wrack ${wreck.heads.hit}, daneben ${past.heads.hit}, abgebrochen ${quit.heads.hit} von 3, vollgelaufen: Rakete zurück, Begleiter getroffen`;
 };
 const run = Object.keys(PARTS).filter((k) => !only || only.includes(k));
 for (const name of run) {

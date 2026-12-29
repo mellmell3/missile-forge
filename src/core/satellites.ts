@@ -6,7 +6,7 @@ import { SPOT } from './moon.ts';
 import type { SiteId } from './sites.ts';
 import type { Gear } from './watch.ts';
 
-export type SatId = 'sat-1' | 'sat-2' | 'sat-3' | 'sat-4' | 'sat-5' | 'sat-6' | 'sat-7';
+export type SatId = 'sat-1' | 'sat-2' | 'sat-3' | 'sat-4' | 'sat-5' | 'sat-6' | 'sat-7' | 'sat-8';
 /** alles, was oben auf der Rakete sitzen kann */
 export type LoadId = SatId | 'cap-1' | 'cap-2' | 'moon-1';
 export interface Sat {
@@ -18,6 +18,10 @@ export interface Sat {
   left: number;
   /** Film an Bord: nach der ersten Wache ist er voll, siehe dropFilm */
   film?: boolean;
+  /** selbst gebaut: leistet dasselbe wie diese fertigen, arbeitet vielleicht nur jede zweite Wache, und heisst so */
+  does?: SatId[];
+  naps?: true;
+  name?: string;
 }
 /** Wirkung im CIC und was dort auf der Tafel steht. best = von dort hält er länger, only = taugt nur von dort */
 export interface Service { gear: Partial<Gear>; does: string; code: string; best?: SiteId; only?: SiteId }
@@ -28,12 +32,26 @@ export const SERVICE: Record<SatId, Service> = {
   'sat-4': { gear: { aim: 0.1 }, does: 'Guided missiles hit more often', code: 'NAV', best: 'sea' },
   'sat-5': { gear: { link: 0.5 }, does: 'Answers come twice as fast', code: 'RELAY', best: 'sea' },
   'sat-6': { gear: { early: 6 }, does: 'Six more seconds against vampires', code: 'WARNING', best: 'sea' },
-  'sat-7': { gear: { esm: 1 }, does: 'Names every radar at once', code: 'FERRET', only: 'west' }
+  'sat-7': { gear: { esm: 1 }, does: 'Names every radar at once', code: 'FERRET', only: 'west' },
+  'sat-8': { gear: {}, does: 'What you put on board', code: 'OWN' }
+};
+/** was ein eigener Satellit leistet, in einem Wort */
+export const WORK: Record<SatId, string> = {
+  'sat-1': 'beacon', 'sat-2': 'weather', 'sat-3': 'recon', 'sat-4': 'navigation', 'sat-5': 'relay', 'sat-6': 'warning', 'sat-7': 'radar ear', 'sat-8': 'own'
 };
 /** Wachen mehr vom besten Startplatz aus */
 export const BONUS = 2;
 /** hohe Bahnen stehen lange über der Flotte, tiefe ziehen einmal durch */
-export const isHigh = (id: SatId): boolean => !!sectionPart(id).far;
+export const isHigh = (s: Sat): boolean => (s.id === 'sat-8' ? s.apo >= HIGH : !!sectionPart(s.id).far);
+/** ab hier gilt eine Bahn für eigene Satelliten als hoch, in km */
+export const HIGH = 5000;
+/** schläft in dieser Wache auf der Nachtseite */
+export const asleep = (s: Sat): boolean => !!s.naps && s.left % 2 === 1;
+/** was er in dieser Wache leistet */
+export const serves = (s: Sat): readonly SatId[] => (s.id !== 'sat-8' ? [s.id] : asleep(s) ? [] : s.does ?? []);
+export const titleOf = (s: Sat): string => s.name ?? satName(s.id);
+/** Kürzel auf der Tafel */
+export const signOf = (s: Sat): string => (s.id !== 'sat-8' ? SERVICE[s.id].code : asleep(s) ? 'OWN DARK' : `OWN ${(s.does ?? []).map((x) => SERVICE[x].code).slice(0, 2).join(' ')}`);
 export const isSat = (id: unknown): id is SatId => typeof id === 'string' && id in SERVICE;
 export const satName = (id: SatId): string => partById(id)!.name;
 
@@ -42,6 +60,8 @@ export const lifeOf = (periKm: number): number => (periKm < 160 ? 2 : periKm < 2
 /** Bahn taugt für diesen Satelliten: tiefster Punkt über der Luft, nicht weit neben der Vorgabe, richtige Richtung */
 export function placed(id: SectionId, o: Orbit, site: SiteId = 'cape'): 'good' | 'off' | null {
   if (!isSat(id) || !(o.peri >= LOW_ORBIT)) return null;
+  // was seine Geräte dort taugen, sagt cargo.ts
+  if (id === 'sat-8') return 'good';
   const { orbit, far } = sectionPart(id);
   const { only } = SERVICE[id];
   if (only && only !== site) return 'off';
@@ -60,6 +80,13 @@ export function deploy(sats: Sat[], id: SatId, o: Orbit, site: SiteId = 'cape', 
   // der alte bleibt und bekommt den neuen Film
   else if (sat.film) sats[i]!.film = true;
   return sat;
+}
+/** Eigener Satellit: löst den alten eigenen immer ab, wenn er etwas leistet; ein toter kommt gar nicht erst auf die Liste */
+export function deployOwn(sats: Sat[], sat: Sat): void {
+  if (!sat.does?.length) return;
+  const i = sats.findIndex((s) => s.id === 'sat-8');
+  if (i < 0) sats.push(sat);
+  else sats[i] = sat;
 }
 /** Nach der ersten Wache ist der Film voll: true = seine Kapsel kommt jetzt herunter */
 export function dropFilm(sats: Sat[]): boolean {
@@ -82,8 +109,9 @@ export function passOf(s: Sat, start: number): number {
 /** Ausrüstung samt Satelliten */
 export function withSats(gear: Gear, sats: readonly Sat[]): Gear {
   const out = { ...gear };
-  for (const s of sats) {
-    const more = SERVICE[s.id].gear;
+  // zwei, die dasselbe leisten, helfen nicht doppelt
+  for (const id of new Set(sats.flatMap(serves))) {
+    const more = SERVICE[id].gear;
     if (more.strikes) out.strikes += more.strikes;
     if (more.helo) out.helo = Math.round(out.helo * more.helo);
     if (more.recon) out.recon = Math.max(out.recon, more.recon);
@@ -94,12 +122,21 @@ export function withSats(gear: Gear, sats: readonly Sat[]): Gear {
   }
   return out;
 }
+/** Dienste, die man selbst zusammenstecken kann */
+const SERVED: readonly SatId[] = ['sat-2', 'sat-3', 'sat-4', 'sat-5', 'sat-6', 'sat-7'];
 export function parseSats(raw: unknown): Sat[] {
   const out: Sat[] = [];
   for (const s of Array.isArray(raw) ? raw : []) {
-    const { id, apo, peri, left, film } = (s ?? {}) as Record<string, unknown>;
+    const { id, apo, peri, left, film, does, naps, name } = (s ?? {}) as Record<string, unknown>;
     const whole = (v: unknown, hi: number): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0 && v <= hi;
-    if (isSat(id) && whole(apo, 1e6) && whole(peri, 1e6) && whole(left, LIFE_MAX) && !out.some((x) => x.id === id)) out.push({ id, apo, peri, left, ...(film === true && id === 'sat-3' ? { film } : {}) });
+    if (isSat(id) && whole(apo, 1e6) && whole(peri, 1e6) && whole(left, LIFE_MAX) && !out.some((x) => x.id === id)) {
+      const kit = id === 'sat-8' ? SERVED.filter((x) => Array.isArray(does) && does.includes(x)) : null;
+      if (kit && !kit.length) continue;
+      out.push({
+        id, apo, peri, left, ...(film === true && id === 'sat-3' ? { film } : {}), ...(kit && { does: kit }), ...(kit && naps === true ? { naps } : {}),
+        ...(kit && typeof name === 'string' && name.trim() ? { name: name.trim().slice(0, 22) } : {})
+      });
+    }
   }
   return out;
 }

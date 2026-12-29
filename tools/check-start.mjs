@@ -1,5 +1,5 @@
 /**
- * Prüft den Raketenstart in einem eigenen, leeren Browser: TEIL=auto,hand,abbruch,bank,meer,platz,pannen,leer,fest,seite,heim,turm,schlecht,skip node tools/check-start.mjs [breite x höhe]
+ * Prüft den Raketenstart in einem eigenen, leeren Browser: TEIL=auto,hand,abbruch,bank,meer,platz,pannen,leer,fest,seite,heim,turm,schlecht,skip,eigen,stumm,truemmer node tools/check-start.mjs [breite x höhe]
  */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
@@ -138,6 +138,69 @@ const tests = {
     // ohne Flügel hielte er höchstens die Hälfte
     assert.ok(left.every((s) => parseInt(s) >= 4), left.join());
     return `${dud}, Satellit ${left.join(' / ')}`;
+  },
+  // Satellit aus eigenen Teilen: im Regal zusammengeklickt, ausgesetzt, arbeitet in der Zentrale
+  async eigen() {
+    const p = await open();
+    await p.evaluate(() => { game.everything(); game.rocket('comp-1 tank-1[s-2] bell-4 ring-1 tank-1[s2] bell-1 | strap-1@2.6', 'Magpie'); });
+    const bench = '.workshop:not([hidden]) ';
+    await p.click(`${bench}.tabs button:has-text("Payload")`);
+    const said = () => p.textContent(`${bench}.goal`);
+    const put = async (id) => { await p.dblclick(`${bench}[data-part="${id}"]`); await p.waitForTimeout(450); };
+    await put('sat-8');
+    assert.match(await said(), /nothing on board/);
+    await put('unit-3');
+    assert.match(await said(), /No power on board/);
+    await put('sun-1');
+    assert.match(await said(), /weather · 6 watches, dark at night/);
+    await put('unit-1');
+    assert.match(await said(), /Power 2 of 2 kW.*weather · 6 watches$|Power 2 of 2 kWweather · 6 watches/);
+    const parts = await p.evaluate(() => game.save.rocket.map((s) => s.id).slice(0, 3).sort().join());
+    assert.equal(parts, 'sat-8,unit-1,unit-3');
+    await p.evaluate(() => { game.save.sats.length = 0; game.startLaunch(); });
+    await p.keyboard.press('Space');
+    await p.evaluate(() => until("r.phase === 'orbit'"));
+    await p.keyboard.press('Space');
+    await p.evaluate(() => until("r.phase === 'over'"));
+    assert.equal(await heading(p), 'Magpie in orbit');
+    const [own] = await p.evaluate(() => game.save.sats);
+    assert.deepEqual([own.id, own.does.join(), own.naps, own.name], ['sat-8', 'sat-2', undefined, 'Magpie']);
+    await p.click('.ascent .sheet [data-primary]');
+    const strikes = () => p.evaluate(() => { game.watch(4); return game.central.watch.strikes; });
+    const up = await strikes();
+    await p.evaluate(() => { game.save.sats.length = 0; });
+    assert.equal(up, (await strikes()) + 1);
+    return `${own.left} Wachen, ${own.peri} × ${own.apo} km`;
+  },
+  // ein stummer Satellit zählt nicht: keine Bestmarke, der alte bleibt im Dienst
+  async stumm() {
+    const p = await open();
+    const out = [];
+    for (const [plan, why] of [
+      ['sat-8 unit-3 comp-1 tank-1[s-2] bell-4 ring-1 tank-1[s2] bell-1 | strap-1@2.6', /No power on board/],
+      ['sat-8[h1] unit-6 comp-1 tank-1[s-1] bell-4 ring-1 tank-2 tank-1 bell-2 | sun-1@0.36', /Nobody hears it/]
+    ]) {
+      await p.evaluate((t) => { game.everything(); game.save.sats.splice(0, 9, { id: 'sat-8', apo: 210, peri: 200, left: 5, does: ['sat-3'], name: 'Old' }); game.rocket(t, 'Test'); game.startLaunch(); }, plan);
+      await p.keyboard.press('Space');
+      await p.evaluate(() => until("r.phase === 'orbit' || r.phase === 'over'"));
+      await p.keyboard.press('Space');
+      await p.evaluate(() => until("r.phase === 'over'"));
+      assert.equal(await heading(p), 'In orbit, but silent');
+      assert.match(await reason(p), why);
+      assert.deepEqual(await p.evaluate(() => [game.save.sats.map((s) => s.name).join(), game.save.firsts.includes('x-orbit'), game.save.firsts.includes('x-high')]), ['Old', false, false]);
+      out.push(await reason(p));
+    }
+    return out.join(' ');
+  },
+  // unter der Verkleidung zerschellt alles zusammen, ohne Fehler
+  async truemmer() {
+    const p = await open();
+    await p.evaluate((t) => { game.everything(); game.rocket(t, 'Test'); game.startLaunch(); }, 'tow-1 sat-8 unit-3 unit-1 tank-1[s-2] bell-4 ring-1 tank-1[s2] bell-1 | sun-2@0.92 dish-1@1.2 strap-1@3.2');
+    await p.keyboard.press('Space');
+    await p.evaluate(() => until('r.height > 3000'));
+    await p.click('.ascent .quit');
+    await p.evaluate(() => until("r.phase === 'over'", 60));
+    return heading(p);
   },
   // schlecht gebaut: Jeder Fehler geht auf seine Art schief
   async schlecht() {

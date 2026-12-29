@@ -4,6 +4,7 @@ import {
   type Ascent, type Goal, type Side, type Span, type Stage, type Tank, type Vehicle
 } from './ascent.ts';
 import { podAdvice, podOf } from './crew.ts';
+import { kitAdvice, kitOf, rides } from './cargo.ts';
 import { BRACE, isArm, stackOf } from './racks.ts';
 import { balanceOf, crownAt, layout, stagesOf, type Design, type Fin, type Issue, type Section } from './design.ts';
 import { isSat, SERVICE } from './satellites.ts';
@@ -32,7 +33,7 @@ export const courseOf = (load: SectionPart | null, site: Site): Course => (load?
 /** Nutzlast an der Spitze, auch hinter Rettungsteilen; eine leere Nasenkappe zählt nicht */
 export const payloadOf = (d: Design): SectionPart | null => {
   const top = d[crownAt(d)];
-  const first = top && sectionPart(top.id);
+  const first = top && (top.high ? sectionOf(top) : sectionPart(top.id));
   return first?.kind === 'nose' && (first.orbit || first.range) ? first : null;
 };
 const tank = (dry: number, fuel: number, t: Thrust): Tank => ({ dry, fuel, sea: t.sea, vac: t.vac, flow: t.isp * G0 });
@@ -92,7 +93,10 @@ export function vehicleOf(d: Design): Vehicle | null {
   const tip = d[crownAt(d)]!;
   const crown = kindIs(tip, 'nose');
   // zur Kapsel gehört auch, was mit ihr geht
-  const pod = podOf(d);
+  const kit = kitOf(d);
+  const pod = podOf(d) ?? kit;
+  // Rettungsteile vor einer Kapsel gehören zu ihr, vor einem Satelliten zur Rakete
+  const aboard = (i: number) => !!pod && i >= (kit?.frame ?? 0) && i <= pod.last;
   let drag = crown ? 0 : BLUNT;
   let turn = 0.05;
   let tough = 4_300;
@@ -119,7 +123,7 @@ export function vehicleOf(d: Design): Vehicle | null {
       const p = sectionOf(s);
       drag += p.drag;
       if (p.kind === 'frame' && (!weak || p.hold! / above < weak.hold / weak.above)) weak = { above, hold: p.hold!, name: p.name };
-      if (p.kind !== 'nose' && !(pod && from + section <= pod.last)) dry += p.mass;
+      if (p.kind !== 'nose' && !aboard(from + section)) dry += p.mass;
       if (p.fuel) full += p.fuel;
       if (p.kind === 'gyro') turn += p.turn! * 0.0004;
       above += p.mass + (p.fuel ?? 0);
@@ -140,7 +144,7 @@ export function vehicleOf(d: Design): Vehicle | null {
           // verschiedene Booster an einer Stufe brennen zusammen aus
           side = side ? { dry: side.dry + more.dry, fuel: side.fuel + more.fuel, sea: side.sea + more.sea, vac: side.vac + more.vac, flow: (side.vac + more.vac) / (side.vac / side.flow + more.vac / more.flow) } : more;
         } else {
-          dry += q.mass;
+          if (!(aboard(from + section) && rides(q.kind))) dry += q.mass;
           tough += q.lift * 70;
           turn += q.turn * 0.0004;
         }
@@ -236,6 +240,7 @@ export function rocketReport(d: Design, site: Site = CAPE): Issue[] {
   if (!v || !f) return [{ level: 'stop', text: 'Nothing on the bench' }];
   const load = payloadOf(d);
   if (!load) out.push({ level: 'warn', text: 'No payload' });
+  if (load) out.push(...kitAdvice(d, { peri: goalOf(load, site).low / 1000, apo: goalOf(load, site).far / 1000 }, site.id));
   for (const { level, section, text } of podAdvice(d)) out.push({ level, spot: { section }, text });
   if (!podOf(d)) d.forEach((s, section) => { if (kindIs(s, 'rescue')) out.push({ level: 'warn', spot: { section }, text: `${nameOf(s)} without a capsule on top` }); });
   for (let i = stages.length - 1; i >= 0; i--) {

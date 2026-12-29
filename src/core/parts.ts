@@ -17,6 +17,7 @@ export type SectionId =
   | 'seek-1' | 'seek-2' | 'seek-3' | 'seek-4' | 'seek-5' | 'jam-1'
   | 'engine-1' | 'engine-2' | 'engine-3' | 'engine-4' | 'engine-5' | 'engine-6' | 'engine-7' | 'engine-8' | 'engine-9'
   | 'engine-11' | 'body-7' | 'body-8' | 'joint-1' | 'bus-1' | 'bus-2'
+  | 'sat-8' | 'unit-1' | 'unit-2' | 'unit-3' | 'unit-4' | 'unit-5' | 'unit-6' | 'unit-7' | 'unit-8'
   | 'split-1' | 'split-2' | 'truss-1' | 'truss-2' | 'tail-1' | 'shield-1' | 'gyro-1' | 'engine-10' | 'mount-2' | 'mount-3' | 'mount-4'
   | 'sat-1' | 'sat-2' | 'sat-3' | 'sat-4' | 'sat-5' | 'sat-6' | 'sat-7' | 'cap-1' | 'moon-1' | 'tank-1' | 'tank-2' | 'tank-3' | 'comp-1' | 'ring-1' | 'bell-1' | 'bell-2' | 'bell-3' | 'bell-4' | 'bell-5'
   | 'cone-1' | 'tank-4' | 'can-1' | 'can-2' | 'bell-6' | 'bell-7' | 'ring-2' | 'truss-3' | 'gyro-2'
@@ -28,7 +29,7 @@ export type Effect = 'pierce' | 'cluster' | 'hunt' | 'pulse' | 'torpedo';
 export const EFFECT_NAMES: Record<Effect, string> = { pierce: 'Armor piercing', cluster: 'Bomblets', hunt: 'Radar hunter', pulse: 'Blackout', torpedo: 'Torpedo' };
 /** Teile, die im Kreis aussen am Rumpf sitzen: fin = bewegliche Ruder, wing = feste Flügel, boost = Zusatzraketen, pod = Abwurftanks,
  * arm = trägt einen eigenen Stapel, line und strut = Leitung und Strebe, die man an einen solchen Träger legt, rcs = kleine Lenkdüsen */
-export type FinId = 'fin-1' | 'fin-2' | 'fin-3' | 'fin-4' | 'fin-5' | 'fin-6' | 'spin-1' | 'wing-1' | 'wing-2' | 'wing-3' | 'wing-4' | 'wing-5' | 'wing-6' | 'boost-1' | 'boost-2' | 'pod-1' | 'strap-1' | 'strap-2' | 'vane-1' | 'brake-1' | 'arm-1' | 'arm-2' | 'line-1' | 'strut-1' | 'rcs-1' | 'boost-3' | 'vane-2' | 'strap-3' | 'arm-3' | 'arm-4';
+export type FinId = 'fin-1' | 'fin-2' | 'fin-3' | 'fin-4' | 'fin-5' | 'fin-6' | 'spin-1' | 'wing-1' | 'wing-2' | 'wing-3' | 'wing-4' | 'wing-5' | 'wing-6' | 'boost-1' | 'boost-2' | 'pod-1' | 'strap-1' | 'strap-2' | 'vane-1' | 'brake-1' | 'arm-1' | 'arm-2' | 'line-1' | 'strut-1' | 'rcs-1' | 'boost-3' | 'vane-2' | 'strap-3' | 'arm-3' | 'arm-4' | 'sun-1' | 'sun-2' | 'dish-1';
 export type PartId = SectionId | FinId;
 
 /** Material: Alu ist normal, Stahl hält mehr Flak aus, Carbon ist leicht und heikel, Titan beides ein wenig, Tarnhaut sieht das Radar spät */
@@ -68,6 +69,8 @@ export interface Trim {
   readonly brace?: number;
   /** Satellit: Solarflügel, 0 = klein … 2 = gross; länger im Dienst, aber schwerer */
   readonly cells?: number;
+  /** eigener Satellit: hohe Bahn statt tiefer */
+  readonly high?: number;
   /** Trennring: so nah am Ziel fällt die Stufe ab, auch wenn noch Treibstoff da ist (Nummer in DROPS); Mehrfachträger: lässt die Köpfe los (Nummer + 1) */
   readonly drop?: number;
   /** Zündfolge von Hand: in diesem Schritt zündet der Antrieb oder der Seitenstapel, in diesem löst sich der Trennring; 10 = nie, siehe staging.ts */
@@ -121,7 +124,7 @@ interface Common {
 export interface Thrust { sea: number; vac: number; isp: number; thin?: number }
 export interface SectionPart extends Common {
   id: SectionId;
-  kind: 'nose' | 'tank' | 'charge' | 'brain' | 'ballast' | 'seek' | 'jam' | 'engine' | 'split' | 'frame' | 'tail' | 'shield' | 'gyro' | 'mount' | 'bus' | 'rescue';
+  kind: 'nose' | 'tank' | 'charge' | 'brain' | 'ballast' | 'seek' | 'jam' | 'engine' | 'split' | 'frame' | 'tail' | 'shield' | 'gyro' | 'mount' | 'bus' | 'rescue' | 'cargo';
   /** Länge in Metern */
   length: number;
   damage?: number;
@@ -164,13 +167,22 @@ export interface SectionPart extends Common {
   rescue?: Rescue;
   /** Fluchtturm und Bremsraketen: Impuls in N·s */
   kick?: number;
+  /** Gerät für den eigenen Satelliten: so viel Strom braucht es, und es leistet dasselbe wie dieser fertige */
+  watts?: number;
+  like?: 'sat-2' | 'sat-3' | 'sat-4' | 'sat-5' | 'sat-6' | 'sat-7';
+  /** Batterie: so viel Strom reicht über die Nacht */
+  store?: number;
+  /** Gasdüsen: so viele Wachen länger auf der Bahn */
+  stay?: number;
   /** Schirm: cw · Fläche offen, in m² */
   cloth?: number;
   far?: number;
 }
 export interface FinPart extends Common {
   id: FinId;
-  kind: 'fin' | 'wing' | 'boost' | 'pod' | 'brake' | 'arm' | 'line' | 'strut' | 'rcs';
+  kind: 'fin' | 'wing' | 'boost' | 'pod' | 'brake' | 'arm' | 'line' | 'strut' | 'rcs' | 'panel' | 'dish';
+  /** Solarflügel: Strom, alle zusammen */
+  watts?: number;
   /** Träger: so viel Kraft hält er quer aus, in N */
   hold?: number;
   /** Flosse: reisst ab, sobald sie schneller ist, in m/s */
@@ -321,7 +333,20 @@ export const PARTS: readonly Part[] = [
   { id: 'spin-1', shelf: 'wings', kind: 'rcs', name: 'Spin Motors', extra: true, price: 140, mass: 14, drag: 0.03, reach: [0.1, 0.1], lift: 0, turn: 0, spins: true },
   { id: 'fin-6', shelf: 'wings', kind: 'fin', name: 'Plywood Fins', extra: true, price: 20, mass: 4, drag: 0.05, reach: [0.3, 0.3], lift: 15, turn: 56, steps: [-2, 3], rips: 310 / 1.944 },
   { id: 'bus-1', shelf: 'nose', kind: 'bus', name: 'Twin Bus', extra: true, price: 1100, mass: 26, drag: 0.07, length: 0.42, count: 2 },
-  { id: 'bus-2', shelf: 'nose', kind: 'bus', name: 'Triple Bus', extra: true, price: 2600, mass: 38, drag: 0.1, length: 0.42, count: 3 }
+  { id: 'bus-2', shelf: 'nose', kind: 'bus', name: 'Triple Bus', extra: true, price: 2600, mass: 38, drag: 0.1, length: 0.42, count: 3 },
+  // Satellit aus eigenen Teilen: Rahmen unter der Verkleidung, Geräte dahinter, Flügel und Schüssel an der Seite
+  { id: 'sat-8', space: true, shelf: 'nose', kind: 'nose', name: 'Open Frame', price: 400, mass: 180, drag: 3.2, length: 0.62, orbit: 230 },
+  { id: 'unit-1', space: true, shelf: 'nose', kind: 'cargo', name: 'Battery', price: 200, mass: 150, drag: 0.1, length: 0.12, store: 3 },
+  { id: 'unit-2', space: true, shelf: 'nose', kind: 'cargo', name: 'Gas Jets', price: 300, mass: 280, drag: 0.1, length: 0.16, stay: 4 },
+  { id: 'unit-3', space: true, shelf: 'nose', kind: 'cargo', name: 'Cloud Cam', price: 700, mass: 420, drag: 0.1, length: 0.2, watts: 1, like: 'sat-2' },
+  { id: 'unit-4', space: true, shelf: 'nose', kind: 'cargo', name: 'Long Lens', price: 1700, mass: 1300, drag: 0.1, length: 0.34, watts: 2, like: 'sat-3' },
+  { id: 'unit-5', space: true, shelf: 'nose', kind: 'cargo', name: 'Radio Ear', price: 1300, mass: 480, drag: 0.1, length: 0.2, watts: 1, like: 'sat-7' },
+  { id: 'unit-6', space: true, shelf: 'nose', kind: 'cargo', name: 'Star Clock', price: 1200, mass: 300, drag: 0.1, length: 0.16, watts: 1, like: 'sat-4' },
+  { id: 'unit-7', space: true, shelf: 'nose', kind: 'cargo', name: 'Repeater', price: 1700, mass: 420, drag: 0.1, length: 0.2, watts: 2, like: 'sat-5' },
+  { id: 'unit-8', space: true, shelf: 'nose', kind: 'cargo', name: 'Heat Eye', price: 3000, mass: 700, drag: 0.1, length: 0.26, watts: 2, like: 'sat-6' },
+  { id: 'sun-1', space: true, shelf: 'nose', kind: 'panel', name: 'Solar Panels', price: 300, mass: 90, drag: 0.3, reach: [0.1, 0.1], lift: 0, turn: 0, count: 2, watts: 2 },
+  { id: 'sun-2', space: true, shelf: 'nose', kind: 'panel', name: 'Long Panels', price: 900, mass: 240, drag: 0.5, reach: [0.15, 0.15], lift: 0, turn: 0, count: 2, watts: 4 },
+  { id: 'dish-1', space: true, shelf: 'nose', kind: 'dish', name: 'Dish', price: 500, mass: 70, drag: 0.2, reach: [0.095, 0.095], lift: 0, turn: 0, count: 1 }
 ];
 
 /** Baujahr (für die Forschung) und ein Satz für das Regal */
@@ -445,7 +470,19 @@ export const LORE: Record<PartId, readonly [year: number, about: string]> = {
   'tow-1': [1962, 'Pulls the capsule off a rocket that blows up. Sits on the very top.'],
   'chute-1': [1962, 'Opens low and slow, or it tears. Goes on top of the capsule.'],
   'heat-1': [1962, 'Burns away so the capsule does not. Goes right under it.'],
-  'retro-1': [1962, 'Three small rockets for the way down. Goes under the heat shield.']
+  'retro-1': [1962, 'Three small rockets for the way down. Goes under the heat shield.'],
+  'sat-8': [1960, 'An empty frame with a small radio. What it does is up to you.'],
+  'unit-1': [1960, 'Carries the satellite through the night side.'],
+  'unit-2': [1965, 'Little puffs of gas keep it up longer.'],
+  'unit-3': [1960, 'Photographs the weather. Low orbits only.'],
+  'unit-4': [1965, 'Counts ships from orbit. Low orbits only, and hungry.'],
+  'unit-5': [1962, 'Hears coast radars, but only on an orbit over the pole.'],
+  'unit-6': [1964, 'Ticks for our missiles. Needs a high orbit.'],
+  'unit-7': [1966, 'Passes our calls along. Needs a high orbit.'],
+  'unit-8': [1970, 'Sees a launch by its heat. Needs a high orbit.'],
+  'sun-1': [1960, 'Folded for the ride, open in orbit.'],
+  'sun-2': [1966, 'Twice the power, and more than twice the weight.'],
+  'dish-1': [1964, 'High up nobody hears you without one.']
 };
 
 const BY_ID = new Map<string, Part>(PARTS.map((p) => [p.id, p]));
@@ -456,13 +493,14 @@ export const sectionPart = (id: SectionId): SectionPart => BY_ID.get(id) as Sect
 export const finPart = (id: FinId): FinPart => BY_ID.get(id) as FinPart;
 export const isFin = (id: PartId): id is FinId => 'reach' in BY_ID.get(id)!;
 /** Anteil des Gewichts, der Hülle ist und nicht Sprengstoff oder Maschine */
-const SHELL: Record<Part['kind'], number> = { nose: 0.35, tank: 1, charge: 0.35, brain: 0.5, ballast: 0, seek: 0.5, jam: 0.5, engine: 0.5, fin: 1, wing: 1, brake: 1, split: 0.8, boost: 0.3, pod: 0.6, arm: 1, line: 0, strut: 0, rescue: 0, rcs: 0.4, frame: 1, tail: 1, shield: 0, gyro: 0.4, mount: 0.7, bus: 0.6 };
+const SHELL: Record<Part['kind'], number> = { nose: 0.35, tank: 1, charge: 0.35, brain: 0.5, ballast: 0, seek: 0.5, jam: 0.5, engine: 0.5, fin: 1, wing: 1, brake: 1, split: 0.8, boost: 0.3, pod: 0.6, arm: 1, line: 0, strut: 0, rescue: 0, rcs: 0.4, frame: 1, tail: 1, shield: 0, gyro: 0.4, mount: 0.7, bus: 0.6, cargo: 0, panel: 0, dish: 0 };
 export const hasMetal = (id: PartId): boolean => SHELL[BY_ID.get(id)!.kind] > 0;
 const metalMass = (p: Part, metal?: Metal) => (metal ? 1 + (METALS[metal].mass - 1) * SHELL[p.kind] : 1);
 
 /** Werte eines Rumpfteils mit seinen Anpassungen */
 export function sectionOf(s: { readonly id: SectionId } & Trim): SectionPart {
   const p = sectionPart(s.id);
+  if (s.high) return { ...p, orbit: 220, far: 8000 };
   if (s.cells) return { ...p, mass: p.mass + s.cells * CELL_MASS };
   if (!s.size && !s.metal && !s.fill && !s.limit) return p;
   const full = 1 - (s.fill ?? 0) / 4;
@@ -486,6 +524,7 @@ export function finOf(f: { readonly id: FinId } & Trim): FinPart {
   return {
     ...p, mass: p.mass * k * metalMass(p, f.metal) * n, drag: p.drag * k ** 1.4 * n, lift: p.lift * k ** 1.2 * n, turn: p.turn * k ** 0.6 * n ** 0.6, glide: (p.glide ?? 0) * k * n ** 0.5,
     ...(p.brake && { brake: 1 - (1 - p.brake) ** (k * n) }),
+    ...(p.watts && { watts: p.watts * n }),
     ...(p.power && { power: p.power * n }),
     ...(p.fuel && { fuel: p.fuel * n }),
     ...(p.thrust && { thrust: { ...p.thrust, sea: p.thrust.sea * n, vac: p.thrust.vac * n } }),
@@ -499,7 +538,7 @@ export const ringOf = (f: { readonly id: FinId } & Trim): number => f.count ?? f
 export const angleOf = (f: { readonly id: FinId } & Trim): number => {
   const { kind } = finPart(f.id);
   const n = ringOf(f);
-  const base = kind === 'boost' || kind === 'pod' || kind === 'arm' ? 0 : n === 4 ? Math.PI / 4 : Math.PI / 2;
+  const base = kind === 'boost' || kind === 'pod' || kind === 'arm' || kind === 'panel' ? 0 : n === 4 ? Math.PI / 4 : Math.PI / 2;
   return base + ((f.turn ?? 0) * Math.PI) / 180;
 };
 export const spanOf = (size = 0): number => 1 + size * SPAN_STEP;
@@ -517,7 +556,8 @@ export function cleanTrim(id: PartId, t: Trim, metals: readonly Metal[] = Object
   const brace = part.kind === 'arm' ? whole(t.brace, 2) : 0;
   const fill = part.kind === 'tank' ? whole(t.fill, 4) : 0;
   const limit = part.kind === 'engine' ? whole(t.limit, 5) : 0;
-  const cells = 'orbit' in part && part.orbit ? whole(t.cells, 3) : 0;
+  const cells = 'orbit' in part && part.orbit && id !== 'sat-8' ? whole(t.cells, 3) : 0;
+  const high = id === 'sat-8' ? whole(t.high, 2) : 0;
   const drop = part.kind === 'bus' ? whole(t.drop, DROPS.length - 1) : part.kind === 'split' && !part.space ? whole(t.drop, DROPS.length) : 0;
   const go = ['engine', 'arm', 'boost'].includes(part.kind) && !part.space ? whole(t.go, 11) : 0;
   const cut = part.kind === 'split' && !part.space ? whole(t.cut, 11) : 0;
@@ -537,6 +577,7 @@ export function cleanTrim(id: PartId, t: Trim, metals: readonly Metal[] = Object
     ...(fill && { fill }),
     ...(limit && { limit }),
     ...(cells && { cells }),
+    ...(high && { high }),
     ...(count && { count }),
     ...(turn && { turn }),
     ...(feed && { feed }),

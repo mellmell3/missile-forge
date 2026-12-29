@@ -211,7 +211,7 @@ test('Gerechnetes und Geflogenes passen zusammen, auch mit Seitenstapeln', () =>
 test('Zufällig Angestecktes: jeder Flug endet, nichts wird unendlich', () => {
   let seed = 11;
   const roll = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n; };
-  const parts = PARTS.filter((p) => p.space && 'length' in p && !('orbit' in p && p.orbit) && !('range' in p && p.range) && p.kind !== 'split').map((p) => p.id);
+  const parts = PARTS.filter((p) => p.space && 'length' in p && !('orbit' in p && p.orbit) && !('range' in p && p.range) && !['split', 'cargo'].includes(p.kind)).map((p) => p.id);
   let torn = 0;
   for (let k = 0; k < 160; k++) {
     const stack = Array.from({ length: 1 + roll(4) }, () => parts[roll(parts.length)]!).filter((id, i, all) => (id !== 'cone-1' || !i) && rackLength(all.slice(0, i + 1).map((x) => ({ id: x as SectionId, fins: [] }))) <= RACK_LENGTH);

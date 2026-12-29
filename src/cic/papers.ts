@@ -5,7 +5,7 @@ import { DUTIES } from '../core/duties.ts';
 import { signs } from '../core/signal.ts';
 import { planOf } from '../core/damage.ts';
 import { frames } from '../game/ship-thumbs.ts';
-import { isHigh, passOf, SERVICE, type Sat } from '../core/satellites.ts';
+import { isHigh, passOf, serves, signOf, type Sat } from '../core/satellites.ts';
 import { airChance, isPlane, PLANES, type PlaneId } from '../core/planes.ts';
 import { SHIPS, shipById, type ShipId } from '../core/ships.ts';
 import { feet, knots, range, skunk } from '../core/units.ts';
@@ -143,14 +143,14 @@ export const passTime = (w: Watch, s: Sat): string => {
 };
 /** wer durchzieht, der Zeit nach (höchstens drei), und wer hoch oben die ganze Wache über der Flotte steht */
 export function skies(w: Watch, sats: readonly Sat[]): { pass: Sat[]; stay: Sat[] } {
-  const low = sats.filter((x) => !isHigh(x.id) && x.id !== 'sat-1').sort((a, b) => passOf(a, w.duty.start) - passOf(b, w.duty.start));
+  const low = sats.filter((x) => !isHigh(x) && x.id !== 'sat-1').sort((a, b) => passOf(a, w.duty.start) - passOf(b, w.duty.start));
   const beep = sats.filter((x) => x.id === 'sat-1');
-  return { pass: [...low, ...beep].slice(0, 3), stay: sats.filter((x) => isHigh(x.id)) };
+  return { pass: [...low, ...beep].slice(0, 3), stay: sats.filter(isHigh) };
 }
 /** Zeilen dazu: «WEATHER 0812, RECON 0843» und «NAV, RELAY» */
 export function skyText(w: Watch, sats: readonly Sat[]): { pass: string; stay: string } {
   const { pass, stay } = skies(w, sats);
-  return { pass: pass.map((x) => `${SERVICE[x.id].code} ${passTime(w, x)}`).join(', '), stay: stay.map((x) => SERVICE[x.id].code).join(', ') };
+  return { pass: pass.map((x) => `${signOf(x)} ${passTime(w, x)}`).join(', '), stay: stay.map(signOf).join(', ') };
 }
 export interface Fit { reach: number; /** so weit muss sie vom gewählten Startort aus kommen */ need: number; far: boolean; hits: number; strong: boolean; ready: boolean }
 
@@ -247,7 +247,7 @@ export function drawCard(s: Sheet, w: Watch): void {
 
 /** Feindbilder: unscharfe Schwarzweissfotos aus der Luft mit Werten */
 export async function drawIntel(s: Sheet, w: Watch, pictures: Partial<Record<ShipId, string>>, sats: readonly Sat[] = []): Promise<void> {
-  const eye = sats.find((x) => x.id === 'sat-2');
+  const eye = sats.find((x) => serves(x).includes('sat-2'));
   const fly = w.waiting.some((c) => isPlane(c.ship));
   const dive = w.waiting.some((c) => c.ship === 'sub');
   const room = 3 - [eye, fly, dive].filter(Boolean).length;
@@ -517,7 +517,7 @@ export function drawChart(s: Sheet, w: Watch, range_: number, sats: readonly Sat
     c.rotate(turn);
     s.hand(stroke(long, 0, 5 + i, 4), 0, 0, BLUE);
     for (let t = 1; t < 6; t++) s.hand(stroke(0.1, 20, t, 2), (long * t) / 6, -10, BLUE);
-    s.hand(script(`${SERVICE[x.id].code} ${passTime(w, x)}`, 28, 12 + i), long * 0.6, -46, BLUE);
+    s.hand(script(`${x.id === 'sat-8' ? 'OWN' : signOf(x)} ${passTime(w, x)}`, 28, 12 + i), long * 0.6, -46, BLUE);
     c.restore();
   });
   // eigene Lage

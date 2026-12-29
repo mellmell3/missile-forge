@@ -10,6 +10,8 @@ export interface RocketShapes {
   fins: Record<'strap-1' | 'strap-2' | 'strap-3' | 'vane-1' | 'vane-2', FinPlan>;
   /** Satelliten ohne Verkleidung, um ihre Mitte, in echten Metern; cells = Stufe der Solarflügel */
   sats: Record<string, (b: Builder, cells: number) => void>;
+  /** Verkleidung über dem eigenen Satelliten: so lang, so weit */
+  shroud(b: Builder, L: number, wide: number): void;
 }
 
 /** Die Werkzeuge kommen von missiles.ts, damit sich die beiden Dateien nicht im Kreis brauchen */
@@ -612,5 +614,5 @@ export function rocketShapes(k: Tools): RocketShapes {
     'cap-1': (b) => capsule(b, 10, -3),
     'cap-2': (b) => { cabin(b, 10, -2.2); shieldAt(b, 10, 1.98); }
   };
-  return { nose, body, engine, fins, sats };
+  return { nose, body, engine, fins, sats, shroud: (b, L, wide) => fairing(b, L, wide, 0.38, 0.13) };
 }

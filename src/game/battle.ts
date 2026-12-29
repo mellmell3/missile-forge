@@ -577,7 +577,8 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
     // nicht verbrauchte Raketen zurück aufs Konto
     if (phase === 'fly') mission.left += (struck.n ? 0 : 1) + wing;
     // haben Köpfe schon getroffen, ist diese Rakete verbraucht
-    if (struck.n) log('sunk', struck.zone);
+    const used = struck.n > 0;
+    if (used) log('miss');
     else if (whole) dropMissile();
     dropWing();
     goDown(leak);
@@ -586,7 +587,8 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
     watch.at.set(track!.x, marked.y + 2, track!.z);
     if (phase === 'fly') watch.angle = seaward(bearing);
     blast = 6;
-    impact('sunk', 0);
+    // der gelenkte Kopf ist nicht mehr angekommen, die anderen schon
+    impact(used ? 'miss' : 'sunk', 0);
     frameWatch();
   };
 

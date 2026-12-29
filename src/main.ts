@@ -11,7 +11,8 @@ import { gearOf, jetsOf, knows, newFirsts, sortieScience, techOf, techOfJet, yea
 import { rocketMissing } from './core/rocket.ts';
 import { siteById } from './core/sites.ts';
 import { withRefit } from './core/refit.ts';
-import { deploy, isSat, launchScience, markCatch, newSpaceFirsts, withSats, type Launch as Flown } from './core/satellites.ts';
+import { kitOf, ownSat, runKit } from './core/cargo.ts';
+import { deploy, deployOwn, isSat, launchScience, markCatch, newSpaceFirsts, withSats, type Launch as Flown } from './core/satellites.ts';
 import { aimAfter } from './core/moon.ts';
 import { remember } from './core/grudge.ts';
 import type { Orbit } from './core/ascent.ts';
@@ -688,18 +689,24 @@ launcher.onEnd = (flown, orbit) => {
   if (flown.top <= 0 && !flown.end) return toWorkshop();
   if (!toMoon(flown, orbit)) landed(flown, orbit);
 };
-function landed(flown: Flown, orbit: Orbit, moon?: MoonResult): void {
+function landed(raw: Flown, orbit: Orbit, moon?: MoonResult): void {
+  // selbst gebaut: Erst hier zeigt sich, ob er dort oben etwas taugt; ein stummer zählt nicht als Satellit
+  const kit = raw.orbit && raw.id === 'sat-8' ? kitOf(save.rocket) : null;
+  const run = kit && runKit(kit, { apo: orbit.apo / 1000, peri: orbit.peri / 1000 }, raw.site);
+  const flown: Flown = run?.why ? { ...raw, orbit: null, why: run.why } : raw;
   const firsts = newSpaceFirsts(save.firsts, flown);
   const science = launchScience(flown) + firsts.reduce((n, f) => n + f.science, 0);
   save.science += science;
-  const sat = flown.orbit && isSat(flown.id) ? deploy(save.sats, flown.id, orbit, flown.site, save.rocket[crownAt(save.rocket)]?.cells) : null;
+  const own = run && !run.why ? ownSat(run, orbit, save.rocketName) : null;
+  if (own) deployOwn(save.sats, own);
+  const sat = own ?? (flown.orbit && isSat(flown.id) && flown.id !== 'sat-8' ? deploy(save.sats, flown.id, orbit, flown.site, save.rocket[crownAt(save.rocket)]?.cells) : null);
   const load = sat?.id ?? (moon ? 'moon-1' : flown.crew?.way === 'home' && flown.crew.from === 'orbit' ? 'cap-2' : null);
   const carried = load ? carryOut(save, (o) => meetsSpace(o, load)) : [];
   for (const c of carried) save.coins += c.coins;
   const news = newsLines('', honors(save));
   persist();
   sound.tap(sat || moon || flown.crew?.way === 'home' ? 'win' : 'type');
-  launchHud.result({ moon, flown, orbit, sat, firsts, science: science + carried.reduce((n, c) => n + c.science, 0), orders: carried.map((c) => ({ label: carriedText(c), coins: c.coins })), news, again: () => startLaunch(), workshop: toWorkshop, central: () => { closeLaunch(); toCentral(); } });
+  launchHud.result({ moon, flown, orbit, sat, run, firsts, science: science + carried.reduce((n, c) => n + c.science, 0), orders: carried.map((c) => ({ label: carriedText(c), coins: c.coins })), news, again: () => startLaunch(), workshop: toWorkshop, central: () => { closeLaunch(); toCentral(); } });
 };
 
 // ───────────── Filmkapsel fangen ─────────────

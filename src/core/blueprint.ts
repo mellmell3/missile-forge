@@ -10,7 +10,7 @@ export const NAME_MAX = 22;
 export const cleanName = (text: unknown): string => (typeof text === 'string' ? text.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX) : '');
 
 /** Buchstaben für die Anpassungen */
-export const SHORT: Record<string, keyof Trim> = { s: 'size', c: 'color', w: 'wrap', f: 'fill', l: 'limit', n: 'count', t: 'turn', e: 'cells', d: 'drop', g: 'go', k: 'cut', z: 'fuze', a: 'aim', i: 'tint', m: 'decal', o: 'serial', p: 'feed', b: 'brace' };
+export const SHORT: Record<string, keyof Trim> = { s: 'size', c: 'color', w: 'wrap', f: 'fill', l: 'limit', n: 'count', t: 'turn', e: 'cells', d: 'drop', g: 'go', k: 'cut', z: 'fuze', a: 'aim', i: 'tint', m: 'decal', o: 'serial', p: 'feed', b: 'brace', h: 'high' };
 /** «body-3[s2,c4,w1,steel]» → Teil mit Länge, Farbe, Muster, Material */
 function trimmed<T extends PartId>(text: string): { id: T } & Trim {
   const [id, list = ''] = text.replace(']', '').split('[') as [T, string?];
@@ -67,6 +67,7 @@ export const ROCKETS: readonly { name: string; note: string; text: string; site?
   { name: 'Pathfinder', note: 'Small, simple, beeps', text: 'sat-1 tank-1[s-3] bell-4 ring-1 tank-1 bell-1' },
   { name: 'Tradewind', note: 'Puts an eye on the weather', text: 'sat-2 tank-1[s-2] bell-4 ring-1 tank-1[s2] bell-1 | strap-1@2.5' },
   { name: 'Longshot', note: 'Lifts the big camera', text: 'sat-3 tank-1[s-1] bell-4 ring-1 tank-2 tank-1 bell-2' },
+  { name: 'Magpie', note: 'Our own satellite, part by part', text: 'sat-8 unit-1 unit-1 unit-3 unit-4 tank-1[s-1] bell-4 ring-1 tank-2 tank-1 bell-2 | sun-2@0.42' },
   { name: 'Long Drop', note: 'Across the ocean, no orbit', text: 'cap-1 tank-1[s-3] bell-4 ring-1 tank-1 bell-1' },
   { name: 'Longbow', note: 'All solid, ready in a minute', text: 'cap-1 can-2 ring-1 can-1' },
   { name: 'Homecoming', note: 'One man up, one man back', text: 'tow-1 chute-1 cap-2 heat-1 retro-1 comp-1 tank-1[s-2] bell-4 ring-1 tank-1[s6] bell-6' },
@@ -103,6 +104,7 @@ export function silhouette(d: Design): { body: string; fins: string; length: num
   const shapeOf = (s: Section, a: number, b: number, y0: number): string => {
     const { kind } = sectionPart(s.id);
     const [up, low, mid] = [y0 - R, y0 + R, y0];
+    if (s.id === 'sat-8') return `M${n(a)} ${mid - 2}L${n(a + 0.26)} ${up}H${n(b)}V${low}H${n(a + 0.26)}L${n(a)} ${mid + 2}ZM${n(a + 0.1)} ${mid - 4}L${n(a + 0.24)} ${up + 8}V${low - 8}L${n(a + 0.1)} ${mid + 4}Z`;
     if (kind === 'nose') return `M${n(a)} ${mid}Q${n(a + (b - a) * 0.45)} ${up} ${n(b)} ${up}V${low}Q${n(a + (b - a) * 0.45)} ${low} ${n(a)} ${mid}Z`;
     if (kind === 'engine') return `M${n(a)} ${up}H${n(a + (b - a) * 0.35)}L${n(a + (b - a) * 0.55)} ${mid - 12}L${n(b)} ${mid - 19}V${mid + 19}L${n(a + (b - a) * 0.55)} ${mid + 12}L${n(a + (b - a) * 0.35)} ${low}H${n(a)}Z`;
     if (kind === 'tail') return `M${n(a)} ${up}Q${n(a + (b - a) * 0.7)} ${up + 4} ${n(b)} ${mid - 5}V${mid + 5}Q${n(a + (b - a) * 0.7)} ${low - 4} ${n(a)} ${low}Z`;

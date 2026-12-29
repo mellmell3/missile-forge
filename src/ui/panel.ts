@@ -27,7 +27,8 @@ import { releaseOf, spreadOf } from '../core/bus.ts';
 import { BRACE, isArm, stackOf } from '../core/racks.ts';
 import { courseOf, figuresOf, goalOf, needFor, payloadOf, rocketMissing, rocketReport, SCALE, type Burn } from '../core/rocket.ts';
 import { circle } from '../core/ascent.ts';
-import { BONUS, isSat, SERVICE } from '../core/satellites.ts';
+import { kitOf, RADIO, runKit } from '../core/cargo.ts';
+import { BONUS, isSat, SERVICE, titleOf, WORK } from '../core/satellites.ts';
 import { isLand, LAND, shipById, SHIPS, type ShipDef, type TargetId } from '../core/ships.ts';
 import { isManual } from '../core/staging.ts';
 import { autoButton, createFiring, hasOrder } from './firing.ts';
@@ -315,6 +316,13 @@ export function createPanel(hooks: Hooks): Panel {
   const gist = (id: PartId): string => {
     const part = partById(id)!;
     if (part.space) {
+      if (id === 'sat-8') return 'your own';
+      if (part.kind === 'panel') return `+${(part as { watts?: number }).watts!} kW`;
+      if (part.kind === 'dish') return 'high orbits';
+      if (part.kind === 'cargo') {
+        const c = sectionPart(id as SectionId);
+        return c.like ? `needs ${c.watts} kW` : c.store ? 'for the night' : `+${c.stay} watches`;
+      }
       if (part.thrust) return 'solid' in part ? `${thrust(part.thrust.vac).split(' ')[0]!} · solid` : thrust(part.thrust.vac);
       if (part.fuel) return `${tons(part.fuel)} t fuel`;
       if ('orbit' in part && part.orbit) return `${coins(nmi(part.far ?? part.orbit))} nmi`;
@@ -367,11 +375,23 @@ export function createPanel(hooks: Hooks): Panel {
       }
       if (p.kind === 'gyro') out.push(['Steering', String(Math.round(p.turn! / 2))]);
       if ('orbit' in p && (p.orbit || p.range)) {
-        const from = isSat(id) && SERVICE[id].only ? siteById(SERVICE[id].only) : site();
+        const from = isSat(id) && id !== 'sat-8' && SERVICE[id].only ? siteById(SERVICE[id].only) : site();
         const aim = goalOf(p, from);
         out.push(aim.range ? ['Range', `${coins(nmi(aim.range * 6371))} nmi`] : ['Orbit', p.far ? `${nmi(p.orbit!)} × ${coins(nmi(p.far))} nmi` : `${nmi(p.orbit!)} nmi`], ['Needs', `${coins(fps(needFor(aim, spinOf(from, courseOf(p, from)))))} ft/s`]);
       }
-      if (isSat(id)) {
+      if ('watts' in p && isFin(id)) out.push(['Power', `gives ${p.watts} kW`]);
+      if (p.kind === 'dish') out.push(['High orbits', 'nobody hears it without']);
+      if (p.kind === 'cargo') {
+        const c = sectionPart(id as SectionId);
+        if (c.like) {
+          const s = SERVICE[c.like];
+          out.push(['Power', `needs ${c.watts} kW`], ['CIC', s.does], ['Works', sectionPart(c.like).far ? 'in a high orbit' : s.only ? `low, from ${siteById(s.only).name}` : 'in a low orbit']);
+        }
+        if (c.store) out.push(['Night side', `feeds ${c.store} kW`]);
+        if (c.stay) out.push(['In service', `+${c.stay} watches`]);
+      }
+      if (id === 'sat-8') out.push(['Power', `radio needs ${RADIO} kW`]);
+      else if (isSat(id)) {
         const { does, best, only } = SERVICE[id];
         out.push(['CIC', does]);
         if (only ?? best) out.push([only ? 'Only from' : 'Best from', siteById((only ?? best)!).name]);
@@ -568,7 +588,8 @@ export function createPanel(hooks: Hooks): Panel {
       rows.push(scale(isFin(id) ? 'Span' : 'Length', 'size', values, item.size ?? 0, text, (size) => ({ size })));
     }
     if (part.kind === 'tank') rows.push(scale('Fuel', 'fill', [3, 2, 1, 0], item.fill ?? 0, (v) => `${100 - v * 25} %`, (fill) => ({ fill })));
-    if (isSat(id)) rows.push(scale('Solar', 'cells', [0, 1, 2], item.cells ?? 0, (v) => (v ? `+${v * 2} watches` : 'small'), (cells) => ({ cells })));
+    if (id === 'sat-8') rows.push(line('Orbit', `${coins(nmi(sectionOf(item as Piece & { id: SectionId }).far ?? sectionPart('sat-8').orbit!))} nmi`, ...[0, 1].map((v) => h('button.chip', { type: 'button', 'data-option': `high-${v}`, 'data-on': (item.high ?? 0) === v ? '' : undefined, onclick: set({ high: v }) }, v ? 'High' : 'Low'))));
+    else if (isSat(id)) rows.push(scale('Solar', 'cells', [0, 1, 2], item.cells ?? 0, (v) => (v ? `+${v * 2} watches` : 'small'), (cells) => ({ cells })));
     if (part.kind === 'engine') rows.push(scale('Thrust', 'limit', [4, 3, 2, 1, 0], item.limit ?? 0, (v) => `${100 - v * 10} %`, (limit) => ({ limit })));
     /** was man an einen Seitenträger legt: an oder aus */
     const link = (name: string, id: LinkId, on: string) => {
@@ -857,7 +878,7 @@ export function createPanel(hooks: Hooks): Panel {
     const owned = save.sites.includes(here.id);
     centralButton.replaceChildren(icons.radar(), 'CIC');
     plane.hidden = !save.sats.length && !save.film;
-    plane.replaceChildren(h('b', null, 'In orbit'), h('span', null, save.sats.map((s) => `${partById(s.id)!.name} ${s.left}`).join(' · ')));
+    plane.replaceChildren(h('b', null, 'In orbit'), h('span', null, save.sats.map((s) => `${titleOf(s)} ${s.left}`).join(' · ')));
     const { film } = save;
     plane.toggleAttribute('data-film', film);
     if (film) plane.replaceChildren(h('b', null, 'Film capsule ready'), h('span', null, 'Catch it'));
@@ -872,7 +893,9 @@ export function createPanel(hooks: Hooks): Panel {
     };
     const aim = load && goalOf(load, here);
     const needs = f && f.dv < f.need;
-    const wish = load && isSat(load.id) ? SERVICE[load.id] : null;
+    const wish = load && isSat(load.id) && load.id !== 'sat-8' ? SERVICE[load.id] : null;
+    const kit = load && kitOf(builder.shown);
+    const run = kit && runKit(kit, { peri: goalOf(load, here).low / 1000, apo: goalOf(load, here).far / 1000 }, here.id);
     const lost = wish?.only && wish.only !== here.id;
     goal.replaceChildren(
       h('button.step', { type: 'button', 'aria-label': 'Previous launch site', disabled: place === 0, onclick: step(-1) }, icons.left()),
@@ -882,6 +905,8 @@ export function createPanel(hooks: Hooks): Panel {
         h('small', null, h('span', { class: f && f.mass > here.most ? 'far' : '' }, here.most < 2e6 ? `up to ${tons(here.most)} tons` : 'any weight')),
         aim && h('small', null, aim.range ? `${here.test.name} ${coins(nmi(aim.range * 6371))} nmi` : `${coins(nmi(aim.low / 1000))}${aim.far > 3e8 ? ' nmi, then the moon' : aim.far > aim.low ? ` × ${coins(nmi(aim.far / 1000))} nmi` : ' nmi'}`, ' · ',
           h('span', { class: needs ? 'far' : '' }, `${coins(fps(needFor(aim, spinOf(here, courseOf(load, here)))))} ft/s`)),
+        run && h('small', { 'data-kit': '' }, h('span', { class: kit.give < kit.need ? 'far' : '' }, `Power ${kit.give} of ${kit.need} kW`)),
+        run && h('small', null, run.why ? h('span.far', null, run.why.replace(/\.$/, '').split('. ')[0]!) : `${run.does.map((x) => WORK[x]).join(' + ')} · ${run.left} watch${run.left > 1 ? 'es' : ''}${run.naps ? ', dark at night' : ''}`),
         wish && h('small', null, lost ? h('span.far', null, `Only from ${siteById(wish.only!).name}`) : wish.best === here.id ? `Best site, +${BONUS} watches` : wish.does),
         h('span.pips', null, ...SITES.map((x, i) => h('i', { 'data-now': i === place ? '' : undefined, 'data-done': save.sites.includes(x.id) ? '' : undefined })))),
       h('button.step', { type: 'button', 'aria-label': 'Next launch site', disabled: place === SITES.length - 1, onclick: step(1) }, icons.right()),

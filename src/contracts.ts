@@ -166,6 +166,8 @@ export interface Missile {
   /** Teile lo bis hi (Nummern im Bauplan) lösen sich zusammen. null = schon weg */
   cut(lo: number, hi: number): Shed | null;
   /** Verkleidung weg: Ort, an den der Satellit gehört (from/to = vorn und hinten im Raum von holder). null = keine mehr da */
+  /** Verkleidung über den eigenen Satelliten ziehen; bare() nimmt sie wieder weg */
+  clad(): void;
   bare(): { holder: Object3D; from: number; to: number } | null;
   dispose(): void;
 }

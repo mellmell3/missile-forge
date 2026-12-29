@@ -17,7 +17,8 @@ import { placed, type Crew, type Launch as Flown, type LoadId } from '../core/sa
 import { frameOf, groundOf, siteById, spinOf, type Course, type Site } from '../core/sites.ts';
 import { waveHeight } from '../core/waves.ts';
 import { createDescent, type Descent } from '../models/chutes.ts';
-import { createMissile, createSatellite, RACK_AXIS } from '../models/missiles.ts';
+import { SHROUD } from '../models/cargo.ts';
+import { createMissile, createOwn, createSatellite, RACK_AXIS } from '../models/missiles.ts';
 import { createPad, liftOf, PAD_TOP, type Pad } from '../models/pad.ts';
 import type { Scene as Ear } from '../sound/mix.ts';
 import { createFx, type LitFx } from '../world/fx.ts';
@@ -203,6 +204,10 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     jets = [];
   };
   let sat: { group: Group; dispose(): void } | null = null;
+  /** klappt Flügel und Schüssel des eigenen Satelliten auf */
+  let spread: ((t: number) => void) | null = null;
+  /** sein halbes Mass und der Abstand, aus dem man ihn ganz sieht */
+  const own = { half: 0, far: 15 };
   let loose: Loose[] = [];
   /** beim Verlassen freigeben */
   let loads: (() => void)[] = [];
@@ -263,7 +268,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
 
   const satOff = () => {
     sat?.dispose();
-    sat = null;
+    sat = spread = null;
     descent?.dispose();
     descent = null;
   };
@@ -403,8 +408,9 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     const seat = rocket?.bare();
     if (!seat) return;
     const part = sectionOf(design[crown]!);
-    const long = part.length;
-    const r = 0.225;
+    const built = load === 'sat-8' ? createOwn(design) : null;
+    const long = built ? built.long / SCALE : part.length;
+    const r = built ? 0.225 + SHROUD : 0.225;
     const profile = Array.from({ length: 15 }, (_, i) => {
       const t = i / 14;
       return new Vector2(Math.max(0.002, r * Math.sqrt(Math.max(0, 1 - (1 - Math.min(1, t * 1.9)) ** 2))), t * long - long / 2);
@@ -424,11 +430,14 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
       const side = new Vector3(s ? -1 : 1, 0, 0).applyQuaternion(quat);
       cast(half, side.clone().multiplyScalar(5.5).addScaledVector(nose, -1.5), new Vector3(0, s ? -0.5 : 0.5, 0.06), 0.5, () => { half.removeFromParent(); g.dispose(); m.dispose(); });
     }
-    sat = createSatellite(load!, design[crown]!.cells ?? 0);
+    sat = built ?? createSatellite(load!, design[crown]!.cells ?? 0);
+    spread = built?.open ?? null;
+    own.half = built ? built.long / 2 : 0;
+    own.far = built ? Math.max(17, built.long * 2.4, built.span * 1.7) : 15;
     sat.group.scale.setScalar(1 / SCALE);
     // sitzt auf einem Kegel dicht vor der Oberstufe
-    const rear = { 'sat-1': 0.5, 'sat-2': 0.8, 'sat-3': 2.15, 'sat-4': 0.7, 'sat-5': 1.25, 'sat-6': 1.95, 'sat-7': 1.5, 'cap-1': 0, 'cap-2': 0, 'moon-1': 1.6 }[load!];
-    sat.group.position.z = seat.to - (rear + 0.55) / SCALE;
+    const rear = { 'sat-1': 0.5, 'sat-2': 0.8, 'sat-3': 2.15, 'sat-4': 0.7, 'sat-5': 1.25, 'sat-6': 1.95, 'sat-7': 1.5, 'sat-8': 0, 'cap-1': 0, 'cap-2': 0, 'moon-1': 1.6 }[load!];
+    sat.group.position.z = seat.to - (built ? 0.045 : (rear + 0.55) / SCALE);
     seat.holder.add(sat.group);
     const cone = new Mesh(new LatheGeometry([new Vector2(0.21, 0), new Vector2(0.205, 0.012), new Vector2(0.075, 0.06), new Vector2(0.06, 0.06)], 40), new MeshStandardMaterial({ color: 0x8b8f8e, roughness: 0.5, metalness: 0.5, side: DoubleSide }));
     cone.rotation.x = -Math.PI / 2;
@@ -937,10 +946,10 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     } else {
       camera.up.copy(Y);
       if ((phase === 'freed' || phase === 'over') && freedAt && sat) {
-        sat.group.getWorldPosition(spot);
+        sat.group.getWorldPosition(spot).addScaledVector(nose, own.half);
         away += (1 - away) * (1 - Math.exp(-dt / 1.6));
         look.copy(at).lerp(spot, away);
-        eye.copy(look).add(orbitAt(-0.62 + (time - freedAt) * 0.03, 0.16, (long * 2.1) * (1 - away) + 15 * away));
+        eye.copy(look).add(orbitAt(-0.62 + (time - freedAt) * 0.03, 0.16, (long * 2.1) * (1 - away) + own.far * away));
       } else if (chase) {
         const up = ease((h - 420) / 1500);
         const wide = ease((h - 30_000) / 90_000);
@@ -1106,6 +1115,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
       yard.visible = true;
       battle.scene.add(yard);
       rocket = createMissile(plan);
+      rocket.clad();
       jetsOff();
       jets = beside.filter((r) => r.stack.some((s) => sectionPart(s.id).kind === 'engine')).flatMap((r) => Array.from({ length: r.n }, (_, i): Jet => {
         const angle = r.angle + (i / r.n) * 2 * Math.PI;
@@ -1477,6 +1487,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
         l.done();
         return false;
       });
+      if ((phase === 'freed' || phase === 'over') && freedAt) spread?.((time - freedAt - 0.7) / 3.6);
       if ((phase === 'freed' || phase === 'over') && freedAt && sat) sat.group.position.addScaledVector(q.copy(nose), dt * 1.3);
 
       placeCamera(dt);

@@ -5,6 +5,7 @@
  */
 import { spoilShapes } from './spoils.ts';
 import { rocketShapes } from './rockets.ts';
+import { cargoShapes, createSpread, SHROUD, spanOpen, type Spread } from './cargo.ts';
 import {
   AddEquation, BufferAttribute, BufferGeometry, Color, CustomBlending, DataTexture, DoubleSide, Group,
   InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh,
@@ -12,8 +13,10 @@ import {
   Vector3, Vector4, ZeroFactor, type Object3D
 } from 'three';
 import type { CreateMissile, CreateModule, CreatePart, Glow, Module, Shed } from '../contracts.ts';
-import { crownAt, layout, legsOf, sameSpot, stagesOf, type Design, type Fin, type Spot } from '../core/design.ts';
+import { crownAt, kitEnd, layout, legsOf, sameSpot, stagesOf, type Design, type Fin, type Spot } from '../core/design.ts';
 import { busOf } from '../core/bus.ts';
+import { rides } from '../core/cargo.ts';
+import { SCALE } from '../core/rocket.ts';
 import { rackLength, racksOf, stackOf } from '../core/racks.ts';
 import { createDecal, type Ink } from './decals.ts';
 import { angleOf, COLORS, finPart, isFin, partById, ringOf, sectionOf, sectionPart, spanOf, trimKey, type FinId, type PartId, type SectionId, type Trim } from '../core/parts.ts';
@@ -1837,7 +1840,7 @@ const boss = (b: Builder, ring: Ring, z: number, size = 0.055): void => {
     b.at(m, () => b.turn([IRON, [0, -0.02], [size * 0.8, -0.02], [size, -0.006], [size, 0.02]], 24, 0.003));
   });
 };
-const FINS: Record<Exclude<FinId, 'strap-1' | 'strap-2' | 'strap-3' | 'vane-1' | 'vane-2' | 'wing-6'>, FinPlan> = {
+const FINS: Record<Exclude<FinId, 'strap-1' | 'strap-2' | 'strap-3' | 'vane-1' | 'vane-2' | 'wing-6' | 'sun-1' | 'sun-2' | 'dish-1'>, FinPlan> = {
   'fin-1': {
     fixed: (b, y, ring) => {
       hoop(b, WING_TONES.klein, R, -0.01, 0.36, 0.009);
@@ -2480,12 +2483,16 @@ const SPACE = rocketShapes(TOOLS);
 Object.assign(NOSE, SPACE.nose);
 Object.assign(BODY, SPACE.body);
 Object.assign(ENGINE, SPACE.engine);
+// eigener Satellit
+const CARGO = cargoShapes(TOOLS);
+Object.assign(NOSE, CARGO.nose);
+Object.assign(BODY, CARGO.body);
 // Beute
 const SPOILS = spoilShapes(TOOLS, lengthOf);
 Object.assign(NOSE, SPOILS.nose);
 Object.assign(BODY, SPOILS.body);
 Object.assign(ENGINE, SPOILS.engine);
-const RINGS_OF: Record<FinId, FinPlan> = { ...FINS, ...SPACE.fins, ...SPOILS.fins };
+const RINGS_OF: Record<FinId, FinPlan> = { ...FINS, ...SPACE.fins, ...SPOILS.fins, ...CARGO.fins };
 
 // ───────────────────────────── Flamme ─────────────────────────────
 
@@ -3178,6 +3185,21 @@ export const createMissile: CreateMissile = (design) => {
       else tail = Math.min(tail, z0);
       return loosen(gone, front + (z0 + z1) / 2, z1 - z0, false);
     },
+    clad() {
+      const last = kitEnd(design);
+      if (last < 0) return;
+      const crown = crownAt(design);
+      const inside = pieces.filter((p) => p.section >= crown && p.section <= last && !p.rack && !['boost', 'pod', 'lug'].includes(p.kind));
+      pieces = pieces.filter((p) => !inside.includes(p));
+      for (const p of inside) { p.group.removeFromParent(); p.module?.dispose(); }
+      const long = starts[last]! + sectionOf(design[last]!).length - starts[crown]!;
+      const cover = new Group();
+      cover.name = 'shroud';
+      cover.add(kit.mesh(`shroud/${long.toFixed(2)}`, (b) => SPACE.shroud(b, long, R + SHROUD)));
+      cover.position.z = front + starts[crown]!;
+      stack.add(cover);
+      pieces.push({ group: cover, way: 1, z: starts[crown]!, section: crown, kind: 'nose' });
+    },
     bare() {
       const crown = crownAt(design);
       const nose = pieces.find((p) => p.section === crown && p.kind === 'nose');
@@ -3185,7 +3207,7 @@ export const createMissile: CreateMissile = (design) => {
       pieces = pieces.filter((p) => p !== nose);
       nose.group.removeFromParent();
       nose.module?.dispose();
-      return { holder: stack, from: front + starts[crown]!, to: front + starts[crown]! + sectionOf(design[crown]!).length };
+      return { holder: stack, from: front + starts[crown]!, to: front + starts[Math.max(crown, kitEnd(design))]! + sectionOf(design[Math.max(crown, kitEnd(design))]!).length };
     },
     dispose() {
       if (!alive) return;
@@ -3205,6 +3227,40 @@ export function createSatellite(id: string, cells = 0): { group: Group; dispose(
   group.name = id;
   group.add(kit.mesh(`${id}/satellite${cells}`, (b) => SPACE.sats[id]!(b, cells)));
   return { group, dispose: () => { group.removeFromParent(); kit.dispose(); } };
+}
+
+/** Eigener Satellit ohne Verkleidung, in echten Metern; die Hinterkante liegt bei z = 0. open: 0 = gefaltet, 1 = offen */
+export function createOwn(design: Design): { group: Group; long: number; /** so breit mit offenen Flügeln */ span: number; open(t: number): void; dispose(): void } {
+  const [crown, last] = [crownAt(design), kitEnd(design)];
+  const own = design.slice(crown, last + 1);
+  const { length: long, starts, fins } = layout(own);
+  const kit = new Kit();
+  const group = new Group();
+  group.name = 'sat-8';
+  const inner = new Group();
+  inner.scale.setScalar(SCALE);
+  inner.position.z = -long * SCALE;
+  group.add(inner);
+  const modules = own.map((s, i) => {
+    const m = createModule(s.id, s);
+    m.group.position.z = starts[i]!;
+    inner.add(m.group);
+    return m;
+  });
+  const wings: Spread[] = [];
+  for (const { item, z } of fins) {
+    const { kind } = finPart(item.id);
+    if (kind === 'panel' || kind === 'dish') wings.push({ id: item.id, z, angles: anglesOf(item.id, item) });
+    else if (rides(kind)) {
+      const m = createModule(item.id, item);
+      m.group.position.z = z;
+      inner.add(m.group);
+      modules.push(m);
+    }
+  }
+  const spread = createSpread(wings, CARGO, (key, draw) => kit.mesh(key, draw));
+  inner.add(spread.group);
+  return { group, long: long * SCALE, span: Math.max(R * 2, ...wings.map((w) => spanOpen(w.id))) * SCALE, open: spread.open, dispose: () => { group.removeFromParent(); modules.forEach((m) => m.dispose()); kit.dispose(); } };
 }
 
 /** Anschlussplatten, damit man nicht in ein einzelnes Rumpfteil hineinsieht */
