@@ -71,7 +71,7 @@ async function touchRun() {
 
 /** Forschen, kaufen, neues Flugzeug, danach mit WASD ein Torpedo Boat treffen; X zahlt nur einmal */
 async function keysRun() {
-  const p = await open({ viewport: { width: 1280, height: 800 } });
+  let p = await open({ viewport: { width: 1280, height: 800 } });
   await rich(p, 260, 40);
   assert.match(await p.textContent('.plane'), /TB-7 Pelican/);
   // gesperrtes Teil führt zum Forschungsplan, gleich zum richtigen Projekt
@@ -104,6 +104,13 @@ async function keysRun() {
   assert.ok(await p.isDisabled('.workshop .go'), 'gesperrtes Schiff');
   await p.click('[aria-label="Smaller ship"]');
   console.log('Forschen, kaufen, neues Flugzeug, gesperrtes Schiff: ok');
+  // für den Flug ein frischer Browser mit demselben Spielstand, damit auch drei Schüsse Zeit haben
+  const state = await saved(p);
+  await p.context().close();
+  p = await open({ viewport: { width: 1280, height: 800 } });
+  await p.evaluate((s) => localStorage.setItem('missile-forge', JSON.stringify(s)), state);
+  await p.reload();
+  await p.waitForSelector('#loading', { state: 'detached' });
   await p.click('.workshop .go');
   let hit = '';
   for (let shot = 0; shot < 3 && !(await p.$('.sheet.card')); shot++) {

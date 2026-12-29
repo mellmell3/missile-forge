@@ -7,6 +7,7 @@ import { cleanName, design as planOf, lacking, NAME_MAX, ROCKETS, type Craft } f
 import { fromLoadout, missing, parseDesign, STARTER, statsOf, type Design } from './design.ts';
 import { cleanNumber, cleanTail, PAINTS, type Livery, type PaintId, type Paints } from './livery.ts';
 import { NAVY_ISSUE, type Interceptor } from './planes.ts';
+import { isPad, type PadId } from './pads.ts';
 import { reachOf } from './watch.ts';
 import { METALS, PARTS, partById, type Metal, type Part, type PartId } from './parts.ts';
 import { newRibbons, RANKS, rankOf, RIBBONS, type Rank, type Ribbon } from './career.ts';
@@ -96,6 +97,8 @@ export interface Save extends Progress {
   run: RunId;
   salvo: Salvo;
   plane?: JetTier;
+  /** Startort in der Zentrale (fehlt = Schiff) */
+  pad?: PadId;
   /** Hangar: Lackierung je Flugzeug (fehlt = ab Werk), Bordnummer und Heckkennung */
   paint?: Paints;
   livery?: Livery;
@@ -256,6 +259,7 @@ export function parseSave(text: string | null): Save {
   if (RUN_IDS.includes(raw.run as RunId)) save.run = raw.run as RunId;
   if (SALVOS.includes(raw.salvo as Salvo)) save.salvo = raw.salvo as Salvo;
   if (ALL_JETS.includes(raw.plane as JetTier)) save.plane = raw.plane as JetTier;
+  if (isPad(raw.pad) && raw.pad !== 'ship') save.pad = raw.pad;
   const paint = (raw.paint ?? {}) as Record<string, unknown>;
   for (const tier of ALL_JETS) if (PAINTS.some((x) => x.id === paint[tier] && x.id !== 'factory')) (save.paint ??= {})[tier] = paint[tier] as PaintId;
   const livery = raw.livery as Partial<Record<keyof Livery, unknown>> | undefined;

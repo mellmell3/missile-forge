@@ -36,7 +36,7 @@ import { dayOf, meets, meetsSpace, meetsWatch, type Order } from './core/orders.
 import { DUTIES, levelOf, type DutyId } from './core/duties.ts';
 import { defended } from './core/sam.ts';
 import { isLand, LAND, SHIPS, shipById, type ShipDef } from './core/ships.ts';
-import { domain, fireAt, settle, title, type Contact } from './core/watch.ts';
+import { domain, fireAt, padStock, settle, title, type Contact } from './core/watch.ts';
 import { createBattle, type Outcome } from './game/battle.ts';
 import { createReel } from './game/film.ts';
 import type { Escort } from './game/guards.ts';
@@ -349,6 +349,7 @@ const central = createCentral({
   aboard: (cue) => sound.aboard(cue),
   sound: () => toggleSound(),
   gear: () => withRefit(withSats(gearOf(save), save.sats), save.refits),
+  carrier: () => ({ name: carrier().name, heavy: !!tooMuch(carrier(), save.design) }),
   changed: persist,
   booked: (level, result) => {
     let points = shiftScience(save, level, result.grade);
@@ -608,7 +609,8 @@ async function startTest(design: Design, ship: ShipDef): Promise<void> {
   hud.begin(battle.mission!, trial.coach ? '' : hint(), 'range');
 }
 
-/** Schuss aus der Zentrale: gleicher Flug, aber vom Deck des eigenen Schiffs. Verbucht wird erst am Schichtende. */
+let shotFrom = { x: 0, z: 0 };
+/** Schuss aus der Zentrale: gleicher Flug, aber vom Deck des eigenen Schiffs, aus dem Hangar oder von der Küste. Verbucht wird erst am Schichtende. */
 async function shootAt(target: Contact): Promise<void> {
   const { watch } = central;
   // Flugzeuge bekämpft nur die Abwehrrakete, von Hand fliegt man auf Schiffe
@@ -617,11 +619,15 @@ async function shootAt(target: Contact): Promise<void> {
   contact = target;
   input.mode = save.steering === 'tilt' && (await allowTilt()) ? 'tilt' : 'finger';
   enterBattle();
-  fireAt(watch, target);
-  const { x, z, heading, hp } = target;
+  const { pad } = watch;
+  const from = fireAt(watch, target);
+  // die Küste liegt woanders als das Schiff; das Flugzeug sagt, wo es gerade ist
+  shotFrom = pad === 'coast' ? from : { x: 0, z: 0 };
+  const { heading, hp } = target;
+  const [x, z] = [target.x - shotFrom.x, target.z - shotFrom.z];
   lookout.clear();
-  battle.begin(def, save.design, carrier(), { x, z, heading, hp, speed: target.halt > 0 ? 0 : target.speed, armed: target.side === 'hostile' && target.act !== 'decoy' && !target.muted, dress: dressOf(target), hurt: target.hurt, course: watch.course, refits: save.refits }, moodAt(watch.duty.start, watch.duty.rough));
-  hud.begin(battle.mission!, Object.keys(save.sunk).length || Object.keys(save.marks).length ? '' : hint(), { name: title(target), left: watch.missiles });
+  battle.begin(def, save.design, carrier(), { x, z, heading, hp, speed: target.halt > 0 ? 0 : target.speed, armed: target.side === 'hostile' && target.act !== 'decoy' && !target.muted, dress: dressOf(target), hurt: target.hurt, course: watch.course, refits: save.refits, pad, ...(pad === 'hangar' && { jet: from }) }, moodAt(watch.duty.start, watch.duty.rough));
+  hud.begin(battle.mission!, Object.keys(save.sunk).length || Object.keys(save.marks).length ? '' : hint(), { name: title(target), left: padStock(watch, pad) });
 }
 // ───────────── Raketenstart ─────────────
 /** jeder Start zu einer anderen Tageszeit, nie im Dunkeln */
@@ -746,7 +752,7 @@ function backToRadar(): void {
   if (!contact) return;
   const { watch } = central;
   const at = battle.where();
-  if (watch && contact && battle.mission && at) settle(watch, contact, battle.mission.hp, at, battle.mission.damage, battle.mission.shots.at(-1)?.fail?.why);
+  if (watch && contact && battle.mission && at) settle(watch, contact, battle.mission.hp, { x: at.x + shotFrom.x, z: at.z + shotFrom.z }, battle.mission.damage, battle.mission.shots.at(-1)?.fail?.why);
   contact = null;
   cancel();
   sound.hush();

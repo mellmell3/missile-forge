@@ -1,6 +1,6 @@
 /** Papier im CIC: Befehl des Kommandanten, Feindbilder, Parolenkarte, Seekarte und das Blatt im Fernschreiber */
 import { CanvasTexture, SRGBColorSpace } from 'three';
-import { ATTACK, clock, OWN_CALL, OWN_SHIP, POINT_DEFENSE, REACH, ZONE, type Watch } from '../core/watch.ts';
+import { ATTACK, clock, OWN_CALL, OWN_SHIP, padView, POINT_DEFENSE, REACH, ZONE, type Watch } from '../core/watch.ts';
 import { DUTIES } from '../core/duties.ts';
 import { signs } from '../core/signal.ts';
 import { planOf } from '../core/damage.ts';
@@ -152,7 +152,7 @@ export function skyText(w: Watch, sats: readonly Sat[]): { pass: string; stay: s
   const { pass, stay } = skies(w, sats);
   return { pass: pass.map((x) => `${SERVICE[x.id].code} ${passTime(w, x)}`).join(', '), stay: stay.map((x) => SERVICE[x.id].code).join(', ') };
 }
-export interface Fit { reach: number; far: boolean; hits: number; strong: boolean; ready: boolean }
+export interface Fit { reach: number; /** so weit muss sie vom gewählten Startort aus kommen */ need: number; far: boolean; hits: number; strong: boolean; ready: boolean }
 
 /** Schlachtbefehl, unterschrieben vom Kommandanten */
 export function drawOrder(s: Sheet, w: Watch, level: number, fit: Fit, sats: readonly Sat[] = []): void {
@@ -172,7 +172,7 @@ export function drawOrder(s: Sheet, w: Watch, level: number, fit: Fit, sats: rea
   const end = String((d.start + 4) % 24).padStart(2, '0');
   s.type(`WATCH: ${String(d.start).padStart(2, '0')}00-${end}00  "${d.name.toUpperCase()}"`, x, 328, 28, INK, true);
   let y = 400;
-  const load = `${d.missiles} missiles, ${d.sams ? `${d.sams} interceptors, ` : ''}${d.torps ? `${d.torps} rocket torpedoes, ` : ''}${d.chaff} ${d.torps ? 'decoys' : 'chaff'}${w.strikes ? `, ${w.strikes} air strike${w.strikes > 1 ? 's' : ''}` : ''}.${sky.pass && ` Overhead: ${sky.pass}.`}${sky.stay && ` On station: ${sky.stay}.`}`;
+  const load = `${d.missiles} missiles on the rail, ${w.hangar.left ? `${w.hangar.left} in the hangar, ` : ''}${w.coast.left} on the coast, ${d.sams ? `${d.sams} interceptors, ` : ''}${d.torps ? `${d.torps} rocket torpedoes, ` : ''}${d.chaff} ${d.torps ? 'decoys' : 'chaff'}${w.strikes ? `, ${w.strikes} air strike${w.strikes > 1 ? 's' : ''}` : ''}.${sky.pass && ` Overhead: ${sky.pass}.`}${sky.stay && ` On station: ${sky.stay}.`}`;
   // viel Text: kleiner schreiben, damit unten Platz für die Unterschrift bleibt
   const back = w.guest && ` The ${shipById(w.guest.ship).name.toLowerCase()} from “${w.guest.from}” got away. Expect her.`;
   const texts = [d.brief[0]! + (back ?? ''), d.brief[1]!, d.roe, load];
@@ -197,7 +197,7 @@ export function drawOrder(s: Sheet, w: Watch, level: number, fit: Fit, sats: rea
     s.hand(script(own, 27, y, 230), s.w - x - 210, y - 25, ok ? GREEN : RED);
     y += 58;
   };
-  check(fit.far, `REACH ${range(d.range)} YD`, `${range(fit.reach)} YD`);
+  check(fit.far, `REACH ${range(fit.need)} YD${w.pad === 'coast' ? ' (COAST)' : w.pad === 'hangar' ? ' (JET)' : ''}`, `${range(fit.reach)} YD`);
   const top = shipById(d.toughest).name.toUpperCase();
   check(fit.strong, `SINK A ${top} WITH ${d.hits}`, Number.isFinite(fit.hits) ? `TAKES ${fit.hits}` : 'NO WARHEAD');
   if (d.sams) {
@@ -441,7 +441,7 @@ function drawWeather(s: Sheet, x: number, y: number, w: number, h: number, seed:
 }
 
 /** Seekarte mit Fahrstrasse, Sperrzone, Hafen und Reichweite */
-export function drawChart(s: Sheet, w: Watch, reach: number, sats: readonly Sat[] = []): void {
+export function drawChart(s: Sheet, w: Watch, range_: number, sats: readonly Sat[] = []): void {
   const { c } = s;
   s.paper('#cfccb8', 33, false);
   const k = s.w / (REACH * 2.15);
@@ -523,9 +523,20 @@ export function drawChart(s: Sheet, w: Watch, reach: number, sats: readonly Sat[
   s.hand(ring(ZONE * k, 3, 5, 1.02), ox, oy, RED);
   s.type('RESTRICTED', ox - 88, oy - ZONE * k + 40, 26, 'rgb(150 40 28)');
   c.setLineDash([18, 12]);
-  s.hand(ring(Math.min(reach, REACH) * k, 6, 4, 1.01), ox, oy, BLUE);
+  // Reichweite vom gewählten Startort aus; das Flugzeug trägt die Rakete überallhin
+  const { at: base, reach } = padView(w, range_);
+  const [bx, by] = at(base);
+  if (w.pad !== 'hangar') {
+    s.hand(ring(Math.min(reach, REACH) * k, 6, 4, 1.01), bx, by, BLUE);
+    c.setLineDash([]);
+    s.hand(script(`${range(reach)} YD`, 30, 5), bx + reach * k * 0.72 + 10, by - reach * k * 0.72 - 20, BLUE);
+  }
   c.setLineDash([]);
-  s.hand(script(`${range(reach)} YD`, 30, 5), ox + reach * k * 0.72 + 10, oy - reach * k * 0.72 - 20, BLUE);
+  if (w.pad !== 'ship') {
+    const [px, py] = at(w.pad === 'coast' ? w.coast.at : w.hangar.base);
+    s.hand(ring(17, 3, 4, 1.02), px, py, BLUE);
+    s.hand(script(w.pad === 'coast' ? 'OUR BATTERY' : 'OUR JETS', 30, 8), px + 28, py - 14, BLUE);
+  }
   c.setLineDash([6, 12]);
   s.hand(ring(w.duty.range * k, 9, 3, 1.01), ox, oy, GREEN);
   c.setLineDash([]);

@@ -13,6 +13,7 @@ import {
 } from '../core/parts.ts';
 import { dropOf, LOW, RUN_IDS, runFor, RUNS, SALVOS, salvoFor } from '../core/attack.ts';
 import { JETS, tooMuch, type JetDef } from '../core/jets.ts';
+import type { PadId } from '../core/pads.ts';
 import { affordable, jetsOf, knows, techOf, techOfMetal } from '../core/research.ts';
 import { aimOf, buySite, isUnlocked, keep, newContract, takeAim, type Bill, type Save } from '../core/save.ts';
 import { DAILY, parseOrder, reward, RULES, type Order } from '../core/orders.ts';
@@ -50,7 +51,7 @@ export interface Panel {
 
 export type Bench = 'missiles' | 'rockets' | 'protos';
 /** Was die geplante Schicht verlangt */
-export interface DutyBrief { title: string; range: number; hits: number; ship: ShipDef }
+export interface DutyBrief { title: string; range: number; hits: number; ship: ShipDef; /** Startort */ pad: PadId }
 interface Hooks {
   save: Save;
   desk: Desk;
@@ -749,14 +750,16 @@ export function createPanel(hooks: Hooks): Panel {
       return plane.replaceChildren(h('b', null, n ? `${n} part${n > 1 ? 's' : ''} missing` : 'All parts in stock'), h('span', null, n ? money(price) : ''));
     }
     const jet = hooks.carrier();
+    /** auf Wache zählt das Flugzeug nur, wenn es die Rakete auch trägt */
+    const grounds = () => (hooks.duty()?.pad ?? 'hangar') !== 'hangar';
     const mine = jetsOf(save);
     [fleet.firstElementChild, fleet.lastElementChild].forEach((b, i) => {
-      (b as HTMLButtonElement).hidden = mine.length < 2 || !!hooks.duty();
+      (b as HTMLButtonElement).hidden = mine.length < 2 || grounds();
       (b as HTMLButtonElement).disabled = (i ? mine.at(-1) : mine[0]) === jet.tier;
     });
     const over = desk.design.length ? tooMuch(jet, builder.shown) : null;
     const { mass, length } = jet.carry;
-    plane.hidden = !!hooks.duty();
+    plane.hidden = grounds();
     plane.toggleAttribute('data-over', !!over);
     plane.replaceChildren(h('b', null, jet.name), h('span', null, over === 'wide' ? 'warhead too big' : Number.isFinite(mass) ? `${jet.rails > 1 ? `${jet.rails} × ` : ''}${coins(pounds(mass))} lb, ${feet(length).toFixed(1)} ft` : `${jet.rails} × any size`));
   };
@@ -863,7 +866,8 @@ export function createPanel(hooks: Hooks): Panel {
       goal.replaceChildren(h('span'), h('div.ship.need', null,
         h('strong', null, duty.title),
         h('small', null, h('span', { class: reach < duty.range ? 'far' : '' }, `${range(reach)} of ${range(duty.range)} yd`)),
-        h('small', null, h('span', { class: hits > duty.hits ? 'far' : '' }, Number.isFinite(hits) ? `${duty.ship.name}: ${hits} hits, max ${duty.hits}` : 'No warhead'))), h('span'));
+        h('small', null, h('span', { class: hits > duty.hits ? 'far' : '' }, Number.isFinite(hits) ? `${duty.ship.name}: ${hits} hit${hits === 1 ? '' : 's'}, max ${duty.hits}`  : 'No warhead')),
+        duty.pad === 'hangar' && !!tooMuch(hooks.carrier(), builder.shown) && h('small', null, h('span.far', null, `Too much for the ${hooks.carrier().name}`))), h('span'));
       start.disabled = !!lack;
       start.textContent = lack ?? 'Back to CIC';
       return;

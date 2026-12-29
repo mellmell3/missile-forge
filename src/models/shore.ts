@@ -30,12 +30,12 @@ function toWay(way: readonly Spot[], x: number, z: number): number {
   return best;
 }
 export const blend = (a: V3, b: V3, t: number): V3 => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
-const SAND: V3 = [0.33, 0.295, 0.225];
-const HEATH: V3 = [0.105, 0.112, 0.062];
-const STRAW: V3 = [0.185, 0.165, 0.095];
-const ROCK: V3 = [0.165, 0.16, 0.15];
+export const SAND: V3 = [0.33, 0.295, 0.225];
+export const HEATH: V3 = [0.105, 0.112, 0.062];
+export const STRAW: V3 = [0.185, 0.165, 0.095];
+export const ROCK: V3 = [0.165, 0.16, 0.15];
 const SNOW: V3 = [0.41, 0.44, 0.47];
-const EARTH: V3 = [0.17, 0.135, 0.095];
+export const EARTH: V3 = [0.17, 0.135, 0.095];
 const YARD: V3 = [0.235, 0.225, 0.2];
 
 /** Boden mit Büscheln, Flecken und Brandung am Strand; Farben kommen aus den Ecken */
@@ -170,7 +170,7 @@ export function createCoast(id: LandId, used = 0): Coast {
 }
 
 /** Fichte: drei Kegel übereinander, Höhe 1 */
-function spruce(): BufferGeometry {
+export function spruce(): BufferGeometry {
   const list = [[0.5, 0.46, 0.3], [0.38, 0.42, 0.56], [0.24, 0.34, 0.83]].map(([r, h, y]) => new ConeGeometry(r, h, 7, 1, true).translate(0, y!, 0).toNonIndexed());
   const pos = new Float32Array(list.reduce((sum, c) => sum + c.getAttribute('position').array.length, 0));
   let k = 0;

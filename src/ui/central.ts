@@ -6,10 +6,11 @@ import { DUTIES, levelOf } from '../core/duties.ts';
 import { parseOrder, reward, wording } from '../core/orders.ts';
 import { grounded, statsOf, verdict } from '../core/design.ts';
 import {
-  ask, away, BASIC_GEAR, callStrike, canAsk, clock, contactById, cpa, designate, domain, EMITTER_NAMES, fireAuto, fireBow, fireFish, fireSam, fireShore, headingOf, holdBow, holdFire, holdShore, inAir, inbound, launchChaff, live, lureFor, menace, newWatch, PASS, reachOf, review,
+  ask, away, BASIC_GEAR, callStrike, canAsk, clock, contactById, cpa, designate, domain, EMITTER_NAMES, jetStep, padStock, sendJet, fireAuto, fireBow, fireFish, fireSam, fireShore, headingOf, holdBow, holdFire, holdShore, inAir, inbound, launchChaff, live, lureFor, menace, newWatch, PASS, reachOf, review,
   setRadar, soundQuarters, speedOf, stepWatch, title, trend, turnShip, ZONE,
   type Contact, type Gear, type Line, type Mode, type Profile, type Query, type Review, type Tag, type Watch
 } from '../core/watch.ts';
+import { isPad, needFrom, PAD_NAMES, PADS, type PadId } from '../core/pads.ts';
 import { bellsAt, reliefOf, strokes } from '../core/bells.ts';
 import { due } from '../core/grudge.ts';
 import { shipById, type ShipId } from '../core/ships.ts';
@@ -79,6 +80,8 @@ interface Hooks {
   open(): boolean;
   pictures(): Partial<Record<ShipId, string>>;
   gear?(): Gear;
+  /** Flugzeug im Hangar; heavy = trägt die geplante Rakete nicht */
+  carrier?(): { name: string; heavy: boolean };
   /** Bild der Brückenkamera; null = kein Ziel, false = Kamera besetzt */
   look?(target: WebGLRenderTarget, sight: Sight | null, dt: number): { gain: number } | null;
   /** Rakete von Hand auf einen Kontakt fliegen */
@@ -146,12 +149,41 @@ export function createCentral(hooks: Hooks): Central {
   const emcon = press('radar', 'E', 'Radar', () => pull('radar'));
   const beam = press('lamp', 'I', 'Light', () => blink());
   const fire = h('button.go.fire', { type: 'button', onclick: () => shoot() }, 'Fire');
+  /** Startort: drei Zeilen mit Vorrat, in der Planung und auf Wache */
+  const WHY: Record<PadId, string> = { ship: 'Ready at once, but not over the bow', hangar: 'A jet carries it to the target. Takes time', coast: 'Fires in any direction. Lies behind us, reloads slowly' };
+  const pads = h('div.pads', { role: 'group', 'aria-label': 'Launch from' }, h('small', null, 'Launch from', h('kbd', null, 'T')),
+    ...PADS.map((id) => h('button', { type: 'button', 'data-pad': id, title: WHY[id], onclick: () => choosePad(id) }, h('span', null, PAD_NAMES[id]), h('b'))));
+  const drawPads = (s: Watch) => {
+    for (const b of pads.querySelectorAll('button')) {
+      const id = b.dataset.pad as PadId;
+      b.setAttribute('aria-pressed', String(s.pad === id));
+      b.disabled = id === 'hangar' && !!s.duty.storm;
+      b.children[1]!.textContent = String(padStock(s, id));
+    }
+  };
+  const choosePad = (pad: PadId) => {
+    const s = watch;
+    if (!s || mode === 'log' || s.pad === pad || (pad === 'hangar' && s.duty.storm)) return;
+    s.pad = pad;
+    if (pad === 'ship') delete save.pad;
+    else save.pad = pad;
+    hooks.changed?.();
+    hooks.heard('click');
+    if (mode === 'plan') return drawPlan();
+    drawHead();
+    drawDesk();
+  };
+  const nextPad = () => {
+    const open = PADS.filter((id) => id !== 'hangar' || !watch?.duty.storm);
+    if (watch) choosePad(open[(open.indexOf(watch.pad) + 1) % open.length]!);
+  };
   const strip = h('section.strip');
   const consoleParts = [
     card,
     h('div.group', { 'aria-label': 'Interrogate' }, ...askButtons.values(), beam),
     h('div.group', { 'aria-label': 'Identify' }, ...tagButtons.values()),
     h('div.group.arms', { 'aria-label': 'Weapons' }, guide, strike, chaff, emcon),
+    pads,
     fire
   ];
   const hour = h('strong');
@@ -256,6 +288,7 @@ export function createCentral(hooks: Hooks): Central {
   const pull = (id: Switch) => {
     const s = watch;
     if (!s || mode !== 'radar') return;
+    if (isPad(id)) return choosePad(id);
     const c = chosen !== null ? contactById(s, chosen) : undefined;
     hooks.heard('click');
     const air = !!c && inAir(c);
@@ -285,8 +318,13 @@ export function createCentral(hooks: Hooks): Central {
       fireSam(watch, c, battery.pair);
       return drawDesk();
     }
+    const jet = watch.pad === 'hangar';
+    if (jet && jetStep(watch, c) !== 'drop') {
+      sendJet(watch, c, battery.mode === 'auto');
+      return drawDesk();
+    }
     if (battery.mode === 'manual') return hooks.fire(c);
-    fireAuto(watch, c, stats(), battery.salvo, battery.profile, verdict(save.design));
+    fireAuto(watch, c, stats(), jet ? 1 : battery.salvo, battery.profile, verdict(save.design));
     drawDesk();
   };
 
@@ -298,6 +336,9 @@ export function createCentral(hooks: Hooks): Central {
     const duty = DUTIES[level]!;
     const guest = due(save.grudges, duty);
     watch = newWatch(duty, seed, hooks.gear?.() ?? BASIC_GEAR, loadedSam(save), loadedFish(save), guest && { ...guest, from: DUTIES[levelOf(guest.from)]!.name });
+    if (isPad(save.pad) && !(save.pad === 'hangar' && duty.storm)) watch.pad = save.pad;
+    watch.reach = reach();
+    watch.hangar.heavy = !!hooks.carrier?.().heavy;
     rung = 0;
     aboard.sea = duty.storm ? 3 : duty.rough ? 1.6 : 1;
     chosen = null;
@@ -316,12 +357,13 @@ export function createCentral(hooks: Hooks): Central {
   const goal = (): DutyBrief => {
     const duty = DUTIES[level]!;
     const ship = shipById(duty.toughest);
-    return { title: duty.name, range: duty.range, hits: duty.hits, ship };
+    const pad = watch?.pad ?? 'ship';
+    return { title: duty.name, range: needFrom(pad, duty.range), hits: duty.hits, ship, pad };
   };
   const fit = () => {
     const b = goal();
     const hits = hitsFor(b.ship.hp, punch(stats(), b.ship));
-    return { reach: reach(), far: reach() >= b.range, hits, strong: hits <= b.hits, ready: !grounded(save.design) };
+    return { reach: reach(), need: b.range, far: reach() >= b.range, hits, strong: hits <= b.hits, ready: !grounded(save.design) };
   };
   const setMode = (next: Central['mode']) => {
     mode = next;
@@ -341,6 +383,7 @@ export function createCentral(hooks: Hooks): Central {
     drawCard(room.card, watch);
     void drawIntel(room.intel, watch, hooks.pictures(), save.sats);
     drawChart(room.chart, watch, f.reach, save.sats);
+    drawPads(watch);
     const step = (d: number) => () => {
       level += d;
       fresh();
@@ -357,7 +400,9 @@ export function createCentral(hooks: Hooks): Central {
       h('ul.checks', null,
         check(f.far, `Reach ${yd(b.range)} yd`, `${yd(f.reach)} yd`),
         check(f.strong, `${b.ship.name} in ${b.hits}`, Number.isFinite(f.hits) ? `${f.hits} hit${f.hits === 1 ? '' : 's'}` : 'no warhead'),
+        watch.pad === 'hangar' && !!hooks.carrier && check(!watch.hangar.heavy, 'Jet can lift it', hooks.carrier().name),
         !!duty.sams && loader(watch), !!duty.torps && tubes(watch)),
+      pads,
       h('div.row', null,
         hooks.lab && h('button.quiet', { type: 'button', 'data-lab': '', onclick: hooks.lab }, 'Research'),
         hooks.yard && h('button.quiet', { type: 'button', 'data-yard': '', onclick: hooks.yard }, 'Refit'),
@@ -408,7 +453,9 @@ export function createCentral(hooks: Hooks): Central {
     if (!watch) return;
     hour.textContent = clock(watch, watch.time);
     word.textContent = watch.reply;
-    stock.textContent = `${watch.missiles} missile${watch.missiles === 1 ? '' : 's'}`;
+    const left = padStock(watch);
+    const [one, many] = watch.pad === 'hangar' ? ['jet', 'jets'] : watch.pad === 'coast' ? ['ashore', 'ashore'] : ['missile', 'missiles'];
+    stock.textContent = `${left} ${left === 1 ? one : many}`;
     sams.textContent = [watch.duty.sams ? `${watch.sams} SAM${watch.sams === 1 ? '' : 's'}` : '', watch.duty.torps ? `${watch.torps} torpedo${watch.torps === 1 ? '' : 'es'}` : ''].filter(Boolean).join(' · ');
     lives.setAttribute('aria-label', `Ship ${watch.life} of ${watch.hull}`);
     [...lives.children].forEach((icon, i) => icon.toggleAttribute('data-used', i >= watch!.life));
@@ -473,9 +520,11 @@ export function createCentral(hooks: Hooks): Central {
     const danger = c ? menace(s, c) : null;
     const lure = lureFor(s);
     const age = deep && m ? Math.floor(s.time - m.at) : 0;
-    const state = [deep && bearing(c.x, c.z), age, lure, s.torps, s.noise > s.time, danger?.ship.id, danger && Math.round(danger.pass / 50), battery.profile, battery.pair, s.sams, s.cap.state, m?.alt, chosen, m?.at, c?.tag, c?.esm, c?.shown, c?.sighted, waiting.join(), hold, s.pending.length, s.helo.state, c && Object.keys(c.asked).length, live(s).length > 0, s.missiles, s.chaff, s.strikes, s.radiating, battery.mode, battery.salvo, s.birds.length, s.cloud > s.time, holdLamp(s, c), !!s.lamp, c && across(c) && holdBow(s, c), s.shell?.id].join('|');
+    const step = s.pad !== 'hangar' || air || deep ? 'drop' : c ? jetStep(s, c) : 'launch';
+    const state = [s.pad, step, s.hangar.left, s.coast.left, deep && bearing(c.x, c.z), age, lure, s.torps, s.noise > s.time, danger?.ship.id, danger && Math.round(danger.pass / 50), battery.profile, battery.pair, s.sams, s.cap.state, m?.alt, chosen, m?.at, c?.tag, c?.esm, c?.shown, c?.sighted, waiting.join(), hold, s.pending.length, s.helo.state, c && Object.keys(c.asked).length, live(s).length > 0, s.missiles, s.chaff, s.strikes, s.radiating, battery.mode, battery.salvo, s.birds.length, s.cloud > s.time, holdLamp(s, c), !!s.lamp, c && across(c) && holdBow(s, c), s.shell?.id].join('|');
     if (state === drawn) return;
     drawn = state;
+    drawPads(s);
     if (!c) card.replaceChildren(h('strong', null, live(s).some((e) => e.mark || e.heard) ? 'Select a contact' : 'Searching …'));
     else {
       const to = trend(s, c);
@@ -484,7 +533,7 @@ export function createCentral(hooks: Hooks): Central {
         ['Brg', bearing(c.x, c.z)], ['Range', m ? yd(away(m)) : '–'], ['Position', !m ? 'unknown' : age > 1 ? `${age} s old` : 'fresh', !m || age > COLD], ['Knots', m ? String(speedOf(c, m.speed)) : '–'],
         ['Radar', exposed(s, c) ? 'at the surface' : 'submerged']
       ] : [
-        ['Brg', bearing((m ?? c).x, (m ?? c).z)], ['Range', m ? yd(away(m)) : '–'], ['Course', m ? headingOf(m) : '–'], ['Knots', m ? String(speedOf(c, m.speed)) : '–'],
+        ['Brg', bearing((m ?? c).x, (m ?? c).z)], s.pad === 'coast' && !air ? ['Coast', m ? yd(Math.hypot(m.x - s.coast.at.x, m.z - s.coast.at.z)) : '–'] : ['Range', m ? yd(away(m)) : '–'], ['Course', m ? headingOf(m) : '–'], ['Knots', m ? String(speedOf(c, m.speed)) : '–'],
         air ? ['Altitude', m ? (m.alt < DECK ? 'on deck' : `${(Math.round(m.alt / 500) / 2).toFixed(1)}K ft`) : '–', !!m && m.alt < 9500 && to === 'inbound' && c.shown !== 'civil']
           : danger ? ['Convoy', yd(danger.pass), true] : ['CPA', near ? yd(near.pass) : '–', !!near && near.pass < ZONE && to === 'inbound'], ['Emitter', c.esm ? EMITTER_NAMES[c.esm].toLowerCase() : '–', c.esm === 'jam' || c.esm === 'fire']
       ];
@@ -518,14 +567,15 @@ export function createCentral(hooks: Hooks): Central {
     };
     if (deep) set(guide, 'Torpedo', String(s.torps), true);
     else if (air) set(guide, 'SAM', `×${battery.pair}`, true);
-    else set(guide, battery.mode === 'manual' ? 'By hand' : 'Beam rider', battery.mode === 'manual' ? '' : `${battery.profile} ×${battery.salvo}`, battery.mode === 'auto');
+    else set(guide, battery.mode === 'manual' ? 'By hand' : 'Beam rider', battery.mode === 'manual' ? '' : `${battery.profile} ×${s.pad === 'hangar' ? 1 : battery.salvo}`, battery.mode === 'auto');
     set(strike, 'Air strike', String(s.strikes), false, !s.strikes || air || deep || c?.tag !== 'hostile');
     set(chaff, lure === 'noise' ? 'Noisemaker' : s.duty.torps ? 'Decoys' : 'Chaff', String(s.chaff), s.cloud > s.time || s.noise > s.time, !s.chaff);
     set(emcon, 'Radar', s.radiating ? 'on' : 'off', s.radiating);
     const dark = holdLamp(s, c);
     set(beam, 'Light', dark === 'No target' ? '' : dark.toLowerCase(), !!s.lamp, !!dark);
     fire.disabled = !c || !!hold;
-    fire.textContent = c && hold ? hold : 'Fire';
+    fire.textContent = c && hold ? hold : step === 'launch' ? 'Launch jet' : step === 'redirect' ? 'Redirect' : s.pad === 'hangar' && !air && !deep ? 'Drop' : 'Fire';
+    fire.toggleAttribute('data-long', fire.textContent.length > 6);
   };
 
   /** neue Meldungen: Lautsprecher, Papier, Ton */
@@ -765,6 +815,12 @@ export function createCentral(hooks: Hooks): Central {
         rung = bell;
         const aimed = target();
         bridge.draw(s, aimed ? holdShore(s, aimed) : 'No target');
+        // selbstlenkend: Das Flugzeug wirft ab, sobald es da ist
+        const { jet } = s.hangar;
+        // solange der Hangar gewählt ist, gilt die Lenkung am Pult auch für das Flugzeug unterwegs
+        if (jet && s.pad === 'hangar') jet.auto = battery.mode === 'auto';
+        const prey = jet?.auto && jet.armed && jet.state === 'ready' ? contactById(s, jet.id) : undefined;
+        if (prey?.tag === 'hostile') fireAuto(s, prey, stats(), 1, battery.profile, verdict(save.design), 'hangar');
         listen(s);
         drawDesk();
         if (time >= nextBoard) {
@@ -802,6 +858,7 @@ export function createCentral(hooks: Hooks): Central {
         return true;
       }
       if (code === 'Escape') return retreat(), true;
+      if (code === 'KeyT') return nextPad(), true;
       const station = STATIONS.find(([, , k]) => code === `Key${k}`)?.[0];
       if (station) return go(station === room.at ? 'room' : station), true;
       if (mode !== 'radar' || !watch) return false;

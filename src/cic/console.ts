@@ -1,11 +1,12 @@
 /** Waffenpult: beleuchtete Tasten, Lampen und Anzeigen auf einer Stahlplatte. Jede Taste ist ein Feld, das man anklicken kann. */
-import { away, domain, holdFire, hitChance, holdShore, inAir, lureFor, type Mode, type Profile, RELOAD, SAM_RELOAD, type Watch } from '../core/watch.ts';
+import { COAST_RELOAD, PADS, stockFor, TURNAROUND, type PadId } from '../core/pads.ts';
+import { away, domain, holdFire, hitChance, holdShore, inAir, jetStep, lureFor, padStock, padView, type Mode, type Profile, RELOAD, SAM_RELOAD, type Watch } from '../core/watch.ts';
 import type { Stats } from '../core/parts.ts';
 import { letter, num, range, yards } from '../core/units.ts';
 import { LABEL } from './glass.ts';
 import { Sheet } from './papers.ts';
 
-export type Switch = 'manual' | 'auto' | 'salvo' | 'fire' | 'strike' | 'chaff' | 'radar' | 'profile' | 'shore';
+export type Switch = 'manual' | 'auto' | 'salvo' | 'fire' | 'strike' | 'chaff' | 'radar' | 'profile' | 'shore' | PadId;
 interface Zone { id: Switch; x: number; y: number; w: number; h: number }
 export interface Battery { mode: Mode; salvo: number; /** Salve gegen Flugzeuge */ pair: number; profile: Profile; reach: number; stats: Stats; chosen: number | null }
 
@@ -14,6 +15,7 @@ const H = 992;
 const ZONES: readonly Zone[] = [
   { id: 'manual', x: 58, y: 560, w: 184, h: 130 }, { id: 'auto', x: 261, y: 560, w: 184, h: 130 }, { id: 'salvo', x: 464, y: 560, w: 184, h: 130 }, { id: 'profile', x: 667, y: 560, w: 184, h: 130 },
   { id: 'chaff', x: 58, y: 770, w: 184, h: 130 }, { id: 'strike', x: 261, y: 770, w: 184, h: 130 }, { id: 'shore', x: 464, y: 770, w: 184, h: 130 }, { id: 'radar', x: 667, y: 770, w: 184, h: 130 },
+  ...PADS.map((id, i): Zone => ({ id, x: 952 + i * 178, y: 382, w: 170, h: 76 })),
   { id: 'fire', x: 960, y: 560, w: 510, h: 340 }
 ];
 
@@ -51,7 +53,8 @@ export class Firing {
     box(36, 284, 838, 190, 'TARGET');
     box(36, 520, 838, 200, 'GUIDANCE');
     box(36, 742, 838, 190, 'DEFENSE AND SUPPORT');
-    box(930, 44, 570, 430, 'RANGE');
+    box(930, 44, 570, 272, 'RANGE');
+    box(930, 356, 570, 118, 'LAUNCH FROM');
     box(930, 520, 570, 412, 'LAUNCH');
     this.plate = s.canvas;
     return s.canvas;
@@ -80,29 +83,36 @@ export class Firing {
       const wide = c.measureText(t).width;
       if (wide > z.w - 18) c.font = `400 ${Math.floor((size * (z.w - 18)) / wide)}px ${LABEL}`;
     };
-    fit(title, z.id === 'fire' ? 104 : 50);
-    c.fillText(title, z.x + z.w / 2, z.y + z.h / 2 - (sub ? (z.id === 'fire' ? 30 : 16) : 0) + 4);
+    const flat = z.h < 100;
+    fit(title, z.id === 'fire' ? 104 : flat ? 38 : 50);
+    c.fillText(title, z.x + z.w / 2, z.y + z.h / 2 - (sub ? (z.id === 'fire' ? 30 : flat ? 12 : 16) : 0) + 4);
     if (sub) {
-      fit(sub, z.id === 'fire' ? 48 : 32);
-      c.fillText(sub, z.x + z.w / 2, z.y + z.h / 2 + (z.id === 'fire' ? 56 : 32));
+      fit(sub, z.id === 'fire' ? 48 : flat ? 26 : 32);
+      c.fillText(sub, z.x + z.w / 2, z.y + z.h / 2 + (z.id === 'fire' ? 56 : flat ? 21 : 32));
     }
     c.textAlign = 'left';
     c.globalAlpha = 1;
   }
   draw(w: Watch | null, b: Battery): void {
     const c = w && b.chosen !== null ? w.contacts.find((e) => e.id === b.chosen && !e.fate) : undefined;
-    const far = c?.mark ? Math.hypot(c.mark.x, c.mark.z) : null;
+    // Startort der eigenen Rakete: Von dort zählt die Entfernung
+    const sea = !c || domain(c) === 'sea';
+    const pad: PadId = w && sea ? w.pad : 'ship';
+    const view = w && sea ? padView(w, b.reach) : { at: { x: 0, z: 0 }, reach: b.reach };
+    const far = c?.mark ? Math.hypot(c.mark.x - view.at.x, c.mark.z - view.at.z) : null;
     // gegen Flugzeuge: andere Rakete, anderes Magazin, immer selbstlenkend
     const air = !!c && inAir(c);
     // unter Wasser: Raketentorpedo auf den gemeldeten Ort
     const deep = !!c && domain(c) === 'deep';
-    const reach = air ? w!.sam.reach : deep ? w!.fish.reach : b.reach;
-    const salvo = air ? b.pair : deep ? 1 : b.salvo;
+    const reach = air ? w!.sam.reach : deep ? w!.fish.reach : view.reach;
+    const salvo = air ? b.pair : deep || pad === 'hangar' ? 1 : b.salvo;
     const auto = air || deep || b.mode === 'auto';
     const lure = w ? lureFor(w) : 'chaff';
-    const hold = w && c ? holdFire(w, c, reach, b.mode, salvo) : 'No target';
+    const hold = w && c ? holdFire(w, c, air || deep ? reach : b.reach, b.mode, salvo) : 'No target';
     const shore = w && c ? holdShore(w, c) : 'No target';
-    const state = [deep, w?.torps, lure, w && w.noise > w.time, deep && c.mark && Math.floor(w!.time - c.mark.at), b.profile, w?.shore?.left, shore, air, w?.sams, w?.missiles, w?.chaff, w?.strikes, w && Math.ceil(w.reload * 4), w?.radiating, b.mode, salvo, Math.round(reach), c?.id, c?.tag, far && Math.round(far / 40), hold, w?.helo.state, w && w.cloud > w.time].join('|');
+    const step = w && pad === 'hangar' ? (c ? jetStep(w, c) : 'launch') : 'drop';
+    const wait = !w ? 0 : pad === 'coast' ? w.coast.reload : pad === 'hangar' ? w.hangar.reload : w.reload;
+    const state = [pad, w?.hangar.left, w?.coast.left, w?.hangar.jet?.state, step, Math.ceil(wait * 4), deep, w?.torps, lure, w && w.noise > w.time, deep && c.mark && Math.floor(w!.time - c.mark.at), b.profile, w?.shore?.left, shore, air, w?.sams, w?.missiles, w?.chaff, w?.strikes, w && Math.ceil(w.reload * 4), w?.radiating, b.mode, salvo, Math.round(reach), c?.id, c?.tag, far && Math.round(far / 40), hold, w?.helo.state, w && w.cloud > w.time].join('|');
     if (state === this.state) return;
     this.state = state;
     const { c: x } = this.sheet;
@@ -110,8 +120,8 @@ export class Firing {
     x.drawImage(this.base(), 0, 0);
     // eine Lampe je Rakete
     const total = deep ? (w!.duty.torps ? w!.duty.torps + w!.gear.rounds / 2 : 0) : (air ? w!.duty.sams : w?.duty.missiles) ? (air ? w!.duty.sams! : w!.duty.missiles) + w!.gear.rounds : 0;
-    const left = (deep ? w!.torps : air ? w!.sams : w?.missiles) ?? 0;
-    for (let i = 0; i < Math.min(16, total); i++) {
+    const left = (deep ? w!.torps : air ? w!.sams : w && padStock(w)) ?? 0;
+    for (let i = 0; i < Math.min(16, pad === 'ship' ? total : Math.max(left, stockFor(w!.duty.missiles) + (pad === 'coast' ? w!.gear.shore : 0))); i++) {
       const [px, py] = [96 + i * 50, 132];
       const on = i < left;
       const g = x.createRadialGradient(px, py - 4, 2, px, py, 20);
@@ -131,14 +141,15 @@ export class Firing {
       x.fillStyle = color;
       x.fillText(t, px, py);
     };
-    text(air ? `${left} INTERCEPTORS` : deep ? `${left} TORPEDOES` : `${left} LEFT`, 72, 196, 38);
-    const ready = !!w && w.reload <= 0 && left > 0;
-    text(!w || !left ? 'EMPTY' : ready ? 'LAUNCHER READY' : 'RELOADING', air || deep ? 340 : 300, 196, 38, ready ? '#a9dcbb' : '#e4b659');
-    if (w && !ready && left) {
+    text(air ? `${left} INTERCEPTORS` : deep ? `${left} TORPEDOES` : pad === 'hangar' ? `${left} JET${left === 1 ? '' : 'S'}` : `${left} LEFT`, 72, 196, 38);
+    const up = pad === 'hangar' ? w!.hangar.jet : null;
+    const ready = !!w && wait <= 0 && left > 0 && !up;
+    text(up ? (up.state === 'out' ? 'JET ON ITS WAY' : up.state === 'ready' ? 'JET ON STATION' : 'JET COMING HOME') : !w || !left ? 'EMPTY' : ready ? (pad === 'hangar' ? 'JET READY' : pad === 'coast' ? 'BATTERY READY' : 'LAUNCHER READY') : 'RELOADING', air || deep ? 340 : 300, 196, 38, ready || up?.state === 'ready' ? '#a9dcbb' : '#e4b659');
+    if (w && !ready && !up && left) {
       x.fillStyle = '#1b2020';
       x.fillRect(560, 184, 280, 24);
       x.fillStyle = '#e4b659';
-      x.fillRect(560, 184, 280 * (1 - Math.min(1, w.reload / (air ? SAM_RELOAD : RELOAD))), 24);
+      x.fillRect(560, 184, 280 * (1 - Math.min(1, wait / (air ? SAM_RELOAD : pad === 'coast' ? COAST_RELOAD : pad === 'hangar' ? TURNAROUND : RELOAD))), 24);
     }
     // Ziel
     if (c) {
@@ -151,40 +162,41 @@ export class Firing {
     const top = Math.max(reach * 1.25, 4200);
     const at = (m: number) => 980 + (m / top) * 470;
     x.fillStyle = '#171c1c';
-    x.fillRect(960, 100, 510, 300);
+    x.fillRect(960, 80, 510, 218);
     x.fillStyle = 'rgb(111 160 131 / 0.38)';
-    x.fillRect(980, 180, at(reach) - 980, 120);
+    x.fillRect(980, 142, Math.max(0, Math.min(1462, at(reach)) - 980), 92);
     x.strokeStyle = 'rgb(222 230 222 / 0.75)';
     x.lineWidth = 3;
     for (let yd = 0; yd <= yards(top); yd += 500) {
       const px = at(yd / 1.09361);
       x.beginPath();
-      x.moveTo(px, 180);
-      x.lineTo(px, yd % 1000 ? 206 : 226);
+      x.moveTo(px, 142);
+      x.lineTo(px, yd % 1000 ? 162 : 178);
       x.stroke();
-      if (yd % 1000 === 0) text(String(yd / 1000), px - 7, 150, 32);
+      if (yd % 1000 === 0) text(String(yd / 1000), px - 7, 116, 32);
     }
     if (far !== null) {
-      const px = Math.min(1462, at(far));
+      const px = Math.min(1450, at(far));
       x.fillStyle = far <= reach ? '#f3e0ae' : '#f08a6a';
       x.beginPath();
-      x.moveTo(px, 226);
-      x.lineTo(px + 16, 312);
-      x.lineTo(px - 16, 312);
+      x.moveTo(px, 176);
+      x.lineTo(px + 16, 242);
+      x.lineTo(px - 16, 242);
       x.fill();
     }
-    text(`MAX ${range(reach)} YD`, 980, 356, 42, '#a9dcbb');
-    text('X1000 YD', 1330, 356, 32, 'rgb(222 230 222 / 0.6)');
+    text(pad === 'hangar' && reach ? 'JET CARRIES IT THERE' : `MAX ${range(reach)} YD`, 980, 268, 40, '#a9dcbb');
+    text('X1000 YD', 1330, 268, 32, 'rgb(222 230 222 / 0.6)');
     const z = (id: Switch) => ZONES.find((e) => e.id === id)!;
     this.button(z('manual'), 'FLY IT IN', air || deep ? 'SHIPS ONLY' : 'BY HAND', auto ? 'off' : 'on', air || deep);
     this.button(z('auto'), air ? 'INTERCEPT' : deep ? 'TORPEDO' : 'BEAM RIDER', deep ? 'BY ROCKET' : 'AUTOMATIC', auto ? 'on' : 'off');
     this.button(z('salvo'), `SALVO ${salvo}`, auto ? 'BIRDS' : 'AUTO ONLY', salvo > 1 && auto ? 'on' : 'off', !auto || deep);
     this.button(z('profile'), b.profile === 'skim' ? 'SEA SKIM' : 'HIGH DIVE', !auto || air || deep ? 'BEAM ONLY' : b.profile === 'skim' ? 'SLIPS PAST GUNS' : 'HITS HARDER', auto && !air && !deep ? 'on' : 'off', !auto || air || deep);
-    this.button(z('shore'), 'SHORE BTRY', !w?.shore ? 'NOT BUILT' : w.shore.left && w.shore.reload > 0 ? 'RELOADING' : `${num(w.shore.left)} READY`, shore ? 'off' : 'ready', !w?.shore?.left);
+    this.button(z('shore'), 'FORT FIRE', !w?.shore ? 'NOT BUILT' : w.shore.left && w.shore.reload > 0 ? 'RELOADING' : `${num(w.shore.left)} READY`, shore ? 'off' : 'ready', !w?.shore?.left);
     this.button(z('chaff'), lure === 'noise' ? 'NOISEMAKER' : w?.duty.torps ? 'DECOYS' : 'CHAFF', `${num(w?.chaff ?? 0)} LEFT`, w && (w.cloud > w.time || w.noise > w.time) ? 'on' : 'off', !w?.chaff);
     this.button(z('strike'), 'AIR STRIKE', `${num(w?.strikes ?? 0)} ON CALL`, c?.tag === 'hostile' && !air && !deep && w?.strikes ? 'ready' : 'off', !w?.strikes || air || deep);
     this.button(z('radar'), 'RADAR', w && !w.radiating ? 'SILENT' : 'RADIATING', w && !w.radiating ? 'off' : 'on');
-    this.button(z('fire'), 'FIRE', hold ? hold.toUpperCase() : `${deep ? 'TORPEDO' : auto ? `${salvo} BIRD${salvo > 1 ? 'S' : ''}` : 'BY HAND'}`, hold ? 'off' : 'red', !!hold);
+    for (const id of PADS) this.button(z(id), id.toUpperCase(), `${w ? padStock(w, id) : 0} ${id !== 'hangar' ? 'LEFT' : w && padStock(w, id) === 1 ? 'JET' : 'JETS'}`, w?.pad === id ? 'on' : 'off', !w || (id === 'hangar' && w.duty.storm));
+    this.button(z('fire'), step === 'launch' ? 'LAUNCH JET' : step === 'redirect' ? 'REDIRECT' : pad === 'hangar' ? 'DROP' : 'FIRE', hold ? hold.toUpperCase() : `${deep ? 'TORPEDO' : auto ? `${salvo} BIRD${salvo > 1 ? 'S' : ''}` : 'BY HAND'}`, hold ? 'off' : 'red', !!hold);
     this.sheet.done();
   }
   /** Taste unter 0…1 / 0…1 (von oben) */

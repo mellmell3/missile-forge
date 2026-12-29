@@ -12,10 +12,10 @@
 .central .top { position: absolute; inset: 0 0 auto; display: flex; align-items: center; gap: 14px; height: 56px; padding: 0 16px; pointer-events: none; background: linear-gradient(rgb(4 6 6 / 0.82), rgb(4 6 6 / 0)); }
 .central .top > * { pointer-events: auto; }
 .central .top .round:last-child { margin-left: 0; }
-.facts { display: flex; align-items: center; gap: 16px; white-space: nowrap; }
-.facts strong { font: 400 28px/1 var(--label); font-variant-numeric: tabular-nums; padding-top: 3px; }
-.facts small { font-size: 13px; color: #a9b3ad; }
-.facts b { color: var(--amber); font-weight: 650; letter-spacing: 0.04em; }
+.central .facts { display: flex; align-items: center; gap: 16px; white-space: nowrap; }
+.central .facts strong { font: 400 28px/1 var(--label); font-variant-numeric: tabular-nums; padding-top: 3px; }
+.central .facts small { font-size: 13px; color: #a9b3ad; }
+.central .facts b { color: var(--amber); font-weight: 650; letter-spacing: 0.04em; }
 .lives { display: flex; }
 .lives .icon { width: 19px; height: 19px; color: #a9b8b0; }
 .lives [data-used] { color: var(--warn); opacity: 0.4; }
@@ -54,6 +54,15 @@
 .key:disabled kbd { opacity: 0.35; }
 .key:active:not(:disabled), .central .fire:active:not(:disabled) { transform: translateY(1.5px); }
 .key[data-on] { color: #fff; }
+.pads { flex: none; display: grid; grid-template-rows: auto repeat(3, 1fr); gap: 2px; width: 112px; }
+.pads small { display: flex; justify-content: space-between; align-items: center; font: 400 12.5px/1 var(--label); color: #a9b3ad; padding: 0 1px 1px; }
+.pads button { display: flex; justify-content: space-between; align-items: center; gap: 8px; height: auto; min-height: 19px; padding: 1px 8px 0; border-radius: 2px; font: 400 15px/1 var(--label); color: #c3ccc6; background: #262c2b; box-shadow: 0 0 0 1px #0b0e0e; }
+.pads button b { font-weight: 400; font-variant-numeric: tabular-nums; color: #98a49d; }
+.pads button:hover:not(:disabled, [aria-pressed='true']) { background: #39423f; color: #fff; }
+.pads button[aria-pressed='true'] { background: var(--amber); }
+.pads button[aria-pressed='true'], .pads button[aria-pressed='true'] b { color: #1a1408; }
+.pads button:disabled { opacity: 0.4; }
+.central .fire[data-long] { font-size: 24px; }
 .central .fire { flex: 0 0 148px; height: auto; border-radius: 3px; font: 400 32px/1 var(--label); letter-spacing: 0.04em; background: linear-gradient(#d95438, #a62c18); color: #fff3ea; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.32), inset 0 -3px 0 rgb(0 0 0 / 0.3), 0 0 0 1.5px #0b0e0e; }
 .central .fire:disabled { font-size: 21px; letter-spacing: 0; background: linear-gradient(#3b3532, #2c2725); color: #a99c94; }
 
@@ -141,11 +150,20 @@
 .central .log .quiet { box-shadow: inset 0 0 0 1.5px rgb(37 35 30 / 0.55); }
 .central .log .go { background: var(--typed); color: #efe8d4; }
 .log .row button { text-shadow: none; }
-@media (max-width: 1360px) {
+/* Planung: die Lampen zu zweit untereinander, damit der Startort daneben Platz hat */
+@media (max-width: 1600px) {
+  .checks { display: grid; grid-template-columns: repeat(2, auto); gap: 6px 20px; }
+  .central[data-mode='plan'] .strip { gap: 20px; }
+  .choose { min-width: 240px; }
+  .central .strip .row { gap: 8px; }
+  .central .row button { padding: 0 14px; }
+}
+@media (max-width: 1520px) {
   .strip { gap: 8px; padding: 10px 12px 12px; }
   .group { grid-auto-columns: minmax(62px, auto); gap: 4px; }
   .key { padding: 9px 8px 6px; font-size: 17px; }
   .central .fire { flex-basis: 118px; font-size: 28px; }
+  .pads { width: 96px; }
   .track { min-width: 218px; }
   .track dl { gap: 3px 9px; }
   .track dt { min-width: 0; font-size: 12px; }
@@ -154,8 +172,20 @@
 @media (max-width: 1080px) {
   .central .top { gap: 8px; }
   .stations button { padding: 2px 7px 0; }
-  .stations kbd, .facts small { display: none; }
-  .strip { flex-wrap: wrap; }
+  .stations kbd, .central .facts small { display: none; }
+}
+@media (max-width: 1240px) {
+  .central[data-mode='plan'] .strip { flex-wrap: wrap; justify-content: space-between; row-gap: 10px; }
+}
+/* zwei Reihen: oben der Kontakt mit Startort und Feuer, unten die Tasten */
+@media (max-width: 1296px) {
+  .central[data-mode='radar'] .strip { flex-wrap: wrap; row-gap: 7px; }
+  .central[data-mode='radar'] .strip .track { flex: 1 1 calc(100% - 250px); max-width: none; order: -3; }
+  .central[data-mode='radar'] .strip .pads { order: -2; }
+  .central[data-mode='radar'] .strip .fire { order: -1; min-height: 62px; }
+  .central[data-mode='radar'] .strip .group { flex: 1 1 auto; }
+  :is(.captions, .bridge) { bottom: 176px; }
+  .central .key { min-height: 56px; }
 }
 .choose .wish { display: block; color: var(--brass); }
 .honors { display: grid; gap: 6px; padding: 10px 0 2px; border-top: 1.5px solid rgb(44 48 50 / 0.3); }

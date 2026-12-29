@@ -30,6 +30,9 @@ import { createBooster, type Booster } from '../models/booster.ts';
 import { createMissile, jutOf } from '../models/missiles.ts';
 import type { Refits } from '../core/refit.ts';
 import { createOwnShip, type OwnShip } from '../models/own-ship.ts';
+import { createShoreBattery } from '../models/shore-battery.ts';
+import { dropFrom, type PadId } from '../core/pads.ts';
+import { reachOf } from '../core/watch.ts';
 import { createFort, type Fort } from '../models/land.ts';
 import { createShip } from '../models/ships.ts';
 import { thermal } from '../models/ship-material.ts';
@@ -73,6 +76,9 @@ export interface Post {
   course: number;
   /** Umbauten aus der Werft, am Schiff zu sehen */
   refits?: Refits;
+  /** Startort; x und z zählen von dort aus. Beim Flugzeug steht hier, wo es gerade ist */
+  pad?: PadId;
+  jet?: { x: number; z: number };
 }
 /** Was man hört. at = Ort in der Welt, power je nach Art (Grösse in m oder Schaden) */
 export type Noise = 'release' | 'ignite' | 'gun' | 'pointGun' | 'burst' | 'pointBurst' | 'hurt' | 'blast' | 'splash' | 'sink' | 'lock' | 'lure' | 'horn' | 'inbound' | 'flaps';
@@ -291,8 +297,11 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
   let bearing = 0;
   /** Start vom eigenen Schiff statt vom Flugzeug */
   let post: Post | null = null;
+  /** eigenes Schiff oder Küstenbatterie: was gerade steht, und das andere bleibt fertig liegen */
   let own: OwnShip | null = null;
-  let built = '';
+  const bases = new Map<'ship' | 'coast', { site: OwnShip; key: string }>();
+  /** Die Rakete startet von einer Schiene, nicht vom Flugzeug */
+  let rail = false;
   let booster: Booster | null = null;
 
   // Kamera
@@ -937,7 +946,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
     } else Object.assign(flight.pos, { x: releaseAt.x, y: releaseAt.y, z: releaseAt.z });
     dropped = Math.hypot(flight.pos.x - marked.x, flight.pos.z - marked.z);
     input.reset();
-    if (post) {
+    if (rail) {
       readPose(flight, 0);
       own?.ignite();
       own?.warn(false);
@@ -979,7 +988,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
       carry = STEP;
       return release();
     }
-    if (post) {
+    if (rail) {
       if (carry < LOAD * 0.52 && carry + STEP >= LOAD * 0.52) noise('horn', v.set(0, 5, 0));
       return;
     }
@@ -1085,7 +1094,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
     if ((f.leg ?? 0) !== was) separate(f);
     if (quiet > 0 && (f.coast ?? 0) <= 0 && stats.speed) noise('ignite', v.set(f.pos.x, f.pos.y, f.pos.z));
     if (hanging && isFree(f)) {
-      if (post) {
+      if (rail) {
         readPose(f, 0);
         booster?.drop(scene, direction(f), f.speed);
         trail?.stop();
@@ -1141,6 +1150,24 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
     shake = Math.min(1, shake + (piece.side ? 0.15 : 0.35));
   };
 
+  /** Schiff oder Küste aufstellen; nach einem Umbau in der Werft entsteht das Schiff neu */
+  const baseFor = (from: Post): OwnShip => {
+    const kind = from.pad === 'coast' ? 'coast' : 'ship';
+    const key = kind === 'coast' ? '' : JSON.stringify(from.refits ?? {});
+    let base = bases.get(kind);
+    if (base && base.key !== key) {
+      scene.remove(base.site.group);
+      base.site.dispose();
+      base = undefined;
+    }
+    if (!base) {
+      base = { site: kind === 'coast' ? createShoreBattery() : createOwnShip(from.refits), key };
+      bases.set(kind, base);
+      scene.add(base.site.group);
+    }
+    for (const b of bases.values()) b.site.group.visible = b === base;
+    return base.site;
+  };
   /** Rakete auf die Schiene, mit Vorhalt auf den Kurs des Ziels gedreht */
   const shootFromDeck = (parts: Design, site: OwnShip, course: Track): boolean => {
     const eta = LOAD + Math.hypot(course.x, course.z) / Math.max(60, reach / legs.reduce((n, l) => n + l.range / Math.max(1, l.speed), 0));
@@ -1187,9 +1214,9 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
     from.set(0, 2.5 + 8.5 * dip, missile.length * 0.5 + 7.5 + 19 * dip).applyQuaternion(look);
     let side = 0;
     // erst Flugzeug und Rakete zeigen, nach der Zündung aufschliessen
-    if (post ? flight.time > 0.55 : flight.phase !== 'drop') wide = Math.max(0, wide - dt / 1.4);
+    if (rail ? flight.time > 0.55 : flight.phase !== 'drop') wide = Math.max(0, wide - dt / 1.4);
     const { jet } = carrier;
-    if (wide > 0 && jet && !post) {
+    if (wide > 0 && jet && !rail) {
       const far = Math.max(15, (jet.span * 0.5 + 2.2) / halfWidth()) + jet.length * 0.3;
       side = swing.from * smooth(Math.min(1, Math.max(0, (carry - swing.hold) / (swing.time - swing.hold))));
       // um die Rumpfmitte drehen (Horizont bleibt gerade), am Anfang tiefer, damit man unter den Flügel sieht
@@ -1211,7 +1238,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
     if (side) camera.quaternion.premultiply(turned.setFromAxisAngle(UP, side));
     camera.quaternion.multiply(roll.slerp(IDENTITY, 1 - (0.25 + 0.75 * b)));
     if (dip > 0.01) camera.rotateX(-0.17 * dip);
-    if (post && own && wide > 0) {
+    if (rail && own && wide > 0) {
       // vom Achterdeck aus zusehen, dann der Rakete nachfliegen
       const k = smooth(wide);
       own.lookout(camera.aspect, carry > 0 ? 1 - carry / swing.time : 1, w);
@@ -1327,7 +1354,8 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
       light(wanted, region?.id);
       post = from ?? null;
       jetDef = next;
-      if (!post) carrier.prepare(next, livery?.(next.tier));
+      rail = !!post && post.pad !== 'hangar';
+      if (!rail) carrier.prepare(next, livery?.(next.tier));
       run = post || range ? 'level' : runFor(shipDef.id, attack.run);
       salvo = post || range ? 1 : attack.salvo;
       def = shipDef;
@@ -1343,15 +1371,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
       if (post) {
         Object.assign(mission, { hp: post.hp, left: 1, issued: 1, ...(post.hurt && { damage: copyDamage(post.hurt) }) });
         Object.assign(track, { x: post.x, z: post.z, heading: post.heading, course: post.heading, speed: post.speed });
-        const yard = JSON.stringify(post.refits ?? {});
-        if (own && yard !== built) {
-          scene.remove(own.group);
-          own.dispose();
-          own = null;
-        }
-        built = yard;
-        if (!own) scene.add((own = createOwnShip(post.refits)).group);
-        own.group.visible = true;
+        if (rail) own = baseFor(post);
       }
       land = isLand(shipDef.id) ? shipDef.id : null;
       let boat: Ship;
@@ -1392,7 +1412,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
       broadside.begin(range || (post && !post.armed) ? null : shipDef.id);
       view = 'auto';
       time = 20 + Math.random() * 60;
-      bearing = post ? Math.atan2(-post.x, -post.z) : (Math.random() - 0.5) * 0.5;
+      bearing = post ? Math.atan2((post.jet?.x ?? 0) - post.x, (post.jet?.z ?? 0) - post.z) : (Math.random() - 0.5) * 0.5;
       boat.place(track.x, track.z, track.heading, time);
       if (!post && !range) {
         guards.begin(shipDef.guards ?? GUARDS[shipDef.id] ?? [], track, bearing, flak.body);
@@ -1456,9 +1476,11 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
       readout.smoke = false;
       readout.sam = null;
       torn.x = torn.y = readout.torn = 0;
-      if (post && own) return shootFromDeck(design, own, track);
+      if (rail && own) return shootFromDeck(design, own, track);
       scenery?.place(track.x, track.z, track.heading);
       const drop = dropOf(run, def, marked.y);
+      // aus der Zentrale gerufen: so nah, wie es dort angesagt war
+      if (post) drop.distance = dropFrom(reachOf(reach));
       flight = launch(drop.distance, bearing, jetDef.speed);
       carry = first ? CARRY : CARRY_NEXT;
       swing = { from: first ? 1 : 0.5, time: carry, hold: 0.25 };
@@ -1496,7 +1518,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
       return true;
     },
     subject() {
-      if (phase === 'fly' && flight && missile) return carry > 0 && carrier.jet && run !== 'low' && !post ? { at: carrier.jet.group.position, size: carrier.jet.span * 0.8 } : { at: missile.group.position, size: missile.length };
+      if (phase === 'fly' && flight && missile) return carry > 0 && carrier.jet && run !== 'low' && !rail ? { at: carrier.jet.group.position, size: carrier.jet.span * 0.8 } : { at: missile.group.position, size: missile.length };
       if (def && ship) return { at: v.copy(ship.group.position).setY(marked.y + Math.min(8, def.length * 0.05)), size: Math.max(9, def.length * 0.55) };
       return { at: watch.at, size: 30 };
     },
@@ -1542,13 +1564,13 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
       deck.update(boat, course.heading, time, dt, !sinking && (mission?.hp ?? 0) > type.hp * 0.45);
       rafts.update(time, dt);
       if (!land) env.setWake(course.x, course.z, course.heading, type.length, type.beam, (course.speed / type.speed) * (1 - boat.sunk));
-      if (carry > 0 && !post) hangJet(rest);
-      if (!post) carrier.show(rest, time);
+      if (carry > 0 && !rail) hangJet(rest);
+      if (!rail) carrier.show(rest, time);
       own?.update(time, dt);
       if (booster?.update(dt, (at) => surface(at.x, at.z))) fx.splash(booster.group.position, 7);
       falling.update(dt, surface, (at, size) => (dry(at.x, at.z) ? fx.debris(at, 8, 0.3, 7) : fx.splash(at, size)));
       const { jet } = carrier;
-      if (post && phase === 'fly' && wide > 0) env.focusShadow(v.set(0, 5, 0), 26);
+      if (rail && phase === 'fly' && wide > 0) env.focusShadow(v.set(0, 5, 0), 26);
       else if (carrier.near && jet) env.focusShadow(jet.group.position, jet.length * 0.75);
       else if (phase === 'recon') env.focusShadow(v.set(drone.at.x + 10, marked.y, drone.at.z), 125);
       else if (land) env.focusShadow(v.set(phase === 'fly' ? marked.x : watch.at.x, marked.y, phase === 'fly' ? marked.z : watch.at.z), type.length * 0.62 + 22);
@@ -1559,9 +1581,9 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
       if (phase === 'fly' && flight && rocket) {
         poseMissile(flight, rest);
         // die Kette zieht die Rakete auf der Schiene nach vorn
-        if (post && carry > 0) rocket.group.position.addScaledVector(dir, -slideOf(rocket.nozzle.z) * (1 - smooth(Math.min(1, (LOAD - carry) / (LOAD * 0.45)))));
+        if (rail && carry > 0) rocket.group.position.addScaledVector(dir, -slideOf(rocket.nozzle.z) * (1 - smooth(Math.min(1, (LOAD - carry) / (LOAD * 0.45)))));
         // Seitenstapel unter dem Rumpf: höher auf die Schiene, nach dem Start sinkt sie auf ihre Bahn
-        if (post && jut.under) rocket.group.position.addScaledVector(v.set(0, 1, 0).applyQuaternion(rocket.group.quaternion), jut.under * (carry > 0 ? 1 : 1 - smooth(Math.min(1, flight.time / 0.9))));
+        if (rail && jut.under) rocket.group.position.addScaledVector(v.set(0, 1, 0).applyQuaternion(rocket.group.quaternion), jut.under * (carry > 0 ? 1 : 1 - smooth(Math.min(1, flight.time / 0.9))));
         rocket.settle(dt);
         // ausser Kontrolle stottert der Antrieb und geht aus
         const sputter = flight.loose ? Math.max(0, 1 - flight.loose.since / 0.9) * (0.6 + 0.4 * Math.sin(time * 47)) : 1;

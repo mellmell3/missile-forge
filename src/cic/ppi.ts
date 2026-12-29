@@ -4,7 +4,7 @@
  */
 import { CanvasTexture, CircleGeometry, Group, Mesh, MeshBasicMaterial, ShaderMaterial, SRGBColorSpace, Vector4 } from 'three';
 import { exposed } from '../core/sonar.ts';
-import { away, BLIND, domain, echo, emission, inAir, inbound, live, PACE, REACH, strobes, SWEEP, ZONE, type Contact, type Watch } from '../core/watch.ts';
+import { away, BLIND, domain, echo, emission, inAir, inbound, live, PACE, padView, REACH, strobes, SWEEP, ZONE, type Contact, type Watch } from '../core/watch.ts';
 import { letter } from '../core/units.ts';
 import { PENS, ring, script, stroke, trace, wax, type Ink } from '../ui/pencil.ts';
 
@@ -154,7 +154,26 @@ void main() {
     // Sperrzone und Reichweite der eigenen Rakete, von Hand gezogen
     put(ring(px(ZONE), 4, 3.2, 1.01), half, half, 'white');
     ctx.setLineDash([26, 20]);
-    put(ring(px(Math.min(view.reach, REACH)), 7, 3.4, 1.01), half, half, 'yellow');
+    const pad = padView(s, view.reach);
+    // vom Flugzeug aus reicht es überallhin: kein Kreis
+    if (s.pad !== 'hangar') put(ring(px(Math.min(pad.reach, REACH)), 7, 3.4, 1.01), half + px(pad.at.x), half + px(pad.at.z), 'yellow');
+    if (s.pad === 'coast') {
+      // Batterie an der Küste: Dreieck mit Fuss
+      ctx.setLineDash([]);
+      put({ lines: [[-16, 14, 0, -16, 16, 14, -16, 14], [-22, 22, 22, 22]], length: 999, width: 1, thick: 4.5 }, half + px(pad.at.x), half + px(pad.at.z), 'white');
+    }
+    const { jet } = s.hangar;
+    if (jet) {
+      const goal = jet.state === 'home' ? null : s.contacts.find((c) => c.id === jet.id)?.mark;
+      const [x, y] = [half + px(jet.x), half + px(jet.z)];
+      if (goal) {
+        ctx.setLineDash([5, 14]);
+        put(stroke(half + px(goal.x) - x, half + px(goal.z) - y, 5, 2.6), x, y, 'white');
+      }
+      ctx.setLineDash([]);
+      put({ lines: [Array.from({ length: 13 }, (_, i) => [-22 * Math.cos((i / 12) * Math.PI), 6 - 24 * Math.sin((i / 12) * Math.PI)]).flat()], length: 999, width: 1, thick: 4.5 }, x, y, 'white');
+      if (jet.armed) put(ring(5, 2, 4, 1), x, y + 1, 'white');
+    }
     ctx.setLineDash([]);
     // Buchstaben weichen einander aus
     const taken: { x: number; y: number }[] = live(s).filter((c) => c.mark && !beamOnly(s, c)).map((c) => ({ x: half + px(c.mark!.x), y: half + px(c.mark!.z) }));
@@ -308,7 +327,7 @@ void main() {
         const noise = strobes(watch);
         jams.forEach((j, i) => j.set(noise[i]?.angle ?? 0, noise[i] ? 0.13 : 0, 0, 0));
         // Fettstift nur nachziehen, wenn sich etwas geändert hat
-        const now = [Math.floor(time * 1.4) * Number(live(watch).some((c) => domain(c) === 'deep' && c.heard)), view.chosen, view.reach, inbound(watch).map((v) => `${Math.round(v.x / 60)}/${Math.round(v.z / 60)}`).join(), live(watch).map((c) => `${c.id}${c.tag}${c.mark?.at ?? ''}${c.mark ? '' : `${emission(watch, c)}${Math.round(Math.atan2(c.x, c.z) * 30)}${c.esm}`}`).join()].join('|');
+        const now = [watch.pad, watch.hangar.jet && `${watch.hangar.jet.state}${Math.round(watch.hangar.jet.x / 50)}/${Math.round(watch.hangar.jet.z / 50)}`, Math.floor(time * 1.4) * Number(live(watch).some((c) => domain(c) === 'deep' && c.heard)), view.chosen, view.reach, inbound(watch).map((v) => `${Math.round(v.x / 60)}/${Math.round(v.z / 60)}`).join(), live(watch).map((c) => `${c.id}${c.tag}${c.mark?.at ?? ''}${c.mark ? '' : `${emission(watch, c)}${Math.round(Math.atan2(c.x, c.z) * 30)}${c.esm}`}`).join()].join('|');
         if (now !== state && (time >= next || time < next - 1)) {
           state = now;
           next = time + 0.12;

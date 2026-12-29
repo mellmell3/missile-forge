@@ -292,7 +292,7 @@ Lassen wir weg: Besatzung, Andocken, Landebeine, Fallschirme, Treibstoffleitunge
 | 2.22 | Filmkapsel in der Luft fangen (fertig) | 190 |
 | 2.23 | Frei stecken und echte Pannen (fertig) | 193, 194 |
 | 2.24 | Seitenstapel und Treibstoffleitungen (fertig) | 195 |
-| 2.25 | Startort in der Zentrale: Hangar, Schiff oder Küste | 198 |
+| 2.25 | Startort in der Zentrale: Hangar, Schiff oder Küste (fertig) | 198 |
 | 2.26 | Streben, brechende Verbindungen, viele neue Teile, Grossraketen frei bauen | 196, 197, 199 |
 
 Noch nicht eingeplant: 6, 26, 27, 101, 121, 141, 169, 191, 192.

@@ -35,7 +35,7 @@ export function createBridge(hooks: { helm(steps: number): void; quarters(): voi
   const course = h('strong');
   const order = h('small');
   const alarm = h('button.key', { type: 'button', 'data-bridge': 'quarters', onclick: hooks.quarters }, h('kbd', null, 'Q'), h('span', null, 'General quarters'), h('small'));
-  const shore = h('button.key', { type: 'button', 'data-bridge': 'shore', title: SHORE_CALL, onclick: hooks.shore }, h('kbd', null, 'S'), h('span', null, 'Shore battery'), h('small'));
+  const shore = h('button.key', { type: 'button', 'data-bridge': 'shore', title: SHORE_CALL, onclick: hooks.shore }, h('kbd', null, 'S'), h('span', null, 'Fort fire'), h('small'));
   const root = h('section.bridge', { 'aria-label': 'Bridge' },
     h('button.key', { type: 'button', 'data-bridge': 'left', 'aria-label': 'Come left', onclick: () => hooks.helm(-1) }, h('kbd', null, 'A'), icons.left()),
     h('div.gyro', null, svg, course, order),

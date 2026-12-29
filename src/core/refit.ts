@@ -20,7 +20,7 @@ export const REFITS: readonly Refit[] = [
   { id: 'mast', name: 'Taller mast', costs: [900, 2400], gives: ['Finds low flyers earlier', 'Sees through jamming earlier'], gear: [{ mast: 700 }, { mast: 1300 }] },
   { id: 'rail', name: 'Second rail', costs: [1200, 3000], gives: ['Reloads 25% faster', 'Reloads 45% faster'], gear: [{ reload: 0.75 }, { reload: 0.55 }] },
   { id: 'armor', name: 'Armor belt', costs: [1500, 4000], gives: ['Survives 1 more hit', 'Survives 2 more hits'], gear: [{ hull: 1 }, { hull: 2 }] },
-  { id: 'shore', name: 'Shore battery', costs: [1800, 3600, 6800], gives: ['Ramp: 1 shot per watch', 'Trucks: 2 shots, more range', 'Silos: 3 shots, full range'], gear: [{ shore: 1 }, { shore: 2 }, { shore: 3 }] }
+  { id: 'shore', name: 'Coastal fort', costs: [1800, 3600, 6800], gives: ['Ramp: 1 shot per watch', 'Trucks: 2 shots, more range', 'Silos: 3 shots, full range'], gear: [{ shore: 1 }, { shore: 2 }, { shore: 3 }] }
 ];
 export type Refits = Partial<Record<RefitId, number>>;
 export const refitById = (id: RefitId): Refit => REFITS.find((r) => r.id === id)!;

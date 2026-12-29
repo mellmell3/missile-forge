@@ -51,7 +51,7 @@ function slab(b: Builder, x0: number, x1: number, y: number, z0: number, z1: num
   b.box((x0 + x1) / 2, y, (z0 + z1) / 2, x1 - x0 + over * 2, thick, z1 - z0 + over * 2, { bottom: true, shade: true });
 }
 /** Wellblechhütte: halbes Rohr, Länge entlang x */
-function hut(b: Builder, p: Place & { x: number; y: number; z: number }, long: number, r: number, color: number): void {
+export function hut(b: Builder, p: Place & { x: number; y: number; z: number }, long: number, r: number, color: number): void {
   b.at(p, () => {
     b.paint(color, { ...PAINTED, panel: 0.6, rust: 0.4 });
     const arc = Array.from({ length: 13 }, (_, i) => (i / 12) * Math.PI);
@@ -62,7 +62,7 @@ function hut(b: Builder, p: Place & { x: number; y: number; z: number }, long: n
   });
 }
 /** Lastwagen mit Kofferaufbau */
-function truck(b: Builder, x: number, y: number, z: number, ry: number, box = OLIVE): void {
+export function truck(b: Builder, x: number, y: number, z: number, ry: number, box = OLIVE): void {
   b.at({ x, y, z, ry }, () => {
     b.paint(0x1b1c1a, { rough: 0.95 });
     for (const k of [-2.5, -1.3, 2.3]) for (const s of [-1, 1]) b.cyl([k, 0.52, s * 0.82], [k, 0.52, s * 1.18], 0.52, 0.52, 14);
@@ -75,7 +75,7 @@ function truck(b: Builder, x: number, y: number, z: number, ry: number, box = OL
   b.addShade([x - 2.6, y + 0.4, z - 1.6], [x + 2.6, y + 3, z + 1.6]);
 }
 /** Fahrspuren: zwei dunkle Rinnen auf dem Hof, dicht über dem Boden */
-function ruts(b: Builder, y: number, way: readonly P2[]): void {
+export function ruts(b: Builder, y: number, way: readonly P2[]): void {
   b.paint(0x5e5240, { rough: 1, wear: 1 });
   b.fine(() => {
     // Ecken runden
@@ -100,7 +100,7 @@ function ruts(b: Builder, y: number, way: readonly P2[]): void {
   });
 }
 /** Ring aus Sandsäcken, hinten offen */
-function pit(b: Builder, x: number, y: number, z: number, r: number): void {
+export function pit(b: Builder, x: number, y: number, z: number, r: number): void {
   const count = Math.round(r * 7.4);
   for (let k = 0; k < 3; k++) for (let i = 0; i < count; i++) {
     const a = ((i + (k % 2) * 0.5) / count) * Math.PI * 2;
@@ -116,7 +116,7 @@ const fence = (b: Builder, y: number, x: number, z0: number, z1: number): void =
   line([[4, z0], [-x, z0], [-x, z1], [x, z1], [x, z0], [10, z0]]);
 };
 /** Stromaggregat mit Auspuff */
-function genset(b: Builder, x: number, y: number, z: number): void {
+export function genset(b: Builder, x: number, y: number, z: number): void {
   b.paint(0x5a5f50, { ...PAINTED, panel: 0.4 }).soft(x, y + 0.35, z, 7.6, 3, 3, 0.12, 1);
   b.addShade([x - 3.8, y, z - 1.5], [x + 3.8, y + 3.3, z + 1.5]);
   b.addHit([x - 3.8, y, z - 1.5], [x + 3.8, y + 3.4, z + 1.5]);
@@ -300,7 +300,7 @@ function station(L: number, mock: number): Plan {
 }
 
 // ───────────── Bunker ─────────────
-function net(b: Builder, x: number, y: number, z: number, w: number, d: number, h: number): void {
+export function net(b: Builder, x: number, y: number, z: number, w: number, d: number, h: number): void {
   const rows = 7;
   const cols = 9;
   b.paint(0x474b36, { rough: 1, wear: 1, panel: 0.2 });

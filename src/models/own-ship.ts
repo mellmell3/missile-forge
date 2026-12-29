@@ -318,11 +318,10 @@ function plan(fit: Refits): Plan {
   };
 }
 
-/** Das Startgerät, geschwenkt um die Hochachse: vorn = -Z, Höhe über dem Wasser */
-function launcher(): Builder {
+/** Das Startgerät, geschwenkt um die Hochachse: vorn = -Z, Höhe über dem Wasser; Anstrich auf See grau, an Land oliv */
+function launcher(grey = 0x7f8a90): Builder {
   const b = new Builder(41);
   const skin: Partial<Omit<Paint, 'color'>> = { rough: 0.5, wear: 0.7, panel: 0.25, rust: 0.16 };
-  const grey = 0x7f8a90;
   const c = Math.cos(RAMP.pitch);
   const s = Math.sin(RAMP.pitch);
   /** Punkt auf der Schiene: along nach vorn, off über der Raketenachse */
@@ -381,6 +380,72 @@ function launcher(): Builder {
   return b;
 }
 
+/** Drehbares Startgerät mit Rundumleuchte, Feuerschein und dem Platz der Kamera; auf dem Achterdeck wie auf dem Lastwagen */
+export interface Rig {
+  mount: Group;
+  /** hand = Seite der Kamera */
+  aim(yaw: number, hand: 1 | -1): void;
+  warn(on: boolean): void;
+  ignite(): void;
+  lookout(aspect: number, t: number, out: Vector3): void;
+  update(time: number, dt: number): void;
+  dispose(): void;
+}
+export function createRig(solid: (b: Builder) => Mesh, under?: (b: Builder) => void, paint?: number): Rig {
+  const mount = new Group();
+  const machine = launcher(paint);
+  under?.(machine);
+  machine.bakeShade((_x, y) => y - DECK, 0.8);
+  mount.add(solid(machine));
+  const fire = new PointLight(0xffa050, 0, 60, 1.6);
+  fire.position.set(0, DECK + 1.9, 4.6);
+  mount.add(fire);
+
+  // Rundumleuchte auf einem Rohr neben dem Startgerät
+  const beacon = new Group();
+  beacon.position.set(2.5, DECK, 2.1);
+  const post = new Mesh(new CylinderGeometry(0.05, 0.07, 1.5, 10), new MeshStandardMaterial({ color: 0x5a656a, roughness: 0.6, metalness: 0.3 }));
+  post.position.y = 0.75;
+  const glass = new Mesh(new SphereGeometry(0.15, 18, 12), new MeshBasicMaterial({ color: 0x3a1c06 }));
+  glass.position.y = 1.62;
+  glass.scale.y = 1.25;
+  const sweep = new SpotLight(0xffa030, 0, 26, 0.62, 0.7, 1.3);
+  sweep.position.y = 1.62;
+  beacon.add(post, glass, sweep, sweep.target);
+  mount.add(beacon);
+  let warning = false;
+  let facing = 0;
+  let side = 1;
+  let heat = 0;
+  return {
+    mount,
+    aim(yaw, hand) {
+      mount.rotation.y = facing = yaw;
+      side = hand;
+    },
+    warn(on) { warning = on; },
+    ignite() { heat = 1; },
+    lookout(aspect, t, out) {
+      // hochkant weiter weg und mehr von der Seite, damit der Aufbau hinter der Rakete steht
+      const [far, aside, turned] = aspect < 1 ? [14.5, 1.26, 0.11] : [10.8, 1.02, 0.26];
+      const a = facing + side * (aside - turned * t);
+      out.set(Math.sin(a) * far, RAMP.height - 1.1 + 0.5 * t, Math.cos(a) * far);
+    },
+    update(time, dt) {
+      const spin = time * 7.5;
+      sweep.intensity = warning ? 160 : 0;
+      sweep.target.position.set(Math.sin(spin) * 5, 0.9, Math.cos(spin) * 5);
+      glass.material.color.setHex(warning ? 0xffa844 : 0x3a1c06).multiplyScalar(warning ? 1.6 + 1.6 * Math.sin(spin) : 1);
+      heat = Math.max(0, heat - dt / 1.1);
+      fire.intensity = heat ? 900 * heat * heat * (0.8 + 0.2 * Math.sin(time * 70)) : 0;
+    },
+    dispose() {
+      post.material.dispose();
+      glass.material.dispose();
+    }
+  };
+}
+
 export function createOwnShip(fit: Refits = {}): OwnShip {
   const { build, hull, lamps, still, spins, trackers } = plan(fit);
   // hinter dem Heckspiegel ist kein Deck mehr, das Schatten wirft
@@ -416,68 +481,31 @@ export function createOwnShip(fit: Refits = {}): OwnShip {
   });
   group.add(turn.add(sway.add(body)));
 
-  const mount = new Group();
-  const machine = launcher();
-  machine.bakeShade((_x, y) => y - DECK, 0.8);
-  mount.add(solid(machine));
-  group.add(mount);
+  const rig = createRig(solid);
+  group.add(rig.mount);
 
   const lamp = new PointLight(0xffd9a0, 60, 30, 1.6);
   lamp.position.set(-36.4, 8.9, 0);
   body.add(lamp);
-  const fire = new PointLight(0xffa050, 0, 60, 1.6);
-  fire.position.set(0, DECK + 1.9, 4.6);
-  mount.add(fire);
 
-  // Rundumleuchte auf einem Rohr neben dem Startgerät
-  const beacon = new Group();
-  beacon.position.set(2.5, DECK, 2.1);
-  const post = new Mesh(new CylinderGeometry(0.05, 0.07, 1.5, 10), new MeshStandardMaterial({ color: 0x5a656a, roughness: 0.6, metalness: 0.3 }));
-  post.position.y = 0.75;
-  const glass = new Mesh(new SphereGeometry(0.15, 18, 12), new MeshBasicMaterial({ color: 0x3a1c06 }));
-  glass.position.y = 1.62;
-  glass.scale.y = 1.25;
-  const sweep = new SpotLight(0xffa030, 0, 26, 0.62, 0.7, 1.3);
-  sweep.position.y = 1.62;
-  beacon.add(post, glass, sweep, sweep.target);
-  mount.add(beacon);
-  let warning = false;
-
-  let facing = 0;
-  let hand = 1;
-  let heat = 0;
   return {
     group,
     aim(yaw, side = BEAM) {
-      mount.rotation.y = facing = yaw;
+      // Kamera auf der Seite des Hecks, der Aufbau steht hinter der Rakete
+      rig.aim(yaw, side < 0 ? -1 : 1);
       turn.rotation.y = yaw + side + Math.PI / 2;
       for (const head of heads) head.rotation.y = -side;
-      // Kamera auf der Seite des Hecks, der Aufbau steht hinter der Rakete
-      hand = side < 0 ? -1 : 1;
     },
-    warn(on) { warning = on; },
-    ignite() { heat = 1; },
+    warn: rig.warn, ignite: rig.ignite, lookout: rig.lookout,
     dispose() {
       group.traverse((o) => (o as Mesh).geometry?.dispose());
-      post.material.dispose();
-      glass.material.dispose();
+      rig.dispose();
       material.dispose();
-    },
-    lookout(aspect, t, out) {
-      // hochkant weiter weg und mehr von der Seite, damit der Aufbau hinter der Rakete steht
-      const [far, side, turned] = aspect < 1 ? [14.5, 1.26, 0.11] : [10.8, 1.02, 0.26];
-      const a = facing + hand * (side - turned * t);
-      out.set(Math.sin(a) * far, RAMP.height - 1.1 + 0.5 * t, Math.cos(a) * far);
     },
     update(time, dt) {
       sway.rotation.set(0.02 * Math.sin(time * 0.72) + 0.007 * Math.sin(time * 1.13 + 2), 0, 0.005 * Math.sin(time * 0.87 + 1));
       for (const r of radars) r.mesh.rotation.y = -time * r.speed;
-      const spin = time * 7.5;
-      sweep.intensity = warning ? 160 : 0;
-      sweep.target.position.set(Math.sin(spin) * 5, 0.9, Math.cos(spin) * 5);
-      glass.material.color.setHex(warning ? 0xffa844 : 0x3a1c06).multiplyScalar(warning ? 1.6 + 1.6 * Math.sin(spin) : 1);
-      heat = Math.max(0, heat - dt / 1.1);
-      fire.intensity = heat ? 900 * heat * heat * (0.8 + 0.2 * Math.sin(time * 70)) : 0;
+      rig.update(time, dt);
     }
   };
 }
