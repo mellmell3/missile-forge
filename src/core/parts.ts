@@ -11,15 +11,15 @@ export const SHELF_NAMES: Record<Shelf, string> = { nose: 'Warhead', body: 'Airf
 
 /** Teile, die hintereinander stecken */
 export type SectionId =
-  | 'nose-1' | 'nose-2' | 'nose-3' | 'nose-4' | 'nose-5' | 'nose-6' | 'nose-7' | 'nose-8' | 'nose-9' | 'nose-10' | 'nose-11'
+  | 'nose-1' | 'nose-2' | 'nose-3' | 'nose-4' | 'nose-5' | 'nose-6' | 'nose-7' | 'nose-8' | 'nose-9' | 'nose-10' | 'nose-11' | 'nose-12'
   | 'body-1' | 'body-2' | 'body-3' | 'body-4' | 'charge-1' | 'charge-2' | 'charge-3' | 'brain-1' | 'ballast-1'
   | 'seek-1' | 'seek-2' | 'seek-3' | 'seek-4' | 'jam-1'
   | 'engine-1' | 'engine-2' | 'engine-3' | 'engine-4' | 'engine-5' | 'engine-6' | 'engine-7' | 'engine-8'
   | 'split-1' | 'split-2'
   | 'sat-1' | 'sat-2' | 'sat-3' | 'sat-4' | 'sat-5' | 'sat-6' | 'sat-7' | 'cap-1' | 'tank-1' | 'tank-2' | 'tank-3' | 'comp-1' | 'ring-1' | 'bell-1' | 'bell-2' | 'bell-3' | 'bell-4' | 'bell-5';
 /** Was eine Spitze ausser Sprengen kann: Panzer durchschlagen, viele kleine Ladungen streuen, auf Radar zufliegen, Elektronik lahmlegen */
-export type Effect = 'pierce' | 'cluster' | 'hunt' | 'pulse';
-export const EFFECT_NAMES: Record<Effect, string> = { pierce: 'Armor piercing', cluster: 'Bomblets', hunt: 'Radar hunter', pulse: 'Blackout' };
+export type Effect = 'pierce' | 'cluster' | 'hunt' | 'pulse' | 'torpedo';
+export const EFFECT_NAMES: Record<Effect, string> = { pierce: 'Armor piercing', cluster: 'Bomblets', hunt: 'Radar hunter', pulse: 'Blackout', torpedo: 'Torpedo' };
 /** Teile, die im Kreis aussen am Rumpf sitzen: fin = bewegliche Ruder, wing = feste Flügel, boost = Zusatzraketen, pod = Abwurftanks */
 export type FinId = 'fin-1' | 'fin-2' | 'fin-3' | 'fin-4' | 'wing-1' | 'wing-2' | 'wing-3' | 'wing-4' | 'wing-5' | 'boost-1' | 'boost-2' | 'pod-1' | 'strap-1' | 'strap-2' | 'vane-1';
 export type PartId = SectionId | FinId;
@@ -159,6 +159,7 @@ export const PARTS: readonly Part[] = [
   { id: 'nose-9', shelf: 'nose', kind: 'nose', name: 'Moth', price: 1200, mass: 85, drag: 0.3, length: 1.2, damage: 95, jet: 2, effect: 'hunt', seek: 0.6, lock: 4200 },
   { id: 'nose-10', shelf: 'nose', kind: 'nose', name: 'Scatter', price: 1500, mass: 165, drag: 0.45, length: 1.28, damage: 150, jet: 3, effect: 'cluster' },
   { id: 'nose-11', shelf: 'nose', kind: 'nose', name: 'Static', price: 5200, mass: 90, drag: 0.32, length: 1.1, damage: 0, jet: 2, effect: 'pulse' },
+  { id: 'nose-12', shelf: 'nose', kind: 'nose', name: 'Barracuda', price: 2600, mass: 235, drag: 0.46, length: 1.62, damage: 230, jet: 3, effect: 'torpedo' },
   { id: 'body-1', shelf: 'body', kind: 'tank', name: 'Tank S', price: 0, mass: 20, drag: 0.03, length: 0.9, fuel: 40, range: 580, steps: [0, 5] },
   { id: 'body-2', shelf: 'body', kind: 'tank', name: 'Tank M', price: 200, mass: 32, drag: 0.05, length: 1.5, fuel: 80, range: 1300, steps: [0, 7] },
   { id: 'body-3', shelf: 'body', kind: 'tank', name: 'Tank L', price: 800, mass: 45, drag: 0.07, length: 2.3, fuel: 135, range: 2360, steps: [0, 7] },
@@ -231,6 +232,7 @@ export const LORE: Record<PartId, readonly [year: number, about: string]> = {
   'nose-8': [2014, 'Faceted, light and vicious. Small aircraft can carry it.'],
   'nose-9': [1966, 'Flies toward any radar that is switched on, and puts it out.'],
   'nose-10': [1971, 'Bursts into dozens of bomblets. Clears guns and antennas off the deck.'],
+  'nose-12': [1963, 'A torpedo by airmail. Drop it short of the ship and let it swim. Works on submarines too.'],
   'nose-11': [2012, 'No explosives. One microwave burst, and everything electric goes dark.'],
   'body-1': [1944, 'Short tank. Good for upper stages.'],
   'body-2': [1947, 'The everyday tank.'],

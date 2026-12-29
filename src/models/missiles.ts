@@ -1247,6 +1247,31 @@ Object.assign(NOSE, {
     b.around(7, Math.PI / 14, () => b.box(0, B - 0.012, 0.69, 0.012, 0.03, 0.52, cage, 0.003));
     b.around(20, 0, () => { b.bolt(0, B + 0.007, 0.398, 0.0075); b.bolt(0, B + 0.007, 0.983, 0.0075); });
   },
+  // Torpedo: schwarze Gummikappe mit dem Horchkopf, Messingring, Stahlleib in zwei Schellen, die beim Eintauchen aufgehen
+  'nose-12': (b: Builder) => {
+    const L = lengthOf('nose-12');
+    const skin = paint(0x4d5650, 0.5, 0.45);
+    const body = tone(0x3a4247, 0.75, 0.42);
+    const cap = tone(0x17191a, 0, 0.62);
+    const brass = tone(0x8d7440, 1, 0.36);
+    const T = 0.262;
+    b.turn([
+      cap, [0, 0], [0.1, 0.004], ...curve(12, (t) => [0.1 + (T - 0.108) * Math.sin((t * Math.PI) / 2) ** 0.75, 0.006 + t ** 1.6 * 0.17] as const), [T - 0.008, 0.21],
+      brass, [T, 0.214], [T + 0.004, 0.222], [T + 0.004, 0.252], [T, 0.26], body, [T - 0.003, 0.262], [T - 0.003, 1.16],
+      IRON, [T + 0.006, 1.164], [T + 0.012, 1.18], [T + 0.012, 1.22], skin, [T + 0.004, 1.226], ...curve(8, (t) => [T + 0.004 + (R - T - 0.004) * (0.5 - 0.5 * Math.cos(t * Math.PI)), 1.23 + t * 0.28] as const), ...jointOut(L)
+    ], 72, 0.004);
+    // Horchplättchen in der Kappe
+    b.around(6, 0, () => b.at(new Matrix4().makeRotationX(-0.62).setPosition(0, 0.212, 0.075), () => b.box(0, 0, 0, 0.05, 0.008, 0.05, IRON, 0.008)));
+    // Schellen mit Spannschlössern
+    for (const z of [0.46, 0.94]) {
+      b.turn([STEEL, [T - 0.004, z - 0.034], [T + 0.012, z - 0.032], [T + 0.012, z + 0.032], [T - 0.004, z + 0.034]], 72, 0.002);
+      b.around(2, Math.PI / 2, () => { b.box(0, T + 0.02, z, 0.05, 0.024, 0.09, DARK_IRON, 0.005); b.bolt(0, T + 0.032, z - 0.024, 0.009); b.bolt(0, T + 0.032, z + 0.024, 0.009); });
+    }
+    // Längsträger der Schellen, dazwischen kurze Leitflossen des Torpedos
+    b.around(4, Math.PI / 4, () => b.box(0, T + 0.005, 0.7, 0.032, 0.014, 0.72, DARK_IRON, 0.004));
+    b.around(12, 0.26, () => b.bolt(0, T + 0.012, 1.2, 0.0075));
+    b.around(10, 0, () => b.bolt(0, T + 0.004, 0.237, 0.005));
+  },
   // Störstoss: kein Sprengstoff, nur Spulen und eine Keramikkappe
   'nose-11': (b: Builder) => {
     const L = lengthOf('nose-11');

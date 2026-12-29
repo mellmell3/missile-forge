@@ -55,7 +55,7 @@ test('Bestmarken zählen genau einmal', () => {
 
 // ───────────── Kommt man durch? ─────────────
 
-const NOSE = ['nose-1', 'nose-2', 'nose-3', 'nose-4', 'nose-5', 'nose-6', 'nose-7', 'nose-8', 'nose-9', 'nose-10', 'nose-11'];
+const NOSE = ['nose-1', 'nose-2', 'nose-3', 'nose-4', 'nose-5', 'nose-6', 'nose-7', 'nose-8', 'nose-9', 'nose-10', 'nose-11', 'nose-12'];
 const TANKS = ['body-1 body-1', 'body-1 body-1 body-1', 'body-2', 'body-2 body-1', 'body-2 body-2', 'body-3', 'body-3 body-1', 'body-4 body-4'];
 const EXTRA = ['', 'charge-1', 'charge-2', 'charge-2 charge-1', 'charge-2 charge-2', 'charge-3'];
 const ENGINES = ['engine-1', 'engine-2', 'engine-3', 'engine-4', 'engine-5', 'engine-6'];

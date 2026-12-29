@@ -8,6 +8,7 @@ import { EMCON, newEmcon, radarOf, stepEmcon } from '../src/core/emcon.ts';
 import { GUNS } from '../src/core/flak.ts';
 import { DELAY } from '../src/core/parts.ts';
 import { shipById, SHIPS } from '../src/core/ships.ts';
+import { stepSwim, SWIM } from '../src/core/swim.ts';
 
 const seeded = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 const STEP = 1 / 120;
@@ -66,8 +67,42 @@ test('Spitzen im Bauplan: Wirkung und Suchkopf stehen in den Werten', () => {
   const moth = s('nose-9');
   assert.ok(moth.hunts && moth.seek! > 0.4 && moth.lock! > 3500 && !moth.bait);
   assert.equal(s('nose-11').damage, 0);
+  assert.equal(s('nose-12').effect, 'torpedo');
   // ein besserer Suchkopf dahinter übernimmt
   assert.ok(!statsOf(design('nose-9 seek-3 body-2 engine-2 | fin-2@2.6')).hunts);
+});
+
+test('Torpedo: unter dem Gürtel hilft kein Panzer, das Schiff läuft voll; aus der Luft kaum Wirkung', () => {
+  const [wet, dry, plain] = [newDamage(), newDamage(), newDamage()];
+  const hit = record(wet, 'battleship', { x: 0, y: SWIM.depth, z: 16 }, 230, 0, { effect: 'torpedo' });
+  assert.ok(hit.damage >= 230 && wet.flood > 150, `${hit.damage} ${wet.flood}`);
+  assert.equal(hit.note, 'Torpedo hit');
+  assert.ok(record(dry, 'battleship', { x: 0, y: 5, z: 16 }, 230, 0, { effect: 'torpedo' }).damage < 50 && dry.flood === 0);
+  assert.ok(record(plain, 'frigate', { x: 0, y: 5, z: 6 }, 230, 0, { effect: 'torpedo' }).damage < 110);
+  // Maschinenraum liegt auf dieser Tiefe
+  const slow = newDamage();
+  assert.equal(record(slow, 'cruiser', { x: -20, y: SWIM.depth, z: 8 }, 230, 0, { effect: 'torpedo' }).zone, 'engine');
+  assert.ok(slow.way < 0.5);
+});
+
+test('Torpedolauf: findet ein fahrendes Schiff vor dem Bug, dreht nicht um, von Hand führbar, endet', () => {
+  const run = (ship: { x: number; z: number; vx: number; vz: number }, steer = 0) => {
+    const w = { x: 0, z: 0, yaw: 0, left: SWIM.reach };
+    let near = Infinity;
+    const at = { ...ship };
+    for (let i = 0; i < 3000 && w.left > 0; i++) {
+      stepSwim(w, at, steer, STEP);
+      at.x += at.vx * STEP;
+      at.z += at.vz * STEP;
+      near = Math.min(near, Math.hypot(at.x - w.x, at.z - w.z));
+    }
+    return { near, w };
+  };
+  assert.ok(run({ x: 40, z: -200, vx: 6, vz: 0 }).near < 3);
+  assert.ok(run({ x: -90, z: -160, vx: -4, vz: 0 }).near < 3);
+  assert.ok(run({ x: 0, z: 200, vx: 0, vz: 0 }).near > 150, 'hinter ihm hört er nichts');
+  assert.ok(run({ x: 0, z: -600, vx: 0, vz: 0 }).near > 250, 'zu weit');
+  assert.ok(run({ x: 0, z: -900, vx: 0, vz: 0 }, 1).w.x > 40, 'rechts bleibt rechts');
 });
 
 test('Radarstille: höchstens einmal pro Rakete, nur wenn eine kommt', () => {

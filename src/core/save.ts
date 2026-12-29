@@ -1,3 +1,4 @@
+import { NAVY_FISH, type Fish } from './sonar.ts';
 import { cleanName, design as planOf, lacking, ROCKETS, type Craft } from './blueprint.ts';
 import { fromLoadout, missing, parseDesign, STARTER, statsOf, type Design } from './design.ts';
 import { NAVY_ISSUE, type Interceptor } from './planes.ts';
@@ -24,6 +25,8 @@ export interface Save extends Progress {
   design: Design;
   /** Bauplan im Werfer gegen Flugzeuge; leer = Rakete der Navy */
   sam: string;
+  /** Raketentorpedo gegen U-Boote: Name des Bauplans, '' = Navy */
+  fish: string;
   /** Name dieser Rakete und die Mappe mit Bauplänen */
   craft: string;
   /** eigene Mappe; Entwürfe aus dem Versuchsbau dürfen Teile enthalten, die noch fehlen */
@@ -84,7 +87,7 @@ type Store = Pick<Storage, 'getItem' | 'setItem'>;
 export const FIRST_ROCKET: Design = planOf(ROCKETS[0]!.text);
 export const newSave = (): Save => ({
   version: 1, coins: 0, owned: PARTS.filter((p) => p.price === 0 && !p.space).map((p) => p.id),
-  metals: [], design: STARTER, sam: '', craft: 'Trainer', crafts: [], proto: STARTER, protoName: 'Prototype', rocket: FIRST_ROCKET, rocketName: ROCKETS[0]!.name, rockets: [], kits: [], rocketKits: [], sats: [], sites: ['cape'], site: 'cape', refits: {}, sunk: {}, target: 'dinghy', science: 0, tech: [], firsts: [], marks: {},
+  metals: [], design: STARTER, sam: '', fish: '', craft: 'Trainer', crafts: [], proto: STARTER, protoName: 'Prototype', rocket: FIRST_ROCKET, rocketName: ROCKETS[0]!.name, rockets: [], kits: [], rocketKits: [], sats: [], sites: ['cape'], site: 'cape', refits: {}, sunk: {}, target: 'dinghy', science: 0, tech: [], firsts: [], marks: {},
   orders: [], orderNo: 0, daily: { day: '', id: '', done: false }, ordersDone: 0, dailies: 0, streak: 0, best: 0, ribbons: [], rank: 0, kills: {}, steering: 'finger', sound: true
 });
 
@@ -187,6 +190,7 @@ export function parseSave(text: string | null): Save {
     }
   }
   save.sam = cleanName(raw.sam);
+  save.fish = cleanName(raw.fish);
   save.sats = parseSats(raw.sats);
   if (Array.isArray(raw.sites)) save.sites = SITES.filter((x) => !x.price || (raw.sites as unknown[]).includes(x.id)).map((x) => x.id);
   if (isSite(raw.site) && save.sites.includes(raw.site)) save.site = raw.site;
@@ -364,6 +368,14 @@ export function interceptors(save: Pick<Save, 'design' | 'craft' | 'crafts' | 'o
 }
 /** gibt es den gewählten Bauplan nicht mehr, liefert die Navy */
 export const loadedSam = (save: Parameters<typeof interceptors>[0] & Pick<Save, 'sam'>): Interceptor => interceptors(save).find((x) => x.name === save.sam) ?? NAVY_ISSUE;
+
+/** Was gegen U-Boote in den Werfer passt: die Rakete der Navy und eigene Baupläne mit Torpedospitze */
+export function fishers(save: Parameters<typeof interceptors>[0]): Fish[] {
+  const own = [{ name: save.craft, design: save.design }, ...save.crafts.filter((c) => c.name !== save.craft)];
+  return [NAVY_FISH, ...own.filter((c) => !missing(c.design) && !lacking(c.design, save).length).map(({ name, design }) => ({ name, stats: statsOf(design) })).filter((c) => c.stats.effect === 'torpedo')
+    .map(({ name, stats }) => ({ name, speed: Math.round(stats.speed * 3.2), reach: Math.min(5600, reachOf(stats.range)) }))];
+}
+export const loadedFish = (save: Parameters<typeof fishers>[0] & Pick<Save, 'fish'>): Fish => fishers(save).find((x) => x.name === save.fish) ?? NAVY_FISH;
 
 export function buyMetal(save: Save, metal: Metal): boolean {
   if (save.metals.includes(metal) || save.coins < METALS[metal].price || !knows(save, techOfMetal(metal))) return false;

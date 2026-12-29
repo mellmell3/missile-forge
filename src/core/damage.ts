@@ -5,6 +5,7 @@
 import { GUNS } from './flak.ts';
 import { DELAY, PROXIMITY, type Effect } from './parts.ts';
 import { shipById, type ShipId } from './ships.ts';
+import { SWIM } from './swim.ts';
 
 export type Zone = 'engine' | 'magazine' | 'bridge' | 'gun' | 'waterline' | 'belt' | 'hull';
 export const ZONE_NAMES: Record<Zone, string> = { engine: 'Engine room', magazine: 'Magazine', bridge: 'Bridge', gun: 'Gun mount', waterline: 'Waterline', belt: 'Armor belt', hull: 'Hull' };
@@ -47,7 +48,7 @@ export function armorForce(id: ShipId, at: { x: number; y: number }, fuze = 0, {
   const a = ARMOR[id];
   if (!a) return 1;
   if (effect === 'cluster') return 0.35;
-  if (effect === 'pierce') return 1;
+  if (effect === 'pierce' || (effect === 'torpedo' && at.y < 0)) return 1;
   if (dive >= STEEP) return a.deck;
   if (at.y > a.top || at.x < a.x0 || at.x > a.x1) return a.above;
   return a.belt * (fuze === DELAY ? 1.5 : 1);
@@ -62,7 +63,7 @@ export const BURST_GAP = 6;
 export const fuzeForce = (fuze: number | undefined, length: number): number => (fuze === PROXIMITY ? 0.7 : fuze === DELAY ? (length < FLOODS ? 0.6 : 1.15) : 1);
 /** Schaden eines Treffers an diesem Schiff, ohne Zuschlag für die Zone */
 export const punch = (stats: { damage: number; fuze?: number; effect?: Effect }, ship: { id?: ShipId; length: number }): number =>
-  stats.damage * fuzeForce(stats.fuze, ship.length) * (ship.id ? armorForce(ship.id, { x: 0, y: ship.length * 0.03 + 1.5 }, stats.fuze, stats) : 1);
+  stats.damage * fuzeForce(stats.fuze, ship.length) * (ship.id && stats.effect !== 'torpedo' ? armorForce(ship.id, { x: 0, y: ship.length * 0.03 + 1.5 }, stats.fuze, stats) : 1);
 /** Stelle am Schiff, auf die ein Suchkopf hält: x nach vorn, y über Wasser */
 export function aimPoint(id: ShipId, aim = 0): { x: number; y: number } {
   const { length } = shipById(id);
@@ -121,6 +122,7 @@ export function record(d: Damage, id: ShipId, at: { x: number; y: number; z: num
   if (fuze === DELAY && zone === 'hull') zone = zoneAt(id, at.x, at.y - 1 - length * 0.04);
   const thick = armorForce(id, at, fuze, blow);
   const { effect } = blow;
+  const wet = effect === 'torpedo' && at.y < 0;
   if (effect === 'pulse') d.stun = STUN;
   // Anti-Radar: die Splitter müssen die Antenne erreichen
   const { bridge } = planOf(id);
@@ -130,11 +132,12 @@ export function record(d: Damage, id: ShipId, at: { x: number; y: number; z: num
   if (held) zone = 'belt';
   // Splitter kommen nicht unter Deck
   if ((fuze === PROXIMITY || effect === 'cluster') && zone !== 'bridge' && zone !== 'gun' && !held) zone = 'hull';
-  const hit: ZoneHit = { x: at.x, y: at.y, z: at.z, zone, damage: damage * FORCE[zone] * fuzeForce(fuze, length) * thick };
+  const hit: ZoneHit = { x: at.x, y: at.y, z: at.z, zone, damage: damage * FORCE[zone] * fuzeForce(fuze, length) * thick * (effect === 'torpedo' && !wet ? SWIM.dry : 1) };
   d.hits.push(hit);
   if (effect === 'pulse') hit.note = 'Blackout';
   else if (effect === 'cluster') hit.note = GUNS[id] ? 'Deck swept' : '';
   else if (effect === 'hunt' && d.dark) hit.note = 'Radar destroyed';
+  if (wet) hit.note = 'Torpedo hit';
   if (effect === 'cluster') {
     // Teppich über das Deck: leichte Geschütze, Antennen und Fenster, aber kaum der Rumpf
     for (const [i, g] of (GUNS[id] ?? []).entries()) if (Math.abs(g.x - at.x) < 9 + length * 0.17 && !d.dead.includes(i)) d.dead.push(i);
@@ -154,7 +157,8 @@ export function record(d: Damage, id: ShipId, at: { x: number; y: number; z: num
     if (!d.dead.includes(i)) d.dead.push(i);
   }
   // Maschinenraum und Munition liegen tief: dort kommt auch Wasser herein
-  if (!held && length >= FLOODS && at.y < lowOf(length)) d.flood += Math.min(hp * 0.2, damage * 0.4) * (fuze === DELAY ? 1.4 : 1) * (zone === 'waterline' ? 1 : 0.5);
+  if (wet) d.flood += Math.min(hp * SWIM.most, damage * SWIM.flood);
+  else if (!held && length >= FLOODS && at.y < lowOf(length)) d.flood += Math.min(hp * 0.2, damage * 0.4) * (fuze === DELAY ? 1.4 : 1) * (zone === 'waterline' ? 1 : 0.5);
   return hit;
 }
 /** Die Zeit läuft: Wasser dringt ein, die Mannschaft flickt. Gibt die verlorenen Lebenspunkte zurück. */

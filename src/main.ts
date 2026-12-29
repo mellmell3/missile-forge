@@ -570,7 +570,7 @@ const rack = (): Shot[] => {
   if (now >= RACK) list.splice(1, 0, ...list.splice(now, 1));
   return list.slice(0, RACK).map(({ name, design }) => {
     const { effect, damage } = statsOf(design);
-    return { name, design, now: JSON.stringify(design) === text, note: effect && effect !== 'pierce' ? EFFECT_NAMES[effect] : `${effect ? 'Piercing' : 'Blast'} ${damage}` };
+    return { name, design, now: JSON.stringify(design) === text, note: effect === 'torpedo' ? `Torpedo ${damage}` : effect && effect !== 'pierce' ? EFFECT_NAMES[effect] : `${effect ? 'Piercing' : 'Blast'} ${damage}` };
   });
 };
 

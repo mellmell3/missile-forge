@@ -1379,7 +1379,7 @@ export function fireAuto(s: Watch, c: Contact, stats: { speed: number; agility: 
   const chance = Math.max(0.1, hitChance(stats, c.ship, s.gear.aim, c.emits === 'none') - (s.duty.rough ? p.storm : 0));
   const damage = domain(c) !== 'sea' ? stats.damage : punch(stats, shipById(c.ship as ShipId));
   for (let i = 0; i < salvo; i++) {
-    s.birds.push({ target: c.id, x: 0, z: 0, at: s.time, speed: stats.speed * 3.2 * p.speed, chance, damage: damage * p.damage, ...(stats.effect && { effect: stats.effect }), salvo: i + 1, done: false, kind: 'bird', slip: 1 - (1 - (stats.jam ?? 0)) * (1 - (stats.sneak ?? 0) * 0.45) * (1 - p.slip) });
+    s.birds.push({ target: c.id, x: 0, z: 0, at: s.time, speed: stats.speed * 3.2 * p.speed, chance, damage: damage * p.damage, ...(stats.effect && { effect: stats.effect }), salvo: i + 1, done: false, kind: 'bird', slip: 1 - (stats.effect === 'torpedo' ? 0.4 : 1) * (1 - (stats.jam ?? 0)) * (1 - (stats.sneak ?? 0) * 0.45) * (1 - p.slip) });
     s.birds.at(-1)!.speed *= 1 - i * 0.05;
   }
   s.missiles -= salvo;

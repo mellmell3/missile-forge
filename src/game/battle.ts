@@ -19,6 +19,7 @@ import { gapTo, type ShipDef } from '../core/ships.ts';
 import type { Dress } from '../core/dress.ts';
 import { startTrack, stepTrack, type Track } from '../core/track.ts';
 import { waveHeight } from '../core/waves.ts';
+import { stepSwim, SWIM, type Swim } from '../core/swim.ts';
 import { createBooster, type Booster } from '../models/booster.ts';
 import { createMissile } from '../models/missiles.ts';
 import type { Refits } from '../core/refit.ts';
@@ -83,6 +84,8 @@ export interface Readout {
   /** Anti-Radar-Rakete: das Schiff schweigt gerade; Wassersäulen voraus */
   silent: boolean;
   wall: boolean;
+  /** Torpedo läuft im Wasser */
+  swim: boolean;
   /** Flosse abgerissen: zieht nach links (-1) oder rechts (1), 0 = heil */
   torn: number;
   /** Höhe über Wasser in m; hidden 0…1 = so gut versteckt sie sich vor dem Radar */
@@ -175,6 +178,9 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   let height = 1;
   let time = 20;
   let rest = 0;
+  /** Torpedo ist aus der Rakete ins Wasser gefallen und läuft allein */
+  let swim: Swim | null = null;
+  let wake: Emitter | null = null;
   let phase: Phase = 'idle';
   let def: ShipDef | null = null;
   let design: Design | null = null;
@@ -224,6 +230,8 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   let view: 'auto' | 'nose' | 'chase' = 'auto';
   let blend = 0;
   let shake = 0;
+  /** Kamera steigt über die Blasenspur, 0…1 */
+  let dip = 0;
   /** 1 = Blick auf Flugzeug und Rakete, 0 = dicht hinter der Rakete */
   let wide = 0;
   /** Schwenk von der Seite hinter das Flugzeug, in rad */
@@ -246,7 +254,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   const from = new Vector3();
   const readout: Readout = {
     target: { x: 0, y: 0, behind: false, size: 0 }, aim: { x: 0, y: 0 },
-    distance: 0, fuel: 1, empty: false, nose: false, carried: false, hull: 1, armed: false, lock: false, fooled: false, smoke: false, silent: false, wall: false, torn: 0, height: 0, hidden: 0, sam: null
+    distance: 0, fuel: 1, empty: false, nose: false, carried: false, hull: 1, armed: false, lock: false, fooled: false, smoke: false, silent: false, wall: false, swim: false, torn: 0, height: 0, hidden: 0, sam: null
   };
   /** Messwerte des laufenden oder letzten Flugs */
   const telemetry: Telemetry = { speed: 0, flown: 0, stages: 0, boosts: 0, hit: false, damage: 0, sunk: false, homing: false };
@@ -268,6 +276,9 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   const dropMissile = () => {
     trail?.stop();
     trail = null;
+    wake?.stop();
+    wake = null;
+    swim = null;
     booster?.dispose();
     booster = null;
     if (missile) {
@@ -371,6 +382,11 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     if (!post && !tape && skim >= SKIM.meters) award(mission, 'Sea skimming', skimPay(def));
     // Beim letzten Treffer eher klein, damit man das Auseinanderbrechen sieht; den Rest macht das Schiff selbst
     const size = down ? Math.min(17, 2.6 + def.length * 0.1) : Math.min(15, 4 + stats.damage / 34);
+    if (local.y < 0) {
+      // Wassersäule an der Bordwand
+      fx.splash(world, 22 + def.length * 0.16);
+      env.addFoam(world.x, world.z, 9 + def.length * 0.06);
+    }
     fx.explosion(world, size, { water: local.y < 1.5, brief: true });
     noise('blast', world, size);
     // Munition geht hoch: zweite, grössere Explosion
@@ -423,7 +439,46 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     impact('guard', hit.damage, hit.zone, e);
   };
 
+  /** Ins Wasser: Die Hülle bleibt zurück, der Torpedo läuft weiter */
+  const plunge = (f: Flight) => {
+    swim = { x: f.pos.x, z: f.pos.z, yaw: f.yaw, left: SWIM.reach };
+    trail?.stop();
+    trail = null;
+    wake = fx.emitter('steam', 0.7);
+    wake.strength = 0.7;
+    v.set(f.pos.x, waveHeight(f.pos.x, f.pos.z, time), f.pos.z);
+    wake.position.copy(v);
+    noise('splash', v, 5);
+    fx.splash(v, 13);
+    fx.debris(v, 6, 0.3, 9);
+    env.addFoam(v.x, v.z, 5);
+    shake = 0.35;
+    if (tape) mark(tape, 'In the water');
+    readout.lock = readout.fooled = readout.smoke = readout.silent = false;
+  };
+  /** ein Schritt unter Wasser: Flugabwehr und Panzer helfen dem Schiff hier nicht */
+  const swimOn = (f: Flight, w: Swim) => {
+    if (!track || !def || !ship) return;
+    const [c, s] = [Math.cos(track.heading) * track.speed, -Math.sin(track.heading) * track.speed];
+    const before = { x: w.x, y: 0.9, z: w.z };
+    stepSwim(w, { x: track.x, z: track.z, vx: c, vz: s }, input.read(STEP).x, STEP);
+    const now = { x: w.x, y: 0.9, z: w.z };
+    f.time += STEP;
+    Object.assign(f, { yaw: w.yaw, pitch: 0, roll: 0, fall: 0, speed: SWIM.speed });
+    Object.assign(f.pos, { x: w.x, y: 0.6, z: w.z });
+    wake?.position.set(w.x, waveHeight(w.x, w.z, time) + 0.15, w.z);
+    // Blasenspur: alle paar Meter ein heller Fleck
+    if (Math.floor(w.left / 2.4) !== Math.floor((w.left + SWIM.speed * STEP) / 2.4)) env.addFoam(w.x + Math.random() * 0.9 - 0.45, w.z + Math.random() * 0.9 - 0.45, 0.9 + Math.random() * 1.1);
+    closest = Math.min(closest, gapTo(track, def, f.pos));
+    const pose = { x: track.x, y: ship.group.position.y, z: track.z, heading: track.heading };
+    const hit = sweepBoxes(toShip(before, pose), toShip(now, pose), ship.boxes, hitMargin(def.length));
+    if (hit) return strike({ ...snapToBoxes(hit, ship.boxes), y: SWIM.depth });
+    const other = guards.sweep(before, now, 0);
+    if (other) return strikeGuard(other.escort, { ...other.local, y: SWIM.depth });
+    if (w.left <= 0) splashDown(f);
+  };
   const splashDown = (f: Flight) => {
+    if (stats.effect === 'torpedo' && !swim) return plunge(f);
     v.set(f.pos.x, waveHeight(f.pos.x, f.pos.z, time), f.pos.z);
     const size = Math.min(16, 4 + stats.damage / 32);
     noise('splash', v, size);
@@ -533,10 +588,10 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     if (!flak || !track || !ship || !flak.guns.length) return;
     let target: typeof seen | null = null;
     const hurt = mission?.damage;
-    const chased = phase === 'fly' && !!flight && carry <= 0 && isFree(flight) && !!stats.hunts && !sinking && !battle.peace && !hurt?.dark;
+    const chased = phase === 'fly' && !swim && !!flight && carry <= 0 && isFree(flight) && !!stats.hunts && !sinking && !battle.peace && !hurt?.dark;
     if (stepEmcon(emcon, Math.hypot((flight?.pos.x ?? 0) - track.x, (flight?.pos.z ?? 0) - track.z), chased, STEP, Math.random)) noise('lure', v.set(track.x, 20, track.z));
     const dark = !!hurt?.dark || emcon.off > 0;
-    if (phase === 'fly' && flight && carry <= 0 && isFree(flight) && !sinking && !battle.peace) {
+    if (phase === 'fly' && !swim && flight && carry <= 0 && isFree(flight) && !sinking && !battle.peace) {
       const d = direction(flight);
       target = seen;
       seen.soft = stats.soft;
@@ -563,7 +618,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   const cloud = () => {
     if (!smoke || !track || !def) return;
     if (mission && mission.hp > def.hp * (SMOKE[def.id]?.below ?? 1)) return;
-    const threat = phase === 'fly' && flight && carry <= 0 && isFree(flight) && !sinking && !battle.peace && !mission?.damage.blind;
+    const threat = phase === 'fly' && !swim && flight && carry <= 0 && isFree(flight) && !sinking && !battle.peace && !mission?.damage.blind;
     const gap = threat ? Math.hypot(flight!.pos.x - track.x, flight!.pos.z - track.z) : Infinity;
     track.course += stepSmoke(smoke, def.id, { ...track, length: def.length }, gap, STEP, (float) => floats.push({ float, veil: fx.emitter('fog', 22) }));
     floats = floats.filter(({ float, veil }) => {
@@ -578,7 +633,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   /** Täuschkörper werfen und sinken lassen */
   const decoy = () => {
     if (!lures || !track || !def) return;
-    const threat = phase === 'fly' && flight && carry <= 0 && isFree(flight) && !sinking && !battle.peace ? flight.pos : null;
+    const threat = phase === 'fly' && !swim && flight && carry <= 0 && isFree(flight) && !sinking && !battle.peace ? flight.pos : null;
     stepLures(lures, { ...track, length: def.length }, threat, STEP, (lure) => {
       const from = v.set(track!.x, def!.length * 0.06 + 3, track!.z);
       w.set(lure.x, lure.y, lure.z).sub(from).normalize();
@@ -662,6 +717,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     if (phase !== 'fly' || !flight || !ship || !def || !track) return;
     const f = flight;
     if (carry > 0) return carryOn(f);
+    if (swim) return swimOn(f, swim);
     let steer = input.read(STEP);
     const radar = stats.hunts ? radarOf(def.id) : null;
     if (stats.hunts) {
@@ -789,14 +845,15 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   const flyCamera = (dt: number) => {
     if (!flight || !missile) return;
     const close = readout.distance < flight.speed * 2.6;
-    const nose = isFree(flight) && (view === 'nose' || (view === 'auto' && close));
+    const nose = !swim && isFree(flight) && (view === 'nose' || (view === 'auto' && close));
     readout.nose = nose;
     blend += Math.sign((nose ? 1 : 0) - blend) * Math.min(Math.abs((nose ? 1 : 0) - blend), dt / 0.5);
     const b = smooth(blend);
 
     // Verfolger: dreht etwas verzögert nach
     look.slerp(quat, 1 - Math.exp(-dt / 0.13));
-    from.set(0, 2.5, missile.length * 0.5 + 7.5).applyQuaternion(look);
+    dip += ((swim ? 1 : 0) - dip) * (1 - Math.exp(-dt * 3));
+    from.set(0, 2.5 + 8.5 * dip, missile.length * 0.5 + 7.5 + 19 * dip).applyQuaternion(look);
     let side = 0;
     // erst Flugzeug und Rakete zeigen, nach der Zündung aufschliessen
     if (post ? flight.time > 0.55 : flight.phase !== 'drop') wide = Math.max(0, wide - dt / 1.4);
@@ -822,6 +879,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     camera.quaternion.copy(look).slerp(quat, b);
     if (side) camera.quaternion.premultiply(turned.setFromAxisAngle(UP, side));
     camera.quaternion.multiply(roll.slerp(IDENTITY, 1 - (0.25 + 0.75 * b)));
+    if (dip > 0.01) camera.rotateX(-0.17 * dip);
     if (post && own && wide > 0) {
       // vom Achterdeck aus zusehen, dann der Rakete nachfliegen
       const k = smooth(wide);
@@ -830,7 +888,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       m4.lookAt(camera.position, v.copy(pos).addScaledVector(dir, 1.5), UP);
       camera.quaternion.slerp(turned.setFromRotationMatrix(m4), k);
     }
-    missile.group.visible = b < 0.9;
+    missile.group.visible = b < 0.9 && !swim;
     const rumble = 0.0016 * flight.speed / 130 * (0.4 + b);
     // Treffer der Flak rütteln
     const jolt = shake * shake * 0.045;
@@ -1077,8 +1135,8 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
         if (post && carry > 0) rocket.group.position.addScaledVector(dir, -slideOf(rocket.nozzle.z) * (1 - smooth(Math.min(1, (LOAD - carry) / (LOAD * 0.45)))));
         rocket.group.quaternion.copy(quat).multiply(roll.setFromAxisAngle(v.set(0, 0, 1), flight.roll));
         rocket.settle(dt);
-        const thrust = flight.phase === 'burn' && !((flight.coast ?? 0) > 0) ? Math.min(1, (flight.time - (flight.ramp ? BOOST_TIME : DROP_TIME)) / 0.25) : 0;
-        const lift = flight.phase === 'boost' && carry <= 0 ? Math.min(1, flight.time / 0.12) : 0;
+        const thrust = !swim && flight.phase === 'burn' && !((flight.coast ?? 0) > 0) ? Math.min(1, (flight.time - (flight.ramp ? BOOST_TIME : DROP_TIME)) / 0.25) : 0;
+        const lift = !swim && flight.phase === 'boost' && carry <= 0 ? Math.min(1, flight.time / 0.12) : 0;
         rocket.setThrust(thrust, time);
         booster?.setThrust(lift, time);
         // Klappflügel gehen auf, sobald der Jet weg ist
@@ -1096,8 +1154,9 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
           trail = null;
         }
         readout.distance = Math.hypot(pos.x - course.x, pos.y, pos.z - course.z);
-        readout.fuel = Math.max(0, 1 - flight.flown / reach);
-        readout.empty = flight.phase === 'empty';
+        readout.swim = !!swim;
+        readout.fuel = swim ? swim.left / SWIM.reach : Math.max(0, 1 - flight.flown / reach);
+        readout.empty = !swim && flight.phase === 'empty';
         readout.carried = carry > 0.2;
         readout.hull = flak ? flak.hull / HULL : 1;
         readout.height = Math.max(0, pos.y);
@@ -1169,7 +1228,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       return {
         place: 'battle', tier: jetDef.tier,
         jet: jet && near ? camera.position.distanceTo(jet.group.position) : Infinity,
-        thrust: flying && carry <= 0 && (flight!.phase === 'burn' || flight!.phase === 'boost') ? 1 : 0,
+        thrust: flying && !swim && carry <= 0 && (flight!.phase === 'burn' || flight!.phase === 'boost') ? 1 : 0,
         speed: flying ? flight!.speed : 0,
         nose: flying ? blend : 0,
         tense: flying && carry <= 0

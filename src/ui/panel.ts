@@ -257,7 +257,7 @@ export function createPanel(hooks: Hooks): Panel {
     }
     if (isFin(id)) return part.kind === 'fin' ? 'steers' : part.kind === 'boost' ? `+${knots((part as { power?: number }).power!)} kn` : part.kind === 'pod' ? `${range((part as { range?: number }).range!)} yd` : 'lifts';
     const p = sectionPart(id);
-    if (p.effect) return p.effect === 'pierce' ? `Piercing ${p.damage}` : EFFECT_NAMES[p.effect];
+    if (p.effect) return p.effect === 'pierce' ? `Piercing ${p.damage}` : p.effect === 'torpedo' ? `Torpedo ${p.damage}` : EFFECT_NAMES[p.effect];
     if (p.range) return `${range(p.range)} yd`;
     if (p.kind === 'split') return 'separates';
     if (p.seek) return `${range(p.lock!)} yd`;

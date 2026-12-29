@@ -18,7 +18,7 @@ import { moodAt } from '../world/moods.ts';
 import { createAboard, type Cue } from '../core/aboard.ts';
 import { airChance, DECK } from '../core/planes.ts';
 import { COLD, exposed, level as level_, voice, type Voice } from '../core/sonar.ts';
-import { interceptors, loadedSam, markOf, nextUp, openTo, type Save } from '../core/save.ts';
+import { fishers, interceptors, loadedFish, loadedSam, markOf, nextUp, openTo, type Save } from '../core/save.ts';
 import { bearing, letter, mark as gradeText, range as yd, skunk } from '../core/units.ts';
 import { createCicRoom, type Station } from '../cic/room.ts';
 import type { Switch } from '../cic/console.ts';
@@ -280,7 +280,7 @@ export function createCentral(hooks: Hooks): Central {
   /** again = dieselbe Wache nochmals aufsetzen, damit neue Ausrüstung und Satelliten gleich zählen */
   const fresh = (again = false) => {
     if (!again) seed = (Math.random() * 2 ** 31) | 0;
-    watch = newWatch(DUTIES[level]!, seed, hooks.gear?.() ?? BASIC_GEAR, loadedSam(save));
+    watch = newWatch(DUTIES[level]!, seed, hooks.gear?.() ?? BASIC_GEAR, loadedSam(save), loadedFish(save));
     chosen = null;
     time = heardLines = nextBoard = alarm = 0;
     room.ppi.clear();
@@ -338,7 +338,7 @@ export function createCentral(hooks: Hooks): Central {
       h('ul.checks', null,
         check(f.far, `Reach ${yd(b.range)} yd`, `${yd(f.reach)} yd`),
         check(f.strong, `${b.ship.name} in ${b.hits}`, Number.isFinite(f.hits) ? `${f.hits} hit${f.hits === 1 ? '' : 's'}` : 'no warhead'),
-        !!duty.sams && loader(watch)),
+        !!duty.sams && loader(watch), !!duty.torps && tubes(watch)),
       h('div.row', null,
         hooks.lab && h('button.quiet', { type: 'button', 'data-lab': '', onclick: hooks.lab }, 'Research'),
         hooks.yard && h('button.quiet', { type: 'button', 'data-yard': '', onclick: hooks.yard }, 'Refit'),
@@ -360,6 +360,20 @@ export function createCentral(hooks: Hooks): Central {
           drawPlan();
         }
       }, s.sam.name, icons.right()));
+  };
+  /** Raketentorpedo: Navy oder ein eigener Bauplan mit Torpedospitze */
+  const tubes = (s: Watch) => {
+    const list = fishers(save);
+    return h('li', { 'data-ok': true }, h('i', { 'aria-hidden': 'true' }), h('span', null, `Rocket torpedo ${yd(s.fish.reach)} yd`),
+      h('button.swap', {
+        type: 'button', 'data-fish': '', title: 'Change rocket torpedo', disabled: list.length < 2, onclick: () => {
+          const next = list[(list.findIndex((x) => x.name === s.fish.name) + 1) % list.length]!;
+          save.fish = next === list[0] ? '' : next.name;
+          s.fish = next;
+          hooks.changed?.();
+          drawPlan();
+        }
+      }, s.fish.name, list.length > 1 && icons.right()));
   };
   const begin = () => {
     if (!watch || missing(save.design)) return;
