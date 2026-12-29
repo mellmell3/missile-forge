@@ -6,7 +6,9 @@ import { createOcean, createTiles } from './ocean.ts';
 import { apply, moodUniforms, WEATHER, weatherOf, type Mood, type Weather } from './moods.ts';
 import { Baker, createSky, sunAt } from './sky.ts';
 
-const SHADOW_SIZE = 1024;
+/** Bildpunkte der Schattenkarte: im Gefecht, über der ganzen Basis */
+const SHADOW_SIZE = 2048;
+const WIDE_SIZE = 4096;
 
 export const createEnvironment: CreateEnvironment = (renderer, scene) => {
   const baker = new Baker(renderer);
@@ -33,6 +35,7 @@ export const createEnvironment: CreateEnvironment = (renderer, scene) => {
   const up = new Vector3();
   const eye = new Vector3();
   let focus = -1;
+  let size = SHADOW_SIZE;
 
   let now = '';
   let weather: Weather = WEATHER.dusk;
@@ -49,7 +52,7 @@ export const createEnvironment: CreateEnvironment = (renderer, scene) => {
       now = `${next} ${region}`;
       const w = (weather = weatherOf(next, region));
       apply(mood, w);
-      sunAt(w.height, sunDirection);
+      sunAt(w.height, sunDirection, w.from);
       right.crossVectors(new Vector3(0, 1, 0), sunDirection).normalize();
       up.crossVectors(sunDirection, right);
       sun.color.setRGB(...w.sun);
@@ -69,18 +72,25 @@ export const createEnvironment: CreateEnvironment = (renderer, scene) => {
       const camera = sun.shadow.camera;
       if (radius !== focus) {
         focus = radius;
+        const wanted = radius > 300 ? WIDE_SIZE : SHADOW_SIZE;
+        if (wanted !== size) {
+          size = wanted;
+          sun.shadow.mapSize.set(size, size);
+          sun.shadow.map?.dispose();
+          sun.shadow.map = null;
+        }
         camera.left = camera.bottom = -radius;
         camera.right = camera.top = radius;
         camera.near = 1;
         camera.far = radius * 4;
         camera.updateProjectionMatrix();
-        const texel = (2 * radius) / SHADOW_SIZE;
+        const texel = (2 * radius) / size;
         sun.shadow.normalBias = texel * 1.5;
         sun.shadow.bias = -0.0006;
         sun.shadow.radius = 1.6;
       }
       // auf ganze Bildpunkte der Schattenkarte einrasten, sonst zittern die Ränder
-      const texel = (2 * radius) / SHADOW_SIZE;
+      const texel = (2 * radius) / size;
       const u = center.dot(right);
       const v = center.dot(up);
       sun.target.position
@@ -92,6 +102,7 @@ export const createEnvironment: CreateEnvironment = (renderer, scene) => {
       sun.target.updateMatrixWorld();
     },
 
+    setFine: ocean.setFine,
     setWake: ocean.setWake,
     addFoam: ocean.addFoam,
 

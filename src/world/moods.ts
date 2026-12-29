@@ -2,7 +2,7 @@
 import { Color, Vector4 } from 'three';
 import type { RegionId } from '../core/regions.ts';
 
-export type Mood = 'dawn' | 'day' | 'dusk' | 'night' | 'storm';
+export type Mood = 'dawn' | 'day' | 'dusk' | 'night' | 'storm' | 'clear';
 type Rgb = [number, number, number];
 
 export interface Weather {
@@ -29,6 +29,8 @@ export interface Weather {
   exposure: number; color: number;
   /** Farbe des Wasserkörpers mal so viel; Flocken in der Luft: Schnee positiv, Asche negativ, −1…1 */
   tint?: Rgb; flakes?: number;
+  /** Richtung der Sonne in Grad, wenn sie nicht hinter dem Ziel stehen soll (Basis von oben) */
+  from?: number;
 }
 
 const dusk: Weather = {
@@ -64,6 +66,17 @@ export const WEATHER: Record<Mood, Weather> = {
     glitter: [1, 0.97, 0.92], water: 4.4, foam: [0.66, 0.69, 0.71], gold: [0.2, 0.19, 0.17], wind: 0.95,
     sun: [1, 0.96, 0.9], power: 3.3, height: 38, sky: [0.75, 0.82, 0.88], ground: [0.27, 0.32, 0.35], fill: 2.3,
     fog: [0.46, 0.495, 0.52], haze: 0.00015, exposure: 1.08, color: 0.78
+  },
+  /** klarer Vormittag über der Basis: tiefe warme Sonne von links, blauer Himmel, wenig Wind */
+  clear: {
+    ...dusk,
+    base: [0.4, 0.47, 0.54], wide: [0.12, 0.11, 0.09], core: [0.14, 0.12, 0.09],
+    high: [0.17, 0.27, 0.42], clear: [0.5, 0.6, 0.7], glow: [0.2, 0.18, 0.14], heart: [0.4, 0.36, 0.28],
+    shade: [0.3, 0.33, 0.37], thin: [0.72, 0.75, 0.78], lit: [0.8, 0.76, 0.68], front: [0.25, 0.25, 0.25],
+    edge: 3, dense: -0.12, slope: 0.7, rain: 0,
+    glitter: [1, 0.94, 0.84], water: 2.5, foam: [0.8, 0.82, 0.83], gold: [0.2, 0.18, 0.14], wind: 0.5,
+    sun: [1, 0.86, 0.68], power: 5.4, height: 27, sky: [0.5, 0.66, 0.9], ground: [0.26, 0.25, 0.2], fill: 1.55,
+    fog: [0.42, 0.5, 0.58], haze: 0.00016, exposure: 0.92, color: 0.98, tint: [0.66, 1.02, 1.12], from: 112
   },
   /** Mondnacht: Mond hinter aufgerissenen Wolken, Sterne in den Lücken */
   night: {

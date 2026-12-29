@@ -27,6 +27,8 @@ export interface Environment {
   readonly weather: Weather;
   /** Schattenbereich der Sonne um das Ziel legen */
   focusShadow(center: Vector3, radius: number): void;
+  /** Wellen so viel mal kleiner: 1 = offene See, mehr = geschützte Bucht */
+  setFine(times: number): void;
   /** Kielwasser: jeden Frame setzen. strength 0…1, 0 = aus. */
   setWake(x: number, z: number, heading: number, length: number, beam: number, strength: number): void;
   /** Schaumfleck nach einem Einschlag im Wasser, verblasst selbst */

@@ -468,7 +468,7 @@ function freshen(): void {
   dressBase();
   baseSheet.draw();
 }
-const dressBase = () => base.dress({ tier: carrier().tier, look: lookOf(save, carrier().tier), refits: save.refits, space: knows(save, techOf('sat-1')) });
+const dressBase = () => base.dress({ tier: carrier().tier, look: lookOf(save, carrier().tier), refits: save.refits, space: knows(save, techOf('sat-1')), era: save.era });
 const lookout = createLookout(renderer, battle.stage, () => battle.phase === 'idle');
 const recon = createRecon(battle, { heard: (kind) => sound.tap(kind), chosen: () => { if (battle.phase === 'fly') hud.begin(battle.mission!, hint()); } });
 const launcher = createLauncher(renderer, battle);
@@ -892,7 +892,8 @@ function toBase(): void {
   patrol = null;
   panel.root.hidden = true;
   postOrders(save, dayOf(new Date()));
-  battle.stage.light('day');
+  battle.stage.light('clear');
+  battle.stage.env.setFine(2.6);
   dressBase();
   battle.scene.add(base.group);
   // beim ersten Mal gleich alles übersetzen, damit das Bild nicht ruckt
@@ -905,6 +906,7 @@ let seenBase = false;
 function leaveBase(): void {
   baseSheet.hide();
   base.group.removeFromParent();
+  battle.stage.env.setFine(1);
 }
 /** an eine Werkbank: Kampfraketen im Hangar, Versuchsbau auf dem Testgelände, Trägerraketen am Startplatz */
 let told = false;
@@ -1299,8 +1301,9 @@ function frame(now: number): void {
 }
 const quiet = { place: 'workshop', jet: Infinity, tier: 0, thrust: 0, speed: 0, nose: 0, tense: false } as const;
 const inside = { ...quiet, place: 'central' } as const;
-const SHOP: Film = { exposure: 1, color: 0.95, bloom: 0.16, edge: 0.35, grain: 0.5 };
-const ABOVE: Film = { exposure: 1, color: 0.92, bloom: 0.14, edge: 0.4, grain: 0.35 };
+const SHOP: Film = { exposure: 1, color: 0.95, bloom: 0.16, edge: 0.35, grain: 0.3 };
+let beat = 0;
+const ABOVE: Film = { exposure: 1, color: 0.92, bloom: 0.12, edge: 0.3, grain: 0.12 };
 function draw(now: number, dt: number): void {
   // wer den Schirm wechselt, legt die Kamera weg
   if (photo.active && screen !== 'battle' && screen !== 'launch' && screen !== 'air') togglePhoto();
@@ -1324,8 +1327,15 @@ function draw(now: number, dt: number): void {
     base.update(now / 1000, dt);
     baseSheet.frame(innerWidth, innerHeight);
     env.focusShadow(base.center, base.reach);
+    const { x, z, heading, length, beam } = base.tug;
+    env.setWake(x, z, heading, length, beam, 0.8);
     env.update(now / 1000, dt, base.camera);
-    return post.render(battle.scene, base.camera, { ...ABOVE, exposure: env.weather.exposure }, now / 1000);
+    // die Schatten der ganzen Anlage bewegen sich kaum: nur jedes vierte Bild neu
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = beat++ % 4 === 0;
+    post.render(battle.scene, base.camera, { ...ABOVE, exposure: env.weather.exposure }, now / 1000);
+    renderer.shadowMap.autoUpdate = true;
+    return;
   }
   if (screen === 'central') {
     if (!paused) adapt(dt);

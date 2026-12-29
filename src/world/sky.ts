@@ -13,9 +13,10 @@ import type { MoodUniforms } from './moods.ts';
 const DEG = Math.PI / 180;
 /** Das Licht steht links vorn, aus Sicht des Abschusses (Blick nach -Z). */
 const SUN_AZIMUTH = 31 * DEG;
-export const sunAt = (degrees: number, out: Vector3): Vector3 => {
+export const sunAt = (degrees: number, out: Vector3, from?: number): Vector3 => {
   const h = degrees * DEG;
-  return out.set(-Math.sin(SUN_AZIMUTH) * Math.cos(h), Math.sin(h), -Math.cos(SUN_AZIMUTH) * Math.cos(h));
+  const a = from === undefined ? SUN_AZIMUTH : from * DEG;
+  return out.set(-Math.sin(a) * Math.cos(h), Math.sin(h), -Math.cos(a) * Math.cos(h));
 };
 
 const f = (n: number) => n.toFixed(5);

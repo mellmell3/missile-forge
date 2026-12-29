@@ -166,6 +166,7 @@ void main() {
 const VERTEX = /* glsl */ `
 uniform vec3 uCam;
 uniform float uTime;
+uniform float uFine;
 // centroid: am Horizont läge die Bildpunktmitte sonst manchmal hinter dem Dreieck
 centroid varying vec3 vWorld;
 ${WAVES_GLSL}
@@ -174,7 +175,7 @@ void main() {
   float cell = position.y;
   vec2 origin = floor(uCam.xz / (2.0 * cell) + 0.5) * 2.0 * cell;
   vec2 q = origin + position.xz * cell;
-  float height = waveAt(q, uTime).x;
+  float height = waveAt(q * uFine, uTime).x / uFine;
   vWorld = vec3(q.x, height, q.y);
   gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
   // reicht immer bis zum Horizont, egal wie weit die Kamera sieht
@@ -194,6 +195,7 @@ vec2 ${name}_uv(vec2 q) { return vec2(dot(q, ${name}_TURN[0]) - ${f(speed)} * uT
 const FRAGMENT = /* glsl */ `
 uniform vec3 uCam;
 uniform float uTime;
+uniform float uFine;
 uniform float uFogDensity;
 uniform samplerCube uSky;
 uniform vec3 uGlitter, uWhite, uGold, uShade, uTint;
@@ -332,29 +334,31 @@ void main() {
   vec2 dqy = dFdy(q);
   float foot = sqrt(max(dot(dqx, dqx), dot(dqy, dqy)));
 
-  vec4 big = texture2D(uFoam, q / 2870.0 + vec2(0.0011, 0.0004) * uTime);
-  vec4 big2 = texture2D(uFoam, vec2(q.y, -q.x) / 1130.0 + vec2(-0.0021, 0.0012) * uTime);
+  // geschützte Bucht: das ganze Wellenbild ist kleiner
+  vec2 p = q * uFine;
+  vec4 big = texture2D(uFoam, p / 2870.0 + vec2(0.0011, 0.0004) * uTime);
+  vec4 big2 = texture2D(uFoam, vec2(p.y, -p.x) / 1130.0 + vec2(-0.0021, 0.0012) * uTime);
 
   // Die Dünung ist streng regelmässig: weiter weg übernimmt die Kachel, sonst sähe man Streifen bis zum Horizont
   float near = exp(-dist * dist / 640000.0);
-  vec4 swell = wavesFiltered(q, uTime);
+  vec4 swell = wavesFiltered(p, uTime);
   swell.xy *= mix((0.15 + 0.85 * near) * (0.35 + 0.9 * big2.a), 1.0, exp(-dist * dist / 22500.0));
   float gust = big.b * 0.6 + big2.a * 0.4;
   float wind = (0.45 + 0.95 * gust) * uNight.w;
 
   // kleine Wellen in drei Grössen
-  vec4 r1 = texture2D(uRipples, NEAR_uv(q));
-  vec4 r2 = texture2D(uRipples, MID_uv(q));
+  vec4 r1 = texture2D(uRipples, NEAR_uv(p));
+  vec4 r2 = texture2D(uRipples, MID_uv(p));
   // Die grosse Kachel gibt es zweimal, verschieden gross und gedreht. Weiche Flecken wechseln ab: keine sichtbare Wiederholung
-  vec4 r3 = texture2D(uRipples, FAR_uv(q));
-  vec4 r4 = texture2D(uRipples, ALT_uv(q) + 0.41);
+  vec4 r3 = texture2D(uRipples, FAR_uv(p));
+  vec4 r4 = texture2D(uRipples, ALT_uv(p) + 0.41);
   float swap = smoothstep(0.30, 0.70, big2.b * 0.65 + big.a * 0.35);
   r3 = mix(vec4(FAR_TURN * r3.xy, r3.zw), vec4(ALT_TURN * r4.xy, r4.zw), swap);
   vec3 weight = vec3(0.52, 0.56, 0.56) * wind;
 
   // Schaumstruktur, vom Wind leicht gestreckt
-  vec4 fa = texture2D(uFoam, MID_uv(q) * vec2(47.0 / 13.0, 47.0 / 9.0));
-  vec4 fb = texture2D(uFoam, FAR_uv(q) * vec2(293.0 / 83.0, 293.0 / 47.0) + 0.37);
+  vec4 fa = texture2D(uFoam, MID_uv(p) * vec2(47.0 / 13.0, 47.0 / 9.0));
+  vec4 fb = texture2D(uFoam, FAR_uv(p) * vec2(293.0 / 83.0, 293.0 / 47.0) + 0.37);
   float blurA = smoothstep(1.5, 9.0, foot);
   float lace = clamp(mix(fa.r, fb.r, 0.30 + 0.45 * smoothstep(0.15, 1.2, foot)) + 0.25 * (r1.w - 0.25) + 0.30 * r1.x, 0.0, 1.0);
   float churn = fb.g;
@@ -500,6 +504,7 @@ function buildGrid(size: number, levels: number, firstCell: number): BufferGeome
 export interface Ocean {
   mesh: Mesh;
   setHaze(density: number): void;
+  setFine(times: number): void;
   setWake(x: number, z: number, heading: number, length: number, beam: number, strength: number): void;
   addFoam(x: number, z: number, radius: number): void;
   update(time: number, dt: number, eye: Vector3): void;
@@ -535,6 +540,7 @@ export function createOcean(tiles: Tiles, sky: CubeTexture, mood: MoodUniforms):
     uTime: { value: 0 },
     ...mood,
     uFogDensity: { value: 0.0001 },
+    uFine: { value: 1 },
     uSky: { value: sky },
     uRipples: { value: ripples.texture },
     uFoam: { value: foam.texture },
@@ -612,6 +618,7 @@ export function createOcean(tiles: Tiles, sky: CubeTexture, mood: MoodUniforms):
   return {
     mesh,
     setHaze: (density) => (uniforms.uFogDensity.value = density),
+    setFine: (times) => (uniforms.uFine.value = times),
 
     setWake(x, z, newHeading, length, beam, strength) {
       heading = newHeading;

@@ -29,7 +29,7 @@ const HEIGHT = 24;
 const NARROW = 1.5;
 const WIDE = 15;
 /** Verstärkung, damit das Bild bei jedem Licht etwa gleich hell ist */
-const GAIN: Record<Mood, number> = { dawn: 1.35, day: 1, dusk: 2.3, night: 14, storm: 2.9 };
+const GAIN: Record<Mood, number> = { clear: 1, dawn: 1.35, day: 1, dusk: 2.3, night: 14, storm: 2.9 };
 
 export interface Lookout {
   /** false, solange die Welt für einen Flug gebraucht wird */
