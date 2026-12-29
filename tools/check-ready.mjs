@@ -69,7 +69,7 @@ const parts = {
   async karte() {
     const p = await open({}, { width: 1024, height: 700 });
     const { coins } = await saved(p);
-    await p.evaluate(() => { let s = 5; Math.random = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; game.battle.peace = true; game.build('nose-3 charge-2 body-2 body-2 engine-3 | fin-2@4'); game.save.tech.push('p1', 'p2', 'p3', 'p4'); game.go('patrol'); Object.assign(game.pilot, { on: true, missY: 6 }); game.renderer.setAnimationLoop(null); for (let i = 0; i < 3000 && game.battle.phase !== 'impact'; i++) game.battle.update(1 / 60); });
+    await p.evaluate(() => { let s = 5; Math.random = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; game.battle.peace = true; game.build('nose-3 charge-2 body-2 body-2 engine-3 | fin-2@4'); game.save.tech.push('p1', 'p2', 'p3', 'p4'); game.go('patrol'); Object.assign(game.pilot, { on: true, missX: -4, missY: 6 }); game.renderer.setAnimationLoop(null); for (let i = 0; i < 3000 && game.battle.phase !== 'impact'; i++) game.battle.update(1 / 60); });
     const s = await saved(p);
     assert.deepEqual([s.ordersDone, s.dailies, s.daily.done, s.orders], [2, 1, true, ['', '', 'watch:first:5']]);
     assert.ok(s.rank === 3 && s.ribbons.includes('marksman') && s.kills.patrol === 3 && s.streak === 4);
