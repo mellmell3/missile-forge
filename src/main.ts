@@ -69,15 +69,17 @@ import { createHud, type Shot } from './ui/hud.ts';
 import { createLaunchHud } from './ui/launch.ts';
 import { moodAt, type Mood } from './world/moods.ts';
 import { createPanel, type Bench } from './ui/panel.ts';
+import { SLOT_NAMES, slotOf, slotStore, unlockAll } from './core/slots.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const ui = document.querySelector<HTMLElement>('#ui')!;
 const loading = document.querySelector<HTMLElement>('#loading')!;
 const touch = matchMedia('(pointer: coarse)').matches;
 /** Sind Websitedaten gesperrt, läuft das Spiel ohne Speichern. */
+const slot = slotOf(location.search);
 const store = (() => {
   try {
-    return localStorage;
+    return slotStore(localStorage, slot);
   } catch {
     return null;
   }
@@ -91,6 +93,7 @@ const fresh = !(() => {
   }
 })();
 const save = store ? loadSave(store) : newSave();
+if (slot === 'test') unlockAll(save);
 const renderer = createRenderer(canvas);
 const post = createPost(renderer);
 
@@ -427,6 +430,7 @@ const battle = createBattle(renderer, input, (tier) => lookOf(save, tier));
 const base = createBase();
 const baseSheet = createBaseSheet({
   base,
+  slot: SLOT_NAMES[slot],
   funds: () => ({ coins: save.coins, science: save.science, ready: affordable(save) > 0 }),
   volume,
   badge: (id) => badgeOf(id),

@@ -21,6 +21,8 @@ export const placeOf = (door: DoorId): PlaceId => PLACES.find((id) => SITES[id].
 
 interface Hooks {
   base: Base;
+  /** Name des Spielstands, leer = der eigene */
+  slot: string;
   funds(): { coins: number; science: number; ready: boolean };
   volume: VolumeHooks;
   /** kurzer Hinweis am Schild, etwa «2 orders»; null = keiner */
@@ -54,7 +56,7 @@ export function createBaseSheet(hooks: Hooks): BaseSheet {
   const purse = h('div.funds', { 'aria-label': 'Funds' });
   const science = h('div.science', { 'aria-label': 'Research points' });
   const volume = createVolume(hooks.volume);
-  const top = h('header.top', null, h('div.wallet', null, purse, science), h('div.tools', null, volume.root));
+  const top = h('header.top', null, h('div.wallet', null, purse, science, hooks.slot && h('div.slot', null, hooks.slot)), h('div.tools', null, volume.root));
   const tags = Object.fromEntries(PLACES.map((id) => [id, h('button.place', {
     type: 'button', 'data-place': id,
     onclick: () => pick(id),

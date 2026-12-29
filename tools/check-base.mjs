@@ -77,6 +77,28 @@ const tests = {
     await p.waitForSelector('#loading', { state: 'detached' });
     assert.equal(await p.textContent('.baseview .level b'), 'Off');
   },
+  /** ?test: alles offen, eigener Spielstand unberührt; und auch eine verkehrte Rakete fliegt auf dem Testgelände */
+  async testzugang() {
+    const p = await open();
+    await p.evaluate(() => { game.save.coins = 777; localStorage.setItem('missile-forge', JSON.stringify(game.save)); });
+    await p.goto(`${process.env.MF ?? 'http://localhost:5183/'}?base&test`);
+    await p.waitForSelector('#loading', { state: 'detached' });
+    assert.equal(await p.textContent('.baseview .slot'), 'Test account');
+    assert.equal(await p.locator('.place[data-shut]').count(), 0);
+    await p.waitForTimeout(300);
+    await p.screenshot({ path: '.shots/z/testzugang.png' });
+    await p.evaluate(() => {
+      game.save.proto = JSON.parse('[{"id":"nose-1","fins":[]},{"id":"bus-2","fins":[]},{"id":"body-1","fins":[]},{"id":"body-1","fins":[{"id":"brake-1","at":0.75}]},{"id":"body-1","fins":[{"id":"fin-1","at":0.55}]},{"id":"joint-1","fins":[]},{"id":"mount-4","color":5,"fins":[]},{"id":"engine-4","limit":4,"fins":[]}]');
+      game.toBench('protos');
+    });
+    await p.locator('.workshop:not([hidden]) .go').click();
+    assert.equal(await screen(p), 'battle');
+    const over = () => p.evaluate(() => game.battle.phase);
+    await p.waitForFunction(() => game.battle.phase !== 'fly' && game.battle.phase !== 'idle', null, { timeout: 15000 });
+    assert.ok(await over());
+    await p.keyboard.press('-');
+    assert.deepEqual(await p.evaluate(() => [Object.keys(localStorage).sort(), JSON.parse(localStorage.getItem('missile-forge')).coins]), [['missile-forge', 'test:missile-forge'], 777]);
+  },
   /** jede Tür führt an ihren Ort, und von dort geht es zurück auf die Basis */
   async tueren() {
     const p = await open();
