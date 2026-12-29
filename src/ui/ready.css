@@ -91,7 +91,7 @@
 @media (max-width: 1180px) { .readydesk { gap: 16px; padding: 16px 16px 18px; } .personnel, .manual { padding: 16px; } .ribbons { gap: 9px 8px; } .personnel header { grid-template-columns: 78px minmax(0, 1fr); gap: 13px; } .ready h2 { font-size: 26px; } }
 @media (max-width: 1180px) { .go-to { font-size: 15.5px; } }
 @media (max-width: 760px) { .readydesk { grid-template-columns: minmax(0, 1fr); overflow: auto; } .slips { grid-auto-rows: 150px; } }
-@media (max-height: 720px) { .slips { gap: 11px; } .gallery { grid-auto-rows: minmax(0, 46px); gap: 6px; } .manual { gap: 9px; } .personnel { gap: 12px; } .ribbons { padding: 11px 0; } }
+@media (max-height: 720px) { .slips { gap: 11px; } .gallery { grid-auto-rows: minmax(0, 46px); gap: 6px; } .manual { gap: 9px; } .personnel { gap: 9px; } .personnel ul { gap: 3px; } .ribbons { padding: 8px 0; } }
 @media (prefers-reduced-motion: reduce) { .slip.fresh { animation: none; } }
 /* Neuigkeiten auf der Ergebniskarte */
 .news.up { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 10px; color: var(--text); font-weight: 500; }
