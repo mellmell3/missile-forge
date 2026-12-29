@@ -19,12 +19,12 @@ export const sunAt = (degrees: number, out: Vector3, from?: number): Vector3 => 
   return out.set(-Math.sin(a) * Math.cos(h), Math.sin(h), -Math.cos(a) * Math.cos(h));
 };
 
-const f = (n: number) => n.toFixed(5);
-
 /** Farbe am Horizont je Richtung. Himmel und Meer benutzen dieselbe, darum gibt es keine Naht. */
 export const HORIZON_GLSL = /* glsl */ `
 uniform vec3 uBase, uWide, uCore;
-const vec2 SUN_AZ = vec2(${f(-Math.sin(SUN_AZIMUTH))}, ${f(-Math.cos(SUN_AZIMUTH))});
+/** Richtung zur Sonne in der Ebene */
+uniform vec2 uSunAz;
+#define SUN_AZ uSunAz
 vec3 horizonColor(vec2 d) {
   float c = max(0.0, 0.5 + 0.5 * dot(d, SUN_AZ));
   float c2 = c * c;
@@ -214,7 +214,7 @@ void main() {
   for (int i = 0; i < STEPS; i++) {
     float t = t0 + (float(i) + jitter) * stepLength;
     vec3 p = rd * t;
-    float rho = density(p, 6);
+    float rho = density(p, 7);
     if (rho <= 0.003) continue;
     // Licht vom Spalt am Horizont, fast waagrecht von unten in die Bäuche
     float thick = density(p + toSun * 0.14, 4) * 0.2 + density(p + toSun * 0.42, 3) * 0.4 + density(p + toSun * 1.1, 2) * 0.9;
@@ -326,9 +326,12 @@ void main() {
     vec2 plane = rd.xz / (rd.y + 0.10);
     vec4 fine = texture2D(uDetail, plane * 0.23 + vec2(0.00031, 0.00017) * uTime);
     float amount = smoothstep(0.05, 0.22, rd.y);
-    uv += (fine.ga - 0.5) * vec2(0.0045, 0.0110) * amount;
+    vec4 finer = texture2D(uDetail, plane.yx * 0.81 - vec2(0.00022, 0.00041) * uTime);
+    uv += ((fine.ga - 0.5) * vec2(0.0045, 0.0110) + (finer.ga - 0.5) * vec2(0.0016, 0.0042)) * amount;
     vec4 cloud = textureLod(uSky, uv, 0.0);
-    col = cloud.rgb * (1.0 + (fine.g - 0.5) * 0.16 * amount);
+    // nur in den Wolken, der klare Himmel bleibt glatt
+    float inCloud = 1.0 - smoothstep(0.5, 1.0, cloud.a);
+    col = cloud.rgb * (1.0 + ((fine.g - 0.5) * 0.16 + (finer.g - 0.5) * 0.13 * inCloud) * amount);
     if (uNight.x > 0.0) col += vec3(0.62, 0.70, 0.82) * 0.55 * uNight.x * cloud.a * (starField(rd, 150.0) + starField(rd.zxy, 90.0)) * smoothstep(0.02, 0.25, rd.y);
 #else
     vec4 cloud = textureLod(uSky, uv, 0.0);
@@ -374,7 +377,7 @@ export interface Sky {
 
 /** detail = Schaumkachel des Meers, gibt den Wolken am Bildschirm feine Fetzen; mood = gemeinsame Farben, moon = Richtung */
 export function createSky(renderer: WebGLRenderer, detail: Texture, mood: MoodUniforms, moon: Vector3): Sky {
-  const canvas = () => new WebGLRenderTarget(4096, 768, {
+  const canvas = () => new WebGLRenderTarget(6144, 1024, {
     type: HalfFloatType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter,
     wrapS: RepeatWrapping, wrapT: ClampToEdgeWrapping, generateMipmaps: false
   });
@@ -382,7 +385,7 @@ export function createSky(renderer: WebGLRenderer, detail: Texture, mood: MoodUn
   const noise = noiseVolume();
   const geometry = new SphereGeometry(1, 48, 24);
   const uTime = { value: 0 };
-  const shared = { uSky: { value: image.texture }, uMoon: { value: moon }, uNight: mood.uNight, uBase: mood.uBase, uWide: mood.uWide, uCore: mood.uCore };
+  const shared = { uSky: { value: image.texture }, uMoon: { value: moon }, uNight: mood.uNight, uBase: mood.uBase, uWide: mood.uWide, uCore: mood.uCore, uSunAz: mood.uSunAz };
   const material = new ShaderMaterial({
     vertexShader: DOME_VERTEX, fragmentShader: DOME_FRAGMENT,
     uniforms: { ...shared, uDetail: { value: detail }, uTime }, side: BackSide, depthWrite: false

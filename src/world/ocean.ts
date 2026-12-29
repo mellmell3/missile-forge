@@ -354,7 +354,8 @@ void main() {
   vec4 r4 = texture2D(uRipples, ALT_uv(p) + 0.41);
   float swap = smoothstep(0.30, 0.70, big2.b * 0.65 + big.a * 0.35);
   r3 = mix(vec4(FAR_TURN * r3.xy, r3.zw), vec4(ALT_TURN * r4.xy, r4.zw), swap);
-  vec3 weight = vec3(0.52, 0.56, 0.56) * wind;
+  // nah kräftiger: Dort sieht man die kleinen Wellen einzeln
+  vec3 weight = vec3(mix(vec2(0.52, 0.56), vec2(0.80, 0.86), exp(-dist * dist / 90000.0)), 0.56) * wind;
 
   // Schaumstruktur, vom Wind leicht gestreckt
   vec4 fa = texture2D(uFoam, MID_uv(p) * vec2(47.0 / 13.0, 47.0 / 9.0));

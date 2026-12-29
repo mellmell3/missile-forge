@@ -245,7 +245,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
   const quat = new Quaternion();
   const basis = new Matrix4();
   const [p, q, w] = [new Vector3(), new Vector3(), new Vector3()];
-  const film: Required<Pick<Film, 'exposure' | 'color' | 'bloom' | 'edge' | 'grain'>> & { sun: Vector3; rain: number } = { exposure: 1, color: 1, bloom: 0.22, edge: 0.42, grain: 0.6, sun: new Vector3(), rain: 0 };
+  const film: Required<Pick<Film, 'exposure' | 'color' | 'bloom' | 'edge' | 'grain'>> & { sun: Vector3; rain: number } = { exposure: 1, color: 1, bloom: 0.22, edge: 0.42, grain: 0.16, sun: new Vector3(), rain: 0 };
 
   // Kamera
   let view: View = 'auto';

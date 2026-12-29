@@ -1,5 +1,5 @@
 /** Tageszeit und Wetter: alle Farben für Himmel, Meer und Licht an einem Ort. Wenig Farbe, viel Grau: Nordsee im Kalten Krieg. */
-import { Color, Vector4 } from 'three';
+import { Color, Vector2, Vector4 } from 'three';
 import type { RegionId } from '../core/regions.ts';
 
 export type Mood = 'dawn' | 'day' | 'dusk' | 'night' | 'storm' | 'clear';
@@ -56,16 +56,16 @@ export const WEATHER: Record<Mood, Weather> = {
     sun: [1, 0.88, 0.72], power: 3.1, height: 13, sky: [0.7, 0.79, 0.88], ground: [0.25, 0.29, 0.32], fill: 1.9,
     fog: [0.33, 0.365, 0.395], haze: 0.00013, exposure: 1.2, color: 0.86
   },
-  /** Mittag unter hoher grauer Decke, silbernes Licht */
+  /** Tag: aufgerissene Haufenwolken, Sonne schräg von hinten links, das Schiff liegt im Licht */
   day: {
     ...dusk,
-    base: [0.44, 0.48, 0.51], wide: [0.1, 0.1, 0.095], core: [0.12, 0.115, 0.1],
-    high: [0.33, 0.41, 0.48], clear: [0.62, 0.68, 0.72], glow: [0.2, 0.19, 0.17], heart: [0.4, 0.38, 0.34],
-    shade: [0.27, 0.295, 0.32], thin: [0.68, 0.71, 0.73], lit: [0.55, 0.53, 0.5], front: [0.2, 0.2, 0.2],
-    edge: 10.5, dense: 0.015, slope: 0.9, rain: 0.25,
-    glitter: [1, 0.97, 0.92], water: 4.4, foam: [0.66, 0.69, 0.71], gold: [0.2, 0.19, 0.17], wind: 0.95,
-    sun: [1, 0.96, 0.9], power: 3.3, height: 38, sky: [0.75, 0.82, 0.88], ground: [0.27, 0.32, 0.35], fill: 2.3,
-    fog: [0.46, 0.495, 0.52], haze: 0.00015, exposure: 1.08, color: 0.78
+    base: [0.41, 0.48, 0.55], wide: [0.08, 0.075, 0.065], core: [0.1, 0.09, 0.07],
+    high: [0.15, 0.255, 0.4], clear: [0.5, 0.6, 0.69], glow: [0.2, 0.19, 0.17], heart: [0.4, 0.38, 0.34],
+    shade: [0.3, 0.325, 0.36], thin: [0.68, 0.71, 0.74], lit: [0.98, 0.93, 0.85], front: [0.42, 0.41, 0.39],
+    edge: 13, dense: -0.165, slope: 0.85, rain: 0.1,
+    glitter: [1, 0.97, 0.92], water: 2.9, foam: [0.78, 0.81, 0.82], gold: [0.2, 0.19, 0.17], wind: 0.95,
+    sun: [1, 0.91, 0.77], power: 9.5, height: 33, sky: [0.6, 0.76, 0.95], ground: [0.22, 0.28, 0.32], fill: 0.7,
+    fog: [0.45, 0.505, 0.555], haze: 0.00012, exposure: 0.9, color: 0.92, tint: [0.82, 1.02, 1.1], from: 143
   },
   /** klarer Vormittag über der Basis: tiefe warme Sonne von links, blauer Himmel, wenig Wind */
   clear: {
@@ -138,6 +138,8 @@ export function moodUniforms() {
   return {
     uBase: color(), uWide: color(), uCore: color(), uHigh: color(), uClear: color(), uGlow: color(), uHeart: color(),
     uShade: color(), uThin: color(), uLit: color(), uFront: color(),
+    /** Richtung zur Sonne in der Ebene */
+    uSunAz: { value: new Vector2() },
     /** Wolkenrand, Dichte, Lichthöhe, Regen */
     uClouds: { value: new Vector4() },
     /** Sterne, Mond, Wasserhelligkeit, Wind */

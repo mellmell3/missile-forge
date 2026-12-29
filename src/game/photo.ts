@@ -11,7 +11,7 @@ export interface Stage {
 }
 export type Tint = 'color' | 'mono' | 'faded';
 export const TINTS: readonly { id: Tint; name: string; film: Partial<Film> }[] = [
-  { id: 'color', name: 'Color', film: { color: 1.02, grain: 0.35, edge: 0.3 } },
+  { id: 'color', name: 'Color', film: { color: 1.02, grain: 0.14, edge: 0.3 } },
   { id: 'mono', name: 'Black and white', film: { color: 0, grain: 0.95, edge: 0.5 } },
   { id: 'faded', name: 'Faded', film: { color: 0.52, grain: 0.8, edge: 0.2, exposure: 1.12 } }
 ];

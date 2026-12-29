@@ -26,8 +26,8 @@ const BUSH: V3 = [0.075, 0.1, 0.05];
 const HEATH: V3 = [0.115, 0.125, 0.075];
 const ROCK: V3 = [0.15, 0.145, 0.135];
 const LAVA: V3 = [0.075, 0.066, 0.06];
-const SNOW: V3 = [0.86, 0.9, 0.94];
-const ICE: V3 = [0.42, 0.6, 0.7];
+const SNOW: V3 = [0.58, 0.62, 0.66];
+const ICE: V3 = [0.23, 0.4, 0.5];
 
 /** Netz um einen Felsen: Ringe, am Ufer feiner; das Festland ist ein Streifen */
 function mesh(id: RegionId, k: Rock): BufferGeometry {
@@ -70,6 +70,41 @@ function mesh(id: RegionId, k: Rock): BufferGeometry {
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(pos, 3));
   g.setAttribute('color', new BufferAttribute(color, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Eisscholle: ausgefranster Umriss, verwehter Schnee, aufgeworfener Rand, blauer Fuss unter Wasser. Radius 1, Dicke 1 */
+function floe(seed: number): BufferGeometry {
+  const rnd = random(seed);
+  const n = 26;
+  const waves = Array.from({ length: 5 }, (_, i) => [i + 2, rnd() * 6.28, (0.16 * (0.5 + rnd())) / (i * 0.6 + 1)] as const);
+  const edge = Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2;
+    return 0.86 + waves.reduce((s, [k, p, h]) => s + h * Math.sin(k * a + p), 0) + (rnd() - 0.5) * 0.07;
+  });
+  const rings: readonly (readonly [number, number, number])[] = [[0, 0.5, 1], [0.42, 0.52, 1], [0.76, 0.5, 0.96], [0.93, 0.78, 0.9], [1, 0.45, 0.62], [1.03, -0.1, 0.38], [1.2, -0.7, 0.2]];
+  const pos: number[] = [];
+  const color: number[] = [];
+  rings.forEach(([r, y, white], j) => {
+    for (let i = 0; i <= n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const e = edge[i % n]! * r;
+      const drift = j < 4 ? (hills(seed, Math.cos(a) * e * 3 + 9, Math.sin(a) * e * 3 + 9) - 0.5) * (j === 3 ? 1.1 : 0.7) : 0;
+      pos.push(Math.cos(a) * e, y + drift, Math.sin(a) * e);
+      const c = blend(ICE, SNOW, Math.min(1, Math.max(0, white + drift * 0.8 - 0.1)));
+      color.push(...c);
+    }
+  });
+  const index: number[] = [];
+  for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < n; i++) {
+    const a = j * (n + 1) + i;
+    index.push(a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('color', new BufferAttribute(new Float32Array(color), 3));
   g.setIndex(index);
   g.computeVertexNormals();
   return g;
@@ -178,20 +213,19 @@ export function createScenery(id: RegionId): Scenery | null {
     }
   }
   // Treibeis um das Schiff herum
-  const floes = id === 'ice' ? new InstancedMesh(new CylinderGeometry(1, 0.94, 1, 7).translate(0, 0.1, 0), ice, 620) : null;
+  const floes = id === 'ice' ? [31, 32, 33].map((seed) => new InstancedMesh(floe(seed), ice, 207)) : null;
   const spots: { x: number; z: number; s: number; w: number; a: number; hide: boolean }[] = [];
   if (floes) {
-    // Zylinder ohne Eckenfarben: weiss
-    const g = floes.geometry;
-    g.setAttribute('color', new BufferAttribute(new Float32Array(g.getAttribute('position').count * 3).fill(0.8), 3));
-    for (let i = 0; i < 620; i++) {
+    for (let i = 0; i < 621; i++) {
       const x = (rnd() * 2 - 1) * 2600;
       const z = 1000 - rnd() * 3400;
       const s = (1.6 + 13 * rnd() ** 3) * (0.4 + 1.1 * hills(4, x / 260 + 50, z / 260 + 50));
       spots.push({ x, z, s, w: 0.65 + rnd() * 0.7, a: rnd() * 6.28, hide: false });
     }
-    floes.frustumCulled = false;
-    group.add(floes);
+    for (const m of floes) {
+      m.frustumCulled = false;
+      group.add(m);
+    }
   }
   const fire = id === 'ash' ? plume() : null;
   if (fire) {
@@ -222,9 +256,9 @@ export function createScenery(id: RegionId): Scenery | null {
       spots.forEach((f, i) => {
         turn.setFromAxisAngle(up, f.a);
         const y = waveHeight(f.x + group.position.x, f.z + group.position.z, time);
-        floes.setMatrixAt(i, m4.compose(at.set(f.x, y, f.z), turn, f.hide ? size.set(0, 0, 0) : size.set(f.s, 0.35 + f.s * 0.09, f.s * f.w)));
+        floes[i % 3]!.setMatrixAt(Math.floor(i / 3), m4.compose(at.set(f.x, y, f.z), turn, f.hide ? size.set(0, 0, 0) : size.set(f.s, 0.5 + f.s * 0.08, f.s * f.w)));
       });
-      floes.instanceMatrix.needsUpdate = true;
+      for (const m of floes) m.instanceMatrix.needsUpdate = true;
     }
   };
 }

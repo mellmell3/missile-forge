@@ -53,6 +53,7 @@ export const createEnvironment: CreateEnvironment = (renderer, scene) => {
       const w = (weather = weatherOf(next, region));
       apply(mood, w);
       sunAt(w.height, sunDirection, w.from);
+      mood.uSunAz.value.set(sunDirection.x, sunDirection.z).normalize();
       right.crossVectors(new Vector3(0, 1, 0), sunDirection).normalize();
       up.crossVectors(sunDirection, right);
       sun.color.setRGB(...w.sun);

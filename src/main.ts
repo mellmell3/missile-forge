@@ -1301,7 +1301,7 @@ function frame(now: number): void {
 }
 const quiet = { place: 'workshop', jet: Infinity, tier: 0, thrust: 0, speed: 0, nose: 0, tense: false } as const;
 const inside = { ...quiet, place: 'central' } as const;
-const SHOP: Film = { exposure: 1, color: 0.95, bloom: 0.16, edge: 0.35, grain: 0.3 };
+const SHOP: Film = { exposure: 1, color: 0.95, bloom: 0.16, edge: 0.3, grain: 0.1 };
 let beat = 0;
 const ABOVE: Film = { exposure: 1, color: 0.92, bloom: 0.12, edge: 0.3, grain: 0.12 };
 function draw(now: number, dt: number): void {
@@ -1396,7 +1396,7 @@ function draw(now: number, dt: number): void {
   }
   if (recon.due) {
     // das Foto selbst ist scharf, nicht das Fernsehbild der Drohne
-    post.render(battle.scene, battle.camera, { ...battle.film(), tv: 0, edge: 0.15, grain: 0.35 }, now / 1000);
+    post.render(battle.scene, battle.camera, { ...battle.film(), tv: 0, edge: 0.15, grain: 0.14 }, now / 1000);
     recon.capture(canvas);
   }
   const view = battle.film();

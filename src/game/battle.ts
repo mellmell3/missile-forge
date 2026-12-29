@@ -227,7 +227,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
   const deck = createFlightDeck(scene, fx);
   const rafts = createRafts(scene);
 
-  const film = { exposure: 1, color: 1, bloom: 0.22, edge: 0.42, grain: 0.7, sun: new Vector3(), rain: 0, tv: 0, torn: 0, heat: 0, flakes: 0 };
+  const film = { exposure: 1, color: 1, bloom: 0.22, edge: 0.42, grain: 0.16, sun: new Vector3(), rain: 0, tv: 0, torn: 0, heat: 0, flakes: 0 };
 
   let width = 1;
   let height = 1;

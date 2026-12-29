@@ -201,7 +201,7 @@ export function createSnatch(battle: Battle): Snatch {
   const loose = new Vector3();
   const readout: SnatchReadout = { pass: 1, height: START, left: 0, off: { x: 0, y: 0 }, frame: { x: 0, y: 0, w: 0, h: 0 }, chute: { x: 0, y: 0, r: 0, behind: false }, phase: 'run' };
   const sun = new Vector3();
-  const film: Film = { exposure: 1, color: 1, bloom: 0.2, edge: 0.34, grain: 0.5, sun, rain: 0 };
+  const film: Film = { exposure: 1, color: 1, bloom: 0.2, edge: 0.34, grain: 0.2, sun, rain: 0 };
 
   /** Versatz zwischen Rechnung und Bild, je Anflug fest */
   let sink = 0;

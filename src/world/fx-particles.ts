@@ -237,7 +237,7 @@ void main() {
     // ausgefranster Rand statt glatter Kugel
     worn *= mix(0.42 + 1.15 * fray.a, 1.0, smoothstep(0.35, 0.95, a.a));
     // Schwaden bleiben auch innen durchscheinend, Ballen werden schnell dicht
-    float soft = tile > 6.5 && tile < 11.5 ? 0.95 : 0.78;
+    float soft = tile > 6.5 && tile < 11.5 ? 0.95 : mix(0.78, 0.96, 1.0 - smoothstep(0.05, 0.35, vColor.g));
     cover = smoothstep(erode, erode + mix(mix(1.0, soft, vDepth.z), 0.34, vLook.z), worn);
     cover *= smoothstep(0.0, 1.0, vDepth.y);
     // Leere Ränder früh verlassen
@@ -245,7 +245,9 @@ void main() {
     vec4 b = texture2D(uDetail, uv);
     vec3 lit = vRight * a.r + vLeft * a.g + vTop * a.b + vBottom * b.r + vFront * b.g + vBack * b.b;
     // in dünnem Rauch scheint das Licht durch, Ritzen sind nie ganz schwarz
-    lit = mix(lit, (vRight + vLeft + vTop + vBottom + vFront + vBack) * 0.17, 0.30);
+    // Russ schluckt fast alles: ohne diesen Ausgleich sähe man lauter schwarze Kugeln mit hellem Rand
+    float soot = 1.0 - smoothstep(0.05, 0.35, vColor.g);
+    lit = mix(lit, (vRight + vLeft + vTop + vBottom + vFront + vBack) * mix(0.17, 0.21, soot), mix(0.30, 0.62, soot));
     color = vColor.rgb * lit * mix(1.18, 0.58, b.a);
     float h = vLook.y;
     if (h > 0.01) {
