@@ -1,5 +1,6 @@
 import { closeness, PAY, type RunId } from './attack.ts';
 import { newDamage, type Damage, type Zone } from './damage.ts';
+import type { Design } from './design.ts';
 import type { ShipDef } from './ships.ts';
 
 /** Was aus einer Rakete geworden ist */
@@ -18,6 +19,8 @@ export interface Shot {
   /** wie angeflogen und aus welchem Abstand abgeworfen, in m */
   run?: RunId;
   from?: number;
+  /** so war sie gebaut */
+  design?: Design;
 }
 
 export interface Mission {

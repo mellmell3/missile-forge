@@ -232,12 +232,20 @@
 ## Vergleich mit Kerbal (29.12.2026)
 
 Haben wir: frei stapeln, Stufen mit Zahlen je Stufe, Symmetrie, Einrasten, Winkel, Schwerpunkt und Druckpunkt, Prüfbericht, Baupläne, Suche, Regler für Länge, Füllung und Schub, Lack und Material, Forschung, Startplätze.
-Fehlt noch und passt: Baugruppen speichern, Testflug ohne Kosten, mehr Einstellungen je Teil, eigene Auslöser, Beschriftung, Auseinanderziehen.
+Seit Stand 2.9 auch: Baugruppen, Testflug ohne Kosten, mehr Einstellungen je Teil, eigene Auslöser, Aufschriften, auseinanderziehen.
+Fehlt noch und passt: Aufträge mit Bauvorgaben, ein Ziel weiter weg als die Umlaufbahn (Mond), etwas zurückholen, was oben war.
 Lassen wir weg: Besatzung, Andocken, Landebeine, Fallschirme, Treibstoffleitungen, Biegen und Brechen der Rakete.
 
 185. Baugruppen: eine Stufe oder ein Teil samt Flossen speichern und in andere Raketen einsetzen
 186. Zünder einstellen: Aufschlag, verzögert (reisst den Rumpf auf) oder Annäherung (gut gegen kleine Boote)
 187. Zielpunkt des Suchkopfs: Mitte, Wasserlinie, Maschinenraum oder Brücke
+
+## Eigene Ideen vom 29.12.2026, mittags
+
+188. Bauaufträge des Bureau of Ordnance als getippter Zettel in der Werkstatt, die Bedingungen haken sich beim Bauen ab
+189. Mondsonde wie 1964: einschlagen und bis zum letzten Bild Fernsehbilder senden
+190. Filmkapsel: der Aufklärungssatellit wirft seinen Film ab, ein Flugzeug fängt ihn am Fallschirm
+191. Sowjetischer Satellit piepst über dem Schiff, das Funkgerät hört mit
 
 # Fahrplan: alles, Schritt für Schritt
 
@@ -269,7 +277,13 @@ Lassen wir weg: Besatzung, Andocken, Landebeine, Fallschirme, Treibstoffleitunge
 | 2.15 | Angriffsplan, Salve, Wärmebild (fertig) | 24 (Weitschuss), 49, 51, 83, 126 |
 | 2.16 | Seekarte, Regionen, Endlosmodus (fertig) | 52, 53, 58 |
 | 2.17 | Hangar, Wiederholung, Bauplan teilen, Beute (fertig) | 22, 63, 71, 81 |
+| 2.18 | Bauaufträge und Zufallsrakete | 100, 113, 188 |
+| 2.19 | Zum Mond | 189 |
+| 2.20 | Schichten mit Folgen: Warnschuss, Rückkehrer, Sturmnacht, Glocke | 143, 151, 161, 170 |
+| 2.21 | Filmkapsel, Fotomodus, Bremsklappen | 118, 124, 190 |
 
-Noch nicht eingeplant: 100, 101, 113, 118, 121, 124, 128, 140, 141, 143, 151, 161, 169, 170.
+Noch nicht eingeplant: 6, 26, 27, 101, 121, 141, 169, 191.
+Schon enthalten: 17 (Antriebe seit 1.3), 50 (Flugzeuge über die Forschung), 128 (Rakete vor jedem Schuss wählen, seit 2.11), 140 (Zentrale in 3D, seit 2.0).
+Nur fürs Handy, später ein eigenes Projekt: 4, 62, 70.
 Boris entscheidet später: 64 (braucht einen Server) und der Name (72 bis 75).
 Ersetzt durch eine andere Wahl: 3 (statt 2), 46 (statt 45), 66 und 67 (statt 65).

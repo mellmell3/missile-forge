@@ -104,7 +104,7 @@ export function createReady(hooks: Hooks): ReadyRoom {
         const has = save.ribbons.includes(r.id);
         return h('figure', { 'data-on': has, title: r.about }, ribbonBar(has ? r : null), h('figcaption', null, r.name));
       })),
-      h('ul', null, line('Ships sunk', num(sunk)), line('Sites destroyed', num(LAND.reduce((n, s) => n + (save.sunk[s.id] ?? 0), 0))), line('Watches passed', String(Object.keys(save.marks).length)), line('Orders carried out', num(save.ordersDone + save.dailies)), line('Hits in a row', `${save.streak} · best ${save.best}`)),
+      h('ul', null, line('Ships sunk', num(sunk)), line('Sites destroyed', num(LAND.reduce((n, s) => n + (save.sunk[s.id] ?? 0), 0))), line('Watches passed', String(Object.keys(save.marks).length)), line('Contracts delivered', num(save.contracts)), line('Orders carried out', num(save.ordersDone + save.dailies)), line('Hits in a row', `${save.streak} · best ${save.best}`)),
       h('div.watches', { 'aria-label': 'Watch marks' }, ...DUTIES.map((d, i) => h('span', { title: d.name, 'data-on': !!save.marks[d.id] }, String(i + 1), h('b', null, save.marks[d.id] ? mark(save.marks[d.id]!) : '–')))));
   };
 

@@ -1,5 +1,6 @@
 import { RUN_IDS, SALVOS, type RunId, type Salvo } from './attack.ts';
-import { ALL_JETS, type JetTier } from './jets.ts';
+import { ALL_JETS, jetFor, type JetTier } from './jets.ts';
+import { drawContract, packContract, parseContract, proven, type Contract } from './contracts.ts';
 import { NAVY_FISH, type Fish } from './sonar.ts';
 import { cleanName, design as planOf, lacking, NAME_MAX, ROCKETS, type Craft } from './blueprint.ts';
 import { fromLoadout, missing, parseDesign, STARTER, statsOf, type Design } from './design.ts';
@@ -11,7 +12,7 @@ import { newRibbons, RANKS, rankOf, RIBBONS, type Rank, type Ribbon } from './ca
 import { DUTIES, FIRST_TWELVE, type CraftId, type DutyId } from './duties.ts';
 import type { Mission } from './mission.ts';
 import { DAILY, daily, draft, idOf, parseOrder, reward, SLOTS, type Order, type Reach } from './orders.ts';
-import { earned, FIRSTS, implied, knows, paidFor, techOf, techOfMetal, watchScience, withNeeds, type Progress } from './research.ts';
+import { earned, FIRSTS, implied, jetsOf, knows, paidFor, techOf, techOfMetal, watchScience, withNeeds, type Progress } from './research.ts';
 import { ageAll, parseSats, SPACE_FIRSTS, type Sat } from './satellites.ts';
 import { nextCost, parseRefits, type RefitId, type Refits } from './refit.ts';
 import { isSite, SITES, siteById, type SiteId } from './sites.ts';
@@ -67,6 +68,10 @@ export interface Save extends Progress {
   /** Befehle am Brett ('' = Platz frei) und wie viele schon ausgegeben wurden */
   orders: string[];
   orderNo: number;
+  /** Bauauftrag am Schwarzen Brett der Werkstatt, sein Laufzettel und wie viele schon geliefert sind */
+  contract: string;
+  contractNo: number;
+  contracts: number;
   /** Tagesbefehl: Datum, Befehl, erledigt */
   daily: { day: string; id: string; done: boolean };
   /** erfüllte Befehle und Tagesbefehle */
@@ -105,7 +110,7 @@ export const FIRST_ROCKET: Design = planOf(ROCKETS[0]!.text);
 export const newSave = (): Save => ({
   version: 1, coins: 0, owned: PARTS.filter((p) => p.price === 0 && !p.space).map((p) => p.id),
   metals: [], design: STARTER, sam: '', fish: '', craft: 'Trainer', crafts: [], proto: STARTER, protoName: 'Prototype', rocket: FIRST_ROCKET, rocketName: ROCKETS[0]!.name, rockets: [], kits: [], rocketKits: [], sats: [], sites: ['cape'], site: 'cape', refits: {}, sunk: {}, target: 'dinghy', science: 0, tech: [], firsts: [], marks: {},
-  orders: [], orderNo: 0, daily: { day: '', id: '', done: false }, ordersDone: 0, dailies: 0, streak: 0, best: 0, ribbons: [], rank: 0, kills: {}, flags: {}, steering: 'finger', sound: true, run: 'level', salvo: 1
+  orders: [], orderNo: 0, contract: '', contractNo: 0, contracts: 0, daily: { day: '', id: '', done: false }, ordersDone: 0, dailies: 0, streak: 0, best: 0, ribbons: [], rank: 0, kills: {}, flags: {}, steering: 'finger', sound: true, run: 'level', salvo: 1
 });
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -224,7 +229,8 @@ export function parseSave(text: string | null): Save {
   save.refits = parseRefits(raw.refits);
   if (Array.isArray(raw.firsts)) save.firsts = [...FIRSTS, ...SPACE_FIRSTS].filter((f) => (raw.firsts as unknown[]).includes(f.id)).map((f) => f.id);
   if (Array.isArray(raw.orders)) save.orders = raw.orders.slice(0, SLOTS).map((x) => (parseOrder(x) ? String(x) : ''));
-  for (const key of ['orderNo', 'ordersDone', 'dailies', 'streak', 'best'] as const) save[key] = count(raw[key]);
+  if (parseContract(raw.contract)) save.contract = String(raw.contract);
+  for (const key of ['orderNo', 'ordersDone', 'dailies', 'streak', 'best', 'contractNo', 'contracts'] as const) save[key] = count(raw[key]);
   save.best = Math.max(save.best, save.streak);
   const { day, id, done } = (raw.daily ?? {}) as Record<string, unknown>;
   if (typeof day === 'string' && /^\d{4}-\d\d-\d\d$/.test(day) && parseOrder(id)) save.daily = { day, id: String(id), done: done === true };
@@ -291,6 +297,25 @@ export function postOrders(save: Save, day: string): void {
   const reach = openings(save);
   if (save.daily.day !== day) save.daily = { day, id: idOf(daily(day, reach, save.orders)), done: false };
   for (let slot = 0; slot < SLOTS; slot++) if (!parseOrder(save.orders[slot])) save.orders[slot] = idOf(draft(slot, ++save.orderNo, reach, others(save, slot)));
+  if (!parseContract(save.contract)) newContract(save);
+}
+/** ab so vielen Teilen im Lager und nach dem ersten Kutter meldet sich das Bureau of Ordnance */
+export const BUREAU_FROM = 8;
+export function newContract(save: Save): void {
+  const owned = save.owned.filter((id) => !partById(id)!.space);
+  if (owned.length < BUREAU_FROM || !save.sunk.trawler) return;
+  const worth = Math.max(...openings(save).ships.map((id) => shipById(id).reward));
+  const next = drawContract(++save.contractNo, { owned, jet: jetFor(jetsOf(save)), worth, now: save.design });
+  if (next) save.contract = packContract(next);
+}
+/** Geliefert: Auftrag abhaken, Punkte gutschreiben; die Coins verbucht, wer abrechnet */
+export function deliver(save: Save, m: Mission): Contract | null {
+  const c = parseContract(save.contract);
+  if (!c || !proven(c, m)) return null;
+  save.contract = '';
+  save.contracts++;
+  save.science += c.science;
+  return c;
 }
 /** anderen Befehl verlangen */
 export function swapOrder(save: Save, slot: number): void {

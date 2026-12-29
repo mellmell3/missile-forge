@@ -18,7 +18,7 @@ import { createReady } from './ui/ready.ts';
 import { createRecon } from './ui/recon.ts';
 import { createResearch } from './ui/research.ts';
 import { carriedText, newsLines } from './ui/honors.ts';
-import { aimOf, bookShift, capture, carryOut, countKill, freeName, grantFree, honors, postOrders, type Honors, isUnlocked, keep, loadSave, newSave, orderFor, placeOrder, shiftScience, storeSave, takeAim, testbed } from './core/save.ts';
+import { aimOf, bookShift, capture, carryOut, deliver, countKill, freeName, grantFree, honors, postOrders, type Honors, isUnlocked, keep, loadSave, newSave, orderFor, placeOrder, shiftScience, storeSave, takeAim, testbed } from './core/save.ts';
 import { award, bonuses, isOver, payout, streakOver, type Mission } from './core/mission.ts';
 import { lookOf } from './core/livery.ts';
 import { dayOf, meets, meetsSpace, meetsWatch, type Order } from './core/orders.ts';
@@ -673,6 +673,11 @@ function book(mission: Mission): void {
   for (const c of carryOut(save, (o) => meets(o, mission))) {
     award(mission, carriedText(c), c.coins, true);
     gain += c.science;
+  }
+  const built = deliver(save, mission);
+  if (built) {
+    award(mission, `Contract: Project ${built.word}`, built.coins, true);
+    gain += built.science;
   }
   save.coins += payout(mission).total;
   const points = sortieScience(id, (flag ? save.flags[flag] : save.sunk[id]) ?? 0, 1 - mission.hp / mission.ship.hp, mission.issued - mission.left);

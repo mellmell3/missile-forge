@@ -14,6 +14,8 @@ export interface Service {
   firsts: readonly string[];
   /** erfüllte Befehle und Tagesbefehle */
   ordersDone: number;
+  /** gelieferte Bauaufträge */
+  contracts?: number;
   dailies: number;
   /** längste Trefferserie */
   best: number;
@@ -41,7 +43,7 @@ export function merit(s: Service): number {
   const watches = DUTIES.reduce((n, d) => n + (s.marks[d.id] ? 3 + (s.marks[d.id]! - 4) * 2 : 0), 0);
   // ein Flaggschiff zählt nur beim ersten Mal
   const flags = REGIONS.reduce((n, r, i) => n + (s.flags?.[r.id] ? 5 + i * 3 : 0), 0);
-  return Math.floor(ships + flags + watches + s.ordersDone * 3 + s.dailies * 2 + s.firsts.length * 1.5);
+  return Math.floor(ships + flags + watches + s.ordersDone * 3 + (s.contracts ?? 0) * 3 + s.dailies * 2 + s.firsts.length * 1.5);
 }
 export const rankOf = (s: Service): number => RANKS.findLastIndex((r) => merit(s) >= r.at);
 

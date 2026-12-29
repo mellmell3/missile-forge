@@ -28,7 +28,7 @@ const GAP = 0.02;
 const ROUND = 0.011;
 
 const kindOf = (s: Section | undefined) => (s ? sectionPart(s.id).kind : undefined);
-const plain = (id: SectionId, trim: Trim = {}): Section => ({ id, ...cleanTrim(id, trim), fins: [] });
+export const plain = (id: SectionId, trim: Trim = {}): Section => ({ id, ...cleanTrim(id, trim), fins: [] });
 const loose = (item: FinId | Loose): Loose => (typeof item === 'string' ? { id: item } : item);
 /** + 0 macht aus -0 eine gewöhnliche Null */
 const cents = (v: number) => Math.round(v * 100) / 100 + 0;

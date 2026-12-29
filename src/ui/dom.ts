@@ -23,6 +23,7 @@ const svg = (body: string): HTMLElement => {
 };
 export const icons = {
   coin: () => svg('<circle cx="12" cy="12" r="8.5" fill="currentColor" stroke="none"/><path d="M12 7.5l4 2.3v4.4l-4 2.3-4-2.3V9.8z" stroke="#0c1013" stroke-width="1.6"/>'),
+  dice: () => svg('<rect x="4.500" y="4.500" width="15" height="15" rx="2.500"/><path d="M8.600 8.600h.01M15.400 8.600h.01M12 12h.01M8.600 15.400h.01M15.400 15.400h.01" stroke-width="2.400"/>'),
   left: () => svg('<path d="M14.5 5.5L8 12l6.5 6.5"/>'),
   right: () => svg('<path d="M9.5 5.5L16 12l-6.5 6.5"/>'),
   lock: () => svg('<rect x="5.5" y="10.5" width="13" height="9" rx="1.5"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"/>'),

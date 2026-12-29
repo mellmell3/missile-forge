@@ -14,8 +14,9 @@ import {
 import { dropOf, LOW, RUN_IDS, runFor, RUNS, SALVOS, salvoFor } from '../core/attack.ts';
 import { JETS, tooMuch, type JetDef } from '../core/jets.ts';
 import { affordable, jetsOf, knows, techOf, techOfMetal } from '../core/research.ts';
-import { aimOf, buySite, isUnlocked, keep, takeAim, type Bill, type Save } from '../core/save.ts';
+import { aimOf, buySite, isUnlocked, keep, newContract, takeAim, type Bill, type Save } from '../core/save.ts';
 import { DAILY, parseOrder, reward, RULES, type Order } from '../core/orders.ts';
+import { checked, parseContract, specText, wildCraft, wildName } from '../core/contracts.ts';
 import { reachOf } from '../core/watch.ts';
 import { SITES, siteById, spinOf } from '../core/sites.ts';
 import { courseOf, figuresOf, goalOf, needFor, payloadOf, rocketMissing, rocketReport, SCALE, type Burn } from '../core/rocket.ts';
@@ -147,7 +148,12 @@ export function createPanel(hooks: Hooks): Panel {
   /** Teile auseinandergezogen, jedes mit Schild */
   const apartButton = tool('Exploded view (V)', icons.apart(), () => { hooks.workshop.explode(!hooks.workshop.apart); hooks.heard('mount'); draw(); });
   const tags = h('div.callouts', { hidden: true });
-  const papers = h('div.desk', null, newButton, plansButton, storeButton, title, undoButton, redoButton, apartButton);
+  const wildButton = tool('Surprise me: a random missile from your parts', icons.dice(), () => {
+    const design = wildCraft(save.owned.filter((id) => !partById(id)!.space), Math.random, proto ? undefined : hooks.carrier());
+    if (!design) return;
+    builder.load(design, wildName(Math.random));
+  });
+  const papers = h('div.desk', null, newButton, !space && wildButton, plansButton, storeButton, title, undoButton, redoButton, apartButton);
   const top = h('header.top', null, purse, labButton, papers, h('div.tools', null, hooks.touch && steerButton, soundButton));
 
   // ───────────── Regal ─────────────
@@ -176,6 +182,9 @@ export function createPanel(hooks: Hooks): Panel {
   const fly = () => { if (!space && !unfit(builder.shown)) hooks.test(builder.shown, target); };
   const testButton = h('button.test', { type: 'button', title: 'Fly it at an old hulk. Costs nothing (T)', onclick: fly }, 'Test flight');
   const stages = h('ol.stages');
+  /** Bauauftrag des Bureau of Ordnance; Klick faltet ihn zusammen */
+  let folded = false;
+  const tender = h('article.tender', { hidden: true, 'aria-label': 'Contract' });
   const goal = h('div.goal');
   const plane = h('button.plane', { type: 'button', title: space ? 'Space research' : 'Hangar: aircraft and paint (H)', onclick: () => (proto ? hooks.build() : space ? hooks.research('r0') : hooks.hangar()) });
   const start = h('button.go', { type: 'button', onclick: () => (proto ? fly() : hooks.duty() ? hooks.central() : space && !save.sites.includes(site().id) ? settle() : hooks.start()) }, 'Launch');
@@ -192,7 +201,7 @@ export function createPanel(hooks: Hooks): Panel {
     drawGoal();
   };
   const fleet = h('div.fleet', null, h('button', { type: 'button', hidden: true, 'aria-label': 'Older aircraft', onclick: other(-1) }, icons.left()), plane, h('button', { type: 'button', hidden: true, 'aria-label': 'Newer aircraft', onclick: other(1) }, icons.right()));
-  const side = h('section.side', null, stats, h('div.verdict', null, balance, testButton), stages, goal, fleet, launch);
+  const side = h('section.side', null, stats, h('div.verdict', null, balance, testButton), stages, tender, goal, fleet, launch);
 
   // ───────────── Unten ─────────────
   const ringButton = h('button.wide', { type: 'button', title: 'Symmetry for new rings (X)', onclick: () => builder.mirror() });
@@ -784,7 +793,29 @@ export function createPanel(hooks: Hooks): Panel {
     hooks.changed();
     draw();
   };
+  const drawTender = () => {
+    const c = hooks.bench === 'missiles' && !hooks.duty() ? parseContract(save.contract) : null;
+    tender.hidden = !c;
+    if (!c) return;
+    const done = checked(c, builder.shown);
+    const all = done.every(Boolean);
+    const shut = folded || stagesOf(builder.shown).length > 2;
+    tender.toggleAttribute('data-shut', shut);
+    tender.replaceChildren(
+      h('button.head', { type: 'button', title: shut ? 'Unfold' : 'Fold', 'aria-expanded': String(!shut), onclick: () => { folded = !folded; drawTender(); } },
+        h('small', null, 'Bureau of Ordnance'), h('strong', null, `Project ${c.word}`), h('em', null, `+${money(c.coins)}`, h('span', null, `+${c.science}`, icons.flask()))),
+      h('ul', null, ...c.specs.map((s, i) => h('li', { 'data-ok': done[i] ? '' : undefined }, h('i', { 'aria-label': done[i] ? 'met' : 'not met' }), specText(s)))),
+      h('p', null, all ? 'Now prove it with a hit' : 'Build it, then hit something',
+        h('button.another', { type: 'button', 'aria-label': 'Ask for another contract', title: 'Ask for another contract', onclick: () => {
+          newContract(save);
+          hooks.heard('click');
+          hooks.changed();
+          drawTender();
+        } }, icons.redo())),
+      ...(all ? [h('b.stamp', null, 'Meets spec')] : []));
+  };
   const drawGoal = () => {
+    drawTender();
     if (space) return drawOrbit();
     drawPlane();
     const duty = hooks.duty();

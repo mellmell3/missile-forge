@@ -495,7 +495,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
   /** wie nah die Rakete der Bordwand kam */
   let closest = Infinity;
   const log = (outcome: Shot['outcome'], zone: Zone | null = null, silenced = false) =>
-    mission?.shots.push({ outcome, zone, near: closest, mass: design ? balanceOf(design).mass : 0, seeker: !!stats.seek, low: skim >= SKIM.meters, silenced, ...(!post && !tape && { run, from: dropped }) });
+    mission?.shots.push({ outcome, zone, near: closest, mass: design ? balanceOf(design).mass : 0, seeker: !!stats.seek, low: skim >= SKIM.meters, silenced, ...(!post && !tape && { run, from: dropped }), ...(design && { design }) });
   /** share = Anteil der Wirkung, wenn es daneben im Boden einschlägt */
   const strike = (local: { x: number; y: number; z: number }, share = 1) => {
     if (!ship || !def || !mission || !track) return;

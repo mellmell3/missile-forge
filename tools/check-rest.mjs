@@ -1,4 +1,4 @@
-/** Verbindungen zwischen den Teilen des Spiels: TEIL=weltraum,gemischt,knapp,wellenpause,zentrale node --import ./tools/ohne-server.mjs tools/check-rest.mjs */
+/** Verbindungen zwischen den Teilen des Spiels: TEIL=weltraum,gemischt,knapp,wellenpause,auftrag,zentrale node --import ./tools/ohne-server.mjs tools/check-rest.mjs */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 const parts = (process.env.TEIL ?? 'weltraum').split(',');
@@ -109,6 +109,46 @@ const tests = {
     await p.evaluate("window.at0 = performance.now(); game.run(() => performance.now() - at0 > 400 || game.battle.phase !== 'fly', 8)");
     assert.notEqual(await at(), d, 'fliegt nach «Resume» nicht weiter');
     return 'wartet und fliegt weiter';
+  },
+  /** Bauauftrag: Zettel hakt sich beim Bauen ab, Zufallsrakete, zusammenfalten, tauschen, Treffer liefert ihn */
+  async auftrag() {
+    const p = await open();
+    await seeded(p, 5);
+    await p.evaluate("game.save.tech = game.everything(); game.save.sunk = { dinghy: 1, speedboat: 1, trawler: 1 }; game.build('nose-7 body-1 body-4 body-4 engine-4 | fin-2@4.6'); game.save.contract = 'LANTERN|mass:1250,range:7500,has:nose-7|540|13'; game.panel.refresh()");
+    const ticks = () => p.locator('.tender:visible li[data-ok]').count();
+    assert.equal(await ticks(), 2);
+    // Zufallsrakete, dann zurück
+    const mine = await p.evaluate('JSON.stringify(game.save.design)');
+    const names = new Set();
+    for (let i = 0; i < 4; i++) { await p.locator('[aria-label^="Surprise me"]:visible').click(); names.add(await p.evaluate('JSON.stringify(game.save.design)')); assert.ok(await p.locator('.go:visible').isEnabled(), await p.locator('.go:visible').innerText()); }
+    assert.ok(names.size > 2 && !names.has(mine));
+    for (let i = 0; i < 4; i++) await p.locator('[aria-label="Undo"]:visible').click();
+    assert.equal(await p.evaluate('JSON.stringify(game.save.design)'), mine);
+    // falten
+    await p.locator('.tender:visible .head').click();
+    assert.ok(!(await p.locator('.tender:visible ul').isVisible()));
+    await p.locator('.tender:visible .head').click();
+    // tauschen: ein anderer, lesbar
+    await p.locator('.tender:visible .another').click();
+    const other = await p.evaluate('game.save.contract');
+    assert.ok(!other.startsWith('LANTERN') && (await p.locator('.tender:visible li').count()) >= 2);
+    await p.evaluate("game.save.contract = 'LANTERN|mass:1250,range:6500,has:nose-7|540|13'; game.panel.refresh()");
+    assert.equal(await ticks(), 3);
+    assert.ok(await p.locator('.tender:visible .stamp').isVisible());
+    await p.screenshot({ path: '.shots/z/auftrag-1.png' });
+    await p.evaluate("game.battle.peace = true; game.pilot.on = true; game.go('trawler')");
+    await p.waitForFunction("game.battle.phase === 'fly'");
+    await p.evaluate("window.had = game.save.coins; game.run(() => game.battle.phase !== 'fly', 90)");
+    if (await p.evaluate('game.battle.mission.hp > 0')) await quit(p);
+    await p.waitForSelector('.sheet.card', { timeout: 7000 });
+    assert.match(await p.locator('.sheet.card').innerText(), /Project LANTERN/);
+    const paid = await account(p);
+    assert.equal(await p.evaluate('game.save.contracts'), 1);
+    await p.screenshot({ path: '.shots/z/auftrag-2.png' });
+    await p.locator('.sheet .quiet').first().click();
+    await p.waitForSelector('.tender:visible');
+    assert.ok(!(await p.evaluate('game.save.contract')).startsWith('LANTERN'));
+    return `${paid}K samt Auftrag, nächster: ${(await p.evaluate('game.save.contract')).split('|')[1]}`;
   },
   /** Zentrale viermal auf und zu: Grafikspeicher bleibt gleich */
   async zentrale() {
