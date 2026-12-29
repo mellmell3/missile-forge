@@ -39,6 +39,9 @@ const tests = {
     assert.equal(await p.textContent('.funds'), '$0K');
     assert.equal(await p.textContent('[data-place=hangar] em'), 'Start here');
     assert.deepEqual(await p.$$eval('.place strong', (all) => all.map((e) => e.textContent)), ['Hangar', 'Harbor', 'Headquarters', 'Laboratory', 'Test range', 'Launch complex']);
+    // die längste Zeile, die oben stehen kann
+    await p.evaluate(() => { game.save.era = 7; game.save.missions = ['All Hands', 'Early Warning']; game.toBase(); });
+    assert.match(await p.textContent('.mission small'), /battleship: /);
     for (const [width, height] of [[1440, 810], [1920, 1080], [1280, 800], [1024, 700], [1100, 620], [820, 1000]]) {
       await p.setViewportSize({ width, height });
       await p.waitForTimeout(700);
@@ -47,6 +50,11 @@ const tests = {
         const out = boxes.filter(({ r }) => r.left < 2 || r.top < 2 || r.right > innerWidth - 2 || r.bottom > innerHeight - 2).map((x) => `${x.name} ragt hinaus`);
         for (const [i, a] of boxes.entries()) for (const c of boxes.slice(i + 1)) if (a.r.left < c.r.right && c.r.left < a.r.right && a.r.top < c.r.bottom && c.r.top < a.r.bottom) out.push(`${a.name} über ${c.name}`);
         const sound = document.querySelector('.baseview .round').getBoundingClientRect();
+        const line = document.querySelector('.mission').getBoundingClientRect();
+        const purse = document.querySelector('.wallet').getBoundingClientRect();
+        const over = (a, c) => a.left < c.right && c.left < a.right && a.top < c.bottom && c.top < a.bottom;
+        for (const x of boxes) if (over(x.r, line)) out.push(`${x.name} über der Mission`);
+        if (over(line, sound) || over(line, purse) || line.left < 2 || line.right > innerWidth - 2) out.push('Mission stösst an');
         for (const x of boxes) if (x.r.left < sound.right && sound.left < x.r.right && x.r.top < sound.bottom && sound.top < x.r.bottom) out.push(`${x.name} über dem Tonknopf`);
         return out;
       });
@@ -134,6 +142,14 @@ const tests = {
     assert.deepEqual([s.era, s.missions, untouched(await p.evaluate(() => localStorage.getItem('missile-forge')))], [1, [], true]);
     await p.evaluate(() => game.toBase());
     assert.equal(await p.textContent('.mission small'), 'Sink one patrol boat');
+    await p.evaluate(() => { game.save.missions = ['Open Water', 'Air Defense']; game.toBase(); });
+    assert.equal(await p.textContent('.mission small'), 'Sink one patrol boat: come in low');
+    // Ziel noch gesperrt: das grösste freie Schiff, und ein Satz sagt warum
+    await p.evaluate(() => { game.save.era = 5; game.save.missions = []; game.toBase(); });
+    await p.click('.mission');
+    assert.equal(await p.evaluate(() => game.save.target), 'speedboat');
+    assert.ok(await p.getByText('Sink a torpedo boat first').first().isVisible());
+    await p.screenshot({ path: '.shots/z/gesperrt.png' });
   },
   /** jede Tür führt an ihren Ort, und von dort geht es zurück auf die Basis */
   async tueren() {

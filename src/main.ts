@@ -319,10 +319,12 @@ function pursue(o: Order): void {
   if (o.kind === 'watch') return toCentral(o.duty);
   if (o.kind === 'space') return knows(save, techOf(o.sat)) ? toBench('rockets') : (toBase(), research.show(techOf(o.sat).id));
   // noch nicht frei: erst das grösste Schiff, das es ist
-  if (!takeAim(save, { id: o.ship })) takeAim(save, { id: SHIPS.filter((s) => isUnlocked(save, s.id)).at(-1)!.id });
+  const first = takeAim(save, { id: o.ship }) ? null : SHIPS.filter((s) => isUnlocked(save, s.id)).at(-1)!;
+  if (first) takeAim(save, first);
   persist();
   toBench('missiles');
   panel.refresh();
+  if (first) panel.note(`Sink a ${first.name.toLowerCase()} first`);
 }
 /** Seekarte: Gebiete, Ziele, Flaggschiffe */
 const chart = createChart({

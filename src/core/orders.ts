@@ -103,6 +103,12 @@ export function wording(o: Order): { task: string; rule: string } {
   if (o.sat === 'cap-2') return { task: 'Put a man into orbit.', rule: 'And bring him home.' };
   return { task: `Put a ${satName(o.sat)} into orbit.`, rule: 'Any good orbit will do.' };
 }
+/** alles in einer Zeile, für Missionen: Aufgabe und, falls es eine gibt, die Bedingung */
+export function brief(o: Order): string {
+  const task = wording(o).task.replace(/\.$/, '');
+  const more = o.kind === 'ship' && o.rule !== 'any' ? RULES[o.rule].short(o.n) : o.kind === 'watch' && o.n > 4 ? `mark ${mark(o.n)} or better` : '';
+  return more ? `${task}: ${more}` : task;
+}
 export const reward = (o: Order): { coins: number; science: number } => {
   if (o.kind === 'ship') {
     const { reward: full } = shipById(o.ship);

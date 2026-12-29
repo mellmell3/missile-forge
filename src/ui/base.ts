@@ -6,7 +6,7 @@ import './base.css';
 import { PLACES, type Base, type PlaceId } from '../models/base.ts';
 import { coins, h, icons, money } from './dom.ts';
 import { nextTask, taskDone, tasksOf, type Campaign } from '../core/campaign.ts';
-import { wording, type Order } from '../core/orders.ts';
+import { brief, type Order } from '../core/orders.ts';
 import { ERAS } from '../core/research.ts';
 import { createVolume, type VolumeHooks } from './volume.ts';
 
@@ -122,7 +122,7 @@ export function createBaseSheet(hooks: Hooks): BaseSheet {
     const era = ERAS[c.era];
     mission.replaceChildren(
       h('b', null, era ? `${era.from} · ${era.name}` : 'Campaign complete'),
-      ...(next ? [h('span.done-of', { role: 'img', 'aria-label': `${c.missions.length} of ${tasksOf(c).length} missions` }, ...tasksOf(c).map((t) => h('i', { 'data-on': taskDone(c, t) ? '' : undefined }))), h('small', null, wording(next.order).task.replace(/\.$/, ''))] : [])
+      ...(next ? [h('span.done-of', { role: 'img', 'aria-label': `${c.missions.length} of ${tasksOf(c).length} missions` }, ...tasksOf(c).map((t) => h('i', { 'data-on': taskDone(c, t) ? '' : undefined }))), h('small', null, brief(next.order))] : [])
     );
   }
   function draw(): void {

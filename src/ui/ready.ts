@@ -3,7 +3,7 @@ import { merit, RANKS, RIBBONS } from '../core/career.ts';
 import { planOf, zoneName } from '../core/damage.ts';
 import { GUNS } from '../core/flak.ts';
 import { taskDone, taskPay, tasksOf } from '../core/campaign.ts';
-import { DAILY, parseOrder, reward, RULES, wording, type Order } from '../core/orders.ts';
+import { brief, DAILY, parseOrder, reward, wording, type Order } from '../core/orders.ts';
 import { ERAS } from '../core/research.ts';
 import { DEEPS, isDeep } from '../core/sonar.ts';
 import { isPlane, PLANES } from '../core/planes.ts';
@@ -91,7 +91,7 @@ export function createReady(hooks: Hooks): ReadyRoom {
         const done = taskDone(save, t);
         const { task, rule } = wording(t.order);
         return h('button.task', { type: 'button', disabled: done, 'data-done': done ? '' : undefined, title: `${task} ${rule}`, onclick: () => hooks.pursue(t.order) },
-          h('i', null, done && icons.done()), h('strong', null, t.name), h('span', null, `${task.replace(/\.$/, '')}${t.order.kind === 'ship' && t.order.rule !== 'any' ? `: ${RULES[t.order.rule].short(t.order.n)}` : ''}`));
+          h('i', null, done && icons.done()), h('strong', null, t.name), h('span', null, brief(t.order)));
       }))];
   };
   const drawOrders = (fresh = -1) => {
