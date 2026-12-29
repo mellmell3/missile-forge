@@ -1,6 +1,9 @@
 /** Anzeige beim Raketenstart: Missionsuhr, Lageplan, Kurszeiger, Stufen, Durchsagen, Ergebnis */
 import type { Launcher, LaunchReadout } from '../game/launch.ts';
+import type { MoonResult } from '../game/moonshot.ts';
 import type { Orbit } from '../core/ascent.ts';
+import { AREA, SPOT } from '../core/moon.ts';
+import { miles } from './moon.ts';
 import { partById } from '../core/parts.ts';
 import { BULLSEYE, IN_AREA, SERVICE, type Launch, type Sat, type SpaceFirst } from '../core/satellites.ts';
 import { nmi } from '../core/units.ts';
@@ -24,6 +27,8 @@ export interface LaunchResult {
   firsts: SpaceFirst[];
   science: number;
   orders: readonly { label: string; coins: number }[];
+  /** Mondsonde: was sie gesendet hat */
+  moon?: MoonResult;
   news: readonly HTMLElement[];
   again(): void;
   workshop(): void;
@@ -171,6 +176,7 @@ export function createLaunchHud(launcher: Launcher, hooks: { quit(): void }): La
     root,
     begin(name) {
       root.hidden = false;
+      root.removeAttribute('data-moon');
       root.dataset.phase = 'pad';
       root.removeAttribute('data-down');
       sheet.className = 'sheet';
@@ -181,7 +187,7 @@ export function createLaunchHud(launcher: Launcher, hooks: { quit(): void }): La
       craft.textContent = name;
       hint.hidden = false;
       autoButton.hidden = !r.canAuto;
-      goalText.textContent = r.goal.range ? `Goal ${r.area}, ${comma(nmi((r.goal.range * 6371)))} nmi out` : `Goal ${comma(nmi(r.goal.low / 1000))} × ${comma(nmi(r.goal.far / 1000))} nmi`;
+      goalText.textContent = r.goal.range ? `Goal ${r.area}, ${comma(nmi((r.goal.range * 6371)))} nmi out` : r.goal.far > 3e8 ? 'Goal the moon' : `Goal ${comma(nmi(r.goal.low / 1000))} × ${comma(nmi(r.goal.far / 1000))} nmi`;
       last.textContent = r.goal.range ? 'Lands' : 'Perigee';
       rows = r.stages.map((s, i) => {
         const main = h('b');
@@ -255,18 +261,24 @@ export function createLaunchHud(launcher: Launcher, hooks: { quit(): void }): La
       clearTimeout(bannerTimer);
       bannerTimer = window.setTimeout(() => (banner.className = 'banner'), 2600);
     },
-    result({ flown, orbit, sat, firsts, science, orders, news, again, workshop, central }) {
+    result({ flown, orbit, sat, firsts, science, orders, news, moon, again, workshop, central }) {
+      root.hidden = false;
+      root.toggleAttribute('data-moon', !!moon);
       const name = partById(flown.id)!.name;
       const row = (a: string, b: string) => h('li', null, h('span', null, a), h('b', null, b));
       banner.className = 'banner';
       const { miss } = flown;
-      const title = miss !== null ? (miss <= BULLSEYE ? 'Dead center' : miss <= IN_AREA ? 'Splashdown in the area' : 'Splashdown, wide of the area') : sat ? `${name} in orbit` : flown.end === 'broke' ? 'Vehicle lost' : flown.end ? 'Crashed' : flown.orbit ? `${name} in orbit` : flown.top >= 100 ? 'Reached space, no orbit' : 'Fell short';
+      const title = moon ? (moon.miss <= SPOT ? 'On the marked spot' : moon.miss <= AREA ? 'On the moon, in the area' : 'On the moon') : flown.id === 'moon-1' && !flown.end ? (orbit.apo > r.goal.far ? 'Flew past the moon' : 'Short of the moon') : miss !== null ? (miss <= BULLSEYE ? 'Dead center' : miss <= IN_AREA ? 'Splashdown in the area' : 'Splashdown, wide of the area') : sat ? `${name} in orbit` : flown.end === 'broke' ? 'Vehicle lost' : flown.end ? 'Crashed' : flown.orbit ? `${name} in orbit` : flown.top >= 100 ? 'Reached space, no orbit' : 'Fell short';
       sheet.className = 'sheet on card';
       sheet.replaceChildren(
         h('h2', null, title),
+        ...(moon?.photos.length ? [h('div.contacts', null, ...moon.photos.map((p) => p.sheet))] : []),
         h('ul', null,
+          moon && row('Pictures received', comma(moon.frames)),
+          moon && row('Last one from', miles(moon.last)),
+          moon && row('Off target', miles(moon.miss)),
           miss !== null && row('From the center', `${nmi(miss)} nmi`),
-          sat ? row('Orbit', `${nmi(orbit.peri / 1000)} × ${nmi(orbit.apo / 1000)} nmi`) : row('Highest point', tall(flown.top * 1000)),
+          sat ? row('Orbit', `${nmi(orbit.peri / 1000)} × ${nmi(orbit.apo / 1000)} nmi`) : !moon && row('Highest point', tall(flown.top * 1000)),
           sat && row('In service', `${sat.left} watch${sat.left > 1 ? 'es' : ''}${flown.orbit === 'off' ? ', off target' : ''}`),
           sat && sat.id !== 'sat-1' && row('CIC', SERVICE[sat.id].does),
           flown.g > 0 && row('Peak load', `${flown.g.toFixed(1)} g`),

@@ -74,6 +74,8 @@
 .ascent .banner { top: 96px; font-size: 46px; }
 .ascent .sheet { bottom: auto; top: 50%; transform: translate(-50%, -50%); text-shadow: none; }
 .ascent[data-phase='over'] :is(.helm, .burns, .quit, .keys) { visibility: hidden; }
+.ascent[data-moon] { background: rgb(7 9 10 / 0.8); }
+.ascent[data-moon] :is(.mission, .chart, .flight, .helm, .burns, .keys, .cloud, .banner) { display: none; }
 .ascent:is([data-phase='freed'], [data-phase='over']) :is(.turns, .helm) { display: none; }
 .ascent .sum { min-height: 32px; }
 .ascent .sum .gain { margin-left: 0; }

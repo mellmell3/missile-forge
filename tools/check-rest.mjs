@@ -1,4 +1,4 @@
-/** Verbindungen zwischen den Teilen des Spiels: TEIL=weltraum,gemischt,knapp,wellenpause,auftrag,zentrale node --import ./tools/ohne-server.mjs tools/check-rest.mjs */
+/** Verbindungen zwischen den Teilen des Spiels: TEIL=weltraum,gemischt,knapp,wellenpause,auftrag,zentrale,mond,daneben node --import ./tools/ohne-server.mjs tools/check-rest.mjs */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 const parts = (process.env.TEIL ?? 'weltraum').split(',');
@@ -31,6 +31,7 @@ const account = async (p) => {
   assert.equal(plus, sum + more, text);
   return sum;
 };
+const MOON = 'moon-1 comp-1 tank-1[s-3] bell-4 ring-1 tank-1 bell-1 ring-1 tank-2 tank-1 bell-2 | strap-1@4.5';
 const tests = {
   /** Befehl «Satellit hinauf»: vom Brett an die Raketenbank, Start, Befehl erfüllt und bezahlt */
   async weltraum() {
@@ -109,6 +110,82 @@ const tests = {
     await p.evaluate("window.at0 = performance.now(); game.run(() => performance.now() - at0 > 400 || game.battle.phase !== 'fly', 8)");
     assert.notEqual(await at(), d, 'fliegt nach «Resume» nicht weiter');
     return 'wartet und fliegt weiter';
+  },
+  /** Mondrakete aus dem Ordner: Start, drei Stufen, Sonde frei, lenken mit den echten Tasten, Einschlag, Ergebnis, Forschung */
+  async mond() {
+    const p = await open();
+    await seeded(p, 11);
+    await p.evaluate("game.save.tech = game.everything(); game.save.orders = ['space:moon-1', '', '']; game.save.coins = 5000");
+    await p.evaluate((t) => { game.renderer.setAnimationLoop(null); game.rocket(t, 'Paper Moon'); game.startLaunch(); }, MOON);
+    await p.keyboard.press('Space');
+    const go = (test, max = 900) => p.evaluate(([test, max]) => { const f = new Function('r', `return ${test}`); let t = 0; while (t < max && !f(game.launcher.readout)) { game.launcher.update(1 / 30); t += 1 / 30; } return t; }, [test, max]);
+    const climb = await go("r.phase === 'orbit' || r.phase === 'over'");
+    assert.equal(await p.evaluate("game.launcher.update(1e-4); game.launcher.readout.next?.label"), 'Release probe');
+    await p.keyboard.press('Space');
+    await go('game.moonshot.active', 60);
+    assert.ok(await p.evaluate('game.moonshot.active'), 'Kameras an');
+    const start = await p.evaluate('game.moonshot.readout.miss');
+    assert.ok(start > 100 && start < 420, String(start));
+    await p.evaluate('for (let i = 0; i < 30; i++) game.draw(5000 + i * 16, 1 / 60)');
+    await p.screenshot({ path: '.shots/z/mond-1.png' });
+    // drückt die Taste, die das Ziel zur Bildmitte bringt
+    const end = await p.evaluate(() => {
+      const m = game.moonshot;
+      const press = (code, type) => window.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }));
+      const down = new Set();
+      const want = (code, on) => { if (on === down.has(code)) return; press(code, on ? 'keydown' : 'keyup'); on ? down.add(code) : down.delete(code); };
+      let t = 0;
+      while (m.active && !m.readout.down && t < 80) {
+        const { x, y } = m.readout.aim;
+        want('KeyD', x > 0.02); want('KeyA', x < -0.02); want('KeyW', y > 0.02); want('KeyS', y < -0.02);
+        game.draw(6000 + t * 1000, 1 / 60);
+        t += 1 / 60;
+      }
+      return { t, miss: m.readout.miss, gas: m.readout.gas };
+    });
+    assert.ok(end.miss < 12 && end.gas > 0.1, JSON.stringify(end));
+    await p.evaluate('for (let i = 0; i < 40; i++) game.draw(90000 + i * 16, 1 / 60)');
+    await p.screenshot({ path: '.shots/z/mond-2.png' });
+    await p.evaluate('for (let i = 0; i < 200; i++) game.draw(91000 + i * 16, 1 / 60)');
+    const sheet = await p.locator('.ascent .sheet').innerText();
+    assert.match(sheet, /On the marked spot/);
+    assert.match(sheet, /First on the moon/);
+    assert.equal(await p.evaluate('game.save.coins'), 7400, 'Befehl bezahlt');
+    assert.equal(await p.locator('.ascent .sheet .contacts canvas').count(), 6);
+    await p.waitForTimeout(1200);
+    await p.screenshot({ path: '.shots/z/mond-3.png' });
+    const saved = await p.evaluate(() => ({ firsts: game.save.firsts, sats: game.save.sats.length }));
+    assert.ok(saved.firsts.includes('x-moon') && saved.firsts.includes('x-spot') && !saved.sats, JSON.stringify(saved));
+    await p.keyboard.press('Enter');
+    assert.ok(await p.evaluate('!game.moonshot.active && document.querySelector(".lunar").hidden'));
+    return `${climb.toFixed(0)} s Aufstieg, ${end.t.toFixed(0)} s Sturz, ${end.miss.toFixed(1)} km daneben, Gas ${end.gas.toFixed(2)}`;
+  },
+  /** zu früh ausgesetzt: kein Mond. Danach Pause, Loslassen beim Verlassen, Überspringen */
+  async daneben() {
+    const p = await open();
+    await seeded(p, 5);
+    await p.evaluate((t) => { game.renderer.setAnimationLoop(null); game.rocket(t, 'Paper Moon'); game.startLaunch(); }, MOON);
+    const orbit = (apo) => `{ apo: ${apo}, peri: 185e3, ecc: 0.9, period: 1e5 }`;
+    const flown = "{ id: 'moon-1', top: 200, apo: 9000, end: null, orbit: null, site: 'cape', g: 4, hand: false, miss: null }";
+    await p.evaluate(`game.launcher.onEnd(${flown}, ${orbit(9e6)})`);
+    assert.match(await p.locator('.ascent .sheet h2').innerText(), /Short of the moon/);
+    assert.ok(!(await p.evaluate("game.save.firsts.includes('x-moon')")));
+    await p.evaluate(`game.launcher.onEnd(${flown}, ${orbit(9e8)})`);
+    assert.match(await p.locator('.ascent .sheet h2').innerText(), /Flew past the moon/);
+    await p.evaluate(`game.toMoon(${flown}, ${orbit(3.78e8)})`);
+    assert.ok(await p.evaluate('game.moonshot.active && !document.querySelector(".ascent .sheet")?.checkVisibility()'));
+    await p.keyboard.down('KeyD');
+    await p.evaluate('for (let i = 0; i < 60; i++) game.draw(5000 + i * 16, 1 / 60)');
+    const gas = await p.evaluate('game.moonshot.readout.gas');
+    assert.ok(gas < 0.95, String(gas));
+    await p.evaluate("window.dispatchEvent(new Event('blur')); for (let i = 0; i < 60; i++) game.draw(7000 + i * 16, 1 / 60)");
+    assert.ok(gas - (await p.evaluate('game.moonshot.readout.gas')) < 0.02, 'Taste losgelassen');
+    await p.locator('.lunar .quit').click();
+    await p.evaluate('for (let i = 0; i < 60; i++) game.draw(9000 + i * 16, 1 / 60)');
+    assert.match(await p.locator('.ascent .sheet h2').innerText(), /On the moon/);
+    await p.waitForTimeout(1200);
+    await p.screenshot({ path: '.shots/z/mond-4.png' });
+    return 'zu kurz, vorbei, überspringen';
   },
   /** Bauauftrag: Zettel hakt sich beim Bauen ab, Zufallsrakete, zusammenfalten, tauschen, Treffer liefert ihn */
   async auftrag() {

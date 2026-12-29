@@ -78,6 +78,11 @@ test('Befehle zählen nur, wenn das Schiff sinkt und die Bedingung stimmt', () =
   assert.ok(meets(on('cruiser', 'escort'), sunk('cruiser', [{ outcome: 'guard', silenced: true }, {}])));
   assert.ok(meetsWatch({ kind: 'watch', duty: 'ghost', n: 5 }, 'ghost', 5.5) && !meetsWatch({ kind: 'watch', duty: 'ghost', n: 5 }, 'ghost', 4.5));
   assert.ok(meetsSpace({ kind: 'space', sat: 'sat-2' }, 'sat-2'));
+  const moon = parseOrder('space:moon-1')!;
+  assert.ok(meetsSpace(moon, 'moon-1') && !meetsSpace(moon, 'sat-1') && idOf(moon) === 'space:moon-1');
+  assert.equal(wording(moon).task, 'Hit the moon.');
+  assert.ok(reward(moon).coins > reward(parseOrder('space:sat-1')!).coins);
+  assert.equal(parseOrder('space:cap-1'), null);
 });
 
 test('Entwürfe: gleich für gleiche Zahl, lesbar, nie doppelt am Brett', () => {

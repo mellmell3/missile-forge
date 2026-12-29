@@ -7,14 +7,14 @@ import { spent, type Mission } from './mission.ts';
 import { AGAIN, knows, techOf, type Progress } from './research.ts';
 import { findShip, isLand, shipById, type TargetId } from './ships.ts';
 import { mark } from './units.ts';
-import { isSat, satName, type SatId } from './satellites.ts';
+import { isSat, satName, type LoadId, type SatId } from './satellites.ts';
 
 export type RuleId = 'few' | 'clean' | 'bridge' | 'engine' | 'gun' | 'low' | 'light' | 'hand' | 'escort' | 'blind';
-/** ship = Schiff versenken, watch = Wache mit Note, space = Satellit in die Bahn */
+/** ship = Schiff versenken, watch = Wache mit Note, space = Satellit in die Bahn oder Sonde auf den Mond */
 export type Order =
   | { kind: 'ship'; ship: TargetId; rule: RuleId; n: number }
   | { kind: 'watch'; duty: DutyId; n: number }
-  | { kind: 'space'; sat: SatId };
+  | { kind: 'space'; sat: SatId | 'moon-1' };
 
 /** Mit so vielen Raketen geht es, wenn die Rakete gut ist (siehe tests/orders) */
 const FEW: Partial<Record<TargetId, number>> = { dinghy: 1, speedboat: 1, trawler: 2, patrol: 2, corvette: 3, frigate: 3, cruiser: 4, carrier: 6, battleship: 7, station: 2, bunker: 4, base: 6 };
@@ -90,13 +90,14 @@ export function parseOrder(text: unknown): Order | null {
     return ship && rule && Number.isInteger(n) && n >= 0 && n < 5000 ? { kind, ship: ship.id, rule, n } : null;
   }
   if (kind === 'watch') return DUTIES.some((d) => d.id === a) && [5, 5.5, 6].includes(Number(b)) ? { kind, duty: a as DutyId, n: Number(b) } : null;
-  return kind === 'space' && isSat(a) ? { kind, sat: a } : null;
+  return kind === 'space' && (isSat(a) || a === 'moon-1') ? { kind, sat: a } : null;
 }
 
 /** Überschrift und Bedingung für den Befehl auf Papier */
 export function wording(o: Order): { task: string; rule: string } {
   if (o.kind === 'ship') return { task: `${isLand(o.ship) ? 'Destroy' : 'Sink'} one ${shipById(o.ship).name.toLowerCase()}.`, rule: RULES[o.rule].text(o.n) };
   if (o.kind === 'watch') return { task: `Stand the watch “${DUTIES[levelOf(o.duty)]!.name}”.`, rule: `Mark ${mark(o.n)} or better.` };
+  if (o.sat === 'moon-1') return { task: 'Hit the moon.', rule: 'Pictures all the way down.' };
   return { task: `Put a ${satName(o.sat)} into orbit.`, rule: 'Any good orbit will do.' };
 }
 export const reward = (o: Order): { coins: number; science: number } => {
@@ -105,7 +106,7 @@ export const reward = (o: Order): { coins: number; science: number } => {
     return { coins: Math.max(20, Math.round((full * RULES[o.rule].pay) / 10) * 10), science: 3 + Math.round(AGAIN[o.ship] * 0.3) };
   }
   if (o.kind === 'watch') return { coins: 100 + 50 * levelOf(o.duty), science: 6 + levelOf(o.duty) };
-  return { coins: 900, science: 16 };
+  return o.sat === 'moon-1' ? { coins: 2400, science: 24 } : { coins: 900, science: 16 };
 };
 /** Tagesbefehl: doppelt */
 export const DAILY = 2;
@@ -113,7 +114,7 @@ export const DAILY = 2;
 /** Ist der Befehl mit diesem Einsatz erfüllt? */
 export const meets = (o: Order, m: Mission): boolean => o.kind === 'ship' && m.ship.id === o.ship && m.hp <= 0 && m.shots.length > 0 && RULES[o.rule].done(m, o.n);
 export const meetsWatch = (o: Order, duty: DutyId, grade: number): boolean => o.kind === 'watch' && o.duty === duty && grade >= o.n;
-export const meetsSpace = (o: Order, sat: SatId): boolean => o.kind === 'space' && o.sat === sat;
+export const meetsSpace = (o: Order, sat: LoadId): boolean => o.kind === 'space' && o.sat === sat;
 
 /** Zufall aus einer Zahl: gleiche Zahl, gleicher Befehl */
 const roll = (seed: number): (() => number) => {
@@ -143,7 +144,7 @@ export function draft(slot: number, seed: number, reach: Reach, others: readonly
   const random = roll(seed * 31 + slot);
   const avoid = others.flatMap((o) => (o.kind === 'ship' ? [o.rule] : []));
   if (slot === 2) {
-    const sats = (['sat-1', 'sat-2', 'sat-3', 'sat-4'] as const).filter((id) => knows(reach, techOf(id)));
+    const sats = (['sat-1', 'sat-2', 'sat-3', 'sat-4', 'moon-1'] as const).filter((id) => knows(reach, techOf(id)));
     if (sats.length && random() < 0.35) return { kind: 'space', sat: sats[Math.floor(random() * sats.length)]! };
     // eher eine der letzten Wachen
     const { duties } = reach;

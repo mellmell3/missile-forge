@@ -1,12 +1,13 @@
 /** Satelliten im Dienst: was sie der Zentrale bringen und wie lange sie leben. Alles erfunden. */
 import { LOW_ORBIT, type End, type Orbit } from './ascent.ts';
 import { partById, sectionPart, type SectionId } from './parts.ts';
+import { SPOT } from './moon.ts';
 import type { SiteId } from './sites.ts';
 import type { Gear } from './watch.ts';
 
 export type SatId = 'sat-1' | 'sat-2' | 'sat-3' | 'sat-4' | 'sat-5' | 'sat-6' | 'sat-7';
 /** alles, was oben auf der Rakete sitzen kann */
-export type LoadId = SatId | 'cap-1';
+export type LoadId = SatId | 'cap-1' | 'moon-1';
 export interface Sat {
   id: SatId;
   /** Höhen in km */
@@ -104,6 +105,8 @@ export interface Launch {
   hand: boolean;
   /** Testflug: so weit neben der Mitte des Zielgebiets, in km */
   miss: number | null;
+  /** Mondsonde: so weit neben dem Ziel eingeschlagen, in km; fehlt oder null = den Mond nicht erreicht */
+  moon?: number | null;
 }
 /** Testflug: bis hier zählt es als Volltreffer, bis da als im Zielgebiet */
 export const BULLSEYE = 20;
@@ -119,10 +122,12 @@ export const SPACE_FIRSTS: readonly SpaceFirst[] = [
   { id: 'x-polar', name: 'First orbit over the pole', science: 30, test: (l) => !!l.orbit && l.site === 'west' },
   { id: 'x-high', name: 'First high orbit', science: 50, test: (l) => !!l.orbit && l.apo >= 5000 },
   { id: 'x-range', name: 'First ocean test shot', science: 30, test: (l) => l.miss !== null && l.miss <= IN_AREA },
-  { id: 'x-bull', name: 'First bullseye', science: 30, test: (l) => l.miss !== null && l.miss <= BULLSEYE }
+  { id: 'x-bull', name: 'First bullseye', science: 30, test: (l) => l.miss !== null && l.miss <= BULLSEYE },
+  { id: 'x-moon', name: 'First on the moon', science: 80, test: (l) => typeof l.moon === 'number' },
+  { id: 'x-spot', name: 'First hit on the marked spot', science: 50, test: (l) => typeof l.moon === 'number' && l.moon <= SPOT }
 ];
 /** Punkte ohne Bestmarke: auch ein Fehlstart lehrt etwas */
-export const launchScience = (l: Launch): number => (l.orbit === 'good' || (l.miss !== null && l.miss <= BULLSEYE) ? 10 : l.orbit || (l.miss !== null && l.miss <= IN_AREA) ? 7 : l.top >= 100 ? 5 : l.top > 1 ? 3 : 1);
+export const launchScience = (l: Launch): number => (typeof l.moon === 'number' ? (l.moon <= SPOT ? 20 : 14) : l.orbit === 'good' || (l.miss !== null && l.miss <= BULLSEYE) ? 10 : l.orbit || (l.miss !== null && l.miss <= IN_AREA) ? 7 : l.top >= 100 ? 5 : l.top > 1 ? 3 : 1);
 export function newSpaceFirsts(done: string[], l: Launch): SpaceFirst[] {
   const out = SPACE_FIRSTS.filter((f) => !done.includes(f.id) && f.test(l));
   done.push(...out.map((f) => f.id));

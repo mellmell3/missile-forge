@@ -17,7 +17,7 @@ export type SectionId =
   | 'seek-1' | 'seek-2' | 'seek-3' | 'seek-4' | 'seek-5' | 'jam-1'
   | 'engine-1' | 'engine-2' | 'engine-3' | 'engine-4' | 'engine-5' | 'engine-6' | 'engine-7' | 'engine-8' | 'engine-9'
   | 'split-1' | 'split-2'
-  | 'sat-1' | 'sat-2' | 'sat-3' | 'sat-4' | 'sat-5' | 'sat-6' | 'sat-7' | 'cap-1' | 'tank-1' | 'tank-2' | 'tank-3' | 'comp-1' | 'ring-1' | 'bell-1' | 'bell-2' | 'bell-3' | 'bell-4' | 'bell-5';
+  | 'sat-1' | 'sat-2' | 'sat-3' | 'sat-4' | 'sat-5' | 'sat-6' | 'sat-7' | 'cap-1' | 'moon-1' | 'tank-1' | 'tank-2' | 'tank-3' | 'comp-1' | 'ring-1' | 'bell-1' | 'bell-2' | 'bell-3' | 'bell-4' | 'bell-5';
 /** Was eine Spitze ausser Sprengen kann: Panzer durchschlagen, viele kleine Ladungen streuen, auf Radar zufliegen, Elektronik lahmlegen */
 export type Effect = 'pierce' | 'cluster' | 'hunt' | 'pulse' | 'torpedo';
 export const EFFECT_NAMES: Record<Effect, string> = { pierce: 'Armor piercing', cluster: 'Bomblets', hunt: 'Radar hunter', pulse: 'Blackout', torpedo: 'Torpedo' };
@@ -213,6 +213,7 @@ export const PARTS: readonly Part[] = [
   { id: 'sat-6', space: true, shelf: 'nose', kind: 'nose', name: 'Red Eye', price: 6400, mass: 1700, drag: 4, length: 1.2, orbit: 220, far: 20_000 },
   { id: 'sat-7', space: true, shelf: 'nose', kind: 'nose', name: 'Ferret', price: 2800, mass: 1300, drag: 3.6, length: 0.96, orbit: 260 },
   { id: 'cap-1', space: true, shelf: 'nose', kind: 'nose', name: 'Test Capsule', price: 1200, mass: 1200, drag: 3, length: 0.8, range: 1 },
+  { id: 'moon-1', space: true, shelf: 'nose', kind: 'nose', name: 'Moon Dart', price: 4400, mass: 380, drag: 3.2, length: 0.8, orbit: 185, far: 378_000 },
   { id: 'tank-1', space: true, shelf: 'body', kind: 'tank', name: 'Tank A', price: 0, mass: 6200, drag: 0.2, length: 0.6, fuel: 80_000, steps: [-3, 6] },
   { id: 'tank-2', space: true, shelf: 'body', kind: 'tank', name: 'Tank B', price: 900, mass: 11_000, drag: 0.3, length: 1.2, fuel: 164_000, steps: [-3, 8] },
   { id: 'tank-3', space: true, shelf: 'body', kind: 'tank', name: 'Balloon Tank', price: 3400, mass: 5600, drag: 0.3, length: 1.2, fuel: 168_000, steps: [-6, 6] },
@@ -291,6 +292,7 @@ export const LORE: Record<PartId, readonly [year: number, about: string]> = {
   'sat-6': [1970, 'Watches for hot exhaust from very far out.'],
   'sat-7': [1962, 'Listens to every radar it passes. Only works over the pole.'],
   'cap-1': [1959, 'Instruments behind a heat shield. Aim for the empty sea.'],
+  'moon-1': [1967, 'Six television cameras and no brakes. It films until it hits the moon.'],
   'tank-1': [1957, 'Kerosene below, liquid oxygen above.'],
   'tank-2': [1964, 'Twice the tank, less wall per gallon.'],
   'tank-3': [1973, 'Steel thinner than a coin. Only pressure keeps it round.'],

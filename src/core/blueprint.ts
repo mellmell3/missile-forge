@@ -64,6 +64,7 @@ export const ROCKETS: readonly { name: string; note: string; text: string; site?
   { name: 'Lodestar', note: 'A lighthouse for missiles', text: 'sat-4 tank-1[s-2] bell-4 ring-1 tank-1[s2] bell-1 | strap-1@2.5' },
   { name: 'Nightjar', note: 'South over the pole', text: 'sat-7 tank-1[s-1] bell-4 ring-1 tank-2 tank-1 bell-2', site: 'west' },
   { name: 'Skyhook', note: 'Hydrogen for a high orbit', text: 'sat-5 tank-2 bell-5 ring-1 tank-2 tank-1 bell-2', site: 'sea' },
+  { name: 'Paper Moon', note: 'Three stages, all the way to the moon', text: 'moon-1 comp-1 tank-1[s-3] bell-4 ring-1 tank-1 bell-1 ring-1 tank-2 tank-1 bell-2 | strap-1@4.5' },
   { name: 'Overwatch', note: 'The biggest one we have', text: 'sat-6 tank-2 bell-5 ring-1 tank-2 tank-2 bell-3', site: 'sea' }
 ];
 /** Teile und Materialien, die für diesen Entwurf noch fehlen */

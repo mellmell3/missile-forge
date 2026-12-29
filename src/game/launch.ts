@@ -325,7 +325,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     sat = createSatellite(load, design[0]!.cells ?? 0);
     sat.group.scale.setScalar(1 / SCALE);
     // sitzt auf einem Kegel dicht vor der Oberstufe
-    const rear = { 'sat-1': 0.5, 'sat-2': 0.8, 'sat-3': 2.15, 'sat-4': 0.7, 'sat-5': 1.25, 'sat-6': 1.95, 'sat-7': 1.5, 'cap-1': 0 }[load];
+    const rear = { 'sat-1': 0.5, 'sat-2': 0.8, 'sat-3': 2.15, 'sat-4': 0.7, 'sat-5': 1.25, 'sat-6': 1.95, 'sat-7': 1.5, 'cap-1': 0, 'moon-1': 1.6 }[load];
     sat.group.position.z = seat.to - (rear + 0.55) / SCALE;
     seat.holder.add(sat.group);
     const cone = new Mesh(new LatheGeometry([new Vector2(0.21, 0), new Vector2(0.205, 0.012), new Vector2(0.075, 0.06), new Vector2(0.06, 0.06)], 40), new MeshStandardMaterial({ color: 0x8b8f8e, roughness: 0.5, metalness: 0.5, side: DoubleSide }));
@@ -382,7 +382,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     if (!a || !v || a.end) return null;
     if (phase === 'pad') return { label: 'Launch', hot: true };
     if (phase === 'count') return { label: 'Hold', hot: false };
-    if (phase === 'orbit') return { label: goal.range ? 'Release capsule' : 'Deploy satellite', hot: !a.burning };
+    if (phase === 'orbit') return { label: goal.range ? 'Release capsule' : load === 'moon-1' ? 'Release probe' : 'Deploy satellite', hot: !a.burning };
     if (phase !== 'climb') return null;
     if (!a.burning && a.fuel[a.stage]! > 0) return { label: 'Ignite', hot: arrived(a, goal) === false && altitude(a) > SPACE && climb(a).up < 60 };
     if (a.strapped) return { label: 'Drop boosters', hot: spent(a) };
@@ -502,7 +502,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     }
     if (phase === 'climb' && !a.burning && orbitOf(a).peri >= LOW_ORBIT) {
       phase = 'orbit';
-      launcher.onCall('In orbit', true);
+      launcher.onCall(load === 'moon-1' && orbitOf(a).apo >= goal.far * 0.93 ? 'On the way to the moon' : 'In orbit', true);
       calm = 3;
     }
     if (phase === 'climb' && dry(a) && orbitOf(a).peri < LOW_ORBIT) {
@@ -740,7 +740,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
         body.updateMatrixWorld(true);
         scene().attach(sat!.group);
         noise('release');
-        launcher.onCall(goal.range ? 'Capsule free' : 'Satellite free', true);
+        launcher.onCall(goal.range ? 'Capsule free' : load === 'moon-1' ? 'Probe free' : 'Satellite free', true);
         // die Kapsel fliegt noch bis ins Meer
         if (!goal.range || hit === null) finish(6.5);
         return;

@@ -282,6 +282,7 @@ export function createPanel(hooks: Hooks): Panel {
       if (part.fuel) return `${tons(part.fuel)} t fuel`;
       if ('orbit' in part && part.orbit) return `${coins(nmi(part.far ?? part.orbit))} nmi`;
       if (id === 'cap-1') return 'ocean test';
+      if (id === 'moon-1') return 'the moon';
       return part.kind === 'brain' ? 'flies itself' : part.kind === 'fin' ? 'steadies' : 'separates';
     }
     if (isFin(id)) return part.kind === 'fin' ? 'steers' : part.kind === 'boost' ? `+${knots((part as { power?: number }).power!)} kn` : part.kind === 'pod' ? `${range((part as { range?: number }).range!)} yd` : 'lifts';
@@ -770,12 +771,12 @@ export function createPanel(hooks: Hooks): Panel {
         h('strong', null, here.name),
         h('small', null, here.note),
         h('small', null, h('span', { class: f && f.mass > here.most ? 'far' : '' }, here.most < 2e6 ? `up to ${tons(here.most)} tons` : 'any weight')),
-        aim && h('small', null, aim.range ? `${here.test.name} ${coins(nmi(aim.range * 6371))} nmi` : `${coins(nmi(aim.low / 1000))}${aim.far > aim.low ? ` × ${coins(nmi(aim.far / 1000))}` : ''} nmi`, ' · ',
+        aim && h('small', null, aim.range ? `${here.test.name} ${coins(nmi(aim.range * 6371))} nmi` : `${coins(nmi(aim.low / 1000))}${aim.far > 3e8 ? ' nmi, then the moon' : aim.far > aim.low ? ` × ${coins(nmi(aim.far / 1000))} nmi` : ' nmi'}`, ' · ',
           h('span', { class: needs ? 'far' : '' }, `${coins(fps(needFor(aim, spinOf(here, courseOf(load, here)))))} ft/s`)),
         wish && h('small', null, lost ? h('span.far', null, `Only from ${siteById(wish.only!).name}`) : wish.best === here.id ? `Best site, +${BONUS} watches` : wish.does),
         h('span.pips', null, ...SITES.map((x, i) => h('i', { 'data-now': i === place ? '' : undefined, 'data-done': save.sites.includes(x.id) ? '' : undefined })))),
       h('button.step', { type: 'button', 'aria-label': 'Next launch site', disabled: place === SITES.length - 1, onclick: step(1) }, icons.right()),
-      memo((o) => (o.kind === 'space' ? `orbit a ${partById(o.sat)!.name}` : null)));
+      memo((o) => (o.kind === 'space' ? (o.sat === 'moon-1' ? 'hit the moon' : `orbit a ${partById(o.sat)!.name}`) : null)));
     if (!owned) {
       start.disabled = save.coins < here.price;
       start.replaceChildren(...(start.disabled ? [`Site costs ${money(here.price)}`] : [`Buy site ${money(here.price)}`]));

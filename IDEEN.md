@@ -278,7 +278,7 @@ Lassen wir weg: Besatzung, Andocken, Landebeine, Fallschirme, Treibstoffleitunge
 | 2.16 | Seekarte, Regionen, Endlosmodus (fertig) | 52, 53, 58 |
 | 2.17 | Hangar, Wiederholung, Bauplan teilen, Beute (fertig) | 22, 63, 71, 81 |
 | 2.18 | Bauaufträge und Zufallsrakete (fertig) | 100, 113, 188 |
-| 2.19 | Zum Mond | 189 |
+| 2.19 | Zum Mond (fertig) | 189 |
 | 2.20 | Schichten mit Folgen: Warnschuss, Rückkehrer, Sturmnacht, Glocke | 143, 151, 161, 170 |
 | 2.21 | Filmkapsel, Fotomodus, Bremsklappen | 118, 124, 190 |
 

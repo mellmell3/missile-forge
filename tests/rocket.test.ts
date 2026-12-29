@@ -78,7 +78,9 @@ test('Mitgelieferte Raketen: gültig, ohne Mängel, in der Umlaufbahn von Hand u
       const o = orbitOf(a);
       assert.ok(o.peri > 140_000 && o.apo < goal.far * 1.6, `${label}: ${o.peri / 1000} × ${o.apo / 1000} km`);
       const { id: load } = payloadOf(d)!;
-      assert.equal(placed(load, o, site.id), 'good', label);
+      // die Mondsonde bleibt nicht in der Bahn, sie muss nur hoch genug kommen
+      if (load === 'moon-1') assert.ok(!hand || o.apo > goal.far * 0.93, `${label}: ${o.apo / 1e6} Mm`);
+      else assert.equal(placed(load, o, site.id), 'good', label);
     }
   }
 });
@@ -92,7 +94,7 @@ test('Startplätze: jeder Satellit kommt von seinem besten Platz hoch, der Pol k
   assert.equal(rocketMissing(ferret), 'Only from Point Ardent');
   assert.equal(rocketMissing(design('sat-3 tank-2 bell-5 ring-1 tank-2 tank-2 bell-3 | strap-2[n4]@5')), 'Too heavy for Cape Marlin');
   // jeder Satellit hat einen Entwurf im Ordner
-  for (const p of PARTS) if (isSat(p.id) || p.id === 'cap-1') assert.ok(ROCKETS.some((r) => r.text.startsWith(p.id)), p.id);
+  for (const p of PARTS) if (isSat(p.id) || p.id === 'cap-1' || p.id === 'moon-1') assert.ok(ROCKETS.some((r) => r.text.startsWith(p.id)), p.id);
   for (const { best, only } of Object.values(SERVICE)) assert.ok(!best || !only);
 });
 

@@ -140,6 +140,13 @@ export function rocketShapes(k: Tools): RocketShapes {
       for (const a of [Q, -Q]) b.decal('star', a, 0.68, 0.18, WHITE, wide);
       b.decal('warn', Q - 0.75, 0.7, 0.08, WHITE, wide);
     },
+    'moon-1': (b) => {
+      const wide = 0.196;
+      fairing(b, 0.8, wide, 0.42, 0.13);
+      for (const z of [0.46, 0.6]) hoop(b, BLACK, wide, z, 0.03, 0.002, 72);
+      for (const a of [Q, -Q]) b.decal('star', a, 0.53, 0.09, WHITE, wide);
+      b.decal('panel', Q + 0.8, 0.56, 0.1, WHITE, wide);
+    },
     // stumpfe Kapsel, Hitzeschild unten, auf einem kurzen Ring
     'cap-1': (b) => {
       capsule(b, 1, 0);
@@ -308,8 +315,8 @@ export function rocketShapes(k: Tools): RocketShapes {
     }
   };
   /** Schüssel, die nach oben (+Y) schaut */
-  const dish = (b: Builder, y: number, z: number, r: number, tilt = 0): void => b.at(new Matrix4().makeRotationX(-Q + tilt).setPosition(0, y, z), () => {
-    b.turn([SHADE, [0.05, 0], [0.05, -0.25], WHITE, ...curve(10, (t) => [r * t, -0.25 - r * 0.36 * t * t] as const), SHADE, ...curve(10, (t) => [r * (1 - t), -0.262 - r * 0.36 * (1 - t) ** 2] as const)], 40, 0);
+  const dish = (b: Builder, y: number, z: number, r: number, tilt = 0): void => b.at(new Matrix4().makeRotationX(Q + tilt).setPosition(0, y, z), () => {
+    b.turn([WHITE, ...curve(10, (t) => [r * t, -0.262 - r * 0.36 * t * t] as const), SHADE, ...curve(10, (t) => [r * (1 - t) + 0.05 * t, -0.25 - r * 0.36 * (1 - t) ** 2] as const), [0.05, 0]], 40, 0);
     b.around(3, 0, () => rod(b, STEEL, [0, r * 0.8, -0.25 - r * 0.24], [0, 0.04, -0.25 - r * 0.95], 0.015));
     b.turn([IRON, [0, -0.25 - r * 1.04], [0.07, -0.25 - r * 1.0], [0.07, -0.25 - r * 0.9], [0, -0.25 - r * 0.88]], 16, 0.004);
   });
@@ -363,7 +370,7 @@ export function rocketShapes(k: Tools): RocketShapes {
       b.turn([IRON, [0, -0.75], [0.8, -0.75], CELL, [0.84, -0.72], [0.84, 0.7], IRON, [0.84, 0.74], FOIL, [0.78, 0.78], [0, 0.8]], 20, 0.006);
       b.around(20, Math.PI / 20, () => { for (let i = 0; i < 6; i++) b.box(0, 0.832, -0.6 + i * 0.235, 0.235, 0.01, 0.21, CELL, 0.003); });
       hoop(b, FOIL, 0.84, 0, 0.09, 0.012, 40);
-      b.at(new Matrix4().makeTranslation(0, 0, -0.75), () => b.at(new Matrix4().makeRotationX(Q), () => dish(b, 0, 0, 0.78, 0.35)));
+      b.at(new Matrix4().makeTranslation(0, 0, -0.75), () => b.at(new Matrix4().makeRotationX(-Q), () => dish(b, 0, 0, 0.78, 0.35)));
       for (const x of [-0.42, 0.42]) b.at(new Matrix4().makeTranslation(x, 0, 0.78), () => b.turn([SHADE, [0.05, 0], [0.06, 0.1], [0.17, 0.42], VOID, [0.155, 0.42], [0.04, 0.12], [0, 0.12]], 24, 0.004));
     },
     // Teleskop unter einer schrägen Blende, vier Flügel im Kreuz
@@ -388,6 +395,17 @@ export function rocketShapes(k: Tools): RocketShapes {
       });
       for (const s of [-1, 1]) for (const e of [-1, 1]) rod(b, STEEL, [s * 0.7, 0.46, e * 0.8], [s * 1.7, 1.7, e * 1.9], 0.016);
       dish(b, 0.5, -0.35, 0.44);
+    },
+    // sechseckiger Sockel, darauf der blanke Turm mit den Kameras, zwei Flügel, unten die Schüssel
+    'moon-1': (b, cells) => {
+      b.turn([IRON, [0, -0.1], [0.72, -0.1], FOIL, [0.76, -0.06], [0.76, 0.24], IRON, [0.72, 0.28], [0, 0.28]], 6, 0.006);
+      b.turn([BARE, ...curve(6, (t) => [0.26 + 0.05 * Math.sin(t * Q), -2.15 + 0.12 * t] as const), [0.31, -2.0], [0.56, -0.5], IRON, [0.6, -0.48], [0.6, -0.1]], 36, 0.006);
+      for (const z of [-0.8, -1.15, -1.5, -1.85]) hoop(b, SHADE, 0.31 + (z + 2) * 0.167, z, 0.02, 0.012, 36);
+      // Kamerafenster an der Seite
+      b.at(new Matrix4().makeRotationX(Math.PI / 2).setPosition(0, 0.4, -1.32), () => b.turn([SHADE, [0.2, 0], [0.2, 0.16], VOID, [0.17, 0.16], [0.16, 0.05], [0, 0.05]], 28, 0.006));
+      wings(b, 0.78, 0.08, 1.5 + cells * 0.7, 0.74);
+      b.around(3, 0.5, () => rod(b, STEEL, [0, 0.6, 0.24], [0, 0.16, 0.93], 0.022));
+      b.at(new Matrix4().makeRotationX(Q).setPosition(0, 0, 0.7), () => dish(b, 0, 0, 0.6));
     },
     // Hitzeschild voraus, damit sie so fällt, wie sie soll
     'cap-1': (b) => capsule(b, 10, -3)
