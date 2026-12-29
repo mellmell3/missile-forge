@@ -1621,6 +1621,8 @@ export interface FinPlan {
   blade?(b: Builder, y: Along): void;
   /** Klappflügel: blade liegt eingeklappt nach hinten, Gelenk bei [y, z] */
   hinge?: readonly [number, number];
+  /** Bremsklappe: am gleichen Gelenk, aber nur auf Befehl offen und nicht ganz senkrecht */
+  flap?: true;
   /** Zusätze, die abfallen: Abstand ihrer Achse und Lage der Düse */
   pod?: readonly [number, number];
 }
@@ -1786,6 +1788,43 @@ const FINS: Record<Exclude<FinId, 'strap-1' | 'strap-2' | 'vane-1' | 'wing-6'>, 
       b.fin([[y0 - 0.03, -0.14, 0.05, 0.03], [y0 + 0.08, -0.17, 0.0, 0.026], [top, -0.135, -0.035, 0.012]], skin, 0.05, 0.03);
       b.box(0, y0 + 0.005, -0.045, 0.04, 0.05, 0.16, IRON, 0.008);
       b.box(0, top - 0.004, -0.085, 0.018, 0.018, 0.12, DARK_IRON, 0.004);
+    }
+  },
+  // Bremsklappen wie an den alten Sturzkampfbombern: gelochte Bleche, innen rot
+  'brake-1': {
+    hinge: [R + 0.024, 0],
+    flap: true,
+    fixed: (b, y, ring) => {
+      const long = y(0.31) - R;
+      hoop(b, IRON, R, -0.06, 0.07, 0.012);
+      ring(() => {
+        b.box(0, R - 0.008, long / 2 + 0.02, 0.17, 0.036, long + 0.05, paint(0x33393c, 0.6), 0.008);
+        for (const x of [-0.062, 0.062]) {
+          b.box(x, R + 0.02, -0.012, 0.026, 0.036, 0.06, IRON, 0.006);
+          b.at(new Matrix4().makeRotationZ(x > 0 ? -Math.PI / 2 : Math.PI / 2).setPosition(x + Math.sign(x) * 0.013, R + 0.024, 0), () => b.bolt(0, 0, 0, 0.012));
+        }
+        // Zylinder, der die Klappe drückt
+        b.at(new Matrix4().makeRotationX(0).setPosition(0, R + 0.012, 0), () => b.turn([STEEL, [0, 0.03], [0.011, 0.03], [0.011, 0.15], IRON, [0.007, 0.152], [0.007, 0.2], [0, 0.2]], 16, 0.002));
+      });
+    },
+    blade: (b, y) => {
+      const y0 = R + 0.024;
+      const top = y(0.31);
+      const skin = paint(0x4c5458, 0.55, 0.4);
+      const h = top - y0;
+      b.box(0, y0 + h / 2 + 0.01, -0.006, 0.172, h - 0.02, 0.01, skin, 0.003);
+      b.box(0, y0 + h / 2 + 0.01, 0.002, 0.166, h - 0.026, 0.008, RED, 0.002);
+      b.box(0, y0, 0, 0.09, 0.022, 0.022, IRON, 0.006);
+      // Rippen und Löcher
+      for (const x of [-0.076, 0, 0.076]) b.box(x, y0 + h / 2 + 0.008, 0.011, 0.008, h - 0.04, 0.014, RED, 0.002);
+      const rows = Math.max(3, Math.round((h - 0.05) / 0.062));
+      for (let i = 0; i < rows; i++) for (const x of [-0.038, 0.038]) {
+        const at = y0 + 0.05 + ((h - 0.08) * i) / (rows - 1);
+        b.at(new Matrix4().setPosition(x, at, 0), () => {
+          b.turn([VOID, [0, -0.0125], [0.0185, -0.0125], IRON, [0.0185, -0.0125], [0.0225, -0.011]], 20, 0.001);
+          b.turn([IRON, [0.0225, 0.0065], [0.0185, 0.0075], VOID, [0.0185, 0.0075], [0, 0.0075]], 20, 0.001);
+        });
+      }
     }
   },
   // Zusatzraketen: eigener kleiner Körper auf zwei Haltern
@@ -2434,6 +2473,7 @@ export const createModule: CreateModule = (id, trim = {}, behind): Module => {
   group.name = id;
   let blades: Blades | null = null;
   let folding: Folding | null = null;
+  let flap = false;
   let swivel: Group | null = null;
   let pods: Pods | null = null;
   let decal: ReturnType<typeof createDecal> | null = null;
@@ -2446,7 +2486,10 @@ export const createModule: CreateModule = (id, trim = {}, behind): Module => {
     if (plan.fixed) group.add(kit.mesh(id, (b) => plan.fixed!(b, y, (draw) => b.around(angles.length, angles[0]!, draw)), trim));
     if (plan.blade) {
       const geometry = kit.geometry(`${id}/blade`, (b) => plan.blade!(b, y), trim);
-      if (plan.hinge) folding = new Folding(geometry, kit.skin.material, plan.hinge, angles);
+      if (plan.hinge) {
+        folding = new Folding(geometry, kit.skin.material, plan.hinge, angles);
+        if ((flap = !!plan.flap)) folding.open(0);
+      }
       else if (plan.pod) pods = new Pods(geometry, kit.skin.material, plan.pod[0], angles);
       else blades = new Blades(geometry, kit.skin.material, angles);
       group.add((folding ?? pods ?? blades)!.mesh);
@@ -2482,7 +2525,8 @@ export const createModule: CreateModule = (id, trim = {}, behind): Module => {
       // Strahl zeigt zur gewünschten Seite, das Heck wird weggedrückt
       swivel?.rotation.set(-y * MAX_SWIVEL, x * MAX_SWIVEL, 0);
     },
-    unfold: (amount) => folding?.open(amount),
+    unfold: (amount) => { if (!flap) folding?.open(amount); },
+    brake: (amount) => { if (flap) folding?.open(amount * 0.76); },
     fling: (t) => pods?.fling(t),
     dispose() {
       if (!alive) return;
@@ -2555,6 +2599,7 @@ export const createMissile: CreateMissile = (design) => {
     setThrust: (amount, time) => pieces.forEach((p) => p.module?.setThrust(burns(p) ? amount : 0, time)),
     steer: (x, y) => pieces.forEach((p) => p.module?.steer(x * p.way, y * p.way)),
     unfold: (amount) => pieces.forEach((p) => p.module?.unfold(amount)),
+    brake: (amount) => pieces.forEach((p) => p.module?.brake(amount)),
     shed() {
       const { stage, side } = legs[leg]!;
       if (leg + 1 >= legs.length) return null;
@@ -2640,6 +2685,8 @@ export function createCaps(id: SectionId, trim: Trim): { mesh: Mesh; dispose(): 
 /** Einzelteil um den Ursprung, fürs Vorschaubild. Freigeben mit part.userData.dispose(). */
 export const createPart: CreatePart = (partId) => {
   const module = createModule(partId);
+  // auf dem Bild halb offen, sonst erkennt man sie nicht
+  module.brake(0.62);
   const kit = new Kit();
   const group: Object3D = new Group();
   group.name = partId;

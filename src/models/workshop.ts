@@ -1150,6 +1150,7 @@ void main() {
       view.module.group.scale.set(1 + view.spread, 1 + view.spread, 1);
       // Klappflügel gehen beim Anstecken auf
       view.module.unfold(1 - Math.min(1, view.spread / 0.5));
+      view.module.brake(Math.min(1, view.spread * 2.4));
     }
     cap();
     const ease = dt > 0 ? 1 - Math.exp(-dt / 0.08) : 1;

@@ -1,4 +1,4 @@
-/** Verbindungen zwischen den Teilen des Spiels: TEIL=weltraum,gemischt,knapp,wellenpause,auftrag,zentrale,mond,daneben,schicht,sturm node --import ./tools/ohne-server.mjs tools/check-rest.mjs */
+/** Verbindungen zwischen den Teilen des Spiels: TEIL=weltraum,gemischt,knapp,wellenpause,auftrag,zentrale,mond,daneben,schicht,sturm,klappen,fotomodus node --import ./tools/ohne-server.mjs tools/check-rest.mjs */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 const parts = (process.env.TEIL ?? 'weltraum').split(',');
@@ -320,6 +320,91 @@ const tests = {
     }
     assert.equal(new Set(seen.slice(1)).size, 1, seen.join(' | '));
     return seen.at(-1);
+  },
+  /** Bremsklappen: Leertaste öffnet sie erst nach dem Abwurf, bremst, und beim Loslassen fahren sie ein */
+  async klappen() {
+    const p = await open();
+    const step = (s) => p.evaluate((s) => { for (let t = 0; t < s; t += 1 / 60) game.battle.update(1 / 60); game.draw(window.clock = (window.clock ?? 1000) + 16, 0); return { b: game.battle.readout.brake, v: game.battle.state()?.flight.speed, phase: game.battle.phase }; }, s);
+    await p.evaluate("game.renderer.setAnimationLoop(null); game.build('nose-2 brain-1 body-2 body-1 engine-2 | fin-2@4.0 brake-1@2.6'); game.go('patrol')");
+    await step(0.4);
+    assert.equal(await p.locator('.hud .brake').isVisible(), false, 'am Flugzeug keine Anzeige');
+    // die Taste zum Abwerfen bleibt gedrückt: Klappen bleiben zu
+    await p.keyboard.down('Space');
+    const held = await step(2.4);
+    assert.equal(held.b, 0, 'noch von der Taste zum Abwerfen gedrückt');
+    assert.equal(await p.locator('.hud .brake').isVisible(), true);
+    await p.keyboard.up('Space');
+    const before = await step(0.2);
+    await p.keyboard.down('Space');
+    const open1 = await step(1);
+    assert.equal(open1.b, 1);
+    assert.ok(open1.v < before.v * 0.8, `${before.v} ${open1.v}`);
+    assert.equal(await p.locator('.hud .brake[data-on]').count(), 1);
+    await p.keyboard.up('Space');
+    assert.equal((await step(0.6)).b, 0);
+    await p.evaluate("game.toWorkshop(); game.build('nose-2 brain-1 body-2 body-1 engine-2 | fin-2@4.0'); game.go('patrol')");
+    await step(0.4);
+    await p.keyboard.press('Space');
+    assert.equal((await step(2.4)).b, null, 'ohne Klappen keine Anzeige');
+    return `${Math.round(before.v)} → ${Math.round(open1.v)} m/s`;
+  },
+  /** Fotomodus: die Welt steht, die Kamera nicht; der Abzug kommt als Datei, danach fliegt sie genau dort weiter */
+  async fotomodus() {
+    const p = await open();
+    await p.evaluate("game.renderer.setAnimationLoop(null); window.n = 0; window.go = (k) => { while (k--) game.draw(1000 + 16 * n++, 1 / 60); }; game.build('nose-2 brain-1 body-2 body-1 engine-2 | fin-2@4.0')");
+    await p.keyboard.press('KeyF');
+    assert.equal(await p.evaluate('game.photo.active'), false, 'nicht in der Werkstatt');
+    await p.evaluate("game.go('patrol'); go(20)");
+    await p.keyboard.press('Space');
+    await p.evaluate('go(80)');
+    const at = () => p.evaluate('JSON.stringify([game.battle.state(), game.battle.readout.distance])');
+    const eye = () => p.evaluate('game.photo.camera.position.toArray().map((x) => x.toFixed(2)).join()');
+    const before = await at();
+    await p.keyboard.press('KeyF');
+    await p.evaluate('go(10)');
+    const [now, first] = [await at(), await eye()];
+    assert.equal(now, before, 'die Welt steht still');
+    assert.equal(await p.locator('.hud .tools').isVisible(), false);
+    await p.mouse.move(600, 300);
+    await p.mouse.down();
+    await p.mouse.move(400, 260, { steps: 3 });
+    await p.mouse.up();
+    await p.mouse.wheel(0, -300);
+    await p.keyboard.down('KeyD');
+    await p.evaluate('go(6)');
+    await p.keyboard.up('KeyD');
+    assert.notEqual(await eye(), first);
+    assert.equal(await at(), before);
+    await p.keyboard.press('Digit2');
+    assert.equal(await p.evaluate('game.photo.tint'), 'mono');
+    const file = p.waitForEvent('download');
+    await p.keyboard.press('Enter');
+    await p.evaluate('go(1)');
+    const name = (await file).suggestedFilename();
+    assert.match(name, /^[a-z0-9-]+-1\.png$/);
+    // die Pausenkarte und das Ende des Einsatzes gehören nicht zum Fotografieren
+    await p.keyboard.press('Escape');
+    assert.equal(await p.evaluate('game.photo.active'), false);
+    assert.equal(await p.locator('.hud .tools').isVisible(), true);
+    await p.evaluate('go(12)');
+    assert.notEqual(await at(), before, 'fliegt weiter');
+    // über den Knopf hinein, dann Schirm wechseln: Kamera ist weg
+    await p.locator('.hud .snapshot').click();
+    assert.equal(await p.evaluate('game.photo.active'), true);
+    await p.evaluate('game.toWorkshop(); go(2)');
+    assert.equal(await p.evaluate("game.photo.active || document.querySelector('#ui').hasAttribute('data-photo')"), false);
+    // Raketenstart
+    await p.evaluate("game.rocket('sat-2 comp-1 tank-1[s-2] bell-4 ring-1 tank-1[s2] bell-1 | strap-1@2.7', 'Test'); game.startLaunch(); go(4)");
+    await p.keyboard.press('Space');
+    await p.evaluate('for (let k = 0; k < 400; k++) game.launcher.update(1 / 30); go(1)');
+    const t = await p.evaluate('game.launcher.readout.t');
+    await p.keyboard.press('KeyF');
+    await p.evaluate('go(8)');
+    assert.equal(await p.evaluate('game.launcher.readout.t'), t);
+    await p.keyboard.press('KeyF');
+    await p.evaluate('go(8)');
+    assert.ok(await p.evaluate('game.launcher.readout.t') > t);
+    return name;
   }
 };
 for (const part of parts) {

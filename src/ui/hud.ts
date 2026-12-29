@@ -59,12 +59,13 @@ const alsoSecond = (button: HTMLButtonElement, go: () => void): HTMLButtonElemen
   return button;
 };
 
-export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansicht mit Ausschnitt in Metern */ picture(id: TargetId): { src: string; frame: Frame } | null }): Hud {
+export function createHud(hooks: { camera(): void; photo(): void; quit(): void; /** Seitenansicht mit Ausschnitt in Metern */ picture(id: TargetId): { src: string; frame: Frame } | null }): Hud {
   const ammo = h('div.ammo', { 'aria-label': 'Missiles' });
   const name = h('strong');
   const life = h('b');
   const head = h('div.foe', null, name, h('span.bar', null, life));
   const camera = alsoSecond(h('button.round', { type: 'button', 'aria-label': 'Switch camera' }, icons.camera()), hooks.camera);
+  const photo = alsoSecond(h('button.round.snapshot', { type: 'button', 'aria-label': 'Photo mode', title: 'Photo mode (F)' }, icons.photo()), hooks.photo);
   const quit = alsoSecond(h('button.round', { type: 'button', 'aria-label': 'End mission' }, icons.close()), hooks.quit);
   const mark = h('div.mark', null, h('span'));
   const range = mark.firstElementChild as HTMLElement;
@@ -83,6 +84,8 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
   const height = h('b');
   const heightText = h('small', null, 'Altitude');
   const alt = h('div.alt', null, height, heightText);
+  /** Bremsklappen, nur mit dem Teil am Rumpf */
+  const brake = h('p.brake', { hidden: true }, h('kbd', null, 'Space'), 'Air brakes');
   const gauges = h('div.gauges', null, fuel, hull, alt);
   /** Abfangrakete, die uns verfolgt */
   const hunter = h('div.hunter', { hidden: true }, h('span'));
@@ -91,7 +94,7 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
   const banner = h('p.banner', { role: 'status' });
   const flash = h('div.flash');
   const sheet = h('div.sheet');
-  const root = h('div.hud', { hidden: true }, flash, hurt, mark, hunter, arrow, aim, ring, h('header.top', null, ammo, head, h('div.tools', null, camera, quit)), gauges, bonus, hint, banner, sheet);
+  const root = h('div.hud', { hidden: true }, flash, hurt, mark, hunter, arrow, aim, ring, brake, h('header.top', null, ammo, head, h('div.tools', null, camera, photo, quit)), gauges, bonus, hint, banner, sheet);
 
   let hinting = false;
   let torn = false;
@@ -239,6 +242,9 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
       hull.toggleAttribute('data-low', data.hull < 0.45);
       root.toggleAttribute('data-nose', data.nose);
       root.toggleAttribute('data-lock', data.lock);
+      const shut = data.brake === null || data.carried;
+      if (brake.hidden !== shut) brake.hidden = shut;
+      brake.toggleAttribute('data-on', (data.brake ?? 0) > 0.1);
       if (data.torn && !torn) {
         torn = true;
         hint.textContent = 'Fin torn off! Hold against it';

@@ -79,7 +79,8 @@ button:disabled { cursor: default; }
 .foe .bar { height: 5px; margin-top: 5px; background: rgb(12 16 19 / 0.5); }
 .foe .bar b { background: var(--warn); transition: width 0.5s; }
 .tools { display: flex; gap: 8px; justify-content: flex-end; }
-.hud .tools { width: 96px; }
+.hud .tools { width: 148px; }
+.hud .ammo { width: 148px; }
 .hud:is(:not([data-flying]), [data-carried]) :is(.mark, .arrow, .aim, .gauges, .tools button:first-child) { visibility: hidden; }
 /* tiefer Anflug: Entfernung, Zustand des Flugzeugs und was der nahe Abwurf bringt */
 .hud.hud[data-flying][data-run] :is(.mark, .arrow, .gauges) { visibility: visible; }
@@ -118,6 +119,11 @@ button:disabled { cursor: default; }
 .gauges { align-items: end; }
 .alt b { display: block; font: 400 24px/1 var(--label); font-variant-numeric: tabular-nums; margin-bottom: -2px; text-shadow: 0 1px 4px rgb(0 0 0 / 0.8); }
 .alt[data-low] { color: var(--brass); }
+.hud .brake { position: absolute; left: 50%; bottom: calc(74px + var(--sab)); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; margin: 0; padding: 4px 12px 4px 5px; font-size: 13px; background: rgb(12 16 19 / 0.62); border-radius: 4px; }
+.hud .brake[hidden], .hud:not([data-flying]) .brake { display: none; }
+.hud .brake kbd { padding: 2px 8px; font: 400 16px/1.1 var(--label); color: var(--text); background: rgb(12 16 19 / 0.5); box-shadow: inset 0 0 0 1px var(--line); border-radius: 3px; }
+.hud .brake[data-on] { color: var(--brass); }
+.hud .brake[data-on] kbd { color: #14181a; background: var(--brass); }
 /* Abfangrakete: Raute, die ihr folgt */
 .hunter { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
 .hunter::before { content: ''; position: absolute; left: -13px; top: -13px; width: 26px; height: 26px; border: 2px solid var(--warn); transform: rotate(45deg); }

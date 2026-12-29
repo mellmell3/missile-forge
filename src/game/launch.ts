@@ -24,6 +24,7 @@ import { createPlume, type Plume } from '../world/plume.ts';
 import { createHeights, type Heights } from '../world/space.ts';
 import type { Battle, Noise } from './battle.ts';
 import type { Film } from './post.ts';
+import type { Subject } from './photo.ts';
 
 /** Hier liegt die Wolkendecke (m); darüber wechselt das Bild */
 const DECK = 2400;
@@ -75,7 +76,10 @@ export interface Launcher {
   readonly scene: Scene;
   readonly camera: PerspectiveCamera;
   readonly readout: LaunchReadout;
-  film(): Film;
+  film(through?: PerspectiveCamera): Film;
+  subject(): Subject;
+  floor(x: number, z: number): number;
+  still(through: PerspectiveCamera): void;
   begin(design: Design, mood: Mood, site?: Site): boolean;
   /** Leertaste: starten, trennen, aussetzen */
   act(): void;
@@ -598,6 +602,8 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     }
     camera.updateMatrixWorld();
   };
+  /** letzter Stand für den Fotomodus */
+  const seen = { range: 0, km: 0 };
   let ratio = 16 / 9;
   const aspect = () => ratio;
 
@@ -642,17 +648,32 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
     onCall: () => {},
     onNoise: () => {},
     onEnd: () => {},
-    film() {
+    film(through = camera) {
       const dir = high ? heights!.sun : env.sunDirection;
-      w.copy(dir).multiplyScalar(1000).add(camera.position).applyMatrix4(camera.matrixWorldInverse);
+      w.copy(dir).multiplyScalar(1000).add(through.position).applyMatrix4(through.matrixWorldInverse);
       const front = -w.z;
-      w.applyMatrix4(camera.projectionMatrix);
+      w.applyMatrix4(through.projectionMatrix);
       const off = Math.max(Math.abs(w.x), Math.abs(w.y));
       const beam = front > 0 ? Math.max(0, Math.min(1, high ? (1.08 - off) / 0.2 : (1.7 - off) / 0.9)) : 0;
       film.sun.set(w.x * 0.5 + 0.5, w.y * 0.5 + 0.5, beam * (high ? 0.12 : 0.34));
       if (high) Object.assign(film, { exposure: 1, color: 0.78, bloom: 0.26 });
       else Object.assign(film, { exposure: env.weather.exposure, color: env.weather.color, bloom: 0.22 });
       return film;
+    },
+    subject() {
+      if (descent) return { at: p.copy(descent.group.position).setY(descent.group.position.y + 8), size: 16 };
+      if ((phase === 'freed' || phase === 'over') && freedAt && sat) return { at: sat.group.getWorldPosition(p), size: 5 };
+      return { at, size: (rocket ? rocket.length * SCALE : full) * 0.8 };
+    },
+    floor: (x, z) => (high ? -Infinity : Math.max(waveHeight(x, z, time) + 0.8, Math.hypot(x, z) < (lift() ? 95 : 160) ? 1.6 + lift() : 0)),
+    still(through) {
+      if (high) {
+        heights!.update(seen.range, seen.km, q.copy(through.position).sub(at), through, time);
+        highFx!.update(time, 0, through);
+      } else {
+        env.update(time, 0, through);
+        lowFx.update(time, 0, through);
+      }
     },
     begin(plan, mood, from = siteById('cape')) {
       launcher.leave();
@@ -975,6 +996,7 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
         world.sun.y = Math.max(world.sun.y, 0.34);
         world.sun.normalize();
         world.over(frameOf(place, course, angle, a.t));
+        Object.assign(seen, { range, km: h / 1000 });
         world.update(range, h / 1000, q.copy(camera.position).sub(at), camera, time);
         const thinAir = Math.min(1, h / 40_000);
         highFx!.setLight(world.sun, SUN.setRGB(1.5, 1.42, 1.3), SKY.setRGB(0.5, 0.6, 0.74).multiplyScalar(1 - 0.75 * thinAir), LOW.setRGB(0.42, 0.45, 0.48));

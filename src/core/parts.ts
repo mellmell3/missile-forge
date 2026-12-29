@@ -22,7 +22,7 @@ export type SectionId =
 export type Effect = 'pierce' | 'cluster' | 'hunt' | 'pulse' | 'torpedo';
 export const EFFECT_NAMES: Record<Effect, string> = { pierce: 'Armor piercing', cluster: 'Bomblets', hunt: 'Radar hunter', pulse: 'Blackout', torpedo: 'Torpedo' };
 /** Teile, die im Kreis aussen am Rumpf sitzen: fin = bewegliche Ruder, wing = feste Flügel, boost = Zusatzraketen, pod = Abwurftanks */
-export type FinId = 'fin-1' | 'fin-2' | 'fin-3' | 'fin-4' | 'wing-1' | 'wing-2' | 'wing-3' | 'wing-4' | 'wing-5' | 'wing-6' | 'boost-1' | 'boost-2' | 'pod-1' | 'strap-1' | 'strap-2' | 'vane-1';
+export type FinId = 'fin-1' | 'fin-2' | 'fin-3' | 'fin-4' | 'wing-1' | 'wing-2' | 'wing-3' | 'wing-4' | 'wing-5' | 'wing-6' | 'boost-1' | 'boost-2' | 'pod-1' | 'strap-1' | 'strap-2' | 'vane-1' | 'brake-1';
 export type PartId = SectionId | FinId;
 
 /** Material: Alu ist normal, Stahl hält mehr Flak aus, Carbon ist leicht und heikel, Titan beides ein wenig, Tarnhaut sieht das Radar spät */
@@ -132,7 +132,7 @@ export interface SectionPart extends Common {
 }
 export interface FinPart extends Common {
   id: FinId;
-  kind: 'fin' | 'wing' | 'boost' | 'pod';
+  kind: 'fin' | 'wing' | 'boost' | 'pod' | 'brake';
   /** üblich so viele rundherum */
   count?: number;
   /** Zusatzrakete: Tempo dazu, solange sie brennt */
@@ -147,6 +147,8 @@ export interface FinPart extends Common {
   turn: number;
   /** lange Flügel tragen weiter: Anteil mehr Reichweite */
   glide?: number;
+  /** Bremsklappen: offen nehmen sie so viel vom Tempo weg, 0…1 */
+  brake?: number;
 }
 export type Part = SectionPart | FinPart;
 
@@ -226,7 +228,9 @@ export const PARTS: readonly Part[] = [
   { id: 'bell-3', space: true, shelf: 'engine', kind: 'engine', name: 'Nonet', price: 7800, mass: 8600, drag: 0.4, length: 0.5, thrust: { sea: 7.2e6, vac: 7.9e6, isp: 311 } },
   { id: 'ring-1', space: true, shelf: 'stage', kind: 'split', name: 'Interstage', price: 0, mass: 900, drag: 0.1, length: 0.16 },
   { id: 'strap-1', space: true, shelf: 'stage', kind: 'boost', name: 'Strap-On S', price: 900, mass: 7600, drag: 1.4, reach: [0.4, 0.4], lift: 3, turn: 0, count: 2, fuel: 44_000, thrust: { sea: 1.5e6, vac: 1.66e6, isp: 262 } },
-  { id: 'strap-2', space: true, shelf: 'stage', kind: 'boost', name: 'Strap-On L', price: 3800, mass: 21_000, drag: 2, reach: [0.95, 0.95], lift: 5, turn: 0, count: 2, fuel: 148_000, thrust: { sea: 4.4e6, vac: 4.9e6, isp: 268 } }
+  { id: 'strap-2', space: true, shelf: 'stage', kind: 'boost', name: 'Strap-On L', price: 3800, mass: 21_000, drag: 2, reach: [0.95, 0.95], lift: 5, turn: 0, count: 2, fuel: 148_000, thrust: { sea: 4.4e6, vac: 4.9e6, isp: 268 } },
+  // am Schluss der Liste: Zufallsraketen und Aufträge ziehen nach Reihenfolge
+  { id: 'brake-1', shelf: 'wings', kind: 'brake', name: 'Air Brakes', price: 420, mass: 16, drag: 0.05, reach: [0.12, 0.4], lift: 2, turn: 0, brake: 0.46, steps: [-1, 2] }
 ];
 
 /** Baujahr (für die Forschung) und ein Satz für das Regal */
@@ -281,6 +285,7 @@ export const LORE: Record<PartId, readonly [year: number, about: string]> = {
   'engine-9': [1988, 'Ceramic motor from the Firebrand. Runs white hot and does not melt.'],
   'split-1': [1949, 'Cuts off everything behind it when that stage burns out.'],
   'split-2': [1959, 'Open truss decoupler. Longer, lighter, looks mean.'],
+  'brake-1': [1954, 'Perforated flaps from old dive bombers. Hold Space to slow down and turn tighter.'],
   'boost-1': [1952, 'Strapped to the side. Extra speed, then falls away.'],
   'boost-2': [1959, 'Big strap-on boosters for heavy missiles.'],
   'pod-1': [1953, 'Outside tanks. Used first, then dropped.'],
@@ -316,7 +321,7 @@ export const sectionPart = (id: SectionId): SectionPart => BY_ID.get(id) as Sect
 export const finPart = (id: FinId): FinPart => BY_ID.get(id) as FinPart;
 export const isFin = (id: PartId): id is FinId => 'reach' in BY_ID.get(id)!;
 /** Anteil des Gewichts, der Hülle ist und nicht Sprengstoff oder Maschine */
-const SHELL: Record<Part['kind'], number> = { nose: 0.35, tank: 1, charge: 0.35, brain: 0.5, ballast: 0, seek: 0.5, jam: 0.5, engine: 0.5, fin: 1, wing: 1, split: 0.8, boost: 0.3, pod: 0.6 };
+const SHELL: Record<Part['kind'], number> = { nose: 0.35, tank: 1, charge: 0.35, brain: 0.5, ballast: 0, seek: 0.5, jam: 0.5, engine: 0.5, fin: 1, wing: 1, brake: 1, split: 0.8, boost: 0.3, pod: 0.6 };
 export const hasMetal = (id: PartId): boolean => SHELL[BY_ID.get(id)!.kind] > 0;
 const metalMass = (p: Part, metal?: Metal) => (metal ? 1 + (METALS[metal].mass - 1) * SHELL[p.kind] : 1);
 
@@ -345,6 +350,7 @@ export function finOf(f: { readonly id: FinId } & Trim): FinPart {
   const n = ringOf(f) / ringOf({ id: f.id });
   return {
     ...p, mass: p.mass * k * metalMass(p, f.metal) * n, drag: p.drag * k ** 1.4 * n, lift: p.lift * k ** 1.2 * n, turn: p.turn * k ** 0.6 * n ** 0.6, glide: (p.glide ?? 0) * k * n ** 0.5,
+    ...(p.brake && { brake: 1 - (1 - p.brake) ** (k * n) }),
     ...(p.power && { power: p.power * n }),
     ...(p.fuel && { fuel: p.fuel * n }),
     ...(p.thrust && { thrust: { ...p.thrust, sea: p.thrust.sea * n, vac: p.thrust.vac * n } }),
@@ -434,6 +440,8 @@ export interface Stats {
   /** Anteil Flak, der danebengeht, und wie spät das Radar die Rakete sieht (0…1) */
   jam?: number;
   sneak?: number;
+  /** offene Bremsklappen: um so viel langsamer, 0…1 */
+  brake?: number;
 }
 export type StatKey = 'speed' | 'range' | 'damage' | 'agility';
 export const STAT_KEYS: readonly StatKey[] = ['speed', 'range', 'damage', 'agility'];

@@ -13,7 +13,9 @@
 .calls span { font-variant-numeric: tabular-nums; opacity: 0.75; }
 .chart { right: 18px; top: 16px; display: grid; justify-items: end; gap: 8px; }
 .plot { width: 300px; height: 150px; border-radius: 3px; box-shadow: 0 0 0 1px rgb(214 226 232 / 0.22); opacity: 0.92; }
-.ascent .quit { height: 34px; padding: 2px 12px 0; font: 400 18px/1 var(--label); background: var(--plate); pointer-events: auto; }
+.ascent .snapshot { display: grid; place-items: center; }
+.ascent .snapshot .icon { width: 20px; height: 20px; }
+.ascent :is(.quit, .snapshot) { height: 34px; padding: 2px 12px 0; font: 400 18px/1 var(--label); background: var(--plate); pointer-events: auto; }
 .flight { left: 18px; bottom: 20px; width: 264px; background: var(--plate); border-radius: var(--cut); }
 .numbers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; padding: 11px 16px; border-top: 1px solid var(--line); }
 .numbers small { display: block; font-size: 12px; color: var(--dim); }
@@ -73,7 +75,7 @@
 .keys kbd { margin-left: 10px; padding: 2px 7px; font: 400 16px/1.1 var(--label); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); border-radius: 3px; }
 .ascent .banner { top: 96px; font-size: 46px; }
 .ascent .sheet { bottom: auto; top: 50%; transform: translate(-50%, -50%); text-shadow: none; }
-.ascent[data-phase='over'] :is(.helm, .burns, .quit, .keys) { visibility: hidden; }
+.ascent[data-phase='over'] :is(.helm, .burns, .quit, .snapshot, .keys) { visibility: hidden; }
 .ascent[data-moon] { background: rgb(7 9 10 / 0.8); }
 .ascent[data-moon] :is(.mission, .chart, .flight, .helm, .burns, .keys, .cloud, .banner) { display: none; }
 .ascent:is([data-phase='freed'], [data-phase='over']) :is(.turns, .helm) { display: none; }

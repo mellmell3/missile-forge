@@ -6,7 +6,7 @@ import { missing, statsOf, type Design } from './core/design.ts';
 import { jetByTier, jetFor, jetNeeded, tooMuch } from './core/jets.ts';
 import type { Tape } from './core/recorder.ts';
 import { EFFECT_NAMES, partById, type PartId } from './core/parts.ts';
-import { gearOf, jetsOf, knows, newFirsts, sortieScience, techOf, techOfJet, type First } from './core/research.ts';
+import { gearOf, jetsOf, knows, newFirsts, sortieScience, techOf, techOfJet, yearOf, type First } from './core/research.ts';
 import { rocketMissing } from './core/rocket.ts';
 import { siteById } from './core/sites.ts';
 import { withRefit } from './core/refit.ts';
@@ -15,6 +15,8 @@ import { aimAfter } from './core/moon.ts';
 import { remember } from './core/grudge.ts';
 import type { Orbit } from './core/ascent.ts';
 import { createMoonshot, type MoonResult } from './game/moonshot.ts';
+import { createPhoto } from './game/photo.ts';
+import { createPhotoBar, fileName, print } from './ui/photo.ts';
 import { createMoonHud } from './ui/moon.ts';
 import { jetThumb } from './game/jet-thumbs.ts';
 import { createRefit } from './ui/refit.ts';
@@ -91,8 +93,11 @@ let contact: Contact | null = null;
 let paused = false;
 /** laufende Verzögerungen des Einsatzes, werden beim Verlassen gelöscht */
 let timers: number[] = [];
-const later = (ms: number, go: () => void) => timers.push(window.setTimeout(go, ms));
+/** was während des Fotografierens fällig wurde, kommt danach dran */
+let waiting: (() => void)[] = [];
+const later = (ms: number, go: () => void) => timers.push(window.setTimeout(() => (photo.active ? waiting.push(go) : go()), ms));
 const cancel = () => {
+  waiting = [];
   timers.forEach(clearTimeout);
   timers = [];
 };
@@ -315,7 +320,7 @@ const refit = createRefit({
 /** Seitenbilder der Schiffe, für Zielwahl, Feindbilder und Trefferkarte */
 let pictures: ReturnType<typeof shipThumbs> = {};
 const hud = createHud({
-  camera: () => battle.toggleCamera(), quit: () => finish(),
+  camera: () => battle.toggleCamera(), photo: () => togglePhoto(), quit: () => finish(),
   picture: (id) => (pictures[id] && frames[id] ? { src: pictures[id], frame: frames[id] } : null)
 });
 const central = createCentral({
@@ -388,10 +393,56 @@ const battle = createBattle(renderer, input, (tier) => lookOf(save, tier));
 const lookout = createLookout(renderer, battle.stage, () => battle.phase === 'idle');
 const recon = createRecon(battle, { heard: (kind) => sound.tap(kind), chosen: () => { if (battle.phase === 'fly') hud.begin(battle.mission!, hint()); } });
 const launcher = createLauncher(renderer, battle);
-const launchHud = createLaunchHud(launcher, { quit: () => launcher.stop() });
+const launchHud = createLaunchHud(launcher, { quit: () => launcher.stop(), photo: () => togglePhoto() });
 const moonshot = createMoonshot();
 const moonHud = createMoonHud(moonshot.readout, { skip: () => moonshot.skip() });
 ui.append(panel.root, hangarSheet.root, recon.root, hud.root, launchHud.root, moonHud.root, central.root, research.root, refit.root, ready.root, chart.root, projector.root);
+const photo = createPhoto();
+const photoBar = createPhotoBar(photo, { shoot: () => (snap = true), back: () => togglePhoto() });
+ui.append(photoBar.root);
+let snap = false;
+let shots = 0;
+/** Schärfe des Bildes vor dem Fotografieren */
+let sharp = 0;
+/** Welt anhalten und die Kamera frei bewegen; nochmals = weiterfliegen */
+function togglePhoto(): void {
+  if (photo.active) {
+    photo.end();
+    photoBar.clear();
+    ui.removeAttribute('data-photo');
+    input.letGo();
+    ratio = sharp;
+    resize();
+    const due = waiting;
+    waiting = [];
+    return due.forEach((go) => go());
+  }
+  const flying = screen === 'launch' ? launcher.readout.phase !== 'idle' : screen === 'battle' && battle.phase !== 'idle' && battle.phase !== 'recon' && !projector.open;
+  if (!flying || paused) return;
+  snap = false;
+  // ein stehendes Bild darf ganz scharf sein
+  sharp = ratio;
+  ratio = START_RATIO;
+  resize();
+  photo.begin(screen === 'launch' ? launcher : battle, screen === 'launch' ? launcher.camera : battle.camera);
+  ui.setAttribute('data-photo', '');
+  photoBar.begin();
+  (document.activeElement as HTMLElement | null)?.blur();
+}
+/** Abzug mit Rand und Beschriftung in den Downloads ablegen */
+function savePhoto(): void {
+  const name = screen === 'launch' ? save.rocketName : [{ name: save.craft, design: save.design }, ...save.crafts].find((c) => JSON.stringify(c.design) === JSON.stringify(flying))?.name || 'Missile';
+  const other = screen === 'launch' ? '' : battle.mission?.ship.name ?? '';
+  const paper = print(canvas, [[name, other].filter(Boolean).join('  /  ').toUpperCase(), `${screen === 'launch' ? siteById(save.site).name.toUpperCase() : 'USS MARLOWE'}   ${yearOf(save)}`]);
+  const file = fileName(name, ++shots);
+  photoBar.flash(file);
+  paper.toBlob((blob) => {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    h('a', { href: url, download: file }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }, 'image/png');
+}
 panel.refresh();
 battle.onNoise = (kind, distance, pan, power) => sound.noise(kind, distance, pan, power);
 document.addEventListener('click', (e) => {
@@ -889,6 +940,15 @@ window.addEventListener('keydown', (e) => {
     const order = (['missiles', 'protos', 'rockets'] as const).filter((x) => x !== 'rockets' || knows(save, techOf('sat-1')));
     return swapBench(order[(order.indexOf(bench) + 1) % order.length]!);
   }
+  if (photo.active) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyF')) togglePhoto();
+    else if (!e.repeat && (e.code === 'Enter' || (e.code === 'Space' && !(document.activeElement instanceof HTMLButtonElement)))) snap = true;
+    else if (/^Digit[1-3]$/.test(e.code)) photoBar.root.querySelectorAll<HTMLButtonElement>('.tints button')[+e.code.slice(5) - 1]!.click();
+    else if (!photo.key(e.code, true)) return;
+    return e.preventDefault();
+  }
+  if (e.code === 'KeyF' && (screen === 'battle' || screen === 'launch') && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !recon.open) return togglePhoto();
   if (e.code === 'KeyM' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) toggleSound();
   if (screen === 'central' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && central.key(codeOf(e))) return e.preventDefault();
   if (screen === 'moon' && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -923,34 +983,36 @@ window.addEventListener('keydown', (e) => {
   }
 });
 window.addEventListener('keyup', (e) => {
+  if (photo.active) return void photo.key(e.code, false);
   if (screen === 'moon') moonshot.key(e.code, false);
   if (screen !== 'launch') return;
   launcher.key(e.code, false);
   // sonst drückt die Leertaste zusätzlich den Knopf, der gerade den Fokus hat
   if (e.code === 'Space') e.preventDefault();
 });
-window.addEventListener('blur', () => { launcher.release(); moonshot.release(); });
+window.addEventListener('blur', () => { launcher.release(); moonshot.release(); photo.release(); });
 // Beim Start dreht Ziehen die Kamera, im Hangar das Flugzeug; das Mausrad holt heran
 let grab: { id: number; x: number; y: number } | null = null;
-canvas.addEventListener('pointerdown', (e) => { if (screen === 'launch' || screen === 'hangar') grab = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
+canvas.addEventListener('pointerdown', (e) => { if (screen === 'launch' || screen === 'hangar' || photo.active) grab = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
 window.addEventListener('pointermove', (e) => {
   if (!grab || e.pointerId !== grab.id) return;
-  (screen === 'hangar' ? hall! : launcher).drag(e.clientX - grab.x, e.clientY - grab.y);
+  (photo.active ? photo : screen === 'hangar' ? hall! : launcher).drag(e.clientX - grab.x, e.clientY - grab.y);
   grab = { id: e.pointerId, x: e.clientX, y: e.clientY };
 });
 for (const type of ['pointerup', 'pointercancel'] as const) window.addEventListener(type, () => (grab = null));
 canvas.addEventListener('wheel', (e) => {
-  if (screen !== 'launch' && screen !== 'hangar') return;
+  if (screen !== 'launch' && screen !== 'hangar' && !photo.active) return;
   e.preventDefault();
   const by = Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.003);
-  if (screen === 'hangar') hall!.zoom(by, e.clientX);
+  if (photo.active) photo.zoom(by);
+  else if (screen === 'hangar') hall!.zoom(by, e.clientX);
   else launcher.zoom(by);
 }, { passive: false });
 // Kurz tippen wirft die Rakete sofort ab; Ziehen nicht, damit man schon vorher den Finger auflegen kann.
 let tap: { id: number; x: number; y: number; t: number } | null = null;
 canvas.addEventListener('pointerdown', (e) => (tap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp }));
 canvas.addEventListener('pointerup', (e) => {
-  if (screen !== 'battle' || paused || contact || e.pointerId !== tap?.id) return;
+  if (screen !== 'battle' || paused || photo.active || contact || e.pointerId !== tap?.id) return;
   if (e.timeStamp - tap.t < 260 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 10) battle.phase === 'recon' ? recon.shutter() : battle.dropNow();
 });
 
@@ -971,7 +1033,7 @@ document.addEventListener('visibilitychange', () => {
     paused = document.hidden;
     return;
   }
-  if (!document.hidden || screen !== 'battle' || (battle.phase !== 'fly' && battle.phase !== 'recon') || paused) return;
+  if (!document.hidden || screen !== 'battle' || (battle.phase !== 'fly' && battle.phase !== 'recon') || paused || photo.active) return;
   hold();
 });
 // Grafikspeicher weg (Handy war lange im Hintergrund): anhalten, danach sauber neu laden
@@ -993,6 +1055,7 @@ function resize(): void {
   battle.resize(w, h);
   launcher.resize(w, h);
   moonshot.resize(w, h);
+  photo.resize(w, h);
   hud.resize();
   if (screen === 'central') central.resize();
   chart.resize();
@@ -1043,7 +1106,10 @@ const quiet = { place: 'workshop', jet: Infinity, tier: 0, thrust: 0, speed: 0, 
 const inside = { ...quiet, place: 'central' } as const;
 const SHOP: Film = { exposure: 1, color: 0.95, bloom: 0.16, edge: 0.35, grain: 0.5 };
 function draw(now: number, dt: number): void {
-  if (sound.held !== paused) sound.held = paused;
+  // wer den Schirm wechselt, legt die Kamera weg
+  if (photo.active && screen !== 'battle' && screen !== 'launch') togglePhoto();
+  const still = paused || photo.active;
+  if (sound.held !== still) sound.held = still;
   sound.update(screen === 'battle' ? battle.ear() : screen === 'launch' ? launcher.ear() : screen === 'central' ? { ...inside, phones: central.phones, storm: central.watch?.duty.storm ? 1 : central.watch?.duty.rough ? 0.45 : 0 } : quiet);
   if (screen === 'central') {
     if (!paused) adapt(dt);
@@ -1057,6 +1123,15 @@ function draw(now: number, dt: number): void {
     moonHud.frame();
     post.render(moonshot.scene, moonshot.camera, moonshot.film(), now / 1000);
     return moonshot.shoot(canvas);
+  }
+  if (photo.active) {
+    const on = screen === 'launch' ? launcher : battle;
+    photo.update(dt);
+    on.still(photo.camera);
+    post.render(on.scene, photo.camera, photo.film(on.film(photo.camera)), now / 1000);
+    if (snap) savePhoto();
+    snap = false;
+    return;
   }
   if (screen === 'launch') {
     if (!paused) {
@@ -1111,6 +1186,6 @@ setTimeout(() => loading.remove(), 700);
 
 if (import.meta.env.DEV) {
   const { attach } = await import('../dev/pilot.ts');
-  const game = { moonshot, toMoon, reel, projector, get hall() { return hall; }, toHangar, save, research, refit, ready, chart, launcher, launchHud, battle, central, shootAt, toCentral, workshop, panel, hud, input, renderer, sound, startMission, startPatrol, startLaunch, startTest, swapBench, toWorkshop, finish, draw, post };
+  const game = { photo, moonshot, toMoon, reel, projector, get hall() { return hall; }, toHangar, save, research, refit, ready, chart, launcher, launchHud, battle, central, shootAt, toCentral, workshop, panel, hud, input, renderer, sound, startMission, startPatrol, startLaunch, startTest, swapBench, toWorkshop, finish, draw, post };
   Object.assign(window, { game: Object.assign(game, attach(game)) });
 }

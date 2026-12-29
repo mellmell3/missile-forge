@@ -418,6 +418,7 @@ function measure(design: Design, from: number, side?: 'boost' | 'pod'): Stats {
   let smart = false;
   let thrift = 1;
   let glide = 0;
+  let open = 1;
   // Ruder wirken über den Hebel zum Schwerpunkt; ein zweiter Kranz hilft nur noch wenig
   const steer = (force: number, z: number) => { turn = Math.hypot(turn, force * clamp(Math.abs(z - weight) / (length * 0.38), 0.25, 1.15)); };
   // Material wiegt nach Länge, ein Flossenkranz zählt wie 30 cm Rumpf
@@ -456,6 +457,7 @@ function measure(design: Design, from: number, side?: 'boost' | 'pod'): Stats {
     drag += p.drag;
     lift += p.lift;
     glide = Math.max(glide, p.glide ?? 0);
+    if (p.brake) open *= 1 - p.brake;
     if (p.turn) steer(p.turn, f.z);
     if (side && p.kind === side && f.spot.section >= from) {
       power += p.power ?? 0;
@@ -480,7 +482,8 @@ function measure(design: Design, from: number, side?: 'boost' | 'pod'): Stats {
     ...(design[0] && sectionPart(design[0].id).effect && { effect: sectionPart(design[0].id).effect! }),
     ...(design[0]?.fuze && { fuze: design[0].fuze }),
     ...(quiet < 1 && { jam: Math.round((1 - quiet) * 100) / 100 }),
-    ...(sneak && { sneak: Math.round((sneak / area) * 100) / 100 })
+    ...(sneak && { sneak: Math.round((sneak / area) * 100) / 100 }),
+    ...(open < 1 && { brake: Math.min(0.68, Math.round((1 - open) * 100) / 100) })
   };
 }
 

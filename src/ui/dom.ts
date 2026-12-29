@@ -28,6 +28,7 @@ export const icons = {
   right: () => svg('<path d="M9.5 5.5L16 12l-6.5 6.5"/>'),
   lock: () => svg('<rect x="5.5" y="10.5" width="13" height="9" rx="1.5"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"/>'),
   camera: () => svg('<path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3v10H4z"/><circle cx="12" cy="13" r="3.2"/>'),
+  photo: () => svg('<path d="M4 5.500h16v13H4z"/><path d="M4 15.500l4.500-4.500 4 4 2.800-2.300L20 16.500"/><circle cx="15.300" cy="9.300" r="1.200"/>'),
   close: () => svg('<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>'),
   finger: () => svg('<circle cx="12" cy="12" r="3.2"/><path d="M12 3.2v2.6M12 18.2v2.6M3.2 12h2.6M18.2 12h2.6"/>'),
   tilt: () => svg('<rect x="8" y="4" width="8" height="16" rx="1.8" transform="rotate(18 12 12)"/><path d="M3.5 9.5C3.2 12 3.7 14.4 5 16.4M20.5 14.5c.3-2.500-.2-4.900-1.500-6.900"/>'),

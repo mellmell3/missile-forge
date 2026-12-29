@@ -285,7 +285,7 @@ export function createPanel(hooks: Hooks): Panel {
       if (id === 'moon-1') return 'the moon';
       return part.kind === 'brain' ? 'flies itself' : part.kind === 'fin' ? 'steadies' : 'separates';
     }
-    if (isFin(id)) return part.kind === 'fin' ? 'steers' : part.kind === 'boost' ? `+${knots((part as { power?: number }).power!)} kn` : part.kind === 'pod' ? `${range((part as { range?: number }).range!)} yd` : 'lifts';
+    if (isFin(id)) return part.kind === 'fin' ? 'steers' : part.kind === 'brake' ? 'slows down' : part.kind === 'boost' ? `+${knots((part as { power?: number }).power!)} kn` : part.kind === 'pod' ? `${range((part as { range?: number }).range!)} yd` : 'lifts';
     const p = sectionPart(id);
     if (p.effect) return p.effect === 'pierce' ? `Piercing ${p.damage}` : p.effect === 'torpedo' ? `Torpedo ${p.damage}` : EFFECT_NAMES[p.effect];
     if (p.range) return `${range(p.range)} yd`;
@@ -328,6 +328,7 @@ export function createPanel(hooks: Hooks): Panel {
       if (p.power) out.push(['Extra speed', `${knots(p.power)} kn`]);
       if (p.range) out.push([p.kind === 'pod' ? 'Extra range' : 'Burns for', `${range(p.range)} yd`]);
       if (p.turn) out.push(['Steering', String(Math.round(p.turn))]);
+      if (p.brake) out.push(['Open', `−${Math.round(p.brake * 100)}% speed`]);
       if (p.lift > 5) out.push(['Lift', String(Math.round(p.lift))]);
       if (p.glide) out.push(['Glide', `+${Math.round(p.glide * 100)} %`]);
       out.push(['Drag', p.drag.toFixed(2)]);

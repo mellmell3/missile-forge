@@ -6,6 +6,9 @@ export interface Input {
   /** Nullpunkt neu setzen (bei jedem Abschuss) */
   reset(): void;
   read(dt: number): Steer;
+  /** Bremstaste gehalten; nach letGo() erst wieder, wenn sie neu gedrückt wird */
+  readonly brake: boolean;
+  letGo(): void;
   /** true, sobald seit reset() gesteuert wurde */
   readonly used: boolean;
   /** Finger auf dem Bild: Aufsetzpunkt und jetziger Punkt, sonst null */
@@ -43,6 +46,7 @@ export function createInput(surface: HTMLElement): Input {
   let used = false;
   let clock = 0;
   const down = new Set<string>();
+  const brakes = new Set<string>();
   const keys = { x: keyAxis(), y: keyAxis() };
   let lay: { roll: number; pitch: number } | null = null;
   let zero: { roll: number; pitch: number } | null = null;
@@ -95,13 +99,16 @@ export function createInput(surface: HTMLElement): Input {
   window.addEventListener('keydown', (e) => {
     // Cmd+A und Ähnliches gehört dem Browser
     if (KEYS[e.code] && !e.metaKey && !e.ctrlKey && !e.altKey) down.add(e.code);
+    // Leertaste auf einem Knopf drückt den Knopf
+    if (!e.repeat && (e.code.startsWith('Shift') || (e.code === 'Space' && !(document.activeElement instanceof HTMLButtonElement)))) brakes.add(e.code);
   });
   window.addEventListener('keyup', (e) => {
     // Auf dem Mac fehlt nach Cmd+Taste das Loslassen der Taste.
-    if (e.key === 'Meta') down.clear();
+    if (e.key === 'Meta') { down.clear(); brakes.clear(); }
     down.delete(e.code);
+    brakes.delete(e.code);
   });
-  window.addEventListener('blur', () => down.clear());
+  window.addEventListener('blur', () => { down.clear(); brakes.clear(); });
   window.addEventListener('deviceorientation', (e) => {
     if (e.beta === null || e.gamma === null) return;
     lay = attitude(e.beta, e.gamma, screen.orientation?.angle ?? 0);
@@ -116,7 +123,10 @@ export function createInput(surface: HTMLElement): Input {
       zero = null;
       used = false;
       clock = 0;
+      brakes.clear();
     },
+    get brake() { return brakes.size > 0; },
+    letGo: () => brakes.clear(),
     read(dt) {
       clock += dt;
       let kx = 0;

@@ -37,6 +37,7 @@ import { createEnvironment } from '../world/environment.ts';
 import type { Mood } from '../world/moods.ts';
 import { createScenery, type Scenery } from '../world/scenery.ts';
 import type { Film } from './post.ts';
+import type { Subject } from './photo.ts';
 import { createFx, type LitFx } from '../world/fx.ts';
 import { createCarrier } from './carrier.ts';
 import { createDrone, DRONE } from './drone.ts';
@@ -73,7 +74,7 @@ export interface Post {
   refits?: Refits;
 }
 /** Was man hört. at = Ort in der Welt, power je nach Art (Grösse in m oder Schaden) */
-export type Noise = 'release' | 'ignite' | 'gun' | 'pointGun' | 'burst' | 'pointBurst' | 'hurt' | 'blast' | 'splash' | 'sink' | 'lock' | 'lure' | 'horn' | 'inbound';
+export type Noise = 'release' | 'ignite' | 'gun' | 'pointGun' | 'burst' | 'pointBurst' | 'hurt' | 'blast' | 'splash' | 'sink' | 'lock' | 'lure' | 'horn' | 'inbound' | 'flaps';
 
 /** Was die Anzeige jeden Frame braucht */
 export interface Readout {
@@ -106,6 +107,8 @@ export interface Readout {
   swim: boolean;
   /** Flosse abgerissen: zieht nach links (-1) oder rechts (1), 0 = heil */
   torn: number;
+  /** Bremsklappen: 0…1 offen, null = keine an diesem Abschnitt */
+  brake: number | null;
   /** Höhe über Wasser in m; hidden 0…1 = so gut versteckt sie sich vor dem Radar */
   height: number;
   hidden: number;
@@ -128,7 +131,11 @@ export interface Battle {
   /** Flugschreiber des Testflugs, sonst null */
   readonly tape: Tape | null;
   /** Einstellungen der Filmstufe für dieses Bild */
-  film(): Film;
+  film(through?: PerspectiveCamera): Film;
+  /** Fotomodus: was in der Mitte steht, der Boden darunter, und die Welt für diese Kamera, ohne dass Zeit vergeht */
+  subject(): Subject;
+  floor(x: number, z: number): number;
+  still(through: PerspectiveCamera): void;
   /** Rakete in der Luft sprengen */
   abort(): void;
   /** Wo das Schiff jetzt ist */
@@ -313,7 +320,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
   const from = new Vector3();
   const readout: Readout = {
     target: { x: 0, y: 0, behind: false, size: 0 }, aim: { x: 0, y: 0 },
-    distance: 0, fuel: 1, empty: false, nose: false, carried: false, run: false, wing: 0, hull: 1, armed: false, lock: false, fooled: false, smoke: false, silent: false, wall: false, swim: false, torn: 0, height: 0, hidden: 0, sam: null
+    distance: 0, fuel: 1, empty: false, nose: false, carried: false, run: false, wing: 0, hull: 1, armed: false, lock: false, fooled: false, smoke: false, silent: false, wall: false, swim: false, torn: 0, brake: null, height: 0, hidden: 0, sam: null
   };
   /** Messwerte des laufenden oder letzten Flugs */
   const telemetry: Telemetry = { speed: 0, flown: 0, stages: 0, boosts: 0, hit: false, damage: 0, sunk: false, homing: false };
@@ -972,10 +979,14 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
     const ay = f.pos.y;
     const az = f.pos.z;
     const hanging = !isFree(f);
+    // die Taste, die sie abwirft, bremst nicht gleich
+    if (hanging) input.letGo();
     const fuelled = f.phase === 'burn';
     const was = f.leg ?? 0;
     const quiet = f.coast ?? 0;
-    stepFlight(f, legs, steer, STEP, Math.hypot(marked.x - f.pos.x, marked.z - f.pos.z));
+    const shut = !(f.brake ?? 0);
+    stepFlight(f, legs, { ...steer, brake: input.brake }, STEP, Math.hypot(marked.x - f.pos.x, marked.z - f.pos.z));
+    if (shut && f.brake) noise('flaps', v.set(f.pos.x, f.pos.y, f.pos.z));
     if (tape) {
       const { samples } = tape;
       const lit = isFree(f) && hanging;
@@ -1217,12 +1228,12 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
     onNoise: () => {},
     peace: false,
     prepare: (next) => carrier.prepare(next, livery?.(next.tier)),
-    film() {
+    film(through = camera) {
       const { exposure, color, rain } = env.weather;
       // Sonne auf dem Schirm; am Rand und dahinter laufen die Strahlen aus
-      w.copy(env.sunDirection).multiplyScalar(1000).add(camera.position).applyMatrix4(camera.matrixWorldInverse);
+      w.copy(env.sunDirection).multiplyScalar(1000).add(through.position).applyMatrix4(through.matrixWorldInverse);
       const ahead = -w.z;
-      w.applyMatrix4(camera.projectionMatrix);
+      w.applyMatrix4(through.projectionMatrix);
       const out = Math.max(Math.abs(w.x), Math.abs(w.y));
       film.sun.set(w.x * 0.5 + 0.5, w.y * 0.5 + 0.5, ahead > 0 ? 0.34 * Math.max(0, Math.min(1, (1.7 - out) / 0.9)) : 0);
       thermal.value.set(0, 1);
@@ -1406,6 +1417,18 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
       frameWatch();
       return true;
     },
+    subject() {
+      if (phase === 'fly' && flight && missile) return carry > 0 && carrier.jet && run !== 'low' && !post ? { at: carrier.jet.group.position, size: carrier.jet.span * 0.8 } : { at: missile.group.position, size: missile.length };
+      if (def && ship) return { at: v.copy(ship.group.position).setY(marked.y + Math.min(8, def.length * 0.05)), size: Math.max(9, def.length * 0.55) };
+      return { at: watch.at, size: 30 };
+    },
+    floor: (x, z) => surface(x, z) + 0.7,
+    still(through) {
+      // aus der Sicht der Spitze war die Rakete selbst unsichtbar
+      if (phase === 'fly' && missile && !swim) missile.group.visible = true;
+      env.update(time, 0, through);
+      fx.update(time, 0, through);
+    },
     dropNow() {
       if (phase === 'fly') release();
     },
@@ -1468,6 +1491,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
         booster?.setThrust(lift, time);
         // Klappflügel gehen auf, sobald der Jet weg ist
         rocket.unfold(carry > 0 ? 0 : 1 - (1 - Math.min(1, Math.max(0, (flight.time - 0.42) / 0.38))) ** 2);
+        rocket.brake(flight.brake ?? 0);
         // die anderen der Salve hängen daneben und bleiben nach dem Abwurf zurück
         spares.forEach((m, i) => {
           const back = carry > 0 ? 0 : flight!.time;
@@ -1493,6 +1517,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
         readout.swim = !!swim;
         readout.fuel = swim ? swim.left / SWIM.reach : Math.max(0, 1 - flight.flown / reach);
         readout.empty = !swim && flight.phase === 'empty';
+        readout.brake = !swim && legs[flight.leg ?? 0]?.brake ? (flight.brake ?? 0) : null;
         readout.carried = carry > 0.2;
         readout.run = run === 'low' && !post && carry > 0;
         readout.wing = wing;

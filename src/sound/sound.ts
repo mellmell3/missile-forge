@@ -43,6 +43,8 @@ const VOICES: Record<Noise, (power: number) => Voice> = {
   horn: () => ({ clip: 'alarm', gain: 0.34, pitch: 0.7, near: 60, gap: 0.5 }),
   // Abfangrakete unterwegs: Warnton im Kopfhörer
   inbound: () => ({ clip: 'alarm', gain: 0.2, pitch: 1.35, near: 1e4, gap: 0.8 }),
+  // Bremsklappen fahren aus
+  flaps: () => ({ clip: 'release', gain: 0.42, pitch: 1.5, near: 40, gap: 0.15 }),
   // Suchkopf hat das Ziel: hoher Ton im Kopfhörer
   lock: () => ({ clip: 'ping', gain: 0.14, pitch: 1.7, near: 1e4, gap: 0.6 })
 };

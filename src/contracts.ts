@@ -106,6 +106,8 @@ export interface Module {
   steer(x: number, y: number): void;
   /** nur Klappflügel: 0 = angelegt … 1 = offen */
   unfold(amount: number): void;
+  /** nur Bremsklappen: 0 = angelegt … 1 = offen */
+  brake(amount: number): void;
   /** nur Zusatzraketen und Abwurftanks: Sekunden seit dem Abwurf */
   fling(t: number): void;
   dispose(): void;
@@ -138,6 +140,8 @@ export interface Missile {
   steer(x: number, y: number): void;
   /** Klappflügel: 0 = angelegt … 1 = offen (so wird die Rakete gebaut) */
   unfold(amount: number): void;
+  /** Bremsklappen: 0 = angelegt … 1 = offen */
+  brake(amount: number): void;
   /** Nächstes Stück abtrennen; hängt noch in der Rakete, bis es jemand in die Szene holt. null = nichts mehr übrig */
   shed(): Shed | null;
   /** Rest rückt langsam in die Mitte */

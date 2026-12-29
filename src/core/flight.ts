@@ -17,6 +17,8 @@ const BOOST = 66;
 const TIP_OVER = 2.6;
 const MAX_PITCH = 1.35;
 const CEILING = 700;
+/** So lange fahren die Bremsklappen aus */
+const FLAPS = 0.25;
 /** Drehung in rad/s, mit der die wackligste Rakete pendelt */
 const SHAKE = 0.6;
 
@@ -42,6 +44,8 @@ export interface Flight {
   since?: number;
   /** Sekunden ohne Schub nach einer Trennung */
   coast?: number;
+  /** Bremsklappen: 0 = angelegt … 1 = offen */
+  brake?: number;
   phase: 'drop' | 'boost' | 'burn' | 'empty';
 }
 /** Eigener Antrieb zündet erst nach dem Abwurf oder der Startstufe; vorher lenkt sie kaum */
@@ -78,7 +82,7 @@ export type LegStats = Stats & { readonly side?: string; readonly drop?: number 
 export const COAST = 0.55;
 
 /** steer: x rechts, y hoch, je -1…1. Mehrere Werte = mehrere Abschnitte der Reihe nach; togo = Meter bis zum Ziel. */
-export function stepFlight(f: Flight, legs: LegStats | readonly LegStats[], steer: { x: number; y: number }, dt: number, togo = Infinity): void {
+export function stepFlight(f: Flight, legs: LegStats | readonly LegStats[], steer: { x: number; y: number; brake?: boolean }, dt: number, togo = Infinity): void {
   const list = Array.isArray(legs) ? legs as readonly LegStats[] : [legs as LegStats];
   const stats = list[f.leg ?? 0]!;
   f.time += dt;
@@ -108,15 +112,22 @@ export function stepFlight(f: Flight, legs: LegStats | readonly LegStats[], stee
   const bank = clamp((f.yawRate / max) * 0.95, -1, 1);
   f.roll += (bank - f.roll) * (1 - Math.exp(-dt / 0.2));
 
+  // Klappen fahren in einer Viertelsekunde aus und bremsen: gleiche Drehung bei weniger Tempo = engere Kurve
+  let drag = 0;
+  if (stats.brake && (steer.brake || f.brake)) {
+    f.brake = clamp((f.brake ?? 0) + (steer.brake && isFree(f) ? dt : -dt) / FLAPS, 0, 1);
+    drag = stats.brake * f.brake;
+  } else if (f.brake) f.brake = 0;
+
   if (f.phase === 'drop') f.fall += 9.81 * dt;
   else if (f.phase === 'boost') f.speed += BOOST * dt;
-  else if (dry) f.speed = Math.max(55, f.speed - 9 * dt);
+  else if (dry) f.speed = Math.max(55, f.speed - (9 + 60 * drag) * dt);
   else if (burning) {
-    f.speed += (stats.speed - f.speed) * (1 - Math.exp(-dt / 0.7));
+    f.speed += (stats.speed * (1 - drag) - f.speed) * (1 - Math.exp(-dt / 0.7));
     f.fall += (0 - f.fall) * (1 - Math.exp(-dt / 0.45));
   } else {
     // Antrieb leer: langsamer werden, Nase senkt sich, die Rakete fällt
-    f.speed = Math.max(55, f.speed - 14 * dt);
+    f.speed = Math.max(55, f.speed - (14 + 60 * drag) * dt);
     f.fall += 7 * dt;
     f.pitch = Math.max(-MAX_PITCH, f.pitch - 0.16 * dt);
   }

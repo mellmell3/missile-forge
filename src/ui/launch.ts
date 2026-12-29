@@ -42,7 +42,7 @@ const tall = (m: number): string => (m < 18_000 ? `${comma(Math.round((m * 3.280
 const aside = (m: number): string => `${comma(nmi(Math.abs(m) / 1000))} nmi ${m < 0 ? 'short' : 'long'}`;
 const orbital = (m: number): string => (m === Infinity ? 'escape' : m < 0 ? '–' : tall(m));
 
-export function createLaunchHud(launcher: Launcher, hooks: { quit(): void }): LaunchHud {
+export function createLaunchHud(launcher: Launcher, hooks: { quit(): void; photo(): void }): LaunchHud {
   const { readout: r } = launcher;
   const cloud = h('i.cloud');
   const clock = h('b.clock');
@@ -95,9 +95,10 @@ export function createLaunchHud(launcher: Launcher, hooks: { quit(): void }): La
 
   const banner = h('p.banner', { 'aria-live': 'polite' });
   const quit = h('button.quiet.quit', { type: 'button', onclick: () => hooks.quit() });
-  const hint = h('p.keys', null, ...[['A D', 'nose'], ['W S', 'throttle'], ['Space', 'next step'], ['C', 'camera']].flatMap(([k, t]) => [h('kbd', null, k!), t!]));
+  const photo = h('button.quiet.snapshot', { type: 'button', 'aria-label': 'Photo mode', title: 'Photo mode (F)', onclick: () => hooks.photo() }, icons.photo());
+  const hint = h('p.keys', null, ...[['A D', 'nose'], ['W S', 'throttle'], ['Space', 'next step'], ['C', 'camera'], ['F', 'photo']].flatMap(([k, t]) => [h('kbd', null, k!), t!]));
   const sheet = h('div.sheet');
-  const root = h('div.ascent', { hidden: true }, cloud, h('section.mission', null, h('div', null, clock, craft), log), h('section.chart', null, map, quit), flight, helm, burnbox, hint, banner, sheet);
+  const root = h('div.ascent', { hidden: true }, cloud, h('section.mission', null, h('div', null, clock, craft), log), h('section.chart', null, map, h('div.tools', null, photo, quit)), flight, helm, burnbox, hint, banner, sheet);
 
   // ───────────── Lageplan ─────────────
   const base = document.createElement('canvas');

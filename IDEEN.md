@@ -280,7 +280,7 @@ Lassen wir weg: Besatzung, Andocken, Landebeine, Fallschirme, Treibstoffleitunge
 | 2.18 | Bauaufträge und Zufallsrakete (fertig) | 100, 113, 188 |
 | 2.19 | Zum Mond (fertig) | 189 |
 | 2.20 | Schichten mit Folgen: Warnschuss, Rückkehrer, Sturmnacht, Glocke (fertig) | 143, 151, 161, 170 |
-| 2.21 | Bremsklappen und Fotomodus | 118, 124 |
+| 2.21 | Bremsklappen und Fotomodus (fertig) | 118, 124 |
 | 2.22 | Filmkapsel in der Luft fangen | 190 |
 
 Noch nicht eingeplant: 6, 26, 27, 101, 121, 141, 169, 191.
