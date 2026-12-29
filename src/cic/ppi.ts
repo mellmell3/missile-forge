@@ -226,7 +226,7 @@ void main() {
       u.uFade!.value = off;
       u.uHead!.value = watch ? ((watch.course % TAU) + TAU) % TAU : -1;
       u.uCloud!.value = watch && watch.cloud > watch.time ? 1 : 0;
-      u.uRain!.value = watch?.duty.rough ? 1 : watch?.duty.night ? 0.34 : 0.16;
+      u.uRain!.value = watch?.duty.rough ? 0.8 : watch?.duty.night ? 0.34 : 0.16;
       let n = 0;
       const add = (x: number, z: number, size: number, at: number) => {
         if (n < MAX) blips[n++]!.set(x * SCALE, -z * SCALE, size, at);

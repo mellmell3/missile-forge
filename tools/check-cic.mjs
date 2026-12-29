@@ -1,6 +1,6 @@
 /**
  * Prüft die Kommandozentrale in einem eigenen, leeren Browser: node tools/check-cic.mjs [teil…] [breite x höhe]
- * Teile: plan maus tasten hand auto spaet innocent englisch zeit satellit luft konvoi werft
+ * Teile: plan maus tasten hand auto spaet innocent englisch zeit satellit luft konvoi werft kamera zonen
  */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
@@ -202,6 +202,128 @@ const tests = {
     assert.equal(await p.textContent('.log footer b'), '$0K');
   },
   /** geplante Wache, dann bauen und einen Satelliten starten: dieselbe Wache, aber mit seiner Hilfe */
+  async kamera() {
+    const p = await open();
+    await start(p, 'word');
+    await p.evaluate(() => game.renderer.setAnimationLoop(null));
+    const draw = (n) => p.evaluate((k) => { for (let i = 0; i < k; i++) game.draw(performance.now() + i * 33, 0.033); }, n);
+    /** mittlere Helligkeit und Streuung des Fernsehbilds, aus dem fertigen Bild gelesen */
+    const look = () => p.evaluate(() => {
+      game.draw(performance.now(), 0);
+      const src = game.renderer.domElement;
+      const c = document.createElement('canvas');
+      [c.width, c.height] = [160, 120];
+      const [a, b] = [game.central.at('tv', 0.1, 0.18), game.central.at('tv', 0.9, 0.8)];
+      const k = src.width / innerWidth;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(src, a.x * k, a.y * k, (b.x - a.x) * k, (b.y - a.y) * k, 0, 0, 160, 120);
+      const d = g.getImageData(0, 0, 160, 120).data;
+      let [sum, sq, hue] = [0, 0, 0];
+      for (let i = 0; i < d.length; i += 4) { sum += d[i + 1]; sq += d[i + 1] ** 2; hue += Math.abs(d[i] - d[i + 2]); }
+      const n = d.length / 4;
+      return { mean: sum / n, dev: Math.sqrt(sq / n - (sum / n) ** 2), hue: hue / n };
+    });
+    await tick(p, "s.contacts.some((c) => c.act === 'fish' && c.mark)", 60);
+    await p.keyboard.press('v');
+    assert.equal(await p.evaluate(() => game.central.station), 'tv');
+    await draw(30);
+    // Freund, Fischer, Gegner: überall ein Bild, schwarzweiss und weder zu dunkel noch zu hell
+    for (const [side, act, ship] of [['friend', 'home', 'patrol'], ['neutral', 'fish', 'trawler'], ['hostile', 'raid', 'speedboat'], ['hostile', 'decoy', 'corvette']]) {
+      await p.evaluate(([a, b, c]) => {
+        const s = game.central.watch;
+        const e = s.contacts[0];
+        Object.assign(e, { side: a, act: b, ship: c, x: 1400, z: -900, heading: 1, speed: 4, goals: [{ x: 9000, z: -9000 }], flashed: false });
+        e.mark = { ...(e.mark ?? {}), x: e.x, z: e.z, at: s.time, alt: 0, speed: 4, heading: 1, id: e.id };
+        e.id += 50;
+        s.lamp = null;
+        game.central.select(e.id);
+      }, [side, act, ship]);
+      await draw(40);
+      const pic = await look();
+      assert.ok(pic.mean > 35 && pic.mean < 190 && pic.dev > 5, `${ship}: Bild ist zu sehen ${JSON.stringify(pic)}`);
+      assert.ok(pic.hue < 26, `${ship}: keine Farben ${JSON.stringify(pic)}`);
+    }
+    // Morselampe: nur hier ein Knopf, der Freund antwortet, der Gegner nicht
+    for (const side of ['friend', 'hostile']) {
+      await p.evaluate((a) => { const e = game.central.watch.contacts[0]; Object.assign(e, { side: a, act: a === 'friend' ? 'home' : 'raid', ship: 'patrol', x: 1400, z: -900, flashed: false }); e.fate = null; e.turned = false; }, side);
+      await draw(2);
+      await p.keyboard.press('i');
+      assert.ok(await p.evaluate(() => !!game.central.watch.lamp), 'Lampe ruft an');
+      await draw(1);
+      assert.ok(await p.isDisabled('[data-do=lamp]'));
+      await p.evaluate(() => { const s = game.central.watch; const e = s.contacts[0]; for (let i = 0; i < 900 && s.lamp; i++) { Object.assign(e, { x: 1400, z: -900 }); game.central.update(1 / 30); } });
+      const text = await p.evaluate(() => game.central.watch.lines.filter((l) => l.text.startsWith('Signal bridge')).at(-1).text);
+      if (side === 'friend') assert.match(text, /flashes/);
+      else assert.match(text, /stays dark/);
+    }
+    await p.keyboard.press('v');
+    assert.equal(await p.evaluate(() => game.central.station), 'room');
+    assert.ok(await p.isHidden('[data-do=lamp]'));
+    // Schweizer Tastatur: die Taste mit der Aufschrift Y meldet KeyZ
+    await p.evaluate(() => { const e = game.central.watch.contacts[0]; e.tag = 'unknown'; dispatchEvent(new KeyboardEvent('keydown', { key: 'y', code: 'KeyZ', bubbles: true })); });
+    assert.equal(await p.evaluate(() => game.central.watch.contacts[0].tag), 'friend', 'Y auf der Schweizer Tastatur');
+  },
+  async zonen() {
+    const p = await open();
+    await start(p, 'convoy', 'nose-2 seek-1 charge-1 body-3 engine-1 | fin-2@2.6');
+    await p.evaluate(() => game.renderer.setAnimationLoop(null));
+    await tick(p, 's.time > 8', 20);
+    const set = (ship, hp) => p.evaluate(([a, n]) => {
+      const s = game.central.watch;
+      const c = s.contacts[0];
+      Object.assign(c, { act: 'boat', ship: a, side: 'hostile', tag: 'hostile', hp: n ?? game.ship(a).hp, x: 1500, z: -900, heading: 2.2, speed: 6, goals: [{ x: -9000, z: -9000 }], hurt: null, fate: null, muted: false, shots: 0 });
+      c.mark = { ...(c.mark ?? {}), x: c.x, z: c.z, at: s.time, alt: 0, speed: 0, heading: c.heading, id: c.id };
+      s.contacts.length = 1;
+      s.waiting.length = 0;
+      s.reload = 0;
+      game.central.select(c.id);
+    }, [ship, hp ?? null]);
+    /** Schuss von Hand, die Rakete taucht 60 m neben der Stelle (x, y) auf */
+    const hit = async (x, y) => {
+      await p.evaluate(() => { void game.shootAt(game.central.watch.contacts[0]); });
+      await p.waitForFunction(() => game.battle.phase === 'fly');
+      // Leertaste kürzt die Ladezeit ab
+      assert.ok(await p.evaluate(() => game.battle.carry > 1));
+      await p.keyboard.press('Space');
+      assert.equal(await p.evaluate(() => game.battle.carry), 0);
+      return p.evaluate(([lx, ly]) => {
+        const { flight: f, track: t } = game.battle.state();
+        const [c, s] = [Math.cos(t.heading), Math.sin(t.heading)];
+        Object.assign(f.pos, { x: t.x + c * lx + s * 60, y: ly + 1.2, z: t.z - s * lx + c * 60 });
+        Object.assign(f, { phase: 'burn', yaw: Math.atan2(s, c), pitch: 0, fall: 0, speed: 170, time: 5 });
+        let [slow, k] = [0, 0];
+        while (game.battle.phase === 'fly' && k++ < 400) { game.battle.update(game.battle.tempo / 60); if (game.battle.tempo < 1) slow++; }
+        return { slow: slow / 60, zone: game.battle.mission.damage.hits.at(-1)?.zone, hp: game.battle.mission.hp };
+      }, [x, y]);
+    };
+    const back = async () => { await p.waitForSelector('.hud .hits i'); await p.click('.hud [data-primary]'); await p.waitForFunction(() => game.central.mode === 'radar' && !document.querySelector('.central').hidden); };
+    await set('frigate');
+    const mag = await hit(42, 4);
+    assert.equal(mag.zone, 'magazine');
+    assert.ok(mag.slow > 0.2 && mag.slow < 0.75, `Zeitlupe ${mag.slow} s`);
+    assert.match(await p.textContent('.banner'), /Magazine/);
+    await back();
+    // zweiter Schuss: der erste Treffer ist noch da, jetzt die Maschine
+    await p.evaluate(() => { game.central.watch.reload = 0; });
+    const engine = await hit(-24, 3);
+    assert.equal(engine.zone, 'engine');
+    assert.ok(engine.hp < mag.hp);
+    assert.equal(await p.locator('.hud .hits i').count().catch(() => 0) || await p.waitForSelector('.hud .hits i').then(() => p.locator('.hud .hits i').count()), 2);
+    await back();
+    const c = await p.evaluate(() => { const e = game.central.watch.contacts[0]; return { way: e.hurt.way, hits: e.hurt.hits.length, hp: e.hp }; });
+    assert.equal(c.hits, 2);
+    assert.ok(c.way < 0.6 && Math.abs(c.hp - engine.hp) < 1);
+    assert.ok(await p.evaluate(() => game.central.watch.lines.some((l) => /losing way/.test(l.text))));
+    // Wassereinbruch im Flug: das Schiff sinkt, bevor die nächste Rakete da ist
+    await set('patrol', 3);
+    await p.evaluate(() => { const c = game.central.watch.contacts[0]; c.hurt = { hits: [{ x: 0, y: 0.5, z: 4, zone: 'waterline', damage: 9 }], flood: 30, way: 1, blind: 0, dead: [] }; void game.shootAt(c); });
+    await p.waitForFunction(() => game.battle.phase === 'fly');
+    await p.evaluate(() => { for (let i = 0; i < 600 && game.battle.phase === 'fly'; i++) game.battle.update(1 / 60); });
+    assert.equal(await p.evaluate(() => game.battle.mission.hp), 0);
+    assert.match(await p.textContent('.banner'), /sunk/);
+    await back();
+    assert.equal(await p.evaluate(() => game.central.watch.contacts[0].fate), 'sunk');
+  },
   async konvoi() {
     const p = await open();
     await p.evaluate(() => { game.save.refits = { shore: 2 }; });

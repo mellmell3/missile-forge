@@ -28,6 +28,8 @@ const PLANS: Partial<Record<ShipId, Plan>> = {
 export const planOf = (id: ShipId): Plan => PLANS[id] ?? {};
 /** kleine Boote haben keinen Rumpf, der langsam vollläuft */
 const FLOODS = 25;
+/** bis zu dieser Höhe reisst ein Treffer den Rumpf unter Wasser auf */
+export const lowOf = (length: number): number => 1.2 + length * 0.009;
 
 export interface ZoneHit { x: number; y: number; z: number; zone: Zone; damage: number }
 export interface Damage {
@@ -57,7 +59,7 @@ export function zoneAt(id: ShipId, x: number, y: number): Zone {
   if (inside(plan.magazine, x, y)) return 'magazine';
   if (inside(plan.engine, x, y)) return 'engine';
   const { length } = shipById(id);
-  return length >= FLOODS && y < 0.9 + length * 0.007 ? 'waterline' : 'hull';
+  return length >= FLOODS && y < lowOf(length) ? 'waterline' : 'hull';
 }
 
 /** Treffer eintragen; gibt den Schaden samt Zuschlag zurück */
@@ -73,7 +75,7 @@ export function record(d: Damage, id: ShipId, at: { x: number; y: number; z: num
     if (!d.dead.includes(i)) d.dead.push(i);
   }
   // Maschinenraum und Munition liegen tief: dort kommt auch Wasser herein
-  if (length >= FLOODS && at.y < 0.9 + length * 0.007) d.flood += Math.min(hp * 0.2, damage * 0.4) * (zone === 'waterline' ? 1 : 0.5);
+  if (length >= FLOODS && at.y < lowOf(length)) d.flood += Math.min(hp * 0.2, damage * 0.4) * (zone === 'waterline' ? 1 : 0.5);
   return hit;
 }
 /** Die Zeit läuft: Wasser dringt ein, die Mannschaft flickt. Gibt die verlorenen Lebenspunkte zurück. */

@@ -3,6 +3,8 @@ import { CanvasTexture, SRGBColorSpace } from 'three';
 import { ATTACK, clock, OWN_CALL, OWN_SHIP, POINT_DEFENSE, REACH, ZONE, type Watch } from '../core/watch.ts';
 import { DUTIES } from '../core/duties.ts';
 import { signs } from '../core/signal.ts';
+import { planOf } from '../core/damage.ts';
+import { frames } from '../game/ship-thumbs.ts';
 import { isHigh, passOf, SERVICE, type Sat } from '../core/satellites.ts';
 import { airChance, isPlane, PLANES, type PlaneId } from '../core/planes.ts';
 import { SHIPS, shipById, type ShipId } from '../core/ships.ts';
@@ -220,7 +222,8 @@ export function drawCard(s: Sheet, w: Watch): void {
   s.type('AUTHENTICATION', x, 86, 44, INK, true);
   s.type(`CALL SIGN  ${OWN_CALL}`, x, at(146), 32);
   // erster Buchstabe der Antwort für die Morselampe
-  s.type(`BY LIGHT ${w.reply[0]}  ${signs(w.reply[0]!)}`, x + 372, at(146), 26);
+  s.type('BY LIGHT', x + 502, at(264), 22);
+  s.type(`${w.reply[0]} ${signs(w.reply[0]!).replaceAll(' ', '')}`, x + 502, at(300), 30, INK, true);
   s.type('CHALLENGE', x, at(226), 30);
   s.type(w.challenge, x + 250, at(226), 42, INK, true);
   s.type('REPLY', x, at(292), 30);
@@ -285,6 +288,25 @@ export async function drawIntel(s: Sheet, w: Watch, pictures: Partial<Record<Shi
       seed = (seed * 16807) % 2147483647;
       s.c.fillStyle = seed % 2 ? 'rgb(255 255 255 / 0.09)' : 'rgb(0 0 0 / 0.13)';
       s.c.fillRect(60 + (seed % pw), y + ((seed >> 9) % ph), 2, 2);
+    }
+    // Schwachstellen mit Rotstift: Maschinenraum und Munition
+    const f = image && frames[d.id];
+    if (f) for (const [zone, word] of [['engine', 'ENG'], ['magazine', 'MAG']] as const) {
+      const a = planOf(d.id)[zone];
+      if (!a) continue;
+      const iw = pw * 0.86;
+      const u = (v: number) => 60 + pw * 0.07 + ((v - f.x) / f.w) * iw;
+      const v = (m: number) => y + ph * 0.8 - iw * 0.3 + (1 - (m - f.y) / f.h) * iw * 0.3;
+      const [mx, my] = [u((a.x0 + a.x1) / 2), v(Math.max(0.4, a.y1 * 0.42))];
+      s.hand(ring(Math.max(15, Math.min(34, (u(a.x1) - u(a.x0)) * 0.42)), 3, 4 + i, 1.06), mx, my, RED);
+      const ink = script(word, 26, 5 + i);
+      s.hand(ink, mx - ink.width / 2, y + 14, RED);
+      s.c.strokeStyle = 'rgb(160 42 28 / 0.75)';
+      s.c.lineWidth = 2.5;
+      s.c.beginPath();
+      s.c.moveTo(mx, y + 48);
+      s.c.lineTo(mx, my - 24);
+      s.c.stroke();
     }
     const at = ATTACK[d.id].at;
     s.type(`${d.name.toUpperCase()}  ${Math.round(feet(d.length))} FT  ${knots(d.speed)} KT`, 60, y + ph + 50, 31, INK, true);

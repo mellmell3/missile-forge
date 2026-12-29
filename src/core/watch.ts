@@ -161,6 +161,8 @@ export interface Contact extends Spot {
   wounds: number;
   /** Geschütze ausgeschaltet: Der Luftangriff war da */
   muted: boolean;
+  /** der Ausguck hat ihn gemeldet */
+  spotted: boolean;
   /** schon mit der Lampe angerufen */
   flashed: boolean;
   /** Schäden aus Treffern von Hand: Maschine, Wassereinbruch, Geschütze */
@@ -354,7 +356,7 @@ export function newWatch(duty: Duty, seed: number, gear: Gear = BASIC_GEAR, sam:
       // die Langsamen teilen sich den Anfang, der Rest kommt gleichmässig verteilt
       born: e.act === 'charge' ? i * 0.1 : e.late !== undefined ? e.late + between(0, 8) : i < slow ? Math.max(0, i - watch.convoy) * between(5, 9) : 7 + ((i - slow) + between(0, 0.6)) * ((duty.length - 50) / Math.max(1, order.length - slow)),
       squawk: false, answer: '', claim: '', tell: '', emits: 'none', slip: 0, esm: null, asked: {}, shown: null, sighted: '', tag: 'unknown', mark: null, held: 0,
-      turned: false, halt: 0, inZone: false, struck: 0, warnedFirst: false, attacked: false, gunned: false, prey: e.prey, wounds: 0, muted: false, flashed: false, hurt: null, shots: 0, nextShot: 0, fate: null
+      turned: false, halt: 0, inZone: false, struck: 0, warnedFirst: false, attacked: false, gunned: false, prey: e.prey, wounds: 0, muted: false, spotted: false, flashed: false, hurt: null, shots: 0, nextShot: 0, fate: null
     };
     const from = e.flank === undefined ? between(-0.72, 0.72) : e.flank * between(0.5, 0.85);
     const start = polar(from, REACH - 60);
@@ -972,6 +974,9 @@ function hunt(s: Watch, c: Contact): void {
   turnAway(c);
 }
 
+/** So weit sieht der Ausguck */
+export const sightOf = (d: Pick<Duty, 'night' | 'rough'>): number => (d.rough ? 1900 : d.night ? 1700 : 2700);
+
 function move(s: Watch, c: Contact, dt: number): void {
   if (c.hurt && founder(s, c, stepDamage(c.hurt, c.ship as ShipId, dt))) return;
   if (c.halt > 0) {
@@ -989,6 +994,10 @@ function move(s: Watch, c: Contact, dt: number): void {
   const air = inAir(c);
   if (!air) c.z = Math.min(150, c.z);
   const d = away(c);
+  if (!air && !c.spotted && c.mark && d < sightOf(s.duty)) {
+    c.spotted = true;
+    say(s, c.id, 'cic', 'info', `Lookout: ${title(c)} in sight, bearing ${bearing(c.x, c.z)}.`);
+  }
   // zum Angriff geht es hinunter
   if (c.act === 'strafe' && !c.turned && c.alt > 1200 && (d < 4200 || c.prey)) c.alt = Math.max(1200, c.alt - (c.alt * 0.12 + 200) * dt);
   if (c.act === 'lame' || c.act === 'cap') c.alt = Math.max(1500, Math.min(c.alt, d * 4));

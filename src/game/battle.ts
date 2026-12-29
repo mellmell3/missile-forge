@@ -4,7 +4,7 @@ import { BOOST_TIME, DROP_TIME, LAUNCH_ALTITUDE, RAMP, STEP, direction, hitMargi
 import { JETS, type JetDef } from '../core/jets.ts';
 import { HULL, newFlak, resetFlak, stepFlak, type Flak } from '../core/flak.ts';
 import { applyHit, fire, newMission, seep, type Mission } from '../core/mission.ts';
-import { copyDamage, record, stepDamage, type Damage, type Zone } from '../core/damage.ts';
+import { copyDamage, lowOf, record, stepDamage, type Damage, type Zone } from '../core/damage.ts';
 import { legsOf, STARTER, type Design, type Leg } from '../core/design.ts';
 import type { Telemetry } from '../core/research.ts';
 import { fooledBy, newLures, stepLures, type Lure, type Lures } from '../core/lures.ts';
@@ -310,7 +310,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     const hit = record(mission.damage, def.id, local, stats.damage);
     const damage = Math.min(hit.damage, mission.hp);
     const down = applyHit(mission, hit.damage);
-    if (local.y < 0.9 + def.length * 0.007 || !leak.lengthSq()) leak.copy(at);
+    if (local.y < lowOf(def.length) || !leak.lengthSq()) leak.copy(at);
     for (const i of mission.damage.dead) if (flak?.guns[i]) flak.guns[i].dead = true;
     Object.assign(telemetry, { hit: true, damage: stats.damage, sunk: down, homing: readout.lock && !readout.fooled });
     ship.hit(at, damage / def.hp, fx);

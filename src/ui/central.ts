@@ -128,7 +128,7 @@ export function createCentral(hooks: Hooks): Central {
   const strike = press('strike', 'K', 'Air strike', () => pull('strike'));
   const chaff = press('chaff', 'X', 'Chaff', () => pull('chaff'));
   const emcon = press('radar', 'E', 'Radar', () => pull('radar'));
-  const beam = press('lamp', 'I', 'Signal light', () => blink());
+  const beam = press('lamp', 'I', 'Light', () => blink());
   const fire = h('button.go.fire', { type: 'button', onclick: () => shoot() }, 'Fire');
   const strip = h('section.strip');
   const consoleParts = [
@@ -456,7 +456,7 @@ export function createCentral(hooks: Hooks): Central {
     set(chaff, 'Chaff', String(s.chaff), s.cloud > s.time, !s.chaff);
     set(emcon, 'Radar', s.radiating ? 'on' : 'off', s.radiating);
     const dark = holdLamp(s, c);
-    set(beam, 'Signal light', dark === 'No target' ? '' : dark.toLowerCase(), !!s.lamp, !!dark);
+    set(beam, 'Light', dark === 'No target' ? '' : dark.toLowerCase(), !!s.lamp, !!dark);
     fire.disabled = !c || !!hold;
     fire.textContent = c && hold ? hold : 'Fire';
   };
