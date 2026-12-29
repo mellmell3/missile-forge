@@ -2,10 +2,11 @@ import { cleanName, type Craft } from './blueprint.ts';
 import { fromLoadout, parseDesign, STARTER, type Design } from './design.ts';
 import { METALS, PARTS, partById, type Metal, type PartId } from './parts.ts';
 import { DUTIES } from './duties.ts';
+import { earned, FIRSTS, implied, knows, techOf, techOfMetal, watchScience, withNeeds, type Progress } from './research.ts';
 import { SHIPS, shipById, type ShipId } from './ships.ts';
 
 export type Steering = 'finger' | 'tilt';
-export interface Save {
+export interface Save extends Progress {
   version: 1;
   coins: number;
   owned: PartId[];
@@ -18,6 +19,8 @@ export interface Save {
   crafts: Craft[];
   sunk: Partial<Record<ShipId, number>>;
   target: ShipId;
+  /** Bestmarken, die schon Punkte brachten */
+  firsts: string[];
   /** beste Note je bestandener Schicht der Zentrale, der Reihe nach */
   grades: number[];
   steering: Steering;
@@ -27,11 +30,13 @@ export interface Save {
 const KEY = 'missile-forge';
 /** Kopie des letzten Spielstands vor dem Baukasten */
 export const BACKUP = 'missile-forge-1.2';
+/** … und vor der Forschung */
+export const BACKUP_2 = 'missile-forge-2.2';
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
 export const newSave = (): Save => ({
   version: 1, coins: 0, owned: PARTS.filter((p) => p.price === 0).map((p) => p.id),
-  metals: [], design: STARTER, craft: 'Trainer', crafts: [], sunk: {}, target: 'dinghy', grades: [], steering: 'finger', sound: true
+  metals: [], design: STARTER, craft: 'Trainer', crafts: [], sunk: {}, target: 'dinghy', science: 0, tech: [], firsts: [], grades: [], steering: 'finger', sound: true
 });
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -93,6 +98,11 @@ export function parseSave(text: string | null): Save {
     const bad = list.findIndex((g) => typeof g !== 'number' || !(g >= 4 && g <= 6));
     save.grades = list.slice(0, bad < 0 ? undefined : bad) as number[];
   }
+  // Gekauftes bleibt immer benutzbar: es gilt als erforscht, samt allem davor
+  const known = Array.isArray(raw.tech) ? raw.tech.map(String) : [];
+  save.tech = withNeeds([...known, ...implied(save.owned, save.metals, [save.design, ...(Array.isArray(raw.tech) ? [] : save.crafts.map((c) => c.design))])]);
+  save.science = Array.isArray(raw.tech) ? count(raw.science) : earned(save.sunk, save.grades);
+  if (Array.isArray(raw.firsts)) save.firsts = FIRSTS.filter((f) => (raw.firsts as unknown[]).includes(f.id)).map((f) => f.id);
   if (raw.steering === 'tilt') save.steering = 'tilt';
   // ältere Spielstände kennen das Feld nicht: Ton an
   if (raw.sound === false) save.sound = false;
@@ -103,6 +113,7 @@ export function loadSave(store: Store): Save {
   try {
     const text = store.getItem(KEY);
     if (text && !text.includes('"design"') && store.getItem(BACKUP) === null) store.setItem(BACKUP, text);
+    if (text?.includes('"design"') && !text.includes('"tech"') && store.getItem(BACKUP_2) === null) store.setItem(BACKUP_2, text);
     return parseSave(text);
   } catch {
     return newSave();
@@ -127,7 +138,7 @@ export function isUnlocked(save: Save, id: ShipId): boolean {
 /** Einmal kaufen, beliebig oft verbauen */
 export function buy(save: Save, id: PartId): boolean {
   const part = partById(id);
-  if (!part || save.owned.includes(id) || save.coins < part.price) return false;
+  if (!part || save.owned.includes(id) || save.coins < part.price || !knows(save, techOf(id))) return false;
   save.coins -= part.price;
   save.owned.push(id);
   return true;
@@ -144,15 +155,18 @@ export function keep(save: Save, craft: Craft): boolean {
 }
 
 export function buyMetal(save: Save, metal: Metal): boolean {
-  if (save.metals.includes(metal) || save.coins < METALS[metal].price) return false;
+  if (save.metals.includes(metal) || save.coins < METALS[metal].price || !knows(save, techOfMetal(metal))) return false;
   save.coins -= METALS[metal].price;
   save.metals.push(metal);
   return true;
 }
 
-/** Schicht verbuchen: Coins und beste Note; true = neue Schicht frei */
+/** Forschungspunkte, die diese Wache jetzt bringen würde */
+export const shiftScience = (save: Save, level: number, grade: number): number => (level > save.grades.length ? 0 : watchScience(level, grade, save.grades[level] ?? 0));
+/** Schicht verbuchen: Coins, Forschungspunkte und beste Note; true = neue Schicht frei */
 export function bookShift(save: Save, level: number, grade: number, coins: number): boolean {
   save.coins += Math.max(0, Math.round(coins));
+  save.science += shiftScience(save, level, grade);
   if (grade < 4 || level > save.grades.length) return false;
   const next = level === save.grades.length;
   save.grades[level] = Math.max(save.grades[level] ?? 0, grade);

@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { design as plan } from '../src/core/blueprint.ts';
+import { STARTER } from '../src/core/design.ts';
+import { PARTS } from '../src/core/parts.ts';
+import { knows, techOf, techOfJet } from '../src/core/research.ts';
+import { BACKUP_2, bookShift, buy, keep, loadSave, newSave, parseSave, storeSave } from '../src/core/save.ts';
+
+const box = (start: Record<string, string> = {}) => {
+  const data = { ...start };
+  return { data, getItem: (k: string) => data[k] ?? null, setItem: (k: string, v: string) => { data[k] = v; } };
+};
+/** Spielstand, wie Stand 2.1 und 2.2 ihn schreiben: ohne Forschung */
+const old = {
+  version: 1, coins: 3100, owned: ['nose-1', 'body-1', 'fin-1', 'engine-1', 'nose-4', 'body-3', 'fin-3', 'engine-3'], metals: ['steel'],
+  design: plan('nose-4 body-3 body-1 engine-3 | fin-3@4.6'), sunk: { dinghy: 3, speedboat: 1, trawler: 2 }, target: 'patrol', grades: [5, 4.5], steering: 'finger', sound: false
+};
+
+test('alter Spielstand ohne Forschung: nichts geht verloren, Gekauftes gilt als erforscht', () => {
+  const s = parseSave(JSON.stringify(old));
+  assert.deepEqual(s.design, old.design);
+  assert.equal(s.coins, 3100);
+  assert.deepEqual(s.owned.slice().sort(), old.owned.slice().sort());
+  for (const id of s.owned) assert.ok(knows(s, techOf(id)), id);
+  assert.ok(knows(s, techOfJet(4)), 'die schwere Spitze braucht das grosse Flugzeug');
+  assert.ok(s.science > 100, 'Punkte für alles, was schon geschafft ist');
+  assert.equal(s.craft, 'Untitled');
+  const store = box({ 'missile-forge': JSON.stringify(old) });
+  loadSave(store);
+  assert.equal(store.data[BACKUP_2], JSON.stringify(old), 'Sicherung vor der Forschung');
+});
+
+test('speichern und laden: alles kommt gleich zurück, Punkte werden nicht zweimal gutgeschrieben', () => {
+  const s = parseSave(JSON.stringify(old));
+  keep(s, { name: 'Long Tom', design: plan('nose-4 body-3 engine-3 | fin-3@3.3') });
+  s.science = 17;
+  s.firsts = ['hit', 'v300'];
+  const store = box();
+  storeSave(store, s);
+  assert.deepEqual(loadSave(store), s);
+  assert.deepEqual(loadSave(box({ 'missile-forge': JSON.stringify(newSave()) })), newSave());
+});
+
+test('kaufen geht erst nach der Forschung', () => {
+  const s = newSave();
+  s.coins = 99999;
+  assert.equal(buy(s, 'engine-3'), false);
+  s.tech = ['e2', 'e4'];
+  assert.equal(buy(s, 'engine-3'), true);
+  // Teile ohne Forschung zerstören keine gespeicherte Rakete
+  const cheat = { ...newSave(), owned: PARTS.map((p) => p.id), design: plan('nose-8 body-4 engine-8 | fin-4@3.2') };
+  assert.deepEqual(parseSave(JSON.stringify(cheat)).design, cheat.design);
+  assert.deepEqual(parseSave('{"version":1,"design":[{"id":"nose-9"}]}').design, STARTER);
+});
+
+test('Wache bringt Punkte: das erste Mal viel, dann wenig', () => {
+  const s = newSave();
+  bookShift(s, 0, 4, 100);
+  const first = s.science;
+  bookShift(s, 0, 4, 100);
+  const again = s.science - first;
+  assert.ok(first > 15 && again > 0 && again < first / 2, `${first} ${again}`);
+  bookShift(s, 5, 6, 100);
+  assert.equal(s.science, first + again, 'gesperrte Wache zählt nicht');
+});

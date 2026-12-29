@@ -137,7 +137,7 @@ export interface Line {
 /** Anfliegende Rakete */
 export interface Vampire extends Spot { id: number; from: number; start: Spot; at: number; time: number; state: 'in' | 'decoyed' | 'splashed' | 'hit'; checked: boolean; engaged: boolean }
 /** eigene selbstlenkende Rakete */
-export interface Bird extends Spot { target: number; at: number; speed: number; chance: number; damage: number; salvo: number; done: boolean; air: boolean }
+export interface Bird extends Spot { target: number; at: number; speed: number; chance: number; damage: number; salvo: number; done: boolean; air: boolean; /** Störsender und Tarnhaut: Anteil der Abwehr, der danebengeht */ slip: number }
 export interface Watch {
   duty: Duty;
   gear: Gear;
@@ -606,7 +606,7 @@ function fly(s: Watch, b: Bird, dt: number): void {
   }
   b.done = true;
   // die Nahabwehr schafft nur wenige auf einmal: eine Salve kommt durch
-  if (!b.air && b.salvo <= POINT_DEFENSE[c.ship] && s.random() < 0.85) return say(s, c.id, 'cic', 'intercept', `Bird shot down by ${title(c)}. Fire a salvo.`, 'bad');
+  if (!b.air && b.salvo <= POINT_DEFENSE[c.ship] && s.random() < 0.85 * (1 - b.slip)) return say(s, c.id, 'cic', 'intercept', `Bird shot down by ${title(c)}. Fire a salvo.`, 'bad');
   if (s.random() > b.chance) {
     if (!c.struck && c.side !== 'hostile') c.struck = 1;
     return say(s, c.id, 'cic', 'miss', 'Bird missed.');
@@ -735,8 +735,8 @@ export function holdFire(s: Watch, c: Contact, reach: number, mode: Mode = 'manu
 /** So weit reicht die Rakete vom Schiff aus sicher, mit Reserve für ein Ziel, das davonfährt */
 export const reachOf = (far: number): number => Math.round((far * 0.88) / 10) * 10;
 /** Trefferchance einer selbstlenkenden Rakete */
-export const hitChance = (stats: { speed: number; agility: number; wobble: number }, ship: ShipId, aim = 0): number =>
-  Math.min(0.95, Math.max(0.15, 0.3 + stats.agility / 160 + stats.speed / 900 + shipById(ship)!.length / 900 - stats.wobble * 0.3 + aim));
+export const hitChance = (stats: { speed: number; agility: number; wobble: number; seek?: number }, ship: ShipId, aim = 0): number =>
+  Math.min(0.95, Math.max(0.15, 0.3 + stats.agility / 160 + stats.speed / 900 + shipById(ship)!.length / 900 - stats.wobble * 0.3 + (stats.seek ?? 0) * 0.12 + aim));
 
 const opened = (c: Contact) => {
   if (!c.struck) c.warnedFirst = c.asked.warn !== undefined || c.attacked || c.act === 'jam' || c.act === 'decoy';
@@ -748,10 +748,10 @@ export function fireAt(s: Watch, c: Contact): void {
   opened(c);
 }
 /** selbstlenkende Raketen, eine oder mehrere */
-export function fireAuto(s: Watch, c: Contact, stats: { speed: number; agility: number; wobble: number; damage: number }, salvo: number): void {
+export function fireAuto(s: Watch, c: Contact, stats: { speed: number; agility: number; wobble: number; damage: number; seek?: number; jam?: number; sneak?: number }, salvo: number): void {
   opened(c);
   for (let i = 0; i < salvo; i++) {
-    s.birds.push({ target: c.id, x: 0, z: 0, at: s.time, speed: stats.speed * 3.2, chance: hitChance(stats, c.ship, s.gear.aim), damage: stats.damage, salvo: i + 1, done: false, air: false });
+    s.birds.push({ target: c.id, x: 0, z: 0, at: s.time, speed: stats.speed * 3.2, chance: hitChance(stats, c.ship, s.gear.aim), damage: stats.damage, salvo: i + 1, done: false, air: false, slip: 1 - (1 - (stats.jam ?? 0)) * (1 - (stats.sneak ?? 0) * 0.45) });
     s.birds.at(-1)!.speed *= 1 - i * 0.05;
   }
   s.missiles -= salvo;
@@ -764,7 +764,7 @@ export function callStrike(s: Watch, c: Contact): boolean {
   s.strikes--;
   opened(c);
   const side = c.x > 0 ? -1 : 1;
-  s.birds.push({ target: c.id, x: side * 5600, z: -1500, at: s.time, speed: 780, chance: 0.92, damage: 620, salvo: 9, done: false, air: true });
+  s.birds.push({ target: c.id, x: side * 5600, z: -1500, at: s.time, speed: 780, chance: 0.92, damage: 620, salvo: 9, done: false, air: true, slip: 0 });
   say(s, c.id, 'us', 'birds', `${STRIKE_CALL} flight, you are cleared hot on ${title(c)}.`);
   return true;
 }

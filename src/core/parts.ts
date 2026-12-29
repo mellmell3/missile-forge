@@ -7,19 +7,22 @@ export const SHELF_NAMES: Record<Shelf, string> = { nose: 'Warhead', body: 'Airf
 
 /** Teile, die hintereinander stecken */
 export type SectionId =
-  | 'nose-1' | 'nose-2' | 'nose-3' | 'nose-4' | 'nose-5' | 'nose-6'
-  | 'body-1' | 'body-2' | 'body-3' | 'charge-1' | 'charge-2' | 'charge-3' | 'brain-1' | 'ballast-1'
-  | 'engine-1' | 'engine-2' | 'engine-3' | 'engine-4' | 'engine-5'
+  | 'nose-1' | 'nose-2' | 'nose-3' | 'nose-4' | 'nose-5' | 'nose-6' | 'nose-7' | 'nose-8'
+  | 'body-1' | 'body-2' | 'body-3' | 'body-4' | 'charge-1' | 'charge-2' | 'charge-3' | 'brain-1' | 'ballast-1'
+  | 'seek-1' | 'seek-2' | 'seek-3' | 'seek-4' | 'jam-1'
+  | 'engine-1' | 'engine-2' | 'engine-3' | 'engine-4' | 'engine-5' | 'engine-6' | 'engine-7' | 'engine-8'
   | 'split-1' | 'split-2';
 /** Teile, die im Kreis aussen am Rumpf sitzen: fin = bewegliche Ruder, wing = feste Flügel, boost = Zusatzraketen, pod = Abwurftanks */
-export type FinId = 'fin-1' | 'fin-2' | 'fin-3' | 'wing-1' | 'wing-2' | 'wing-3' | 'wing-4' | 'wing-5' | 'boost-1' | 'boost-2' | 'pod-1';
+export type FinId = 'fin-1' | 'fin-2' | 'fin-3' | 'fin-4' | 'wing-1' | 'wing-2' | 'wing-3' | 'wing-4' | 'wing-5' | 'boost-1' | 'boost-2' | 'pod-1';
 export type PartId = SectionId | FinId;
 
-/** Material: Alu ist normal, Stahl hält mehr Flak aus, Carbon ist leicht und heikel */
-export type Metal = 'steel' | 'carbon';
-export const METALS: Record<Metal, { name: string; price: number; /** Gewicht der Hülle */ mass: number; /** Schaden durch Flak */ soft: number }> = {
+/** Material: Alu ist normal, Stahl hält mehr Flak aus, Carbon ist leicht und heikel, Titan beides ein wenig, Tarnhaut sieht das Radar spät */
+export type Metal = 'steel' | 'titan' | 'carbon' | 'stealth';
+export const METALS: Record<Metal, { name: string; price: number; /** Gewicht der Hülle */ mass: number; /** Schaden durch Flak */ soft: number; /** wird erst später gesehen, 0…1 */ sneak?: number }> = {
   steel: { name: 'Steel', price: 400, mass: 1.35, soft: 0.72 },
-  carbon: { name: 'Carbon', price: 1200, mass: 0.68, soft: 1.3 }
+  titan: { name: 'Titanium', price: 900, mass: 0.86, soft: 0.84 },
+  carbon: { name: 'Carbon', price: 1200, mass: 0.68, soft: 1.3 },
+  stealth: { name: 'Stealth Skin', price: 3600, mass: 1.05, soft: 1.05, sneak: 1 }
 };
 /** Lacke; 0 = ab Werk */
 export const COLORS: readonly { name: string; hex: number }[] = [
@@ -58,7 +61,7 @@ interface Common {
 }
 export interface SectionPart extends Common {
   id: SectionId;
-  kind: 'nose' | 'tank' | 'charge' | 'brain' | 'ballast' | 'engine' | 'split';
+  kind: 'nose' | 'tank' | 'charge' | 'brain' | 'ballast' | 'seek' | 'jam' | 'engine' | 'split';
   /** Länge in Metern */
   length: number;
   damage?: number;
@@ -71,7 +74,12 @@ export interface SectionPart extends Common {
   thrift?: number;
   /** Antrieb: schwenkt und lenkt mit */
   turn?: number;
-  /** Spitze: ab welchem Jet sie mitfliegt */
+  /** Sucher: lenkt selbst mit, 0…1, und ab welcher Entfernung in m */
+  seek?: number;
+  lock?: number;
+  /** Störsender: Anteil der Flak, der danebengeht */
+  jam?: number;
+  /** Spitze: ab welchem Flugzeug sie mitfliegt */
   jet?: 1 | 2 | 3 | 4;
 }
 export interface FinPart extends Common {
@@ -101,17 +109,26 @@ export const PARTS: readonly Part[] = [
   { id: 'nose-4', shelf: 'nose', kind: 'nose', name: 'Titan', price: 2400, mass: 260, drag: 0.7, length: 1.24, damage: 400, jet: 4 },
   { id: 'nose-5', shelf: 'nose', kind: 'nose', name: 'Needle', price: 500, mass: 55, drag: 0.2, length: 1.5, damage: 80, jet: 2 },
   { id: 'nose-6', shelf: 'nose', kind: 'nose', name: 'Chisel', price: 1600, mass: 205, drag: 0.5, length: 1.3, damage: 320, jet: 3 },
+  { id: 'nose-7', shelf: 'nose', kind: 'nose', name: 'Tandem', price: 4200, mass: 210, drag: 0.42, length: 1.42, damage: 470, jet: 3 },
+  { id: 'nose-8', shelf: 'nose', kind: 'nose', name: 'Dagger', price: 6000, mass: 105, drag: 0.18, length: 1.26, damage: 390, jet: 2 },
   { id: 'body-1', shelf: 'body', kind: 'tank', name: 'Tank S', price: 0, mass: 20, drag: 0.03, length: 0.9, fuel: 40, range: 580, steps: [0, 5] },
   { id: 'body-2', shelf: 'body', kind: 'tank', name: 'Tank M', price: 200, mass: 32, drag: 0.05, length: 1.5, fuel: 80, range: 1300, steps: [0, 7] },
   { id: 'body-3', shelf: 'body', kind: 'tank', name: 'Tank L', price: 800, mass: 45, drag: 0.07, length: 2.3, fuel: 135, range: 2360, steps: [0, 7] },
+  { id: 'body-4', shelf: 'body', kind: 'tank', name: 'Composite Tank', price: 2400, mass: 18, drag: 0.04, length: 1.5, fuel: 90, range: 1900, steps: [0, 7] },
   { id: 'charge-1', shelf: 'body', kind: 'charge', name: 'Charge S', price: 300, mass: 55, drag: 0.02, length: 0.4, damage: 40, steps: [0, 3] },
   { id: 'charge-2', shelf: 'body', kind: 'charge', name: 'Charge M', price: 1000, mass: 120, drag: 0.03, length: 0.8, damage: 100, steps: [0, 3] },
   { id: 'charge-3', shelf: 'body', kind: 'charge', name: 'Charge L', price: 2200, mass: 205, drag: 0.04, length: 1.2, damage: 165, steps: [0, 3] },
   { id: 'brain-1', shelf: 'body', kind: 'brain', name: 'Guidance', price: 600, mass: 18, drag: 0.02, length: 0.36 },
   { id: 'ballast-1', shelf: 'body', kind: 'ballast', name: 'Ballast', price: 40, mass: 60, drag: 0.01, length: 0.2 },
+  { id: 'seek-1', shelf: 'body', kind: 'seek', name: 'Heat Seeker', price: 700, mass: 16, drag: 0.02, length: 0.32, seek: 0.3, lock: 900 },
+  { id: 'seek-2', shelf: 'body', kind: 'seek', name: 'Radar Seeker', price: 1500, mass: 26, drag: 0.02, length: 0.44, seek: 0.5, lock: 1500 },
+  { id: 'seek-3', shelf: 'body', kind: 'seek', name: 'Image Seeker', price: 3000, mass: 13, drag: 0.02, length: 0.32, seek: 0.75, lock: 2200 },
+  { id: 'seek-4', shelf: 'body', kind: 'seek', name: 'Network Link', price: 5200, mass: 9, drag: 0.02, length: 0.28, seek: 1, lock: 9000 },
+  { id: 'jam-1', shelf: 'body', kind: 'jam', name: 'Jammer', price: 1800, mass: 32, drag: 0.03, length: 0.46, jam: 0.35 },
   { id: 'fin-1', shelf: 'wings', kind: 'fin', name: 'Tail Fins', price: 0, mass: 10, drag: 0.06, reach: [0.2, 0.2], lift: 10, turn: 39, steps: [-2, 3] },
   { id: 'fin-2', shelf: 'wings', kind: 'fin', name: 'Broad Fins', price: 80, mass: 14, drag: 0.06, reach: [0.13, 0.17], lift: 13, turn: 48, steps: [-2, 3] },
   { id: 'fin-3', shelf: 'wings', kind: 'fin', name: 'Grid Fins', price: 350, mass: 24, drag: 0.13, reach: [0.11, 0.11], lift: 16, turn: 63, steps: [-2, 2] },
+  { id: 'fin-4', shelf: 'wings', kind: 'fin', name: 'Canards', price: 1300, mass: 9, drag: 0.04, reach: [0.13, 0.15], lift: 7, turn: 60, steps: [-2, 2] },
   { id: 'wing-1', shelf: 'wings', kind: 'wing', name: 'Strakes', price: 60, mass: 12, drag: 0.03, reach: [0.6, 0.6], lift: 6, turn: 0, steps: [-2, 4] },
   { id: 'wing-2', shelf: 'wings', kind: 'wing', name: 'Delta Wings', price: 120, mass: 22, drag: 0.05, reach: [0.76, 0.76], lift: 16, turn: 0, steps: [-2, 3] },
   { id: 'wing-3', shelf: 'wings', kind: 'wing', name: 'Cross Wings', price: 350, mass: 30, drag: 0.08, reach: [0.43, 0.43], lift: 20, turn: 0, steps: [-3, 0] },
@@ -122,6 +139,9 @@ export const PARTS: readonly Part[] = [
   { id: 'engine-3', shelf: 'engine', kind: 'engine', name: 'Bolt', price: 1100, mass: 70, drag: 0.03, length: 0.9, power: 230 },
   { id: 'engine-4', shelf: 'engine', kind: 'engine', name: 'Turbojet', price: 650, mass: 55, drag: 0.05, length: 0.95, power: 136, thrift: 1.4 },
   { id: 'engine-5', shelf: 'engine', kind: 'engine', name: 'Vector', price: 2600, mass: 85, drag: 0.01, length: 0.86, power: 205, turn: 24 },
+  { id: 'engine-6', shelf: 'engine', kind: 'engine', name: 'Pulsejet', price: 120, mass: 40, drag: 0.07, length: 1.05, power: 112, thrift: 1.25 },
+  { id: 'engine-7', shelf: 'engine', kind: 'engine', name: 'Twin Pulse', price: 3400, mass: 62, drag: 0, length: 0.72, power: 218, thrift: 1.12 },
+  { id: 'engine-8', shelf: 'engine', kind: 'engine', name: 'Scramjet', price: 7200, mass: 90, drag: 0.02, length: 1.2, power: 305, thrift: 0.95 },
   { id: 'split-1', shelf: 'stage', kind: 'split', name: 'Decoupler', price: 150, mass: 14, drag: 0.02, length: 0.14 },
   { id: 'split-2', shelf: 'stage', kind: 'split', name: 'Lattice Ring', price: 420, mass: 8, drag: 0.05, length: 0.3 },
   { id: 'boost-1', shelf: 'stage', kind: 'boost', name: 'Booster S', price: 450, mass: 52, drag: 0.09, reach: [0.46, 0.46], lift: 3, turn: 0, count: 2, power: 55, range: 700 },
@@ -133,35 +153,47 @@ export const PARTS: readonly Part[] = [
 export const LORE: Record<PartId, readonly [year: number, about: string]> = {
   'nose-1': [1944, 'Blunt glass nose with a small charge. Forgiving and cheap.'],
   'nose-2': [1950, 'Slim cone. Less drag, a bit more punch.'],
-  'nose-3': [1953, 'Fat blast head. Hits hard, flies like a barn door.'],
-  'nose-4': [1965, 'The heaviest head on the shelf. Needs a big aircraft.'],
-  'nose-5': [1962, 'Long spike for speed. Little room for explosives.'],
+  'nose-3': [1961, 'Fat blast head. Hits hard, flies like a barn door.'],
+  'nose-4': [1985, 'The heaviest head on the shelf. Needs a big aircraft.'],
+  'nose-5': [1965, 'Long spike for speed. Little room for explosives.'],
   'nose-6': [1978, 'Hardened tip that digs in before it goes off.'],
+  'nose-7': [1997, 'Two charges. The first opens the hull, the second goes in.'],
+  'nose-8': [2014, 'Faceted, light and vicious. Small aircraft can carry it.'],
   'body-1': [1944, 'Short tank. Good for upper stages.'],
   'body-2': [1947, 'The everyday tank.'],
   'body-3': [1957, 'Most fuel per foot, but one long piece.'],
+  'body-4': [1999, 'Wound composite shell. Lighter, holds more.'],
   'charge-1': [1945, 'Extra explosive behind the warhead.'],
-  'charge-2': [1957, 'Extra explosive, ribbed casing.'],
+  'charge-2': [1961, 'Extra explosive, ribbed casing.'],
   'charge-3': [1968, 'Extra explosive, wound casing. Very heavy.'],
-  'brain-1': [1956, 'Gyros and tubes. Calms a nervous missile, turns tighter.'],
+  'brain-1': [1953, 'Gyros and tubes. Calms a nervous missile, turns tighter.'],
   'ballast-1': [1944, 'Steel discs. Moves the center of mass.'],
+  'seek-1': [1959, 'Looks for hot exhausts. Helps you steer in the last half mile.'],
+  'seek-2': [1970, 'Small radar dish. Finds the ship from farther out.'],
+  'seek-3': [1994, 'Camera and computer. Recognizes the ship and holds on.'],
+  'seek-4': [2011, 'Talks to ships and satellites. Flies itself from launch.'],
+  'jam-1': [1977, 'Confuses enemy fire control. More flak goes wide.'],
   'fin-1': [1944, 'Simple steering fins. Best at the very back.'],
-  'fin-2': [1948, 'Wide steering fins with more bite.'],
+  'fin-2': [1949, 'Wide steering fins with more bite.'],
   'fin-3': [1972, 'Lattice fins. Strong steering, lots of drag.'],
-  'wing-1': [1946, 'Low strips along the hull. Steady the flight.'],
-  'wing-2': [1952, 'Swept wings. Pull the center of pressure aft.'],
+  'fin-4': [1992, 'Small fins up front. Quick on the nose.'],
+  'wing-1': [1944, 'Low strips along the hull. Steady the flight.'],
+  'wing-2': [1949, 'Swept wings. Pull the center of pressure aft.'],
   'wing-3': [1958, 'Large cross wings for tight turns.'],
   'wing-4': [1966, 'A ring instead of wings. Compact lift.'],
   'wing-5': [1980, 'Fold out after release. More range.'],
   'engine-1': [1944, 'Small solid motor. Slow but free.'],
   'engine-2': [1950, 'Rocket motor with a proper bell.'],
-  'engine-3': [1963, 'Ramjet with four intakes. The fastest.'],
-  'engine-4': [1955, 'Jet engine. Slow, but sips fuel.'],
+  'engine-3': [1962, 'Ramjet with four intakes. The fastest.'],
+  'engine-4': [1957, 'Jet engine. Slow, but sips fuel.'],
   'engine-5': [1974, 'Swivel nozzle. Steers without fins.'],
+  'engine-6': [1945, 'Loud buzzing pipe. Slow, but goes a long way for its price.'],
+  'engine-7': [1987, 'Solid motor with a second burn. Fast and clean.'],
+  'engine-8': [2019, 'Burns at supersonic speed. Nothing else keeps up.'],
   'split-1': [1949, 'Cuts off everything behind it when that stage burns out.'],
   'split-2': [1959, 'Open truss decoupler. Longer, lighter, looks mean.'],
-  'boost-1': [1951, 'Strapped to the side. Extra speed, then falls away.'],
-  'boost-2': [1960, 'Big strap-on boosters for heavy missiles.'],
+  'boost-1': [1952, 'Strapped to the side. Extra speed, then falls away.'],
+  'boost-2': [1959, 'Big strap-on boosters for heavy missiles.'],
   'pod-1': [1953, 'Outside tanks. Used first, then dropped.']
 };
 
@@ -171,7 +203,7 @@ export const sectionPart = (id: SectionId): SectionPart => BY_ID.get(id) as Sect
 export const finPart = (id: FinId): FinPart => BY_ID.get(id) as FinPart;
 export const isFin = (id: PartId): id is FinId => 'reach' in BY_ID.get(id)!;
 /** Anteil des Gewichts, der Hülle ist und nicht Sprengstoff oder Maschine */
-const SHELL: Record<Part['kind'], number> = { nose: 0.35, tank: 1, charge: 0.35, brain: 0.5, ballast: 0, engine: 0.5, fin: 1, wing: 1, split: 0.8, boost: 0.3, pod: 0.6 };
+const SHELL: Record<Part['kind'], number> = { nose: 0.35, tank: 1, charge: 0.35, brain: 0.5, ballast: 0, seek: 0.5, jam: 0.5, engine: 0.5, fin: 1, wing: 1, split: 0.8, boost: 0.3, pod: 0.6 };
 export const hasMetal = (id: PartId): boolean => SHELL[BY_ID.get(id)!.kind] > 0;
 const metalMass = (p: Part, metal?: Metal) => (metal ? 1 + (METALS[metal].mass - 1) * SHELL[p.kind] : 1);
 
@@ -215,7 +247,7 @@ export const angleOf = (f: { readonly id: FinId } & Trim): number => {
 export const spanOf = (size = 0): number => 1 + size * SPAN_STEP;
 
 /** Nur gültige Anpassungen, Normales weggelassen, immer gleiche Reihenfolge */
-export function cleanTrim(id: PartId, t: Trim, metals: readonly Metal[] = ['steel', 'carbon']): Trim {
+export function cleanTrim(id: PartId, t: Trim, metals: readonly Metal[] = Object.keys(METALS) as Metal[]): Trim {
   const part = BY_ID.get(id)!;
   const [lo, hi] = part.steps ?? [0, 0];
   const whole = (v: unknown, max: number) => (typeof v === 'number' && Number.isInteger(v) && v > 0 && v < max ? v : 0);
@@ -254,6 +286,12 @@ export interface Stats {
   wobble: number;
   /** Schaden durch Flak: 1 = normal, kleiner = hält mehr aus */
   soft: number;
+  /** Sucher: lenkt selbst mit (0…1), ab dieser Entfernung in m */
+  seek?: number;
+  lock?: number;
+  /** Anteil Flak, der danebengeht, und wie spät das Radar die Rakete sieht (0…1) */
+  jam?: number;
+  sneak?: number;
 }
 export type StatKey = 'speed' | 'range' | 'damage' | 'agility';
 export const STAT_KEYS: readonly StatKey[] = ['speed', 'range', 'damage', 'agility'];

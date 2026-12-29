@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { add, addAt, balanceOf, chunkAt, heir, insertAt, legsOf, report, slots, stagesOf, itemAt, lengthOf, trimAll, trimAt, fromCode, idAt, insert, joints, layout, MAX_LENGTH, missing, mount, parseDesign, partsIn, remove, shift, STARTER, statsOf, type Design } from '../src/core/design.ts';
-import { cleanTrim, COLORS, finPart, isFin, PARTS, partsOf, sectionOf, sectionPart, WRAPS, type PartId, type Trim } from '../src/core/parts.ts';
+import { LORE, cleanTrim, COLORS, finPart, isFin, PARTS, partsOf, sectionOf, sectionPart, WRAPS, type PartId, type Trim } from '../src/core/parts.ts';
 import { launch, stepFlight, STEP } from '../src/core/flight.ts';
 import { hitsFor } from '../src/core/mission.ts';
 import { SHIPS } from '../src/core/ships.ts';
@@ -208,6 +208,8 @@ test('Neue Teile: Schwenkdüse lenkt allein, Klappflügel und Turbine tragen wei
 test('vierzehntausend Zufallsraketen: immer gültig, nie übermächtig', () => {
   const r = dice(11);
   const pick = <T>(l: readonly T[]): T => l[Math.floor(r() * l.length)]!;
+  /** Teile nach 1985 dürfen mehr, aber auch nicht alles */
+  const modern = (d: Design) => partsIn(d).some((id) => LORE[id][0] > 1985);
   let flying = 0;
   for (let i = 0; i < 14000; i++) {
     let d: Design = [];
@@ -227,9 +229,9 @@ test('vierzehntausend Zufallsraketen: immer gültig, nie übermächtig', () => {
     if (d.length) assert.deepEqual(again, d);
     if (missing(d)) continue;
     flying++;
-    assert.ok(s.speed <= 265 && s.agility <= 60, `${ids(d)} ${s.speed}`);
+    assert.ok(s.speed <= (modern(d) ? 370 : 265) && s.agility <= 60, `${ids(d)} ${s.speed}`);
     // grosse Schiffe brauchen weiterhin mehrere Treffer
-    for (const ship of SHIPS.slice(4)) if (s.range > ship.distance * 1.05) assert.ok(hitsFor(ship.hp, s.damage) > 1 && s.damage <= 700, `${ship.name}: ${ids(d)} ${s.damage}`);
+    for (const ship of SHIPS.slice(4)) if (s.range > ship.distance * 1.05) assert.ok(hitsFor(ship.hp, s.damage) > 1 && s.damage <= (modern(d) ? 960 : 700), `${ship.name}: ${ids(d)} ${s.damage}`);
   }
   assert.ok(flying > 400, `nur ${flying} flugfähig`);
 });

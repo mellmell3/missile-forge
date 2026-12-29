@@ -347,7 +347,7 @@ export function report(design: Design): Issue[] {
     if (section <= stages[0]!.to) return;
     const kind = kindOf(s);
     if (kind === 'charge') out.push({ level: 'warn', spot: { section }, text: `${sectionPart(s.id).name} drops off before impact` });
-    if (kind === 'brain') out.push({ level: 'warn', spot: { section }, text: 'Guidance drops off with its stage' });
+    if (kind === 'brain' || kind === 'seek' || kind === 'jam') out.push({ level: 'warn', spot: { section }, text: `${sectionPart(s.id).name} drops off with its stage` });
   });
   return out;
 }
@@ -417,15 +417,22 @@ function measure(design: Design, from: number, side?: 'boost' | 'pod'): Stats {
   // Material wiegt nach Länge, ein Flossenkranz zählt wie 30 cm Rumpf
   let area = 0;
   let soft = 0;
+  let sneak = 0;
   const skin = (metal: Metal | undefined, long: number) => {
     area += long;
     soft += long * (metal ? METALS[metal].soft : 1);
+    if (metal) sneak += long * (METALS[metal].sneak ?? 0);
   };
+  // nur der beste Sucher zählt, Störsender nehmen je weniger
+  let eye: ReturnType<typeof sectionPart> | undefined;
+  let quiet = 1;
   design.forEach((s, i) => {
     const p = sectionOf(s);
     damage += p.damage ?? 0;
     drag += p.drag;
     smart ||= p.kind === 'brain';
+    if (p.seek && p.seek > (eye?.seek ?? 0)) eye = p;
+    if (p.jam) quiet *= 1 - p.jam;
     if (i >= from) {
       if (!side) range += p.range ?? 0;
       power += p.power ?? 0;
@@ -458,7 +465,10 @@ function measure(design: Design, from: number, side?: 'boost' | 'pod'): Stats {
     damage,
     agility: Math.round(AGILE * Math.tanh(agility / AGILE)),
     wobble: clamp((CALM - margin - (smart ? 0.9 : 0)) / 1.8, 0, 1),
-    soft: Math.round((soft / area) * 100) / 100
+    soft: Math.round((soft / area) * 100) / 100,
+    ...(eye && { seek: eye.seek!, lock: eye.lock! }),
+    ...(quiet < 1 && { jam: Math.round((1 - quiet) * 100) / 100 }),
+    ...(sneak && { sneak: Math.round((sneak / area) * 100) / 100 })
   };
 }
 

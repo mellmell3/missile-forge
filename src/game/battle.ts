@@ -379,7 +379,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     f.pos.y = releaseAt.y - d.y * f.speed * carry;
     f.pos.z = releaseAt.z - d.z * f.speed * carry;
     // alte Maschinen liegen unruhiger in der Luft
-    f.roll = Math.sin(time * 1.7) * (0.045 / jetDef.tier) * Math.min(1, carry * 1.5);
+    f.roll = Math.sin(time * 1.7) * (0.05 / Math.max(1, jetDef.tier)) * Math.min(1, carry * 1.5);
   };
 
   const step = () => {

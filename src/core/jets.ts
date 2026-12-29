@@ -1,28 +1,37 @@
 import { balanceOf, lengthOf, type Design } from './design.ts';
 import { sectionPart } from './parts.ts';
 
-/** Trägerflugzeuge, erfunden. Je grösser und schwerer die Rakete, desto moderner der Jet. */
-export type JetTier = 1 | 2 | 3 | 4;
+/** Trägerflugzeuge, erfunden. Ein neueres trägt schwerere und längere Raketen und ist schneller. */
+export type JetTier = 0 | 1 | 2 | 3 | 4;
 export interface JetDef {
   tier: JetTier;
   name: string;
+  /** Baujahr */
+  year: number;
   /** Tempo beim Abwurf in m/s */
   speed: number;
+  /** trägt höchstens: Gewicht in kg, Länge in m, Klasse der Spitze */
+  carry: { mass: number; length: number; nose: number };
 }
 
 export const JETS: readonly JetDef[] = [
-  { tier: 1, name: 'AT-3 Crow', speed: 85 },
-  { tier: 2, name: 'A-24 Buzzard', speed: 105 },
-  { tier: 3, name: 'F-31 Falcon', speed: 125 },
-  { tier: 4, name: 'F-42 Night Owl', speed: 145 }
+  { tier: 0, name: 'TB-7 Pelican', year: 1944, speed: 85, carry: { mass: 330, length: 4.4, nose: 1 } },
+  { tier: 1, name: 'AT-3 Crow', year: 1950, speed: 95, carry: { mass: 390, length: 5, nose: 2 } },
+  { tier: 2, name: 'A-24 Buzzard', year: 1956, speed: 105, carry: { mass: 500, length: 5.8, nose: 2 } },
+  { tier: 3, name: 'F-31 Falcon', year: 1961, speed: 125, carry: { mass: 760, length: 6.7, nose: 3 } },
+  { tier: 4, name: 'F-42 Night Owl', year: 1983, speed: 145, carry: { mass: Infinity, length: Infinity, nose: 4 } }
 ];
+export const ALL_JETS: readonly JetTier[] = JETS.map((j) => j.tier);
+export const jetByTier = (tier: JetTier): JetDef => JETS.find((j) => j.tier === tier)!;
 
-/** Der Jet, der diese Rakete tragen kann: nach Gewicht, Länge und Dicke der Spitze */
-export function jetFor(design: Design): JetDef {
-  const { mass } = balanceOf(design);
-  const length = lengthOf(design);
-  const nose = Math.max(1, ...design.map((s) => sectionPart(s.id).jet ?? 1));
-  const weight = mass < 330 ? 1 : mass < 450 ? 2 : mass < 620 ? 3 : 4;
-  const long = length < 4.4 ? 1 : length < 5 ? 2 : 3;
-  return JETS[Math.max(nose, weight, long) - 1]!;
+/** Warum dieses Flugzeug die Rakete nicht tragen kann; null = geht */
+export function tooMuch(jet: JetDef, design: Design): 'heavy' | 'long' | 'wide' | null {
+  const { carry } = jet;
+  if (Math.max(1, ...design.map((s) => sectionPart(s.id).jet ?? 1)) > carry.nose) return 'wide';
+  if (balanceOf(design).mass > carry.mass) return 'heavy';
+  return lengthOf(design) > carry.length ? 'long' : null;
 }
+/** Das älteste Flugzeug, das diese Rakete tragen kann */
+export const jetNeeded = (design: Design): JetDef => JETS.find((j) => !tooMuch(j, design)) ?? JETS.at(-1)!;
+/** Das neueste vorhandene Flugzeug fliegt, ob es sie tragen kann oder nicht */
+export const jetFor = (tiers: readonly JetTier[]): JetDef => JETS.filter((j) => tiers.includes(j.tier)).at(-1) ?? JETS[0]!;

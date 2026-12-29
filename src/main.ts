@@ -1,7 +1,8 @@
 import './ui/style.css';
 import './ui/workshop.css';
 import { missing } from './core/design.ts';
-import { jetFor } from './core/jets.ts';
+import { jetFor, tooMuch } from './core/jets.ts';
+import { gearOf, jetsOf } from './core/research.ts';
 import { bookShift, isUnlocked, loadSave, newSave, storeSave } from './core/save.ts';
 import { isOver, payout, type Mission } from './core/mission.ts';
 import { SHIPS, shipById, type ShipDef, type ShipId } from './core/ships.ts';
@@ -66,22 +67,15 @@ const persist = () => {
   if (store) storeSave(store, save);
 };
 
-/** Jet zur gebauten Rakete; ein besserer wird gemeldet */
-let carrier = jetFor(save.design);
-/** beim Umstecken nicht jedes Mal melden */
-let known = carrier.tier;
+/** Das neueste erforschte Flugzeug trägt die Rakete */
+let carrier = jetFor(jetsOf(save));
 let preparing = 0;
 const panel = createPanel({
   save, workshop, canvas, touch,
   open: () => screen === 'workshop',
   changed: () => {
     persist();
-    const jet = jetFor(save.design);
-    if (jet.tier > known && !missing(save.design)) {
-      known = jet.tier;
-      panel.note(`New aircraft: ${jet.name}`);
-    }
-    carrier = jet;
+    carrier = jetFor(jetsOf(save));
     // gleich bauen, nicht erst beim Start
     clearTimeout(preparing);
     preparing = window.setTimeout(() => battle.prepare(carrier), 60);
@@ -178,12 +172,12 @@ function enterBattle(): void {
 /** Übungsziele: jedes bei anderem Wetter */
 const moodOf = (id: ShipId): Mood => (['dusk', 'dawn', 'day', 'storm', 'night'] as const)[SHIPS.findIndex((s) => s.id === id) % 5]!;
 async function startMission(def: ShipDef): Promise<void> {
-  if (!isUnlocked(save, def.id) || missing(save.design)) return;
+  if (!isUnlocked(save, def.id) || missing(save.design) || tooMuch(carrier, save.design)) return;
   // iOS vergisst die Erlaubnis beim Schliessen, darum bei jedem Start fragen
   input.mode = save.steering === 'tilt' && (await allowTilt()) ? 'tilt' : 'finger';
   enterBattle();
   contact = null;
-  battle.begin(def, save.design, jetFor(save.design), undefined, moodOf(def.id));
+  battle.begin(def, save.design, carrier, undefined, moodOf(def.id));
   hud.begin(battle.mission!, hint());
 }
 
@@ -196,7 +190,7 @@ async function shootAt(target: Contact): Promise<void> {
   enterBattle();
   fireAt(watch, target);
   const { x, z, heading, hp } = target;
-  battle.begin(shipById(target.ship)!, save.design, jetFor(save.design), { x, z, heading, hp, speed: target.halt > 0 ? 0 : target.speed, armed: target.side === 'hostile' && target.act !== 'decoy' }, moodAt(watch.duty.start, watch.duty.rough));
+  battle.begin(shipById(target.ship)!, save.design, carrier, { x, z, heading, hp, speed: target.halt > 0 ? 0 : target.speed, armed: target.side === 'hostile' && target.act !== 'decoy' }, moodAt(watch.duty.start, watch.duty.rough));
   hud.begin(battle.mission!, Object.keys(save.sunk).length || save.grades.length ? '' : hint(), { name: title(target), left: watch.missiles });
 }
 function backToRadar(): void {

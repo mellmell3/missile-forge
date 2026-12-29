@@ -1,0 +1,209 @@
+/** Forschung: vom Zweiten Weltkrieg bis heute. Projekte kosten Forschungspunkte und geben Teile, Flugzeuge oder Ausrüstung frei. */
+import { jetNeeded, type JetTier } from './jets.ts';
+import { METALS, PARTS, type Metal, type PartId } from './parts.ts';
+import type { Design } from './design.ts';
+import { DUTIES } from './duties.ts';
+import { SHIPS, type ShipId } from './ships.ts';
+import { BASIC_GEAR, type Gear } from './watch.ts';
+
+export type Lane = 'warhead' | 'airframe' | 'fins' | 'engine' | 'stage' | 'brain' | 'air' | 'cic';
+export const LANES: readonly { id: Lane; name: string }[] = [
+  { id: 'warhead', name: 'Warheads' }, { id: 'airframe', name: 'Airframe' }, { id: 'fins', name: 'Fins' }, { id: 'engine', name: 'Propulsion' },
+  { id: 'stage', name: 'Staging' }, { id: 'brain', name: 'Guidance' }, { id: 'air', name: 'Aircraft' }, { id: 'cic', name: 'CIC' }
+];
+export const ERAS: readonly { from: number; name: string }[] = [
+  { from: 1944, name: 'World War II' }, { from: 1948, name: 'Early Jet Age' }, { from: 1956, name: 'Space Race' }, { from: 1964, name: 'Vietnam Era' },
+  { from: 1972, name: 'D\u00e9tente' }, { from: 1980, name: 'Late Cold War' }, { from: 1990, name: 'Digital Age' }, { from: 2006, name: 'Today' }
+];
+export const eraOf = (year: number): number => ERAS.findLastIndex((e) => year >= e.from);
+
+export interface Tech {
+  id: string;
+  lane: Lane;
+  year: number;
+  name: string;
+  /** ein Satz fürs Dossier */
+  about: string;
+  /** 0 = von Anfang an da */
+  cost: number;
+  needs: readonly string[];
+  parts?: readonly PartId[];
+  metals?: readonly Metal[];
+  jet?: JetTier;
+  /** verbessert die Ausrüstung im CIC */
+  gear?: Partial<Gear>;
+}
+const t = (id: string, year: number, name: string, cost: number, needs: string, about: string, gives: Pick<Tech, 'parts' | 'metals' | 'jet' | 'gear'> = {}): Tech =>
+  ({ id, lane: LANES.find((l) => l.id.startsWith(({ w: 'warhead', a: 'airframe', f: 'fins', e: 'engine', s: 'stage', b: 'brain', p: 'air', c: 'cic' } as Record<string, string>)[id[0]!]!))!.id, year, name, cost, needs: needs.split(' ').filter(Boolean), about, ...gives });
+
+/** Der Buchstabe der Kennung ist die Reihe: w Spitzen, a Rumpf, f Flossen, e Antrieb, s Stufen, b Lenkung, p Flugzeuge, c Zentrale */
+export const TECHS: readonly Tech[] = [
+  t('w0', 1944, 'Blast Warhead', 0, '', 'A bomb with a glass nose. It is a start.', { parts: ['nose-1'] }),
+  t('w1', 1945, 'Booster Charge', 8, 'w0', 'Stack more explosive behind the warhead.', { parts: ['charge-1'] }),
+  t('w2', 1950, 'Ogive Nose', 16, 'w0 p1', 'Slim noses cut the air instead of pushing it.', { parts: ['nose-2'] }),
+  t('w3', 1961, 'Heavy Blast', 34, 'w2 p3', 'For ships that shrug off the small stuff.', { parts: ['nose-3', 'charge-2'] }),
+  t('w4', 1965, 'Spike Nose', 40, 'w2', 'Borrowed from supersonic test aircraft.', { parts: ['nose-5'] }),
+  t('w5', 1968, 'Wound Casing', 48, 'w3', 'Steel wire around the biggest charge yet.', { parts: ['charge-3'] }),
+  t('w6', 1978, 'Penetrator', 66, 'w3 w4', 'Goes through the hull first, then goes off.', { parts: ['nose-6'] }),
+  t('w7', 1985, 'Capital Ship Warhead', 84, 'w5 p4', 'Built for frigates and anything bigger.', { parts: ['nose-4'] }),
+  t('w8', 1997, 'Tandem Charge', 100, 'w6', 'Two warheads, a fraction of a second apart.', { parts: ['nose-7'] }),
+  t('w9', 2014, 'Faceted Warhead', 130, 'w8', 'Half the weight of the old heads, nearly the same punch.', { parts: ['nose-8'] }),
+
+  t('a0', 1944, 'Riveted Airframe', 0, '', 'Aluminum tube, rivets and a fuel tank.', { parts: ['body-1', 'ballast-1'] }),
+  t('a1', 1947, 'Standard Tank', 10, 'a0', 'One longer tank instead of two short ones.', { parts: ['body-2'] }),
+  t('a2', 1951, 'Steel Casing', 16, 'a0', 'Heavy, but splinters bounce off.', { metals: ['steel'] }),
+  t('a3', 1957, 'Long Tank', 26, 'a1', 'Most fuel per foot.', { parts: ['body-3'] }),
+  t('a4', 1966, 'Titanium', 42, 'a2', 'Lighter than steel, tougher than aluminum.', { metals: ['titan'] }),
+  t('a5', 1979, 'Carbon Fiber', 62, 'a4', 'The lightest hull there is. Fragile.', { metals: ['carbon'] }),
+  t('a6', 1989, 'Stealth Skin', 92, 'a5 p4', 'Enemy guns see the missile much later.', { metals: ['stealth'] }),
+  t('a7', 1999, 'Composite Tank', 104, 'a5 a3', 'Wound shell, more fuel, less weight.', { parts: ['body-4'] }),
+
+  t('f0', 1944, 'Tail Fins', 0, '', 'Four fins and a pair of strakes.', { parts: ['fin-1', 'wing-1'] }),
+  t('f1', 1949, 'Swept Surfaces', 14, 'f0', 'Delta wings and wider fins from the jet designers.', { parts: ['fin-2', 'wing-2'] }),
+  t('f2', 1958, 'Cross Wings', 26, 'f1', 'Big wings for hard turns.', { parts: ['wing-3'] }),
+  t('f3', 1966, 'Ring Wing', 36, 'f2', 'A wing without tips.', { parts: ['wing-4'] }),
+  t('f4', 1972, 'Grid Fins', 52, 'f2', 'Lattice fins bite even at odd angles.', { parts: ['fin-3'] }),
+  t('f5', 1980, 'Folding Wings', 68, 'f3', 'Wings that open after release.', { parts: ['wing-5'] }),
+  t('f6', 1992, 'Canards', 88, 'f4', 'Small fins at the nose for quick corrections.', { parts: ['fin-4'] }),
+
+  t('e0', 1944, 'Solid Motor', 0, '', 'Lights once, burns out, done.', { parts: ['engine-1'] }),
+  t('e1', 1945, 'Pulsejet', 8, 'e0', 'A buzzing pipe that sips cheap fuel.', { parts: ['engine-6'] }),
+  t('e2', 1950, 'Bell Nozzle', 18, 'e0', 'Shaped nozzles turn heat into speed.', { parts: ['engine-2'] }),
+  t('e3', 1957, 'Turbojet', 28, 'e1', 'A small jet engine for long trips.', { parts: ['engine-4'] }),
+  t('e4', 1962, 'Ramjet', 36, 'e2', 'No moving parts, just speed.', { parts: ['engine-3'] }),
+  t('e5', 1974, 'Thrust Vectoring', 60, 'e4', 'The nozzle steers, too.', { parts: ['engine-5'] }),
+  t('e6', 1987, 'Twin-Pulse Motor', 84, 'e5', 'A second burn when it matters.', { parts: ['engine-7'] }),
+  t('e7', 2019, 'Scramjet', 150, 'e6 a7', 'Combustion at supersonic speed.', { parts: ['engine-8'] }),
+
+  t('s0', 1949, 'Decoupler', 16, 'e0 a1', 'Drop what is empty. Fly on with the rest.', { parts: ['split-1'] }),
+  t('s1', 1952, 'Strap-On Boosters', 20, 's0', 'More push at the start.', { parts: ['boost-1'] }),
+  t('s2', 1953, 'Drop Tanks', 18, 's0', 'Fuel you can throw away.', { parts: ['pod-1'] }),
+  t('s3', 1959, 'Heavy Staging', 34, 's1', 'Truss decoupler and medium boosters.', { parts: ['split-2', 'boost-2'] }),
+
+  t('b0', 1944, 'Radio Command', 0, '', 'You watch the picture and steer by radio.'),
+  t('b1', 1953, 'Gyro Autopilot', 22, 'b0', 'Keeps a nervous missile level.', { parts: ['brain-1'] }),
+  t('b2', 1959, 'Heat Seeker', 32, 'b1', 'Pulls toward hot exhausts in the last half mile.', { parts: ['seek-1'] }),
+  t('b3', 1970, 'Radar Seeker', 50, 'b2', 'Its own small radar finds the target.', { parts: ['seek-2'] }),
+  t('b4', 1977, 'Jammer', 62, 'b3', 'More flak goes wide.', { parts: ['jam-1'] }),
+  t('b5', 1994, 'Image Seeker', 96, 'b3', 'Recognizes ships by their outline.', { parts: ['seek-3'] }),
+  t('b6', 2011, 'Network Link', 130, 'b5', 'Gets its target from everyone who can see it.', { parts: ['seek-4'] }),
+
+  t('p0', 1944, 'TB-7 Pelican', 0, '', 'Carrier torpedo bomber with one big radial engine.', { jet: 0 }),
+  t('p1', 1950, 'AT-3 Crow', 16, 'p0', 'First jet on deck.', { jet: 1 }),
+  t('p2', 1956, 'A-24 Buzzard', 28, 'p1', 'Slow, tough, carries more.', { jet: 2 }),
+  t('p3', 1961, 'F-31 Falcon', 38, 'p2', 'Two engines and room for heavy missiles.', { jet: 3 }),
+  t('p4', 1983, 'F-42 Night Owl', 88, 'p3', 'Hard to see, carries anything.', { jet: 4 }),
+
+  t('c0', 1944, 'Radar Picket', 0, '', 'One scope, one radio, one very long night.'),
+  t('c1', 1954, 'Fast Chaff', 22, 'c0', 'Clouds bloom sooner and fool more missiles.', { gear: { chaff: 0.72 } }),
+  t('c2', 1961, 'Turbine Helo', 32, 'c0', 'BLACKBIRD gets there faster.', { gear: { helo: 900 } }),
+  t('c3', 1968, 'Burn-Through Radar', 44, 'c0', 'Sees through jamming from farther out.', { gear: { burn: 3800 } }),
+  t('c4', 1975, 'Signal Library', 56, 'c3', 'Names a radar by its voice in seconds.', { gear: { esm: 3.5 } }),
+  t('c5', 1980, 'Gatling Defense', 72, 'c1', 'Guns that aim themselves at incoming missiles.', { gear: { guns: 0.5 } }),
+  t('c6', 1991, 'Fire Control Computer', 92, 'c4', 'Our missiles hit more often.', { gear: { aim: 0.12 } }),
+  t('c7', 2009, 'Smart Decoys', 120, 'c1 c6', 'Floating decoys that look like us.', { gear: { chaff: 0.88 } }),
+  t('c8', 2021, 'Laser Defense', 150, 'c5 c6', 'Silent, and it never runs out.', { gear: { guns: 0.72 } })
+];
+const BY_ID = new Map(TECHS.map((x) => [x.id, x]));
+export const techById = (id: string): Tech | undefined => BY_ID.get(id);
+const PART_TECH = new Map<PartId, Tech>(TECHS.flatMap((x) => (x.parts ?? []).map((p) => [p, x] as const)));
+const METAL_TECH = new Map<Metal, Tech>(TECHS.flatMap((x) => (x.metals ?? []).map((m) => [m, x] as const)));
+export const techOf = (id: PartId): Tech => PART_TECH.get(id)!;
+export const techOfMetal = (metal: Metal): Tech => METAL_TECH.get(metal)!;
+export const techOfJet = (tier: JetTier): Tech => TECHS.find((x) => x.jet === tier)!;
+
+/** So viele Projekte eines Abschnitts braucht es, bevor der nächste beginnt */
+export const ERA_NEEDS = 3;
+export interface Progress { tech: string[]; science: number }
+/** von Anfang an da */
+export const BASICS: readonly string[] = TECHS.filter((x) => !x.cost).map((x) => x.id);
+export const knows = (p: Progress, tech: Tech): boolean => !tech.cost || p.tech.includes(tech.id);
+/** Zeitabschnitt ist offen */
+export function eraOpen(p: Progress, era: number): boolean {
+  if (era <= 1) return true;
+  const before = TECHS.filter((x) => x.cost && eraOf(x.year) === era - 1);
+  return before.filter((x) => p.tech.includes(x.id)).length >= Math.min(ERA_NEEDS, before.length) && eraOpen(p, era - 1);
+}
+export type State = 'done' | 'ready' | 'poor' | 'locked';
+/** poor = nur die Punkte fehlen */
+export function stateOf(p: Progress, tech: Tech): State {
+  if (knows(p, tech)) return 'done';
+  if (!tech.needs.every((id) => knows(p, BY_ID.get(id)!)) || !eraOpen(p, eraOf(tech.year))) return 'locked';
+  return p.science >= tech.cost ? 'ready' : 'poor';
+}
+export function study(p: Progress, id: string): boolean {
+  const tech = BY_ID.get(id);
+  if (!tech || stateOf(p, tech) !== 'ready') return false;
+  p.science -= tech.cost;
+  p.tech.push(id);
+  return true;
+}
+/** Projekt samt allem, was davor kommt */
+export function withNeeds(ids: Iterable<string>): string[] {
+  const out = new Set<string>();
+  const visit = (id: string) => {
+    const tech = BY_ID.get(id);
+    if (!tech || out.has(id)) return;
+    tech.needs.forEach(visit);
+    if (tech.cost) out.add(id);
+  };
+  for (const id of ids) visit(id);
+  return TECHS.filter((x) => out.has(x.id)).map((x) => x.id);
+}
+export const jetsOf = (p: Progress): JetTier[] => TECHS.filter((x) => x.jet !== undefined && knows(p, x)).map((x) => x.jet!);
+/** In diesem Jahr steht das Programm */
+export const yearOf = (p: Progress): number => Math.max(1944, ...TECHS.filter((x) => p.tech.includes(x.id)).map((x) => x.year));
+/** Ausrüstung im CIC mit allem, was erforscht ist */
+export function gearOf(p: Progress): Gear {
+  const gear: Gear = { ...BASIC_GEAR };
+  for (const { gear: more } of TECHS.filter((x) => x.gear && knows(p, x))) {
+    for (const key of Object.keys(more!) as (keyof Gear)[]) gear[key] = key === 'esm' ? Math.min(gear[key], more![key]!) : Math.max(gear[key], more![key]!);
+  }
+  return gear;
+}
+/** Was ein älterer Spielstand schon können muss: gekaufte Teile, Material und die Flugzeuge für seine Raketen */
+export function implied(owned: readonly PartId[], metals: readonly Metal[], designs: readonly Design[]): string[] {
+  const noses = PARTS.filter((x) => 'jet' in x && owned.includes(x.id)).map((x) => ('jet' in x && x.jet) || 1);
+  const tier = Math.max(noses.length ? Math.max(...noses.map((n) => (n === 1 ? 0 : n === 2 ? 1 : n))) : 0, ...designs.map((d) => (d.length ? jetNeeded(d).tier : 0))) as JetTier;
+  return withNeeds([...owned.map((id) => PART_TECH.get(id)?.id ?? ''), ...metals.map((m) => METAL_TECH.get(m)?.id ?? ''), techOfJet(tier).id]);
+}
+
+// ───────────── Forschungspunkte ─────────────
+
+/** Erstes Versenken bringt viel, danach noch ein wenig */
+const FIRST: Record<ShipId, number> = { dinghy: 14, speedboat: 20, trawler: 28, patrol: 44, corvette: 66, frigate: 100 };
+const AGAIN: Record<ShipId, number> = { dinghy: 4, speedboat: 6, trawler: 8, patrol: 15, corvette: 26, frigate: 42 };
+/** part = Anteil des Schadens; auch ein Fehlschuss lehrt etwas */
+export const sortieScience = (ship: ShipId, sunkBefore: number, part: number, shots: number): number =>
+  part >= 1 ? (sunkBefore ? AGAIN[ship] : FIRST[ship]) : Math.round(AGAIN[ship] * 0.6 * part) + Math.min(3, shots);
+/** Wache: erstes Bestehen, bessere Note, Wiederholung */
+export function watchScience(level: number, grade: number, best: number): number {
+  if (grade < 4) return 3;
+  const full = (22 + level * 8) * (1 + (grade - 4) * 0.25);
+  return best >= 4 ? Math.round(Math.max(8 + level * 3, full - (22 + level * 8) * (1 + (best - 4) * 0.25))) : Math.round(full);
+}
+
+/** Was in einem Flug passiert ist */
+export interface Telemetry { /** m/s */ speed: number; /** m */ flown: number; stages: number; boosts: number; hit: boolean; damage: number; sunk: boolean; homing: boolean }
+export interface First { id: string; name: string; science: number; test(t: Telemetry): boolean }
+export const FIRSTS: readonly First[] = [
+  { id: 'hit', name: 'First hit', science: 6, test: (x) => x.hit },
+  { id: 'stage', name: 'First stage separation', science: 16, test: (x) => x.stages >= 1 },
+  { id: 'boost', name: 'First boosters dropped', science: 10, test: (x) => x.boosts >= 1 },
+  { id: 'three', name: 'Three stages in one flight', science: 34, test: (x) => x.stages >= 2 },
+  { id: 'homing', name: 'First homing hit', science: 18, test: (x) => x.homing && x.hit },
+  { id: 'heavy', name: 'Damage 400 in one hit', science: 20, test: (x) => x.hit && x.damage >= 400 },
+  { id: 'huge', name: 'Damage 700 in one hit', science: 45, test: (x) => x.hit && x.damage >= 700 },
+  ...([[300, 8], [400, 18], [500, 34], [600, 70]] as const).map(([kn, science]): First => ({ id: `v${kn}`, name: `${kn} knots`, science, test: (x) => x.speed * 1.944 >= kn })),
+  ...([[2000, 8], [3000, 18], [4000, 34], [6000, 70]] as const).map(([yd, science]): First => ({ id: `r${yd}`, name: `${yd.toLocaleString('en-US')} yards flown`, science, test: (x) => x.flown * 1.09361 >= yd }))
+];
+/** Neue Bestmarken aus diesem Flug, werden in done eingetragen */
+export function newFirsts(done: string[], flight: Telemetry): First[] {
+  const out = FIRSTS.filter((f) => !done.includes(f.id) && f.test(flight));
+  done.push(...out.map((f) => f.id));
+  return out;
+}
+/** Nachträglich für alles, was ein älterer Spielstand schon geschafft hat */
+export const earned = (sunk: Partial<Record<ShipId, number>>, grades: readonly number[]): number =>
+  SHIPS.reduce((n, { id }) => n + (sunk[id] ? FIRST[id] : 0), 0) + grades.slice(0, DUTIES.length).reduce((n, g, i) => n + watchScience(i, g, 0), 0);
+export const METAL_LIST = Object.keys(METALS) as Metal[];
