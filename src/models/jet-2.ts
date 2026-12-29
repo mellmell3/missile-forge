@@ -80,6 +80,7 @@ const border = (y: number, s: number): number => y + 0.12 + 0.12 * smooth(6, 3, 
 export const buzzard: JetDesign = {
   length: 14.5, span: 9.9, origin: 7.6, seed: 21,
   hardpoint: [PX, HARD_Y, 8.75],
+  spots: { number: [3.15, 0.1, 0.56], tail: [12.65, 1.5, 0.68], kills: [5.3, 0.3, 0.34] },
   paint: {
     top: 0x4d5a4a, second: 0x7a817d, belly: 0x99a1a4, mark: 0xb4b5a8, camo: [0.62, 0.8, 0.12], soft: 0.04,
     rough: 0.6, metal: 0, wear: 0.62, primer: 0x7a7f52, bare: 0xa3a6a8, bareMetal: 0.85

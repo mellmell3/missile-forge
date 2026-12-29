@@ -8,6 +8,7 @@ import type { Box } from './core/flight.ts';
 import type { Design, Loose, Section, Spot } from './core/design.ts';
 import type { PartId, SectionId, Trim } from './core/parts.ts';
 import type { JetTier } from './core/jets.ts';
+import type { JetLook } from './core/livery.ts';
 import type { Dress } from './core/dress.ts';
 import type { ShipId } from './core/ships.ts';
 import type { RegionId } from './core/regions.ts';
@@ -213,6 +214,8 @@ export interface Jet {
   steer(roll: number, pitch: number): void;
   /** Waffenschacht 0 = zu … 1 = offen (nur Stufe 4, sonst ohne Wirkung) */
   setBay(open: number): void;
+  /** Lackierung, Bordnummer, Kennung und Abschüsse; ohne Aufruf ab Werk */
+  dress(look: JetLook): void;
   dispose(): void;
 }
-export type CreateJet = (tier: JetTier) => Jet;
+export type CreateJet = (tier: JetTier, look?: JetLook) => Jet;

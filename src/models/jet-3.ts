@@ -83,6 +83,7 @@ const border = (y: number, s: number): number => y + 0.04 + 0.14 * smooth(8, 4, 
 export const falcon: JetDesign = {
   length: 18, span: 12.5, origin: 9.6, seed: 33,
   hardpoint: [PX, HARD_Y, 11.1],
+  spots: { number: [3.5, 0.1, 0.56], tail: [15.1, 1.75, 0.7], kills: [5.3, 0.3, 0.32] },
   paint: {
     top: 0x6a747c, second: 0x646e76, belly: 0x8d979e, mark: 0x4b5258, camo: [0.4, 0.5, 9], soft: 0.09,
     rough: 0.5, metal: 0, wear: 0.24, primer: 0x7d8486, bare: 0x8f9498, bareMetal: 0.6

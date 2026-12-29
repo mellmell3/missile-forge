@@ -3,7 +3,7 @@
  * Je Flugzeug drei Zeichenaufrufe: Haut (bewegliche Teile an starren Knochen), Scheiben, Lichter und Flammen.
  */
 import { Bone, Group, Matrix4, Mesh, Skeleton, SkinnedMesh, Sphere, Vector3, Vector4, type BufferGeometry, type CanvasTexture } from 'three';
-import type { CreateJet } from '../contracts.ts';
+import type { CreateJet, Jet } from '../contracts.ts';
 import type { JetTier } from '../core/jets.ts';
 import { pelican } from './jet-0.ts';
 import { crow } from './jet-1.ts';
@@ -12,7 +12,8 @@ import { falcon } from './jet-3.ts';
 import { owl } from './jet-4.ts';
 import { Glow, glowMaterial } from './jet-glow.ts';
 import { Mesher } from './jet-kit.ts';
-import { giveMaterials, SHEET, Sheet, takeMaterials } from './jet-material.ts';
+import { COATS, Stencil } from './jet-look.ts';
+import { giveMaterials, setPaint, SHEET, Sheet, takeMaterials } from './jet-material.ts';
 import type { Build, JetDesign, Joint } from './jet-plan.ts';
 import { acquireSkin } from './missiles.ts';
 
@@ -56,7 +57,9 @@ function drop(it: Built): void {
   it.sheet.dispose();
 }
 
-export const createJet: CreateJet = (tier) => {
+export const jetPaint = (tier: JetTier): JetDesign['paint'] => DESIGNS[tier].paint;
+
+export const createJet: CreateJet = (tier, look) => {
   const it = take(tier);
   const { design, joints } = it;
   const missile = acquireSkin();
@@ -93,7 +96,8 @@ export const createJet: CreateJet = (tier) => {
   const unit = (v: number, lo: number) => Math.max(lo, Math.min(1, v));
 
   let alive = true;
-  return {
+  let stencil: Stencil | null = null;
+  const jet: Jet = {
     group,
     length: design.length,
     span: design.span,
@@ -115,9 +119,21 @@ export const createJet: CreateJet = (tier) => {
       now.bay = unit(open, 0);
       pose();
     },
+    dress(next) {
+      const coat = COATS[next.paint];
+      const { number, tail, kills } = design.spots;
+      const u = mats.uniforms;
+      setPaint(u, { ...design.paint, ...coat });
+      (stencil ??= new Stencil()).write(next);
+      u.uStencil.value = stencil.texture;
+      u.uInk.value.setHex(coat.ink ?? design.paint.mark);
+      // die Felder im Bogen sind 2 : 1, das der Schiffe 4 : 1
+      [number, tail, kills].forEach(([s, y, high], i) => u.uSpots.value[i]!.set(s - design.origin, y, high * (i === 2 ? 4 : 2), high));
+    },
     dispose() {
       if (!alive) return;
       alive = false;
+      stencil?.texture.dispose();
       group.removeFromParent();
       skeleton.dispose();
       glow.geometry.dispose();
@@ -126,4 +142,6 @@ export const createJet: CreateJet = (tier) => {
       drop(it);
     }
   };
+  if (look) jet.dress(look);
+  return jet;
 };

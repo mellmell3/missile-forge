@@ -1,4 +1,4 @@
-/** Baupläne teilen, Beute, Hangar, Wiederholung: TEIL=teilen,beute node tools/check-hangar.mjs */
+/** Baupläne teilen, Beute, Hangar, Wiederholung: TEIL=teilen,beute,hangar node tools/check-hangar.mjs */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 const only = process.env.TEIL?.split(',');
@@ -120,6 +120,61 @@ const PARTS = {
     assert.equal((await saved(p, 'owned')).owned.filter((x) => x === 'nose-13').length, 1);
     await close();
     return 'Regal, Karte, Versuchsbau, Versenken, einbauen';
+  },
+  /** Hangar: Taste H, Farbe, Nummer, gesperrtes Flugzeug, im Einsatz trägt es die Farbe */
+  async hangar() {
+    const { p, close } = await open();
+    const { withNeeds, techOfJet } = await import('../src/core/research.ts');
+    await p.evaluate(`game.save.tech = ${JSON.stringify(withNeeds([techOfJet(1).id]))}; game.panel.refresh()`);
+    await p.keyboard.press('h');
+    assert.ok(await p.locator('.hangar').isVisible());
+    assert.ok(!(await p.locator('.plane:visible').count()));
+    assert.equal(await p.locator('.bay h2').innerText(), 'AT-3 Crow');
+    // 1950: Bare Metal ist offen, Gull Gray noch nicht
+    assert.ok(await p.locator('[data-paint="gull"]').isDisabled());
+    await p.locator('[data-paint="silver"]').click();
+    await p.getByLabel('Side number').fill('3x07');
+    await p.getByLabel('Tail code').fill('n9k');
+    await p.getByLabel('Tail code').press('Enter');
+    let s = await saved(p, 'paint, livery, plane');
+    assert.deepEqual(s, { paint: { 1: 'silver' }, livery: { number: '307', tail: 'NK' } });
+    // drehen und näher heran
+    const eye = () => p.evaluate('game.hall.camera.position.toArray().join()');
+    const turn = () => p.evaluate('game.hall.scene.children.at(-1).rotation.y');
+    const [a, y0] = [await turn(), await eye()];
+    await p.mouse.move(700, 420); await p.mouse.down(); await p.mouse.move(820, 430, { steps: 5 }); await p.mouse.up();
+    assert.notEqual(await turn(), a);
+    await p.mouse.wheel(0, -300);
+    await p.waitForTimeout(400);
+    assert.notEqual(await eye(), y0);
+    await p.screenshot({ path: '.shots/z/hangar-pruef.png' });
+    // älteres Flugzeug nehmen
+    await p.keyboard.press('ArrowUp');
+    assert.equal(await p.locator('.bay h2').innerText(), 'TB-7 Pelican');
+    await p.getByRole('button', { name: 'Fly this one' }).click();
+    assert.ok(await p.locator('.plane:visible').count());
+    assert.equal((await saved(p, 'plane')).plane, 0);
+    assert.match(await p.locator('.plane:visible').innerText(), /Pelican/);
+    // gesperrtes führt zum Forschungsplan
+    await p.waitForTimeout(400);
+    await p.locator('.plane:visible').click();
+    await p.locator('.planes [data-tier="3"]').click();
+    assert.ok(await p.locator('[data-paint="sea"]').isDisabled());
+    await p.getByRole('button', { name: 'Research', exact: true }).click();
+    assert.ok(await p.locator('.research').isVisible());
+    await p.keyboard.press('Escape');
+    // im Einsatz: Farbe und Nummer am Trägerflugzeug, keine Grafik bleibt liegen
+    await p.evaluate("delete game.save.plane; game.build('nose-1 body-1 engine-1 | fin-1@1'); game.save.tech = " + JSON.stringify(withNeeds([techOfJet(1).id])) + "; game.battle.peace = true; game.pilot.on = true; game.go('dinghy')");
+    await p.waitForFunction("game.battle.phase === 'fly'");
+    assert.equal(await p.evaluate("game.battle.scene.getObjectByName('jet-1').visible"), true);
+    await p.evaluate("game.run(() => game.battle.carry < 0.5, 9)");
+    await p.screenshot({ path: '.shots/z/hangar-einsatz.png' });
+    await p.evaluate("game.toWorkshop(); game.draw(1, 0.016)");
+    const count = [];
+    for (let i = 0; i < 3; i++) count.push(await p.evaluate("(() => { game.toHangar(); game.draw(1, 0.016); game.toWorkshop(); game.draw(2, 0.016); const { geometries, textures } = game.renderer.info.memory; return `${geometries} ${textures}`; })()"));
+    assert.equal(new Set(count).size, 1, count.join(' | '));
+    await close();
+    return `Farbe, Nummer, Drehen, Wechsel, Forschung, Einsatz; Speicher ${count[0]}`;
   }
 };
 const run = Object.keys(PARTS).filter((k) => !only || only.includes(k));

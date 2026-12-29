@@ -3,10 +3,10 @@ import './ui/workshop.css';
 import './ui/launch.css';
 import { type Craft, lacking } from './core/blueprint.ts';
 import { missing, statsOf, type Design } from './core/design.ts';
-import { jetFor, jetNeeded, tooMuch } from './core/jets.ts';
+import { jetByTier, jetFor, jetNeeded, tooMuch } from './core/jets.ts';
 import type { Tape } from './core/recorder.ts';
 import { EFFECT_NAMES, partById, type PartId } from './core/parts.ts';
-import { gearOf, jetsOf, knows, newFirsts, sortieScience, techOf, type First } from './core/research.ts';
+import { gearOf, jetsOf, knows, newFirsts, sortieScience, techOf, techOfJet, type First } from './core/research.ts';
 import { rocketMissing } from './core/rocket.ts';
 import { siteById } from './core/sites.ts';
 import { withRefit } from './core/refit.ts';
@@ -20,6 +20,7 @@ import { createResearch } from './ui/research.ts';
 import { carriedText, newsLines } from './ui/honors.ts';
 import { aimOf, bookShift, capture, carryOut, countKill, freeName, grantFree, honors, postOrders, type Honors, isUnlocked, keep, loadSave, newSave, orderFor, placeOrder, shiftScience, storeSave, takeAim, testbed } from './core/save.ts';
 import { award, bonuses, isOver, payout, streakOver, type Mission } from './core/mission.ts';
+import { lookOf } from './core/livery.ts';
 import { dayOf, meets, meetsSpace, meetsWatch, type Order } from './core/orders.ts';
 import { DUTIES, levelOf, type DutyId } from './core/duties.ts';
 import { defended } from './core/sam.ts';
@@ -37,6 +38,7 @@ import { createRenderer } from './game/renderer.ts';
 import { shipLines } from './game/ship-lines.ts';
 import { frames, shipThumbs } from './game/ship-thumbs.ts';
 import { setTally } from './models/decals.ts';
+import { createHangar, type Hangar } from './models/hangar.ts';
 import { createWorkshop } from './models/workshop.ts';
 import { createSound } from './sound/sound.ts';
 import { createCentral } from './ui/central.ts';
@@ -44,6 +46,7 @@ import type { Desk } from './ui/builder.ts';
 import { coins, h, typing } from './ui/dom.ts';
 import { dressOf, hullOf } from './core/dress.ts';
 import { createLookout } from './game/lookout.ts';
+import { createHangarSheet } from './ui/hangar.ts';
 import { createHud, type Shot } from './ui/hud.ts';
 import { createLaunchHud } from './ui/launch.ts';
 import { moodAt, type Mood } from './world/moods.ts';
@@ -73,7 +76,7 @@ const save = store ? loadSave(store) : newSave();
 const renderer = createRenderer(canvas);
 const post = createPost(renderer);
 
-let screen: 'workshop' | 'battle' | 'central' | 'launch' = 'workshop';
+let screen: 'workshop' | 'battle' | 'central' | 'launch' | 'hangar' = 'workshop';
 /** Rakete wird für eine Schicht gebaut */
 let planning = false;
 /** Kontakt der Zentrale, auf den gerade geschossen wird */
@@ -127,6 +130,7 @@ const yard = (own: Bench) => createPanel({
   save: own === 'protos' ? testbed(save) : save, workshop, canvas, touch, bench: own, desk: desks[own],
   swap: (next) => swapBench(next),
   test: (design, ship) => void startTest(design, ship),
+  hangar: () => toHangar(),
   order: () => orderFor(save, save.proto),
   build: () => {
     const { tech, price, loot } = orderFor(save, save.proto);
@@ -343,12 +347,34 @@ const central = createCentral({
     return { science: points, orders: carried.map((c) => ({ label: carriedText(c), coins: c.coins })), news };
   }
 });
-const battle = createBattle(renderer, input);
+/** Halle erst bauen, wenn man hingeht */
+let hall: Hangar | null = null;
+const hangarSheet = createHangarSheet({
+  save,
+  carrier,
+  show: (tier) => {
+    const def = jetByTier(tier);
+    // nur hinhängen, was das Flugzeug auch tragen kann
+    hall?.show(tier, lookOf(save, tier), missing(save.design) || tooMuch(def, save.design) ? null : save.design);
+  },
+  dress: (look) => hall?.dress(look),
+  changed: () => {
+    persist();
+    battle.prepare(carrier());
+  },
+  lab: (tier) => {
+    toWorkshop();
+    research.show(techOfJet(tier).id);
+  },
+  leave: () => toWorkshop(),
+  heard: (kind) => sound.tap(kind)
+});
+const battle = createBattle(renderer, input, (tier) => lookOf(save, tier));
 const lookout = createLookout(renderer, battle.stage, () => battle.phase === 'idle');
 const recon = createRecon(battle, { heard: (kind) => sound.tap(kind), chosen: () => { if (battle.phase === 'fly') hud.begin(battle.mission!, hint()); } });
 const launcher = createLauncher(renderer, battle);
 const launchHud = createLaunchHud(launcher, { quit: () => launcher.stop() });
-ui.append(panel.root, recon.root, hud.root, launchHud.root, central.root, research.root, refit.root, ready.root, chart.root);
+ui.append(panel.root, hangarSheet.root, recon.root, hud.root, launchHud.root, central.root, research.root, refit.root, ready.root, chart.root);
 panel.refresh();
 battle.onNoise = (kind, distance, pan, power) => sound.noise(kind, distance, pan, power);
 document.addEventListener('click', (e) => {
@@ -586,8 +612,19 @@ function toCentral(duty?: DutyId): void {
   central.plan(duty && levelOf(duty));
 }
 
+function toHangar(): void {
+  if (screen !== 'workshop') return;
+  hall ??= createHangar(renderer);
+  screen = 'hangar';
+  panel.root.hidden = true;
+  hangarSheet.begin();
+  resize();
+}
+
 function toWorkshop(): void {
   cancel();
+  hall?.leave();
+  hangarSheet.clear();
   sound.hush();
   lookout.clear();
   battle.leave();
@@ -773,6 +810,11 @@ window.addEventListener('keydown', (e) => {
     if (!e.metaKey && !e.ctrlKey && !e.altKey && chart.key(codeOf(e))) e.preventDefault();
     return;
   }
+  if (screen === 'hangar') {
+    if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && hangarSheet.key(codeOf(e))) e.preventDefault();
+    return;
+  }
+  if (screen === 'workshop' && !planning && bench === 'missiles' && e.key.toLowerCase() === 'h' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) return toHangar();
   if (screen === 'workshop' && e.key.toLowerCase() === 'n' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) return chart.show();
   if (screen === 'workshop' && e.key.toLowerCase() === 'o' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) return ready.show();
   if (screen === 'workshop' && e.key.toLowerCase() === 'r' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) return research.show();
@@ -813,19 +855,21 @@ window.addEventListener('keyup', (e) => {
   if (e.code === 'Space') e.preventDefault();
 });
 window.addEventListener('blur', () => launcher.release());
-// Beim Start dreht Ziehen die Kamera, das Mausrad holt heran
+// Beim Start dreht Ziehen die Kamera, im Hangar das Flugzeug; das Mausrad holt heran
 let grab: { id: number; x: number; y: number } | null = null;
-canvas.addEventListener('pointerdown', (e) => { if (screen === 'launch') grab = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
+canvas.addEventListener('pointerdown', (e) => { if (screen === 'launch' || screen === 'hangar') grab = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
 window.addEventListener('pointermove', (e) => {
   if (!grab || e.pointerId !== grab.id) return;
-  launcher.drag(e.clientX - grab.x, e.clientY - grab.y);
+  (screen === 'hangar' ? hall! : launcher).drag(e.clientX - grab.x, e.clientY - grab.y);
   grab = { id: e.pointerId, x: e.clientX, y: e.clientY };
 });
 for (const type of ['pointerup', 'pointercancel'] as const) window.addEventListener(type, () => (grab = null));
 canvas.addEventListener('wheel', (e) => {
-  if (screen !== 'launch') return;
+  if (screen !== 'launch' && screen !== 'hangar') return;
   e.preventDefault();
-  launcher.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.003));
+  const by = Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.003);
+  if (screen === 'hangar') hall!.zoom(by, e.clientX);
+  else launcher.zoom(by);
 }, { passive: false });
 // Kurz tippen wirft die Rakete sofort ab; Ziehen nicht, damit man schon vorher den Finger auflegen kann.
 let tap: { id: number; x: number; y: number; t: number } | null = null;
@@ -872,6 +916,7 @@ function resize(): void {
   hud.resize();
   if (screen === 'central') central.resize();
   chart.resize();
+  if (screen === 'hangar') hall!.resize(w, h, hangarSheet.free());
   if (screen === 'workshop') {
     const free = panel.free();
     workshop.resize(w, h, free);
@@ -933,6 +978,10 @@ function draw(now: number, dt: number): void {
     }
     return post.render(launcher.scene, launcher.camera, launcher.film(), now / 1000);
   }
+  if (screen === 'hangar') {
+    hall!.update(dt);
+    return post.render(hall!.scene, hall!.camera, SHOP, now / 1000);
+  }
   if (screen === 'workshop') {
     workshop.update(now / 1000, dt);
     panel.frame();
@@ -969,6 +1018,6 @@ setTimeout(() => loading.remove(), 700);
 
 if (import.meta.env.DEV) {
   const { attach } = await import('../dev/pilot.ts');
-  const game = { save, research, refit, ready, chart, launcher, launchHud, battle, central, shootAt, toCentral, workshop, panel, hud, input, renderer, sound, startMission, startPatrol, startLaunch, startTest, swapBench, toWorkshop, finish, draw, post };
+  const game = { get hall() { return hall; }, toHangar, save, research, refit, ready, chart, launcher, launchHud, battle, central, shootAt, toCentral, workshop, panel, hud, input, renderer, sound, startMission, startPatrol, startLaunch, startTest, swapBench, toWorkshop, finish, draw, post };
   Object.assign(window, { game: Object.assign(game, attach(game)) });
 }

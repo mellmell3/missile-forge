@@ -58,6 +58,7 @@ const HARD_Y = -0.88;
 export const crow: JetDesign = {
   length: 11.5, span: 11.6, origin: 5.75, seed: 5,
   hardpoint: [PX, HARD_Y, 5.85],
+  spots: { number: [2.6, 0.1, 0.6], tail: [10.3, 1.3, 0.6], kills: [3.9, 0.4, 0.34] },
   paint: {
     top: 0x66705f, second: 0x5b6456, belly: 0x9fa5a3, mark: 0xcbc7b5, camo: [0.5, 0.6, 9], soft: 0.05,
     rough: 0.6, metal: 0, wear: 1, primer: 0x6f7a3c, bare: 0xb0b3b5, bareMetal: 0.92

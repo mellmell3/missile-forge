@@ -1,7 +1,8 @@
 import { Color, Matrix4, PerspectiveCamera, Quaternion, Scene, Vector3, type WebGLRenderer } from 'three';
 import type { Emitter, Environment, Fx, Missile, Ship } from '../contracts.ts';
 import { BOOST_TIME, DROP_TIME, RAMP, STEP, direction, hitMargin, isFree, launch, launchFromRamp, snapToBoxes, stepFlight, sweepBoxes, toShip, type Flight } from '../core/flight.ts';
-import { JETS, type JetDef } from '../core/jets.ts';
+import { JETS, type JetDef, type JetTier } from '../core/jets.ts';
+import type { JetLook } from '../core/livery.ts';
 import { HULL, hiddenAt, newFlak, resetFlak, stepFlak, type Flak, type FlakEvents } from '../core/flak.ts';
 import { FLAGSHIP } from '../core/dress.ts';
 import { guardPay, GUARDS } from '../core/escort.ts';
@@ -190,7 +191,7 @@ const NEAR = 13;
 /** so weit rückt sie dabei vor: lange Raketen kaum, sonst steckt das Heck im Deck */
 const slideOf = (tail: number): number => Math.min(1.7, Math.max(0.25, 4 - tail));
 
-export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
+export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (tier: JetTier) => JetLook): Battle {
   const scene = new Scene();
   const camera = new PerspectiveCamera(58, 1, 0.3, 14000);
   const env: Environment = createEnvironment(renderer, scene);
@@ -1215,7 +1216,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     onNext: () => {},
     onNoise: () => {},
     peace: false,
-    prepare: (next) => carrier.prepare(next),
+    prepare: (next) => carrier.prepare(next, livery?.(next.tier)),
     film() {
       const { exposure, color, rain } = env.weather;
       // Sonne auf dem Schirm; am Rand und dahinter laufen die Strahlen aus
@@ -1238,7 +1239,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       light(wanted, region?.id);
       post = from ?? null;
       jetDef = next;
-      if (!post) carrier.prepare(next);
+      if (!post) carrier.prepare(next, livery?.(next.tier));
       run = post || range ? 'level' : runFor(shipDef.id, attack.run);
       salvo = post || range ? 1 : attack.salvo;
       def = shipDef;

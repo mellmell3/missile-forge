@@ -97,6 +97,7 @@ const HARD_S = 10.85;
 export const owl: JetDesign = {
   length: 18.5, span: 13.5, origin: 9.9, seed: 47,
   hardpoint: [0, HARD_Y, HARD_S],
+  spots: { number: [3.8, 0.1, 0.5], tail: [14.6, 1.3, 0.6], kills: [5.6, 0.3, 0.3] },
   paint: {
     top: 0x5b6267, second: 0x51585d, belly: 0x5f666b, mark: 0x7f878c, camo: [0.3, 0.34, 0.2], soft: 0.12,
     rough: 0.44, metal: 0.28, wear: 0.06, primer: 0x555c60, bare: 0x7b8286, bareMetal: 0.4

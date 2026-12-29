@@ -37,7 +37,7 @@ const GAP: readonly [number, number] = [-5.9, -2.5];
 // ───────────────────────────── Lichtumgebung ─────────────────────────────
 
 /** Kleine Lichtkiste nur für Spiegelungen: lange Leuchten oben, kühles Tor hinten, sonst dunkel */
-function makeEnvironment(renderer: WebGLRenderer): WebGLRenderTarget {
+export function makeEnvironment(renderer: WebGLRenderer): WebGLRenderTarget {
   const scene = new Scene();
   const trash: { dispose(): void }[] = [];
   const add = (w: number, h: number, d: number, x: number, y: number, z: number, hex: number, power: number, side = false) => {
@@ -76,7 +76,7 @@ const BLACK = tone(0x0e1012, 0, 0.8);
 const CRATES = [tone(0x3a4136, 0, 0.75, 0.8), tone(0x31383d, 0, 0.7, 0.8), tone(0x443d32, 0, 0.8, 0.7)] as const;
 
 /** Trapezblech in der Ebene x/y, Vorderseite +Z */
-function corrugated(b: Builder, t: Tone, x0: number, x1: number, y0: number, y1: number, pitch = 0.5, depth = 0.07): void {
+export function corrugated(b: Builder, t: Tone, x0: number, x1: number, y0: number, y1: number, pitch = 0.5, depth = 0.07): void {
   const n = Math.max(1, Math.round((x1 - x0) / pitch));
   const p = (x1 - x0) / n;
   const steps: readonly (readonly [number, number])[] = [[0, 0], [0.42, 0], [0.52, 1], [0.9, 1], [1, 0]];
@@ -288,7 +288,7 @@ function lampGeometry(): BufferGeometry {
 }
 
 /** Abendhimmel hinter dem Torspalt */
-function duskTexture(): CanvasTexture {
+export function duskTexture(): CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 128;
   c.height = 512;
@@ -327,7 +327,39 @@ function duskTexture(): CanvasTexture {
 // ───────────────────────────── Boden mit Spiegelung ─────────────────────────────
 
 /** Rauer, glatt polierter Beton: Fugen, Flecken, weiche Spiegelung, weicher Schatten unter der Rakete */
-class Floor {
+export interface FloorLook {
+  name: string;
+  size: readonly [number, number];
+  z: number;
+  /** wie dick der Schatten unter dem Stück ist, 1 = Rakete */
+  girth: number;
+  /** Betonfarbe dunkel und hell */
+  dark: string;
+  light: string;
+  /** GLSL: setzt flBase aus flP (Meter) und flWorn */
+  marks: string;
+  /** GLSL: Lichtstreifen durch die Öffnung, Rand flSoft aus flGo */
+  beam: string;
+}
+const SHOP_FLOOR: FloorLook = {
+  name: 'workshop', size: [HALF * 2 + 10, 50], z: 1.4, girth: 1, dark: 'vec3(0.030, 0.033, 0.036)', light: 'vec3(0.078, 0.080, 0.081)',
+  marks: `
+// Plattenfugen und feine Risse
+vec2 flCell = abs(fract(flP / 5.6 + vec2(0.5, 0.36)) - 0.5) * 5.6;
+flJoint = max(flLine(2.8 - flCell.x, 0.007), flLine(2.8 - flCell.y, 0.007));
+flBase *= 1.0 - 0.5 * flJoint;
+flBase *= 1.0 - 0.25 * flB.g;
+// abgetretene Markierung um den Ständer und die Fahrspur zum Tor
+float flRing = flLine(length(flP) - 3.5, 0.035);
+float flLane = max(flLine(flP.x + 6.4, 0.05), flLine(flP.x + 1.1, 0.05)) * step(flP.y, -3.9);
+flBase = mix(flBase, vec3(0.13, 0.112, 0.07), max(flRing, flLane) * flWorn * 0.6);`,
+  beam: `
+float flGo = vFloor.z - uGap.z;
+float flSoft = 0.15 + flGo * 0.13;
+float flBeam = smoothstep(uGap.x - flSoft, uGap.x + flSoft, vFloor.x + flGo * -0.12) * (1.0 - smoothstep(uGap.y - flSoft, uGap.y + flSoft, vFloor.x + flGo * -0.12)) * 2.6 * exp(-flGo * 0.085);`
+};
+
+export class Floor {
   readonly mesh: Mesh<PlaneGeometry, MeshLambertMaterial>;
   /** Achse der Rakete für den weichen Schatten */
   readonly tip = new Vector3();
@@ -338,7 +370,7 @@ class Floor {
   private flip = new Matrix4().makeScale(-1, 1, 1);
   private under = new Matrix4().makeScale(1, -1, 1);
 
-  constructor(grunge: DataTexture, hidden: readonly Object3D[]) {
+  constructor(grunge: DataTexture, hidden: readonly Object3D[], look = SHOP_FLOOR) {
     this.hidden = hidden;
     this.mirror.matrixAutoUpdate = false;
     this.mirror.matrixWorldAutoUpdate = false;
@@ -369,36 +401,26 @@ vec4 flA = texture2D(uGrunge, flP * 0.11);
 vec4 flB = texture2D(uGrunge, flP.yx * 0.37 + 0.3);
 vec4 flC = texture2D(uGrunge, flP * 1.3);
 float flStain = flA.r * 0.6 + flB.r * 0.4;
-vec3 flBase = mix(vec3(0.030, 0.033, 0.036), vec3(0.078, 0.080, 0.081), flStain);
+vec3 flBase = mix(${look.dark}, ${look.light}, flStain);
 flBase *= 0.86 + 0.28 * flC.b;
-// Plattenfugen und feine Risse
-vec2 flCell = abs(fract(flP / 5.6 + vec2(0.5, 0.36)) - 0.5) * 5.6;
-float flJoint = max(flLine(2.8 - flCell.x, 0.007), flLine(2.8 - flCell.y, 0.007));
-flBase *= 1.0 - 0.5 * flJoint;
-flBase *= 1.0 - 0.25 * flB.g;
-// abgetretene Markierung um den Ständer und die Fahrspur zum Tor
+float flJoint = 0.0;
 float flWorn = smoothstep(0.3, 0.62, flC.b * 0.5 + flB.a * 0.5);
-float flRing = flLine(length(flP) - 3.5, 0.035);
-float flLane = max(flLine(flP.x + 6.4, 0.05), flLine(flP.x + 1.1, 0.05)) * step(flP.y, -3.9);
-flBase = mix(flBase, vec3(0.13, 0.112, 0.07), max(flRing, flLane) * flWorn * 0.6);
+${look.marks}
 diffuseColor.rgb = flBase;
 // Schatten der Rakete: Verdeckung durch eine Walze
 vec3 flAxis = uTail - uTip;
 vec3 flTo = vFloor - uTip;
 vec3 flD = flTo - flAxis * clamp(dot(flTo, flAxis) / dot(flAxis, flAxis), 0.0, 1.0);
 float flL = length(flD);
-float flShade = 1.0 - clamp(-flD.y * 0.85 / (flL * flL * flL), 0.0, 0.72);
-float flFoot = length(flP) - 0.98;
-flShade *= 1.0 - 0.55 * exp(-max(flFoot, 0.0) * 5.5);`)
+float flShade = 1.0 - clamp(-flD.y * ${(0.85 * look.girth).toFixed(3)} / (flL * flL * flL), 0.0, 0.72);
+${look.name === 'workshop' ? 'flShade *= 1.0 - 0.55 * exp(-max(length(flP) - 0.98, 0.0) * 5.5);' : ''}`)
         .replace('#include <envmap_fragment>', '')
         .replace('#include <aomap_fragment>', `
 reflectedLight.indirectDiffuse *= flShade;
 reflectedLight.directDiffuse *= mix(1.0, flShade, 0.6);
 // Licht durch den Torspalt, wird nach vorn breiter und schwächer
-float flGo = vFloor.z - uGap.z;
-float flSoft = 0.15 + flGo * 0.13;
-float flBeam = smoothstep(uGap.x - flSoft, uGap.x + flSoft, vFloor.x + flGo * -0.12) * (1.0 - smoothstep(uGap.y - flSoft, uGap.y + flSoft, vFloor.x + flGo * -0.12));
-reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.72, 0.86, 1.0) * flBeam * 2.6 * exp(-flGo * 0.085);
+${look.beam}
+reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.72, 0.86, 1.0) * flBeam;
 // Spiegelbild, nach unten verwischt; Flecken machen es unruhig
 vec2 flUv = vScreen.xy / vScreen.w * 0.5 + 0.5;
 flUv.x = 1.0 - flUv.x;
@@ -413,11 +435,11 @@ float flFacing = saturate(dot(geometryViewDir, geometryNormal));
 float flGloss = (0.13 + 0.72 * pow(1.0 - flFacing, 2.6)) * (1.25 - 0.95 * flStain) * (1.0 - 0.6 * flJoint);
 reflectedLight.indirectDiffuse += flM * flGloss;`);
     };
-    material.customProgramCacheKey = () => 'workshop-floor';
-    const plane = new PlaneGeometry(HALF * 2 + 10, 50);
+    material.customProgramCacheKey = () => `${look.name}-floor`;
+    const plane = new PlaneGeometry(...look.size);
     plane.rotateX(-PI / 2);
     this.mesh = new Mesh(plane, material);
-    this.mesh.position.set(0, 0, 1.4);
+    this.mesh.position.set(0, 0, look.z);
     this.mesh.receiveShadow = true;
     this.mesh.name = 'floor';
     // zuerst zeichnen: so wechselt das Ziel fürs Spiegelbild vor dem Bild und nicht mittendrin
@@ -467,11 +489,11 @@ const GUN = tone(0x3b4045, 0.85, 0.42, 0.4);
 const PAD = tone(0x17191b, 0, 0.85);
 
 /** Drehteil senkrecht: Profil [Radius, Höhe] von oben nach unten */
-const upright = (b: Builder, items: Parameters<Builder['turn']>[0], seg = 64, bevel = 0.006): void => {
+export const upright = (b: Builder, items: Parameters<Builder['turn']>[0], seg = 64, bevel = 0.006): void => {
   b.at(new Matrix4().makeRotationX(PI / 2), () => b.turn(items, seg, bevel));
 };
 /** y → z im Drehteil (oben = kleines z) */
-const h = (r: number, y: number): readonly [number, number] => [r, -y];
+export const h = (r: number, y: number): readonly [number, number] => [r, -y];
 
 function baseGeometry(): BufferGeometry {
   const b = new Builder();

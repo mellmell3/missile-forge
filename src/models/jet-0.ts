@@ -53,6 +53,7 @@ export const pelican: JetDesign = {
   length: 12.1, span: 15.4, origin: 5.2, seed: 23,
   hardpoint: [PX, HARD_Y, 5.1],
   spin: { joint: PROP, rate: 78 },
+  spots: { number: [7.8, 0.3, 0.7], tail: [11.35, 1.55, 0.62], kills: [4.4, 0.28, 0.34] },
   paint: {
     top: 0x2f4150, second: 0x3b4f5e, belly: 0x9ea4a2, mark: 0xb9b7a8, camo: [0.42, 0.5, 14], soft: 0.16,
     rough: 0.66, metal: 0, wear: 1, primer: 0x6f7a3c, bare: 0xb0b3b5, bareMetal: 0.92

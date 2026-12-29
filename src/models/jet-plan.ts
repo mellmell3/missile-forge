@@ -21,6 +21,8 @@ export interface JetDesign {
   /** x, y, s der Raketenoberseite */
   hardpoint: V;
   paint: JetPaint;
+  /** Bordnummer am Bug, Kennung am Heck, Abschüsse unter der Kanzel: s, y der Mitte und Höhe */
+  spots: Record<'number' | 'tail' | 'kills', V>;
   seed: number;
   /** Propeller: Gelenk und Drehzahl in rad/s bei vollem Schub */
   spin?: { joint: number; rate: number };

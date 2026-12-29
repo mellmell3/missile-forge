@@ -290,6 +290,10 @@ export interface JetUniforms {
   uCoat: { value: Vector4 };
   /** Glut der Düse (0…2), Flackern */
   uHeat: { value: Vector4 };
+  /** Schablone mit Bordnummer, Heck und Abschüssen; Plätze: z, y der Mitte, Breite, Höhe */
+  uStencil: { value: Texture | null };
+  uSpots: { value: readonly Vector4[] };
+  uInk: { value: Color };
 }
 
 const FRAGMENT_HEAD = /* glsl */ `
@@ -304,6 +308,9 @@ uniform vec3 uBare;
 uniform vec4 uCamo;
 uniform vec4 uCoat;
 uniform vec4 uHeat;
+uniform sampler2D uStencil;
+uniform vec4 uSpots[3];
+uniform vec3 uInk;
 varying vec4 vSurf;
 varying vec3 vMark;
 varying vec2 vSheet;
@@ -316,6 +323,18 @@ float jetCamo(vec2 p) {
   vec2 w = p + vec2(sin(p.y * 0.83 + 1.2), sin(p.x * 0.71 + 2.1)) * 0.9;
   w += vec2(sin(p.y * 2.3 + 0.4), sin(p.x * 1.9 + 0.7)) * 0.28;
   return sin(w.x * uCamo.x + 0.6) + sin(w.y * uCamo.y + w.x * 0.42 + 0.9);
+}
+// Beschriftung von der Seite aufgespritzt, auf beiden Seiten von vorn nach hinten lesbar
+float jetInk(vec3 p, float nx) {
+  float on = 0.0;
+  for (int i = 0; i < 3; i++) {
+    vec4 s = uSpots[i];
+    vec2 at = vec2((p.z - s.x) * (nx < 0.0 ? 1.0 : -1.0) / s.z, (s.y - p.y) / s.w) + 0.5;
+    vec4 cell = i == 0 ? vec4(0.0, 0.0, 0.5, 0.5) : i == 1 ? vec4(0.5, 0.0, 0.5, 0.5) : vec4(0.0, 0.5, 1.0, 0.5);
+    vec2 inside = step(vec2(0.0), at) * step(at, vec2(1.0));
+    on = max(on, texture2D(uStencil, cell.xy + clamp(at, 0.0, 1.0) * cell.zw).r * inside.x * inside.y);
+  }
+  return on * smoothstep(0.3, 0.5, abs(nx));
 }
 `;
 
@@ -342,9 +361,11 @@ coat *= 1.0 + fade * mix(0.14, 0.42, worn);
 coat = mix(coat, vec3(dot(coat, vec3(0.33))) * 1.12, 0.22 * worn * clamp(restN.y, 0.0, 1.0));
 float tint = sheet.g * 2.0 - 1.004;
 coat = tint > 0.0 ? mix(coat, uMark, tint * smoothstep(0.1, 0.45, g3.b + 0.3 * (1.0 - worn))) : coat * (1.0 + tint * 0.95);
+float ink = jetInk(vRest, restN.x) * smoothstep(0.0, 0.3, g3.b + 0.4 * (1.0 - worn)) * 0.94;
+coat = mix(coat, uInk, ink);
 vec3 base = mix(diffuseColor.rgb, coat * diffuseColor.rgb, isPaint);
 jetRough = mix(vSurf.y, uCoat.x, isPaint);
-jetMetal = mix(vSurf.x, uCoat.y, isPaint);
+jetMetal = mix(vSurf.x, uCoat.y * (1.0 - ink), isPaint);
 float vary = smoothstep(0.08, 0.3, jetRough);
 jetRough += ((g2.r - 0.5) * 0.22 + (g3.b - 0.5) * 0.1) * vary;
 
@@ -459,6 +480,11 @@ export function takeMaterials(sheet: Texture, grunge: Texture, paint: JetPaint):
   const u = set.uniforms;
   u.uSheet.value = sheet;
   u.uGrunge.value = grunge;
+  u.uHeat.value.set(0, 1, 0, 0);
+  setPaint(u, paint);
+  return set;
+}
+export function setPaint(u: JetUniforms, paint: JetPaint): void {
   u.uTop.value.setHex(paint.top);
   u.uSecond.value.setHex(paint.second);
   u.uBelly.value.setHex(paint.belly);
@@ -467,12 +493,12 @@ export function takeMaterials(sheet: Texture, grunge: Texture, paint: JetPaint):
   u.uBare.value.setHex(paint.bare);
   u.uCamo.value.set(paint.camo[0], paint.camo[1], paint.camo[2], paint.soft);
   u.uCoat.value.set(paint.rough, paint.metal, paint.wear, paint.bareMetal);
-  u.uHeat.value.set(0, 1, 0, 0);
-  return set;
 }
 export function giveMaterials(set: JetMaterials): void {
   set.uniforms.uSheet.value = null;
   set.uniforms.uGrunge.value = null;
+  set.uniforms.uStencil.value = null;
+  for (const spot of set.uniforms.uSpots.value) spot.set(1e6, 0, 1, 1);
   if (pool.length < 2) pool.push(set);
   else {
     set.skin.dispose();
@@ -480,12 +506,15 @@ export function giveMaterials(set: JetMaterials): void {
   }
 }
 
+/** weit weg vom Flugzeug: hier steht nichts */
+const NOWHERE = () => new Vector4(1e6, 0, 1, 1);
 function makeMaterials(): JetMaterials {
   const uniforms: JetUniforms = {
     uSheet: { value: null }, uGrunge: { value: null },
     uTop: { value: new Color() }, uSecond: { value: new Color() }, uBelly: { value: new Color() }, uMark: { value: new Color() },
     uPrimer: { value: new Color() }, uBare: { value: new Color() },
-    uCamo: { value: new Vector4() }, uCoat: { value: new Vector4() }, uHeat: { value: new Vector4() }
+    uCamo: { value: new Vector4() }, uCoat: { value: new Vector4() }, uHeat: { value: new Vector4() },
+    uStencil: { value: null }, uSpots: { value: [NOWHERE(), NOWHERE(), NOWHERE()] }, uInk: { value: new Color() }
   };
   const skin = new MeshStandardMaterial({ vertexColors: true });
   skin.name = 'jet';

@@ -2,6 +2,7 @@ import { Quaternion, Vector3, type Scene } from 'three';
 import type { Jet } from '../contracts.ts';
 import { STEP } from '../core/flight.ts';
 import type { JetDef } from '../core/jets.ts';
+import type { JetLook } from '../core/livery.ts';
 import { createJet } from '../models/jets.ts';
 import { RADIUS } from '../models/missiles.ts';
 
@@ -14,7 +15,7 @@ export interface Carrier {
   /** Im Bild und nah genug für Schatten */
   readonly near: boolean;
   /** Flugzeug bauen, falls ein anderes gebraucht wird (dauert einen Moment, darum früh rufen) */
-  prepare(def: JetDef): void;
+  prepare(def: JetDef, look?: JetLook): void;
   /** über die Rakete setzen, turn = deren ganze Lage */
   hold(pose: Pose, turn: Quaternion, speed: number): void;
   release(): void;
@@ -48,14 +49,17 @@ export function createCarrier(scene: Scene): Carrier {
   const carrier: Carrier = {
     get jet() { return jet; },
     get near() { return state === 'hold' || (state === 'free' && since < 2.5); },
-    prepare(next) {
-      if (def?.tier === next.tier) return;
+    prepare(next, look) {
+      if (def?.tier === next.tier) {
+        if (look) jet?.dress(look);
+        return;
+      }
       if (jet) {
         scene.remove(jet.group);
         jet.dispose();
       }
       def = next;
-      jet = createJet(next.tier);
+      jet = createJet(next.tier, look);
       jet.group.visible = false;
       jet.group.rotation.order = 'YXZ';
       scene.add(jet.group);

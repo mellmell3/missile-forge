@@ -79,6 +79,8 @@ interface Hooks {
   research(id?: string): void;
   /** Flugzeug, das die Rakete trägt */
   carrier(): JetDef;
+  /** Hangar: Flugzeug wählen und lackieren */
+  hangar(): void;
   /** Rakete wird gerade für eine Schicht gebaut; null = nicht */
   duty(): DutyBrief | null;
   /** doch keine Schicht */
@@ -175,7 +177,7 @@ export function createPanel(hooks: Hooks): Panel {
   const testButton = h('button.test', { type: 'button', title: 'Fly it at an old hulk. Costs nothing (T)', onclick: fly }, 'Test flight');
   const stages = h('ol.stages');
   const goal = h('div.goal');
-  const plane = h('button.plane', { type: 'button', title: space ? 'Space research' : 'Research aircraft', onclick: () => (proto ? hooks.build() : hooks.research(space ? 'r0' : 'p1')) });
+  const plane = h('button.plane', { type: 'button', title: space ? 'Space research' : 'Hangar: aircraft and paint (H)', onclick: () => (proto ? hooks.build() : space ? hooks.research('r0') : hooks.hangar()) });
   const start = h('button.go', { type: 'button', onclick: () => (proto ? fly() : hooks.duty() ? hooks.central() : space && !save.sites.includes(site().id) ? settle() : hooks.start()) }, 'Launch');
   const centralButton = h('button.quiet.post', { type: 'button', onclick: () => (proto ? hooks.build() : hooks.duty() ? hooks.leaveDuty() : hooks.central()) });
   const launch = h('div.row.launch', null, centralButton, start);

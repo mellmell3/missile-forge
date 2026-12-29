@@ -3,6 +3,7 @@ import { ALL_JETS, type JetTier } from './jets.ts';
 import { NAVY_FISH, type Fish } from './sonar.ts';
 import { cleanName, design as planOf, lacking, NAME_MAX, ROCKETS, type Craft } from './blueprint.ts';
 import { fromLoadout, missing, parseDesign, STARTER, statsOf, type Design } from './design.ts';
+import { cleanNumber, cleanTail, PAINTS, type Livery, type PaintId, type Paints } from './livery.ts';
 import { NAVY_ISSUE, type Interceptor } from './planes.ts';
 import { reachOf } from './watch.ts';
 import { METALS, PARTS, partById, type Metal, type Part, type PartId } from './parts.ts';
@@ -85,6 +86,9 @@ export interface Save extends Progress {
   run: RunId;
   salvo: Salvo;
   plane?: JetTier;
+  /** Hangar: Lackierung je Flugzeug (fehlt = ab Werk), Bordnummer und Heckkennung */
+  paint?: Paints;
+  livery?: Livery;
 }
 
 const KEY = 'missile-forge';
@@ -239,6 +243,10 @@ export function parseSave(text: string | null): Save {
   if (RUN_IDS.includes(raw.run as RunId)) save.run = raw.run as RunId;
   if (SALVOS.includes(raw.salvo as Salvo)) save.salvo = raw.salvo as Salvo;
   if (ALL_JETS.includes(raw.plane as JetTier)) save.plane = raw.plane as JetTier;
+  const paint = (raw.paint ?? {}) as Record<string, unknown>;
+  for (const tier of ALL_JETS) if (PAINTS.some((x) => x.id === paint[tier] && x.id !== 'factory')) (save.paint ??= {})[tier] = paint[tier] as PaintId;
+  const livery = raw.livery as Partial<Record<keyof Livery, unknown>> | undefined;
+  if (typeof livery?.number === 'string' && typeof livery.tail === 'string') save.livery = { number: cleanNumber(livery.number), tail: cleanTail(livery.tail) };
   // ältere Spielstände kennen das Feld nicht: Ton an
   if (raw.sound === false) save.sound = false;
   return save;
