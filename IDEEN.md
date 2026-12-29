@@ -261,6 +261,7 @@ Lassen wir weg: Besatzung, Andocken, Landebeine, Fallschirme, Treibstoffleitunge
 204. Bauteile mit einem Haken: Staurohr, das Anlauf braucht, heikler und hauchdünner Tank, Biegegelenk, Drallraketen, Sperrholzflossen. Falsch eingebaut geht jedes schief
 205. Mehrfach-Sprengkopf: Träger für zwei oder drei kleinere Köpfe. Lässt sie vor dem Ziel los, früh gestreut und sicher vor den Geschützen, spät dicht beisammen
 206. Eigener Satellit aus Teilen: Rahmen, Batterie, Solarflügel, Schüssel und acht Trommeln zum Stapeln. Ohne Strom schweigt er, ohne Batterie schläft er auf der Nachtseite, ohne Schüssel hört ihn hoch oben niemand
+207. Basis von oben als Startbild: Jedes Gebäude führt in seinen Bereich, die Werkbank zeigt nur noch, was zum Bauen und Starten gehört
 
 # Fahrplan: alles, Schritt für Schritt
 
@@ -312,6 +313,7 @@ Lassen wir weg: Besatzung, Andocken, Landebeine, Fallschirme, Treibstoffleitunge
 | 2.35 | Bauteile mit einem Haken (fertig) | 204 |
 | 2.36 | Mehrfach-Sprengkopf (fertig) | 205 |
 | 2.37 | Eigener Satellit (fertig) | 206 |
+| 2.38 | Basis von oben (fertig) | 207 |
 
 Noch nicht eingeplant: 6, 26, 27, 101, 121, 141.
 Schon enthalten: 17 (Antriebe seit 1.3), 50 (Flugzeuge über die Forschung), 128 (Rakete vor jedem Schuss wählen, seit 2.11), 140 (Zentrale in 3D, seit 2.0).

@@ -2,13 +2,10 @@
 .workshop { --left: 272px; --right: 332px; --plate: rgb(13 17 20 / 0.9); }
 .workshop .top { inset: 0 var(--right) auto var(--left); padding: 12px 14px 0; pointer-events: none; }
 .workshop .top { z-index: 1; }
-.workshop .purse { position: fixed; left: 18px; top: 16px; }
-.lab { position: fixed; left: calc(var(--left) - 132px); top: 11px; display: flex; align-items: center; gap: 6px; width: 122px; height: 38px; padding: 0 10px; background: rgb(214 226 232 / 0.07); border-radius: 3px; pointer-events: auto; }
-.lab:hover { background: rgb(214 226 232 / 0.14); }
-.lab span:not(.icon) { flex: 1; text-align: left; font: 400 18px/1 var(--label); padding-top: 2px; }
-.lab b { font: 400 18px/1 var(--label); color: var(--dim); padding-top: 2px; }
-.lab .icon { width: 18px; height: 18px; color: var(--dim); }
-.lab[data-ready] :is(b, .icon) { color: var(--brass); }
+.workshop .purse { position: fixed; left: 102px; top: 16px; }
+.home { position: fixed; left: 12px; top: 11px; display: flex; align-items: center; gap: 3px; height: 38px; padding: 2px 12px 0 6px; font: 400 19px/1 var(--label); letter-spacing: 0.03em; text-transform: uppercase; background: rgb(214 226 232 / 0.07); border-radius: 3px; pointer-events: auto; }
+.home:hover { background: var(--text); color: var(--ink); }
+.home .icon { width: 18px; height: 18px; margin-top: -3px; }
 .plane { display: flex; align-items: baseline; justify-content: center; gap: 8px; font-size: 12.5px; color: var(--dim); margin-top: -4px; }
 .fleet { display: flex; align-items: center; justify-content: center; gap: 4px; }
 .fleet > button:not(.plane) { width: 26px; height: 26px; display: grid; place-items: center; color: var(--dim); margin-top: -4px; }
@@ -33,11 +30,7 @@ input { font: inherit; color: inherit; background: none; border: 0; outline-offs
   position: absolute; inset: 0 auto 0 0; width: var(--left); padding: 58px 12px 12px 14px; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); gap: 10px;
   background: linear-gradient(270deg, rgb(12 16 19 / 0), rgb(12 16 19 / 0.9) 22px, rgb(12 16 19 / 0.95)); pointer-events: auto;
 }
-.benches { display: grid; grid-template-columns: 1fr 1.12fr 1fr; border-bottom: 1px solid var(--line); }
-.benches button { display: flex; align-items: center; justify-content: center; gap: 5px; height: 34px; padding-top: 2px; font: 400 20px/1 var(--label); color: var(--dim); border-bottom: 2px solid transparent; margin-bottom: -1px; }
-.benches button:hover { color: var(--text); }
-.benches button[aria-selected='true'] { color: var(--text); border-color: var(--text); }
-.benches .icon { width: 14px; height: 14px; margin-top: -3px; }
+.where { font: 400 26px/1 var(--label); letter-spacing: 0.04em; text-transform: uppercase; padding: 2px 0 0 2px; }
 .tabs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
 .tabs button { grid-column: span 2; height: 32px; padding-top: 2px; font: 400 18px/1 var(--label); color: var(--dim); background: rgb(214 226 232 / 0.05); border-radius: 3px; }
 .tabs button:hover { color: var(--text); }
@@ -180,6 +173,7 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
 .pips i[data-done] { background: var(--dim); }
 .pips i[data-now] { background: var(--text); }
 .launch { grid-template-columns: auto 1fr; }
+.launch:has(> .post[hidden]) { grid-template-columns: 1fr; }
 
 /* Schwerpunkt und Druckpunkt an der Rakete */
 .point { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }

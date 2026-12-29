@@ -49,7 +49,7 @@ const PARTS = {
     await folder();
     await code.fill('MF1 missile nose-4 body-2[steel] engine-2 | fin-3@1:0.6 # <b>Red</b> Dart');
     await code.press('Enter');
-    assert.match(await p.locator('[role=tab][aria-selected=true]:visible, .benches [aria-pressed=true]:visible').first().textContent(), /Prototypes/);
+    assert.equal(await p.evaluate(() => document.querySelector('.benchwork').dataset.bench), 'protos');
     s = await saved(p, 'crafts, owned, metals, coins, protoName, proto');
     assert.equal(s.protoName, '<b>Red</b> Dart');
     assert.deepEqual([s.owned.includes('nose-4'), s.metals, s.coins], [false, [], 0]);

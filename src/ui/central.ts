@@ -225,7 +225,7 @@ export function createCentral(hooks: Hooks): Central {
     hot(null);
     root.dataset.station = station;
     for (const [id, b] of tabs) b.toggleAttribute('data-on', id === station || (id === 'orders' && ['order', 'intel', 'card'].includes(station)));
-    back.setAttribute('aria-label', station === 'room' ? (mode === 'plan' ? 'Workshop' : 'End the watch') : 'Back');
+    back.setAttribute('aria-label', station === 'room' ? (mode === 'plan' ? 'Base' : 'End the watch') : 'Back');
   };
   /** eine Ebene zurück */
   const retreat = () => {
@@ -671,7 +671,7 @@ export function createCentral(hooks: Hooks): Central {
       (orders.length > 0 || news.length > 0) && h('div.honors', null, ...orders.map((o) => h('p', null, icons.done(), h('span', null, o.label), h('b', null, `+${money(o.coins)}`))), ...news),
       h('footer', null, h('span', null, 'Budget granted'), h('b', null, money(r.coins)), science > 0 && h('span', null, 'Research'), science > 0 && h('b', null, `+${science}`), sketch(script('J. Halloran', 17, 9), BLUE_PEN, 150, 26, 2, 4)),
       h('div.row', null,
-        h('button.quiet', { type: 'button', onclick: hooks.home }, 'Workshop'),
+        h('button.quiet', { type: 'button', onclick: hooks.home }, 'Base'),
         film && h('button.quiet.capsule', { type: 'button', title: 'The recon satellite dropped its film', onclick: hooks.film }, 'Catch the film'),
         h('button.go', { type: 'button', 'data-primary': '', onclick: () => central.plan() }, on ? 'Next watch' : 'Again'))));
     if (on) level++;

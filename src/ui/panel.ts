@@ -15,7 +15,7 @@ import {
 import { dropOf, LOW, RUN_IDS, runFor, RUNS, SALVOS, salvoFor } from '../core/attack.ts';
 import { JETS, tooMuch, type JetDef } from '../core/jets.ts';
 import type { PadId } from '../core/pads.ts';
-import { affordable, jetsOf, knows, techOf, techOfMetal } from '../core/research.ts';
+import { jetsOf, knows, techOf, techOfMetal } from '../core/research.ts';
 import { aimOf, buySite, isUnlocked, keep, newContract, takeAim, type Bill, type Save } from '../core/save.ts';
 import { DAILY, parseOrder, reward, RULES, type Order } from '../core/orders.ts';
 import { checked, parseContract, specText, wildCraft, wildName } from '../core/contracts.ts';
@@ -67,8 +67,8 @@ interface Hooks {
   desk: Desk;
   /** Kampfraketen, Trägerraketen oder Versuchsbau, in dem alles gratis ist */
   bench: Bench;
-  /** zu einer anderen Werkbank */
-  swap(bench: Bench): void;
+  /** zurück zur Basis */
+  base(): void;
   /** Testflug mit dem, was gerade zu sehen ist, auf dieses alte Schiff */
   test(design: Design, ship: ShipDef): void;
   /** Geräusch vom Prüfstand */
@@ -145,7 +145,7 @@ export function createPanel(hooks: Hooks): Panel {
 
   // ───────────── Kopf ─────────────
   const purse = h('div.purse', { 'aria-label': 'Funds' });
-  const labButton = h('button.lab', { type: 'button', title: 'Research program (R)', onclick: () => hooks.research() });
+  const homeButton = h('button.home', { type: 'button', title: 'Back to the base', onclick: () => hooks.base() }, icons.left(), 'Base');
   const steerButton = h('button.round', { type: 'button', onclick: () => hooks.steering() });
   const soundButton = h('button.round', { type: 'button', onclick: () => hooks.sound() });
   const tool = (name: string, icon: HTMLElement, go: () => void, key = '') => h('button.tool', { type: 'button', 'aria-label': name, title: key ? `${name} (${key})` : name, onclick: go }, icon);
@@ -178,7 +178,7 @@ export function createPanel(hooks: Hooks): Panel {
     builder.load(design, wildName(Math.random));
   });
   const papers = h('div.desk', null, newButton, !space && wildButton, plansButton, storeButton, title, undoButton, redoButton, apartButton);
-  const top = h('header.top', null, purse, labButton, papers, h('div.tools', null, hooks.touch && steerButton, soundButton));
+  const top = h('header.top', null, homeButton, purse, papers, h('div.tools', null, hooks.touch && steerButton, soundButton));
 
   // ───────────── Regal ─────────────
   const search = h('input.search', { type: 'search', placeholder: 'Search parts', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Search parts' });
@@ -186,18 +186,8 @@ export function createPanel(hooks: Hooks): Panel {
   search.onkeydown = (e) => { if (e.key === 'Escape') { search.value = wanted = ''; search.blur(); drawCards(); } };
   const tabs = h('div.tabs', { role: 'tablist' });
   const cards = h('div.cards');
-  const benches = h('div.benches', { role: 'tablist' });
-  const drawBenches = () => {
-    const open = knows(save, techOf('sat-1'));
-    benches.replaceChildren(...([['Missiles', 'missiles', 'Missiles (B)'], ['Prototypes', 'protos', 'Every part is free here, for test flights only (B)'], ['Rockets', 'rockets', 'Rockets (B)']] as const).map(([name, id, about]) => {
-      const shut = id === 'rockets' && !open;
-      return h('button', {
-        type: 'button', role: 'tab', 'data-bench': id, 'aria-selected': String(id === hooks.bench), title: shut ? 'Research the Space Program first' : about,
-        onclick: () => { if (shut) hooks.research('r0'); else if (id !== hooks.bench) hooks.swap(id); }
-      }, shut ? icons.lock() : null, name);
-    }));
-  };
-  const catalog = h('aside.catalog', null, benches, tabs, search, cards);
+  const where = h('h1.where', null, space ? 'Rocket assembly' : proto ? 'Prototype shop' : 'Workbench');
+  const catalog = h('aside.catalog', null, where, tabs, search, cards);
   const leaflet = h('div.leaflet', { hidden: true });
 
   // ───────────── Rechts ─────────────
@@ -706,7 +696,6 @@ export function createPanel(hooks: Hooks): Panel {
   };
   // ───────────── Regal ─────────────
   const drawCards = () => {
-    drawBenches();
     tabs.replaceChildren(...SHELVES.map((s) => h('button', {
       type: 'button', role: 'tab', 'data-shelf': s, 'aria-selected': String(!wanted && s === shelf),
       onclick: () => {
@@ -876,7 +865,7 @@ export function createPanel(hooks: Hooks): Panel {
     const f = figuresOf(builder.shown, site());
     const here = site();
     const owned = save.sites.includes(here.id);
-    centralButton.replaceChildren(icons.radar(), 'CIC');
+    centralButton.hidden = true;
     plane.hidden = !save.sats.length && !save.film;
     plane.replaceChildren(h('b', null, 'In orbit'), h('span', null, save.sats.map((s) => `${titleOf(s)} ${s.left}`).join(' · ')));
     const { film } = save;
@@ -960,7 +949,10 @@ export function createPanel(hooks: Hooks): Panel {
       centralButton.replaceChildren(loot ? 'Capture' : tech ? 'Research' : price ? 'Order' : 'Build');
       centralButton.title = loot ? 'Show the flagship that carries the missing part' : tech ? 'Research what is missing' : 'Buy what is missing and move the design to the Missiles bench';
       centralButton.disabled = !!lack || (!tech && !loot && save.coins < price);
-    } else centralButton.replaceChildren(...(duty ? ['Strike missions'] : [icons.radar(), 'CIC']));
+    } else {
+      centralButton.hidden = !duty;
+      centralButton.replaceChildren('Strike missions');
+    }
     if (duty) {
       const s = statsOf(builder.shown);
       const reach = reachOf(s.range);
@@ -1037,8 +1029,6 @@ export function createPanel(hooks: Hooks): Panel {
     // wer noch nie geschossen hat, übt zuerst
     testButton.textContent = Object.keys(save.sunk).length || Object.keys(save.marks).length ? 'Test flight' : 'Practice shot';
     purse.replaceChildren(money(save.coins));
-    labButton.replaceChildren(icons.flask(), h('span', null, 'Research'), h('b', null, coins(save.science)));
-    labButton.toggleAttribute('data-ready', affordable(save) > 0);
     const tilt = save.steering === 'tilt';
     steerButton.replaceChildren(tilt ? icons.tilt() : icons.finger(), tilt ? 'Tilt' : 'Touch');
     soundButton.replaceChildren(save.sound ? icons.sound() : icons.mute());

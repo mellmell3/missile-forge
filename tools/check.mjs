@@ -17,7 +17,17 @@ const open = async (options) => {
   p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await p.goto(url);
   await p.waitForSelector('#loading', { state: 'detached', timeout: 30000 });
+  p.how = options?.hasTouch ? 'tap' : 'click';
+  await toBench(p);
   return p;
+};
+/** Der fertige Bau beginnt auf der Basis: über das Schild in den Hangar und dort an die Werkbank */
+const toBench = async (p) => {
+  if (!(await p.isVisible('.baseview'))) return;
+  await p[p.how]('[data-place=hangar] strong');
+  await p[p.how]('[data-door=bench]');
+  await p.waitForSelector('.workshop:not([hidden]) .go', { state: 'visible' });
+  await p.waitForTimeout(400);
 };
 const saved = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('missile-forge') ?? 'null'));
 /** Zielmarke und Kreis aus der Anzeige lesen */
@@ -31,6 +41,7 @@ const rich = async (p, coins, science = 0) => {
   await p.evaluate(([c, science]) => localStorage.setItem('missile-forge', JSON.stringify({ version: 1, coins: c, science, tech: [], sunk: { dinghy: 1 }, target: 'speedboat' })), [coins, science]);
   await p.reload();
   await p.waitForSelector('#loading', { state: 'detached' });
+  await toBench(p);
 };
 const flying = (p) => p.waitForFunction(() => { const h = document.querySelector('.hud'); return h?.dataset.flying === '' && !h.hasAttribute('data-carried'); });
 
@@ -111,6 +122,7 @@ async function keysRun() {
   await p.evaluate((s) => localStorage.setItem('missile-forge', JSON.stringify(s)), state);
   await p.reload();
   await p.waitForSelector('#loading', { state: 'detached' });
+  await toBench(p);
   await p.click('.workshop .go');
   let hit = '';
   for (let shot = 0; shot < 3 && !(await p.$('.sheet.card')); shot++) {

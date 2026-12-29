@@ -7,7 +7,7 @@ import { crownAt, grounded, statsOf, type Design } from './core/design.ts';
 import { jetByTier, jetFor, jetNeeded, tooMuch } from './core/jets.ts';
 import type { Tape } from './core/recorder.ts';
 import { EFFECT_NAMES, partById, type PartId } from './core/parts.ts';
-import { gearOf, jetsOf, knows, newFirsts, sortieScience, techOf, techOfJet, yearOf, type First } from './core/research.ts';
+import { affordable, gearOf, jetsOf, knows, newFirsts, sortieScience, techOf, techOfJet, yearOf, type First } from './core/research.ts';
 import { rocketMissing } from './core/rocket.ts';
 import { siteById } from './core/sites.ts';
 import { withRefit } from './core/refit.ts';
@@ -52,6 +52,8 @@ import { createRenderer } from './game/renderer.ts';
 import { shipLines } from './game/ship-lines.ts';
 import { frames, shipThumbs } from './game/ship-thumbs.ts';
 import { setTally } from './models/decals.ts';
+import { createBase, type PlaceId } from './models/base.ts';
+import { createBaseSheet, type DoorId } from './ui/base.ts';
 import { createHangar, type Hangar } from './models/hangar.ts';
 import { createWorkshop } from './models/workshop.ts';
 import { createSound } from './sound/sound.ts';
@@ -91,7 +93,7 @@ const save = store ? loadSave(store) : newSave();
 const renderer = createRenderer(canvas);
 const post = createPost(renderer);
 
-let screen: 'workshop' | 'battle' | 'central' | 'launch' | 'hangar' | 'moon' | 'air' = 'workshop';
+let screen: 'base' | 'workshop' | 'battle' | 'central' | 'launch' | 'hangar' | 'moon' | 'air' = 'workshop';
 /** Rakete wird für eine Schicht gebaut */
 let planning = false;
 /** Kontakt der Zentrale, auf den gerade geschossen wird */
@@ -146,7 +148,7 @@ const desks: Record<Bench, Desk> = {
 let bench: Bench = 'missiles';
 const yard = (own: Bench) => createPanel({
   save: own === 'protos' ? testbed(save) : save, workshop, canvas, touch, bench: own, desk: desks[own],
-  swap: (next) => swapBench(next),
+  base: () => toBase(),
   test: (design, ship) => void startTest(design, ship),
   fired: (cue) => (cue === 'thud' ? sound.tap('mount') : sound.noise(cue, cue === 'release' ? 12 : 20, 0, 6)),
   hangar: () => toHangar(),
@@ -215,6 +217,7 @@ const panel = {
     now().reveal(id);
   }
 };
+panel.root.dataset.bench = bench;
 /** Bauplan von aussen: kommt in die Mappe und auf die passende Werkbank. Fehlen Teile, dann in den Versuchsbau. */
 function receive({ space, ...plan }: Craft & { space: boolean }): boolean {
   if (space && !knows(save, techOf('sat-1'))) {
@@ -244,6 +247,7 @@ function swapBench(next: Bench): void {
   benches[bench].tunnel.toggle(false);
   benches[bench].stand.toggle(false);
   bench = next;
+  panel.root.dataset.bench = next;
   for (const [id, b] of Object.entries(benches)) b.root.hidden = id !== next;
   sound.tap('mount');
   panel.refresh();
@@ -254,6 +258,7 @@ function toggleSound(): void {
   sound.on = save.sound;
   persist();
   panel.draw();
+  baseSheet.draw();
 }
 /** Teilebilder, sobald sie gerechnet sind */
 let thumbs: ReturnType<typeof workshop.thumbnails> | null = null;
@@ -272,9 +277,12 @@ const research = createResearch({
     battle.prepare(carrier());
     panel.draw();
   },
-  closed: () => panel.draw(),
+  closed: () => {
+    panel.draw();
+    freshen();
+  },
   shelf: (id) => {
-    if (screen === 'central') toWorkshop();
+    if (screen !== 'workshop') toWorkshop();
     panel.reveal(id);
   },
   heard: (kind) => sound.tap(kind)
@@ -284,7 +292,10 @@ const ready = createReady({
   save,
   picture: (id) => (pictures[id] && frames[id] ? { src: pictures[id], frame: frames[id] } : null),
   changed: persist,
-  closed: () => panel.draw(),
+  closed: () => {
+    panel.draw();
+    freshen();
+  },
   pursue: (o) => pursue(o),
   heard: (kind) => sound.tap(kind)
 });
@@ -292,10 +303,10 @@ const ready = createReady({
 function pursue(o: Order): void {
   ready.hide();
   if (o.kind === 'watch') return toCentral(o.duty);
-  if (o.kind === 'space') return swapBench('rockets');
+  if (o.kind === 'space') return toBench('rockets');
   takeAim(save, { id: o.ship });
   persist();
-  if (bench !== 'missiles') swapBench('missiles');
+  toBench('missiles');
   panel.refresh();
 }
 /** Seekarte: Gebiete, Ziele, Flaggschiffe */
@@ -303,17 +314,20 @@ const chart = createChart({
   save,
   picture: (id) => (pictures[id] ? { src: pictures[id] } : null),
   patrol: () => {
-    if (bench !== 'missiles') swapBench('missiles');
+    toBench('missiles');
     chart.hide();
     void startPatrol();
   },
   take: (ship) => {
     if (!takeAim(save, ship)) return;
     persist();
-    if (bench !== 'missiles') swapBench('missiles');
+    toBench('missiles');
     chart.hide();
   },
-  closed: () => panel.refresh(),
+  closed: () => {
+    panel.refresh();
+    freshen();
+  },
   heard: (kind) => sound.tap(kind)
 });
 /** Werft: Umbauten am eigenen Schiff */
@@ -325,7 +339,7 @@ const refit = createRefit({
     panel.draw();
   },
   // Magazin, Rumpf und Mast gelten schon für die Wache auf dem Tisch
-  closed: () => central.plan(),
+  closed: () => (screen === 'central' ? central.plan() : freshen()),
   heard: (kind) => sound.tap(kind)
 });
 /** Seitenbilder der Schiffe, für Zielwahl, Feindbilder und Trefferkarte */
@@ -343,12 +357,7 @@ const central = createCentral({
     planning = true;
     toWorkshop();
   },
-  lab: () => research.show(),
-  yard: () => refit.show(),
-  home: () => {
-    planning = false;
-    toWorkshop();
-  },
+  home: () => toBase(),
   film: () => toFilm(),
   heard: (kind) => sound.tap(kind),
   look: (target, sight, dt) => (lookout.show(target, sight, dt) ? { gain: sight ? lookout.gain(sight.mood) : 1 } : null),
@@ -396,13 +405,49 @@ const hangarSheet = createHangarSheet({
     battle.prepare(carrier());
   },
   lab: (tier) => {
-    toWorkshop();
+    leaveHangar();
     research.show(techOfJet(tier).id);
   },
-  leave: () => toWorkshop(),
+  leave: () => leaveHangar(),
   heard: (kind) => sound.tap(kind)
 });
 const battle = createBattle(renderer, input, (tier) => lookOf(save, tier));
+/** die Basis von oben: von hier geht es in alle Gebäude */
+const base = createBase();
+const baseSheet = createBaseSheet({
+  base,
+  funds: () => ({ coins: save.coins, science: save.science, ready: affordable(save) > 0, sound: save.sound }),
+  badge: (id) => badgeOf(id),
+  locked: (door) => (door === 'rockets' && !knows(save, techOf('sat-1')) ? 'Needs the Space Program' : null),
+  enter: (door) => enterDoor(door),
+  sound: () => toggleSound(),
+  heard: (kind) => sound.tap(kind)
+});
+/** was an einem Gebäude gerade wartet */
+function badgeOf(id: PlaceId): string | null {
+  if (id === 'hangar') return Object.keys(save.sunk).length || Object.keys(save.marks).length ? null : 'Start here';
+  if (id === 'lab') return affordable(save) > 0 ? 'Project ready' : null;
+  if (id === 'pad') return save.film ? 'Film capsule' : null;
+  return null;
+}
+function enterDoor(door: DoorId): void {
+  if (door === 'bench') return toBench('missiles');
+  if (door === 'protos') return toBench('protos');
+  if (door === 'rockets') return knows(save, techOf('sat-1')) ? toBench('rockets') : research.show('r0');
+  if (door === 'jet') return toHangar();
+  if (door === 'cic') return toCentral();
+  if (door === 'yard') return refit.show();
+  if (door === 'orders') return ready.show();
+  if (door === 'chart') return chart.show();
+  research.show();
+}
+/** ein Blatt über der Basis ist zu: Geld, Schilder, Schiff und Flugzeug können anders sein */
+function freshen(): void {
+  if (screen !== 'base') return;
+  dressBase();
+  baseSheet.draw();
+}
+const dressBase = () => base.dress({ tier: carrier().tier, look: lookOf(save, carrier().tier), refits: save.refits, space: knows(save, techOf('sat-1')) });
 const lookout = createLookout(renderer, battle.stage, () => battle.phase === 'idle');
 const recon = createRecon(battle, { heard: (kind) => sound.tap(kind), chosen: () => { if (battle.phase === 'fly') hud.begin(battle.mission!, hint()); } });
 const launcher = createLauncher(renderer, battle);
@@ -411,7 +456,7 @@ const moonshot = createMoonshot();
 const moonHud = createMoonHud(moonshot.readout, { skip: () => moonshot.skip() });
 const snatch = createSnatch(battle);
 const snatchHud = createSnatchHud(snatch.readout, { skip: () => snatch.skip() });
-ui.append(panel.root, hangarSheet.root, recon.root, hud.root, launchHud.root, moonHud.root, snatchHud.root, central.root, research.root, refit.root, ready.root, chart.root, projector.root);
+ui.append(baseSheet.root, panel.root, hangarSheet.root, recon.root, hud.root, launchHud.root, moonHud.root, snatchHud.root, central.root, research.root, refit.root, ready.root, chart.root, projector.root);
 const photo = createPhoto();
 const photoBar = createPhotoBar(photo, { shoot: () => (snap = true), back: () => togglePhoto() });
 ui.append(photoBar.root);
@@ -520,6 +565,7 @@ function enterBattle(): void {
   up = { ribbons: [], rank: null };
   Object.assign(pace, { frames: -10, sum: 0, settled: false });
   panel.root.hidden = true;
+  leaveBase();
   recon.clear();
   central.hide();
   // eine Endlosfahrt ist ein einziger Film
@@ -649,6 +695,7 @@ function startLaunch(): void {
   launcher.leave();
   if (!launcher.begin(save.rocket, (['dawn', 'day', 'dusk'] as const)[mornings++ % 3]!, site)) return;
   screen = 'launch';
+  leaveBase();
   paused = false;
   Object.assign(pace, { frames: -10, sum: 0, settled: false });
   panel.root.hidden = true;
@@ -779,18 +826,73 @@ function toCentral(duty?: DutyId): void {
   cancel();
   postOrders(save, dayOf(new Date()));
   screen = 'central';
+  leaveBase();
   planning = false;
   panel.root.hidden = true;
   central.plan(duty && levelOf(duty));
 }
 
+/** in den Hangar kommt man von der Basis oder von der Werkbank; dorthin geht es auch zurück */
+let hangarFrom: 'base' | 'workshop' = 'base';
+const leaveHangar = (): void => (hangarFrom === 'base' ? toBase() : toWorkshop());
 function toHangar(): void {
-  if (screen !== 'workshop') return;
+  if (screen !== 'workshop' && screen !== 'base') return;
+  hangarFrom = screen;
+  leaveBase();
   hall ??= createHangar(renderer);
   screen = 'hangar';
   panel.root.hidden = true;
   hangarSheet.begin();
   resize();
+}
+
+/** alles weglegen, was nach einem Einsatz noch läuft */
+function clearStage(): void {
+  cancel();
+  hall?.leave();
+  hangarSheet.clear();
+  sound.hush();
+  lookout.clear();
+  battle.leave();
+  launcher.leave();
+  launchHud.clear();
+  moonshot.leave();
+  moonHud.clear();
+  snatch.leave();
+  snatchHud.clear();
+  hud.clear();
+  central.hide();
+}
+function toBase(): void {
+  clearStage();
+  screen = 'base';
+  planning = false;
+  trial = null;
+  patrol = null;
+  panel.root.hidden = true;
+  postOrders(save, dayOf(new Date()));
+  battle.stage.light('day');
+  dressBase();
+  battle.scene.add(base.group);
+  // beim ersten Mal gleich alles übersetzen, damit das Bild nicht ruckt
+  if (!seenBase) renderer.compile(battle.scene, base.camera);
+  seenBase = true;
+  baseSheet.show();
+  ratio = START_RATIO;
+  resize();
+}
+let seenBase = false;
+function leaveBase(): void {
+  baseSheet.hide();
+  base.group.removeFromParent();
+}
+/** an eine Werkbank: Kampfraketen im Hangar, Versuchsbau auf dem Testgelände, Trägerraketen am Startplatz */
+let told = false;
+function toBench(next: Bench): void {
+  if (screen !== 'workshop') toWorkshop();
+  if (bench !== next) swapBench(next);
+  if (fresh && !told) panel.note('Drag parts onto the missile');
+  told = true;
 }
 
 function toWorkshop(): void {
@@ -808,6 +910,7 @@ function toWorkshop(): void {
   snatchHud.clear();
   hud.clear();
   central.hide();
+  leaveBase();
   screen = 'workshop';
   panel.root.hidden = false;
   postOrders(save, dayOf(new Date()));
@@ -1011,10 +1114,7 @@ window.addEventListener('keydown', (e) => {
   if (screen === 'workshop' && e.key.toLowerCase() === 'n' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) return chart.show();
   if (screen === 'workshop' && e.key.toLowerCase() === 'o' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) return ready.show();
   if (screen === 'workshop' && e.key.toLowerCase() === 'r' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) return research.show();
-  if (screen === 'workshop' && e.code === 'KeyB' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
-    const order = (['missiles', 'protos', 'rockets'] as const).filter((x) => x !== 'rockets' || knows(save, techOf('sat-1')));
-    return swapBench(order[(order.indexOf(bench) + 1) % order.length]!);
-  }
+  if (screen === 'base' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && baseSheet.key(e.code)) return e.preventDefault();
   if (photo.active) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyF')) togglePhoto();
@@ -1091,6 +1191,10 @@ canvas.addEventListener('wheel', (e) => {
   else if (screen === 'hangar') hall!.zoom(by, e.clientX);
   else launcher.zoom(by);
 }, { passive: false });
+// Basis: Gebäude unter dem Zeiger leuchtet auf, ein Klick führt hinein
+canvas.addEventListener('pointermove', (e) => { if (screen === 'base' && e.pointerType !== 'touch') baseSheet.hover(e.clientX, e.clientY); });
+canvas.addEventListener('pointerleave', () => { if (screen === 'base') baseSheet.leave(); });
+canvas.addEventListener('click', (e) => { if (screen === 'base') baseSheet.click(e.clientX, e.clientY); });
 // Kurz tippen wirft die Rakete sofort ab; Ziehen nicht, damit man schon vorher den Finger auflegen kann.
 let tap: { id: number; x: number; y: number; t: number } | null = null;
 canvas.addEventListener('pointerdown', (e) => (tap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp }));
@@ -1144,6 +1248,7 @@ function resize(): void {
   if (screen === 'central') central.resize();
   chart.resize();
   if (screen === 'hangar') hall!.resize(w, h, hangarSheet.free());
+  base.resize(w, h);
   if (screen === 'workshop') {
     const free = panel.free();
     workshop.resize(w, h, free);
@@ -1189,6 +1294,7 @@ function frame(now: number): void {
 const quiet = { place: 'workshop', jet: Infinity, tier: 0, thrust: 0, speed: 0, nose: 0, tense: false } as const;
 const inside = { ...quiet, place: 'central' } as const;
 const SHOP: Film = { exposure: 1, color: 0.95, bloom: 0.16, edge: 0.35, grain: 0.5 };
+const ABOVE: Film = { exposure: 1, color: 0.92, bloom: 0.14, edge: 0.4, grain: 0.35 };
 function draw(now: number, dt: number): void {
   // wer den Schirm wechselt, legt die Kamera weg
   if (photo.active && screen !== 'battle' && screen !== 'launch' && screen !== 'air') togglePhoto();
@@ -1197,6 +1303,15 @@ function draw(now: number, dt: number): void {
   sound.update(screen === 'battle' ? battle.ear() : screen === 'launch' ? launcher.ear() : screen === 'air' && snatch.active ? snatch.ear() : screen === 'central' ? { ...inside, phones: central.phones, storm: central.watch?.duty.storm ? 1 : central.watch?.duty.rough ? 0.45 : 0 } : screen === 'workshop' && workshop.air ? { ...quiet, speed: workshop.air.wind } : screen === 'workshop' && workshop.stand ? { ...quiet, thrust: workshop.stand.thrust } : quiet);
   // wer hinausgeht, stellt den Prüfstand ab
   if (screen !== 'workshop' && benches[bench].stand.on) benches[bench].stand.toggle(false);
+  if (screen !== 'base' && base.group.parent) base.group.removeFromParent();
+  if (screen === 'base') {
+    const { env } = battle.stage;
+    base.update(now / 1000, dt);
+    baseSheet.frame(innerWidth, innerHeight);
+    env.focusShadow(base.center, base.reach);
+    env.update(now / 1000, dt, base.camera);
+    return post.render(battle.scene, base.camera, { ...ABOVE, exposure: env.weather.exposure }, now / 1000);
+  }
   if (screen === 'central') {
     if (!paused) adapt(dt);
     central.update(dt);
@@ -1272,12 +1387,14 @@ await battle.warmUp();
 resize();
 last = performance.now();
 renderer.setAnimationLoop(frame);
+// Prüfbau: beginnt an der Werkbank, damit jede Prüfung gleich bauen kann; ?base zeigt auch dort die Basis
+if (import.meta.env.VITE_BENCH && !location.search.includes('base')) toBench('missiles');
+else toBase();
 loading.classList.add('gone');
-if (fresh) panel.note('Drag parts onto the missile');
 setTimeout(() => loading.remove(), 700);
 
 if (import.meta.env.DEV) {
   const { attach } = await import('../dev/pilot.ts');
-  const game = { photo, snatch, toFilm, moonshot, toMoon, reel, projector, get hall() { return hall; }, toHangar, save, research, refit, ready, chart, launcher, launchHud, battle, central, shootAt, toCentral, workshop, panel, hud, input, renderer, sound, startMission, startPatrol, startLaunch, startTest, swapBench, toWorkshop, finish, draw, post };
+  const game = { base, baseSheet, toBase, toBench, enterDoor, get screen() { return screen; }, get bench() { return bench; }, photo, snatch, toFilm, moonshot, toMoon, reel, projector, get hall() { return hall; }, toHangar, save, research, refit, ready, chart, launcher, launchHud, battle, central, shootAt, toCentral, workshop, panel, hud, input, renderer, sound, startMission, startPatrol, startLaunch, startTest, swapBench, toWorkshop, finish, draw, post };
   Object.assign(window, { game: Object.assign(game, attach(game)) });
 }

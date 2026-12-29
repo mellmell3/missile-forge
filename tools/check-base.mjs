@@ -1,0 +1,198 @@
+/**
+ * Prüft die Basis von oben in einem eigenen, leeren Browser: TEIL=start,tueren,bild,sperre,speicher node tools/check-base.mjs
+ */
+import { chromium } from 'playwright-core';
+import assert from 'node:assert/strict';
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const stop = setTimeout(() => { console.log('Zeit um'); process.exitCode = 1; void b.close(); }, 27000);
+const errors = [];
+const open = async (width = 1440, height = 810) => {
+  const p = await (await b.newContext({ viewport: { width, height } })).newPage();
+  p.setDefaultTimeout(6000);
+  p.on('pageerror', (e) => errors.push(e.stack));
+  p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await p.goto(`${process.env.MF ?? 'http://localhost:5183/'}?base`);
+  await p.waitForFunction('window.game');
+  await p.waitForSelector('#loading', { state: 'detached' });
+  return p;
+};
+const screen = (p) => p.evaluate(() => game.screen);
+const tag = (id) => `[data-place=${id}] strong`;
+/** über das Schild und die Karte in einen Raum */
+const enter = async (p, place, door) => {
+  await p.click(tag(place));
+  if (door) await p.click(`[data-door=${door}]`);
+};
+const home = async (p) => {
+  assert.equal(await screen(p), 'base');
+  await p.waitForSelector('.baseview:not([hidden])');
+};
+
+const tests = {
+  /** das Spiel beginnt auf der Basis; alle Schilder liegen im Bild und verdecken einander nicht */
+  async start() {
+    const p = await open();
+    await home(p);
+    assert.ok(await p.isHidden('.benchwork'), 'Werkbank ist zu');
+    assert.equal(await p.textContent('.funds'), '$0K');
+    assert.equal(await p.textContent('[data-place=hangar] em'), 'Start here');
+    assert.deepEqual(await p.$$eval('.place strong', (all) => all.map((e) => e.textContent)), ['Hangar', 'Harbor', 'Headquarters', 'Laboratory', 'Test range', 'Launch complex']);
+    for (const [width, height] of [[1440, 810], [1920, 1080], [1280, 800], [1024, 700], [1100, 620], [820, 1000]]) {
+      await p.setViewportSize({ width, height });
+      await p.waitForTimeout(700);
+      const bad = await p.evaluate(() => {
+        const boxes = [...document.querySelectorAll('.place strong')].map((e) => ({ name: e.textContent, r: e.getBoundingClientRect() }));
+        const out = boxes.filter(({ r }) => r.left < 2 || r.top < 2 || r.right > innerWidth - 2 || r.bottom > innerHeight - 2).map((x) => `${x.name} ragt hinaus`);
+        for (const [i, a] of boxes.entries()) for (const c of boxes.slice(i + 1)) if (a.r.left < c.r.right && c.r.left < a.r.right && a.r.top < c.r.bottom && c.r.top < a.r.bottom) out.push(`${a.name} über ${c.name}`);
+        const sound = document.querySelector('.baseview .round').getBoundingClientRect();
+        for (const x of boxes) if (x.r.left < sound.right && sound.left < x.r.right && x.r.top < sound.bottom && sound.top < x.r.bottom) out.push(`${x.name} über dem Tonknopf`);
+        return out;
+      });
+      assert.deepEqual(bad, [], `${width}x${height}`);
+    }
+    // Ton schaltet auch hier
+    await p.click('.baseview .round');
+    assert.equal(await p.evaluate(() => game.save.sound), false);
+    assert.equal(await p.getAttribute('.baseview .round', 'aria-label'), 'Sound off');
+  },
+  /** jede Tür führt an ihren Ort, und von dort geht es zurück auf die Basis */
+  async tueren() {
+    const p = await open();
+    await enter(p, 'hangar', 'bench');
+    assert.deepEqual(await p.evaluate(() => [game.screen, game.bench, [...document.querySelectorAll('.where')].find((e) => e.offsetParent).textContent]), ['workshop', 'missiles', 'Workbench']);
+    assert.ok(await p.isHidden('.baseview'));
+    assert.equal(await p.locator('.workshop:not([hidden]) .benches, .workshop:not([hidden]) .lab').count(), 0, 'keine Reiter und kein Forschungsknopf mehr');
+    assert.ok(await p.isHidden('.workshop:not([hidden]) .post'), 'kein CIC-Knopf an der Werkbank');
+    await p.waitForTimeout(400);
+    await p.click('.workshop:not([hidden]) .home');
+    await home(p);
+    await enter(p, 'hangar', 'jet');
+    assert.equal(await screen(p), 'hangar');
+    await p.waitForSelector('.hangar:not([hidden])');
+    await p.keyboard.press('Escape');
+    await home(p);
+    await enter(p, 'harbor', 'cic');
+    assert.equal(await screen(p), 'central');
+    assert.equal(await p.locator('.central [data-lab], .central [data-yard]').count(), 0, 'Forschung und Werft sind eigene Gebäude');
+    await p.keyboard.press('Escape');
+    await home(p);
+    for (const [place, door, sheet] of [['harbor', 'yard', '.refit'], ['hq', 'orders', '.ready'], ['hq', 'chart', '.seachart'], ['lab', null, '.research']]) {
+      await enter(p, place, door);
+      await p.waitForSelector(`${sheet}:not([hidden])`);
+      assert.equal(await screen(p), 'base', `${sheet} liegt über der Basis`);
+      await p.keyboard.press('Escape');
+      await p.waitForSelector(sheet, { state: 'hidden' });
+      await home(p);
+      if (await p.isVisible('.doors')) await p.keyboard.press('Escape');
+    }
+    await enter(p, 'range');
+    assert.deepEqual(await p.evaluate(() => [game.screen, game.bench, [...document.querySelectorAll('.where')].find((e) => e.offsetParent).textContent]), ['workshop', 'protos', 'Prototype shop']);
+    await p.waitForTimeout(400);
+    await p.click('.workshop:not([hidden]) .home');
+    await home(p);
+    // ein Ziel von der Seekarte: gleich an die Werkbank im Hangar
+    await enter(p, 'hq', 'chart');
+    await p.locator('.foe-row:not(:disabled)').first().click();
+    await p.waitForSelector('.seachart', { state: 'hidden' });
+    assert.deepEqual(await p.evaluate(() => [game.screen, game.bench]), ['workshop', 'missiles']);
+  },
+  /** Gebäude im Bild: Zeiger hebt hervor, Klick öffnet, Escape und ein Klick daneben schliessen */
+  async bild() {
+    const p = await open();
+    const spot = (id) => p.evaluate((want) => {
+      for (let y = 60; y < innerHeight; y += 6) for (let x = 0; x < innerWidth; x += 6) {
+        if (game.base.pick(x, y, innerWidth, innerHeight) !== want) continue;
+        const top = document.elementFromPoint(x, y);
+        if (top?.id === 'view') return [x, y];
+      }
+      return null;
+    }, id);
+    const at = await spot('harbor');
+    assert.ok(at, 'Hafen im Bild');
+    await p.mouse.move(at[0], at[1], { steps: 3 });
+    assert.ok(await p.evaluate(() => document.querySelector('[data-place=harbor]').hasAttribute('data-hot')), 'Schild leuchtet');
+    assert.match(await p.textContent('[data-place=harbor] span'), /CIC · Shipyard/);
+    await p.mouse.click(at[0], at[1]);
+    await p.waitForSelector('.doors:not([hidden])');
+    assert.equal(await p.textContent('.doors h2'), 'Harbor');
+    assert.deepEqual(await p.$$eval('.door strong', (all) => all.map((e) => e.textContent)), ['CIC', 'Shipyard']);
+    assert.equal(await p.evaluate(() => game.baseSheet.open), 'harbor');
+    await p.waitForTimeout(700);
+    await p.screenshot({ path: '.shots/z/base-karte.png' });
+    await p.keyboard.press('Escape');
+    assert.ok(await p.isHidden('.doors'));
+    await p.click(tag('hq'));
+    await p.waitForSelector('.doors:not([hidden])');
+    // daneben geklickt: Karte zu, nichts betreten
+    await p.mouse.click(40, 400);
+    assert.ok(await p.isHidden('.doors'));
+    await home(p);
+    // ein Gebäude mit nur einem Raum: der Klick im Bild führt gleich hinein
+    await p.waitForTimeout(900);
+    const lab = await spot('lab');
+    assert.ok(lab, 'Labor im Bild');
+    await p.mouse.click(lab[0], lab[1]);
+    await p.waitForSelector('.research:not([hidden])');
+    // die Karte liegt ganz im Bild
+    await p.keyboard.press('Escape');
+    for (const [width, height] of [[1440, 810], [1024, 700], [820, 1000]]) {
+      await p.setViewportSize({ width, height });
+      await p.click(tag('hangar'));
+      const r = await p.evaluate(() => { const x = document.querySelector('.doors').getBoundingClientRect(); return [x.left >= 0, x.top >= 0, x.right <= innerWidth, x.bottom <= innerHeight]; });
+      assert.deepEqual(r, [true, true, true, true], `${width}x${height}`);
+      await p.keyboard.press('Escape');
+    }
+  },
+  /** der Startplatz ist zu, bis das Raumfahrtprogramm erforscht ist */
+  async sperre() {
+    const p = await open();
+    assert.ok(await p.evaluate(() => document.querySelector('[data-place=pad]').hasAttribute('data-shut')));
+    await p.click(tag('pad'));
+    await p.waitForSelector('.doors:not([hidden])');
+    assert.equal(await p.textContent('.door span:not(.icon)'), 'Needs the Space Program');
+    await p.click('[data-door=rockets]');
+    await p.waitForSelector('.research:not([hidden])');
+    assert.equal(await screen(p), 'base');
+    await p.keyboard.press('Escape');
+    await p.keyboard.press('Escape');
+    await p.evaluate(() => { game.save.tech = game.everything(); game.toBase(); });
+    assert.ok(await p.evaluate(() => !document.querySelector('[data-place=pad]').hasAttribute('data-shut')));
+    await p.waitForTimeout(600);
+    await p.screenshot({ path: '.shots/z/base-alles.png' });
+    await p.click(tag('pad'));
+    assert.deepEqual(await p.evaluate(() => [game.screen, game.bench, [...document.querySelectorAll('.where')].find((e) => e.offsetParent).textContent]), ['workshop', 'rockets', 'Rocket assembly']);
+    // Film bereit: Hinweis am Startplatz
+    await p.evaluate(() => { game.save.film = true; game.save.science = 999; game.save.tech = []; game.toBase(); });
+    assert.equal(await p.textContent('[data-place=lab] em'), 'Project ready');
+  },
+  /** hin und her zwischen Basis, Werkbank, Hangar und Zentrale: nichts bleibt im Grafikspeicher liegen */
+  async speicher() {
+    const p = await open();
+    await p.evaluate(() => game.renderer.setAnimationLoop(null));
+    const seen = [];
+    for (let i = 0; i < 4; i++) {
+      seen.push(await p.evaluate(() => {
+        const step = (k) => game.draw(k * 16, 0.016);
+        game.toBase(); step(1); step(2);
+        game.toBench('missiles'); step(3);
+        game.toBase(); step(4);
+        game.enterDoor('jet'); step(5);
+        game.toBase(); step(6);
+        game.toCentral(); step(7);
+        game.toBase(); step(8);
+        const m = game.renderer.info.memory;
+        return `${m.geometries} ${m.textures}`;
+      }));
+    }
+    assert.equal(seen[3], seen[1], seen.join(' | '));
+    assert.ok(await p.evaluate(() => !!game.base.group.parent), 'Basis steht in der Szene');
+    await p.evaluate(() => game.toBench('missiles'));
+    assert.ok(await p.evaluate(() => !game.base.group.parent), 'an der Werkbank ist sie weg');
+  }
+};
+for (const name of (process.env.TEIL ?? Object.keys(tests).join()).split(',')) {
+  try { await tests[name](); console.log('✔', name); } catch (e) { console.log('✖', name, String(e.stack ?? e).slice(0, 900)); process.exitCode = 1; }
+}
+if (errors.length) { console.log('SEITENFEHLER', errors.slice(0, 3)); process.exitCode = 1; }
+clearTimeout(stop);
+await b.close();

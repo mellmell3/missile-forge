@@ -269,7 +269,7 @@ async function range() {
   assert.equal(await both(), before, 'Spielstand unverändert');
   // Versuchsbau: alles da, jedes Ziel offen
   await p.waitForTimeout(400);
-  await p.keyboard.press('b');
+  await p.evaluate(() => game.toBench('protos'));
   assert.equal(await p.locator(`${bench} .card .price, ${bench} .card [data-lock]`).count(), 0);
   await p.evaluate(() => { game.save.owned = game.save.owned.filter((id) => id !== 'nose-3' && id !== 'engine-3'); game.panel.builder.load(game.plan('nose-3 charge-1 body-2 engine-3 | fin-2@2.6'), 'Big idea'); });
   assert.match(await p.locator(`${bench} .plane`).innerText(), /2 parts missing/);
@@ -297,7 +297,7 @@ async function range() {
   const price = await p.evaluate(() => game.part('nose-3').price + game.part('engine-3').price);
   await button.click();
   assert.deepEqual(await p.evaluate(() => [game.save.design[0].id, game.save.craft, 1e5 - game.save.coins]), ['nose-3', 'Big idea', price]);
-  assert.equal(await p.locator(`${bench} [data-bench=missiles]`).getAttribute('aria-selected'), 'true');
+  assert.equal(await p.evaluate(() => document.querySelector('.benchwork').dataset.bench), 'missiles');
   await close();
   return 'Testgelände: nichts verbucht, Flugschreiber; Versuchsbau: gratis testen, dann bestellen';
 }

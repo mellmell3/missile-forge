@@ -425,7 +425,7 @@ const tests = {
     const p = await open();
     await p.evaluate(() => { game.save.coins = 2500; game.watch('first'); });
     const word = await p.textContent('.facts b');
-    await p.click('[data-yard]');
+    await p.evaluate(() => game.refit.show());
     await p.waitForSelector('.refit:not([hidden])');
     assert.equal(await p.locator('.job').count(), 8);
     // alles liegt auf dem Blatt, nichts steht über

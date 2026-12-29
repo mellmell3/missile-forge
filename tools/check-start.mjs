@@ -284,7 +284,7 @@ const tests = {
     await p.evaluate(() => { game.launchHud.frame(); });
     await p.click('.ascent .quit');
     assert.ok(!(await read(p)).screen);
-    assert.ok(await p.evaluate(() => [...document.querySelectorAll('.benches')].some((e) => e.offsetParent)));
+    assert.ok(await p.evaluate(() => !!document.querySelector('.benchwork').offsetParent));
     // von Hand ohne Steuern: fällt zurück, die Karte bietet einen neuen Versuch an
     await p.evaluate(() => { game.startLaunch(); game.launcher.act(); until('r.t > 30'); });
     const kept = await read(p);
@@ -311,15 +311,15 @@ const tests = {
   },
   async bank() {
     const p = await open();
-    // ohne Forschung gesperrt: der Reiter führt ins Forschungszimmer
-    const chosen = () => p.evaluate(() => [...document.querySelectorAll('.benches')].find((e) => e.offsetParent).querySelector('[aria-selected=true]').dataset.bench);
-    assert.equal(await chosen(), 'missiles');
-    // B blättert weiter: Raketen, Versuchsbau, und erst mit Forschung die grossen
-    const next = async (...list) => { for (const x of list) { await p.keyboard.press('KeyB'); assert.equal(await chosen(), x); } };
-    await next('protos', 'missiles');
+    // jede Werkbank hat ihren Ort; ohne Forschung bleibt der Startplatz zu
+    const chosen = () => p.evaluate(() => document.querySelector('.benchwork').dataset.bench);
+    const title = () => p.evaluate(() => [...document.querySelectorAll('.where')].find((e) => e.offsetParent).textContent);
+    assert.deepEqual([await chosen(), await title()], ['missiles', 'Workbench']);
+    const next = async (...list) => { for (const [x, want] of list) { await p.evaluate((b) => game.toBench(b), x); assert.equal(await chosen(), want); } };
+    await next(['protos', 'protos'], ['rockets', 'protos'], ['missiles', 'missiles']);
     await p.evaluate((t) => game.rocket(t, 'Test'), AUTO);
-    assert.equal(await chosen(), 'rockets');
-    await next('missiles', 'protos', 'rockets');
+    assert.deepEqual([await chosen(), await title()], ['rockets', 'Rocket assembly']);
+    await next(['missiles', 'missiles'], ['protos', 'protos'], ['rockets', 'rockets']);
     assert.ok(await p.evaluate(() => [...document.querySelectorAll('button')].some((e) => e.offsetParent && /Roll out/.test(e.textContent))));
     return 'Werkbank wechselt';
   },
