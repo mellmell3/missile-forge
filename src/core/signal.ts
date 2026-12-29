@@ -1,6 +1,6 @@
 /** Morselampe: Auf Anruf blinkt ein eigenes Schiff den ersten Buchstaben der heutigen Antwort zurück. */
 import { skunk } from './units.ts';
-import { away, inAir, say, type Contact, type Watch } from './watch.ts';
+import { away, domain, say, type Contact, type Watch } from './watch.ts';
 
 export const MORSE: Record<string, string> = {
   A: '.-', B: '-...', C: '-.-.', D: '-..', E: '.', F: '..-.', G: '--.', H: '....', I: '..', J: '.---', K: '-.-', L: '.-..', M: '--',
@@ -28,7 +28,7 @@ export function replyOf(s: Pick<Watch, 'reply' | 'stale'>, c: Pick<Contact, 'sid
 /** '' = darf blinken, sonst warum nicht */
 export function holdLamp(s: Watch, c: Contact | undefined): string {
   if (!c || c.fate) return 'No target';
-  if (inAir(c)) return 'Ships only';
+  if (domain(c) !== 'sea') return 'Ships only';
   if (s.lamp) return 'Waiting';
   if (c.flashed) return 'Asked';
   return away(c) > LAMP_REACH ? 'Too far' : '';

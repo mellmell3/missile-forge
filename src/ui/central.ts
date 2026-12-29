@@ -6,7 +6,7 @@ import { DUTIES } from '../core/duties.ts';
 import { parseOrder, reward, wording } from '../core/orders.ts';
 import { missing, statsOf } from '../core/design.ts';
 import {
-  ask, away, BASIC_GEAR, callStrike, canAsk, clock, contactById, cpa, designate, EMITTER_NAMES, fireAuto, fireSam, fireShore, headingOf, holdFire, holdShore, inAir, inbound, launchChaff, live, menace, newWatch, PASS, reachOf, review,
+  ask, away, BASIC_GEAR, callStrike, canAsk, clock, contactById, cpa, designate, domain, EMITTER_NAMES, fireAuto, fireFish, fireSam, fireShore, headingOf, holdFire, holdShore, inAir, inbound, launchChaff, live, lureFor, menace, newWatch, PASS, reachOf, review,
   setRadar, soundQuarters, speedOf, stepWatch, title, trend, turnShip, ZONE,
   type Contact, type Gear, type Line, type Mode, type Profile, type Query, type Review, type Tag, type Watch
 } from '../core/watch.ts';
@@ -17,6 +17,7 @@ import type { Sight } from '../game/lookout.ts';
 import { moodAt } from '../world/moods.ts';
 import { createAboard, type Cue } from '../core/aboard.ts';
 import { airChance, DECK } from '../core/planes.ts';
+import { COLD, exposed } from '../core/sonar.ts';
 import { interceptors, loadedSam, markOf, nextUp, openTo, type Save } from '../core/save.ts';
 import { bearing, letter, mark as gradeText, range as yd, skunk } from '../core/units.ts';
 import { createCicRoom, type Station } from '../cic/room.ts';
@@ -91,6 +92,8 @@ interface Hooks {
   booked(level: number, result: Review): Booked;
 }
 export interface Booked { science: number; orders: readonly { label: string; coins: number }[]; news: readonly HTMLElement[] }
+/** Unter Wasser heissen die fünf Fragen anders */
+const BELOW: Record<Query, string> = { iff: 'Ping', hail: 'Phone', advise: 'Advise', warn: 'Charges', helo: 'Helo' };
 const QUERIES: readonly (readonly [Query, string])[] = [['iff', 'IFF'], ['hail', 'Hail'], ['advise', 'Advise'], ['warn', 'Warn'], ['helo', 'Helo']];
 const TAGS: readonly (readonly [Tag, string, string])[] = [['friend', 'Friend', 'Y'], ['neutral', 'Neutral', 'N'], ['hostile', 'Hostile', 'H']];
 const STATIONS: readonly (readonly [Station, string, string])[] = [['orders', 'Orders', 'O'], ['chart', 'Chart', 'C'], ['scope', 'Radar', 'R'], ['plot', 'Plot', 'P'], ['status', 'Status', 'B'], ['tv', 'Bridge TV', 'V'], ['weapons', 'Weapons', 'W'], ['log', 'Log', 'L']];
@@ -221,6 +224,7 @@ export function createCentral(hooks: Hooks): Central {
   const target = () => (watch && chosen !== null ? contactById(watch, chosen) : undefined);
   const cycle = () => {
     const c = target();
+    if (c && domain(c) === 'deep') return;
     if (c && inAir(c)) {
       battery.pair = battery.pair === 1 ? 2 : 1;
       return drawDesk();
@@ -237,7 +241,9 @@ export function createCentral(hooks: Hooks): Central {
     const c = chosen !== null ? contactById(s, chosen) : undefined;
     hooks.heard('click');
     const air = !!c && inAir(c);
-    if (air && (id === 'manual' || id === 'auto' || id === 'profile')) return;
+    const deep = !!c && domain(c) === 'deep';
+    if ((air || deep) && (id === 'manual' || id === 'auto' || id === 'profile')) return;
+    if (deep && id === 'salvo') return;
     if (air && id === 'salvo') battery.pair = battery.pair === 1 ? 2 : 1;
     else if (id === 'manual') Object.assign(battery, { mode: 'manual', salvo: 1 });
     else if (id === 'auto') battery.mode = 'auto';
@@ -253,6 +259,10 @@ export function createCentral(hooks: Hooks): Central {
   const shoot = () => {
     const c = target();
     if (!watch || !c || !c.mark || holdFire(watch, c, reach(), battery.mode, inAir(c) ? battery.pair : battery.salvo)) return;
+    if (domain(c) === 'deep') {
+      fireFish(watch, c);
+      return drawDesk();
+    }
     if (inAir(c)) {
       fireSam(watch, c, battery.pair);
       return drawDesk();
@@ -363,7 +373,7 @@ export function createCentral(hooks: Hooks): Central {
     hour.textContent = clock(watch, watch.time);
     word.textContent = watch.reply;
     stock.textContent = `${watch.missiles} missile${watch.missiles === 1 ? '' : 's'}`;
-    sams.textContent = watch.duty.sams ? `${watch.sams} SAM${watch.sams === 1 ? '' : 's'}` : '';
+    sams.textContent = [watch.duty.sams ? `${watch.sams} SAM${watch.sams === 1 ? '' : 's'}` : '', watch.duty.torps ? `${watch.torps} torpedo${watch.torps === 1 ? '' : 'es'}` : ''].filter(Boolean).join(' · ');
     lives.setAttribute('aria-label', `Ship ${watch.life} of ${watch.hull}`);
     [...lives.children].forEach((icon, i) => icon.toggleAttribute('data-used', i >= watch!.life));
     if (mute.dataset.on !== String(save.sound)) {
@@ -386,7 +396,7 @@ export function createCentral(hooks: Hooks): Central {
   /** Bild holen: an der Station jedes zweite Bild, im Raum seltener, sonst gar nicht */
   const film = (s: Watch | null, dt: number) => {
     const c = s && chosen !== null ? contactById(s, chosen) : undefined;
-    const sea = !!c && !inAir(c);
+    const sea = !!c && domain(c) === 'sea';
     tvRest += dt;
     const wait = room.at === 'tv' ? 0.03 : room.at === 'room' ? 0.16 : Infinity;
     if (tvRest >= wait && hooks.look) {
@@ -422,16 +432,22 @@ export function createCentral(hooks: Hooks): Central {
     const waiting = s.pending.filter((p) => p.id === chosen).map((p) => p.query);
     if ((s.helo.state === 'out' && s.helo.id === chosen) || (s.cap.state === 'out' && s.cap.id === chosen)) waiting.push('helo');
     const air = !!c && inAir(c);
-    const hold = c ? (m ? holdFire(s, c, reach(), battery.mode, air ? battery.pair : battery.salvo) : 'No radar track') : 'x';
+    const deep = !!c && domain(c) === 'deep';
+    const hold = c ? (m ? holdFire(s, c, reach(), battery.mode, air ? battery.pair : battery.salvo) : deep ? holdFire(s, c, 0) : 'No radar track') : 'x';
     const danger = c ? menace(s, c) : null;
-    const state = [danger?.ship.id, danger && Math.round(danger.pass / 50), battery.profile, battery.pair, s.sams, s.cap.state, m?.alt, chosen, m?.at, c?.tag, c?.esm, c?.shown, c?.sighted, waiting.join(), hold, s.pending.length, s.helo.state, c && Object.keys(c.asked).length, live(s).length > 0, s.missiles, s.chaff, s.strikes, s.radiating, battery.mode, battery.salvo, s.birds.length, s.cloud > s.time, holdLamp(s, c), !!s.lamp].join('|');
+    const lure = lureFor(s);
+    const age = deep && m ? Math.floor(s.time - m.at) : 0;
+    const state = [deep && bearing(c.x, c.z), age, lure, s.torps, s.noise > s.time, danger?.ship.id, danger && Math.round(danger.pass / 50), battery.profile, battery.pair, s.sams, s.cap.state, m?.alt, chosen, m?.at, c?.tag, c?.esm, c?.shown, c?.sighted, waiting.join(), hold, s.pending.length, s.helo.state, c && Object.keys(c.asked).length, live(s).length > 0, s.missiles, s.chaff, s.strikes, s.radiating, battery.mode, battery.salvo, s.birds.length, s.cloud > s.time, holdLamp(s, c), !!s.lamp].join('|');
     if (state === drawn) return;
     drawn = state;
-    if (!c) card.replaceChildren(h('strong', null, live(s).some((e) => e.mark) ? 'Select a contact' : 'Searching …'));
+    if (!c) card.replaceChildren(h('strong', null, live(s).some((e) => e.mark || e.heard) ? 'Select a contact' : 'Searching …'));
     else {
       const to = trend(s, c);
       const near = m && cpa(m);
-      const rows: [string, string, boolean?][] = [
+      const rows: [string, string, boolean?][] = deep ? [
+        ['Brg', bearing(c.x, c.z)], ['Range', m ? yd(away(m)) : '–'], ['Position', !m ? 'unknown' : age > 1 ? `${age} s old` : 'fresh', !m || age > COLD], ['Knots', m ? String(speedOf(c, m.speed)) : '–'],
+        ['Radar', exposed(s, c) ? 'at the surface' : 'submerged']
+      ] : [
         ['Brg', bearing((m ?? c).x, (m ?? c).z)], ['Range', m ? yd(away(m)) : '–'], ['Course', m ? headingOf(m) : '–'], ['Knots', m ? String(speedOf(c, m.speed)) : '–'],
         air ? ['Altitude', m ? (m.alt < DECK ? 'on deck' : `${(Math.round(m.alt / 500) / 2).toFixed(1)}K ft`) : '–', !!m && m.alt < 9500 && to === 'inbound' && c.shown !== 'civil']
           : danger ? ['Convoy', yd(danger.pass), true] : ['CPA', near ? yd(near.pass) : '–', !!near && near.pass < ZONE && to === 'inbound'], ['Emitter', c.esm ? EMITTER_NAMES[c.esm].toLowerCase() : '–', c.esm === 'jam' || c.esm === 'fire']
@@ -447,17 +463,18 @@ export function createCentral(hooks: Hooks): Central {
       b.disabled = !c;
       b.toggleAttribute('data-on', c?.tag === t);
     }
-    askButtons.get('helo')!.children[1]!.textContent = air ? 'Fighter' : 'Helo';
+    for (const [q, name] of QUERIES) askButtons.get(q)!.children[1]!.textContent = deep ? BELOW[q] : q === 'helo' && air ? 'Fighter' : name;
     const set = (b: HTMLElement, name: string, small: string, on: boolean, dead = false) => {
       b.children[1]!.textContent = name;
       b.children[2]!.textContent = small;
       b.toggleAttribute('data-on', on);
       (b as HTMLButtonElement).disabled = dead;
     };
-    if (air) set(guide, 'SAM', `×${battery.pair}`, true);
+    if (deep) set(guide, 'Torpedo', String(s.torps), true);
+    else if (air) set(guide, 'SAM', `×${battery.pair}`, true);
     else set(guide, battery.mode === 'manual' ? 'By hand' : 'Beam rider', battery.mode === 'manual' ? '' : `${battery.profile} ×${battery.salvo}`, battery.mode === 'auto');
-    set(strike, 'Air strike', String(s.strikes), false, !s.strikes || air || c?.tag !== 'hostile');
-    set(chaff, 'Chaff', String(s.chaff), s.cloud > s.time, !s.chaff);
+    set(strike, 'Air strike', String(s.strikes), false, !s.strikes || air || deep || c?.tag !== 'hostile');
+    set(chaff, lure === 'noise' ? 'Noisemaker' : s.duty.torps ? 'Decoys' : 'Chaff', String(s.chaff), s.cloud > s.time || s.noise > s.time, !s.chaff);
     set(emcon, 'Radar', s.radiating ? 'on' : 'off', s.radiating);
     const dark = holdLamp(s, c);
     set(beam, 'Light', dark === 'No target' ? '' : dark.toLowerCase(), !!s.lamp, !!dark);
@@ -495,7 +512,7 @@ export function createCentral(hooks: Hooks): Central {
         aboard.hush(4);
         alarm = 2.4;
       } else if (l.code === 'zebra') hooks.heard('hatch');
-      else if (l.code === 'new') hooks.heard('ping');
+      else if (l.code === 'new' || l.code === 'sonar' || l.code === 'riser') hooks.heard('ping');
       else if (l.from !== 'us') {
         hooks.heard('radio');
         aboard.hush(1.1);
@@ -558,7 +575,7 @@ export function createCentral(hooks: Hooks): Central {
     }
     if (hit.station === 'status') return { station: 'status', id: room.status.pick(hit.v) };
     if (hit.station === 'plot') {
-      const near = tracked(s).map((c) => ({ id: c.id, d: Math.hypot((c.mark!.x / 6000) * 0.456 - (hit.u - 0.5), (c.mark!.z / 6000) * 0.456 - (hit.v - 0.5)) })).sort((a, b) => a.d - b.d)[0];
+      const near = tracked(s).filter((c) => c.mark).map((c) => ({ id: c.id, d: Math.hypot((c.mark!.x / 6000) * 0.456 - (hit.u - 0.5), (c.mark!.z / 6000) * 0.456 - (hit.v - 0.5)) })).sort((a, b) => a.d - b.d)[0];
       return { station: 'plot', id: near && near.d < 0.04 ? near.id : null };
     }
     if (hit.station === 'weapons') return { station: 'weapons', switch: room.firing.pick(hit.u, hit.v) };

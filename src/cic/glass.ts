@@ -1,7 +1,7 @@
 /** Plexiglas mit Fettstift: Lagekarte und Statustafel. Ein Mann dahinter schreibt alles Strich für Strich. */
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import { PENS, ring, script, stroke, trace, wax, type Ink } from '../ui/pencil.ts';
-import { clock, cpa, EMITTER_NAMES, away, headingOf, inAir, live, menace, REACH, speedOf, ZONE, type Contact, type Watch } from '../core/watch.ts';
+import { clock, cpa, domain, EMITTER_NAMES, away, headingOf, inAir, live, menace, REACH, speedOf, ZONE, type Contact, type Watch } from '../core/watch.ts';
 import { angels } from '../core/planes.ts';
 import { bearing, letter, range } from '../core/units.ts';
 
@@ -175,7 +175,7 @@ export class Plot {
       if (!before) {
         this.last.set(c.id, { ...p, at: watch.time, marks: 0 });
         // Schiffe bekommen einen Kreis, Flugzeuge einen Winkel
-        this.pane.add('x', inAir(c) ? { lines: [[-12, 7, 0, -10, 12, 7]], length: 44, width: 24, thick: 4 } : ring(9, c.id, 4), p.x, p.y, pen);
+        this.pane.add('x', inAir(c) ? { lines: [[-12, 7, 0, -10, 12, 7]], length: 44, width: 24, thick: 4 } : domain(c) === 'deep' ? { lines: [[-12, -7, 0, 10, 12, -7]], length: 44, width: 24, thick: 4 } : ring(9, c.id, 4), p.x, p.y, pen);
         this.pane.add('x', script(letter(c.id), 40, c.id), p.x + 16, p.y - 46, pen);
         continue;
       }
@@ -210,7 +210,10 @@ export const remark = (s: Watch, c: Contact): string => {
   if (c.prey && c.attacked) return 'HIT THE CONVOY';
   if (!last && menace(s, c)) return 'CLOSING CONVOY';
   if (last) {
-    if (last.code === 'vampire') return 'FIRED MISSILE';
+    if (last.code === 'vampire') return domain(c) === 'deep' ? 'FIRED TORPEDO' : 'FIRED MISSILE';
+    if (last.code === 'riser') return 'WAS AT THE SURFACE';
+    if (last.code === 'echo') return c.sighted ? c.sighted.split('.')[0]!.toUpperCase() : 'ECHO';
+    if (last.code === 'auth') return c.claim;
     if (last.code === 'struck') return air ? 'BOMBED US' : 'FIRED ON US';
     if (last.code === 'hit') return 'HIT, AFLOAT';
     if (last.code === 'intercept') return 'SHOOTS BIRDS DOWN';
@@ -220,6 +223,7 @@ export const remark = (s: Watch, c: Contact): string => {
     if (last.code === 'faster') return 'SPEEDING UP!';
     if (last.code === 'quiet') return 'NO ANSWER';
   }
+  if (domain(c) === 'deep') return 'SUBMERGED';
   return said.some((l) => l.from === 'them' && l.query === 'hail') ? c.claim : air && c.mark ? angels(c.mark.alt) : '';
 };
 export class Status {
@@ -297,7 +301,7 @@ export class Status {
   }
   sync(s: Watch): void {
     for (const c of s.contacts) {
-      if (!c.mark && !c.esm) continue;
+      if (!c.mark && !c.esm && !c.heard) continue;
       let slot = this.slots.indexOf(c.id);
       if (slot < 0) {
         if (c.fate || (slot = this.free()) < 0) continue;
@@ -320,8 +324,10 @@ export class Status {
         this.put(slot, 'speed', String(speedOf(c, m.speed)), 'yellow', s.time);
         this.put(slot, 'cpa', range(near.pass), near.pass < ZONE && c.shown !== 'civil' ? 'red' : 'yellow', s.time);
       }
-      this.put(slot, 'bearing', bearing((m ?? c).x, (m ?? c).z), 'yellow', s.time);
+      const from = m && domain(c) !== 'deep' ? m : c;
+      this.put(slot, 'bearing', bearing(from.x, from.z), 'yellow', s.time);
       this.put(slot, 'iff', c.shown === 'friend' ? 'FRIEND' : c.shown === 'civil' ? 'CIVIL' : c.shown ? 'NONE' : '', 'yellow', s.time);
+      if (domain(c) === 'deep') this.put(slot, 'esm', 'SONAR', 'yellow', s.time);
       if (c.esm) this.put(slot, 'esm', EMITTER_NAMES[c.esm], c.esm === 'jam' || c.esm === 'fire' ? 'red' : 'yellow', s.time);
       const note = remark(s, c);
       if (note) this.put(slot, 'remarks', note, /!|FIRED|HIT/.test(note) ? 'red' : 'yellow', s.time);
@@ -342,4 +348,4 @@ export class Status {
     return slot < 0 ? [] : COLUMNS.map(([key]) => this.cells.get(`${slot}|${key}`)?.text ?? '');
   }
 }
-export const tracked = (s: Watch): Contact[] => live(s).filter((c) => c.mark).sort((a, b) => away(a.mark!) - away(b.mark!));
+export const tracked = (s: Watch): Contact[] => live(s).filter((c) => c.mark || c.heard).sort((a, b) => away(a.mark ?? a) - away(b.mark ?? b));

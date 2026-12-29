@@ -3,7 +3,8 @@
  * und klingt danach aus. Die Fettstift-Zeichen auf dem Schutzglas liegen als eigene Schicht darüber.
  */
 import { CanvasTexture, CircleGeometry, Group, Mesh, MeshBasicMaterial, ShaderMaterial, SRGBColorSpace, Vector4 } from 'three';
-import { away, BLIND, echo, emission, inAir, inbound, live, REACH, strobes, SWEEP, ZONE, type Contact, type Watch } from '../core/watch.ts';
+import { exposed } from '../core/sonar.ts';
+import { away, BLIND, domain, echo, emission, inAir, inbound, live, PACE, REACH, strobes, SWEEP, ZONE, type Contact, type Watch } from '../core/watch.ts';
 import { letter } from '../core/units.ts';
 import { PENS, ring, script, stroke, trace, wax, type Ink } from '../ui/pencil.ts';
 
@@ -15,6 +16,11 @@ export const SCALE = 1 / (REACH * 1.03);
 const ECHO = { small: 0.6, medium: 1, large: 1.55 } as const;
 /** Pixel der Fettstift-Schicht */
 const PX = 1536;
+
+/** nur gehört, oder die Ortung ist zu alt: ein Strahl statt eines Punkts */
+export const beamOnly = (s: Pick<Watch, 'time'>, c: Contact): boolean => domain(c) === 'deep' && !!c.heard && (!c.mark || s.time - c.mark.at > 40);
+/** Ort des Buchstabens am Ende des Strahls, -1…1 */
+const tip = (c: Contact): { x: number; y: number } => ({ x: (c.x / away(c)) * 0.88, y: (-c.z / away(c)) * 0.88 });
 
 export interface View { reach: number; chosen: number | null }
 export interface Ppi {
@@ -145,7 +151,7 @@ void main() {
     put(ring(px(Math.min(view.reach, REACH)), 7, 3.4, 1.01), half, half, 'yellow');
     ctx.setLineDash([]);
     // Buchstaben weichen einander aus
-    const taken: { x: number; y: number }[] = live(s).filter((c) => c.mark).map((c) => ({ x: half + px(c.mark!.x), y: half + px(c.mark!.z) }));
+    const taken: { x: number; y: number }[] = live(s).filter((c) => c.mark && !beamOnly(s, c)).map((c) => ({ x: half + px(c.mark!.x), y: half + px(c.mark!.z) }));
     const label = (x: number, y: number) => {
       const spots = [[34, -46], [34, 10], [-62, -46], [-62, 10], [70, -18], [-98, -18]].map(([dx, dy]) => ({ x: x + dx!, y: y + dy! }));
       const room = (p: { x: number; y: number }) => Math.min(60, ...taken.filter((t) => t.x !== x || t.y !== y).map((t) => Math.hypot(t.x - p.x - 14, t.y - p.y - 20)));
@@ -155,7 +161,23 @@ void main() {
     };
     for (const c of live(s)) {
       const m = c.mark;
+      const deep = domain(c) === 'deep';
+      const old = m && deep ? s.time - m.at : 0;
+      if (deep && c.heard && (beamOnly(s, c) || old > 5)) {
+        // Horchgerät: Die Richtung stimmt immer, die Entfernung kennt es nicht
+        const end = tip(c);
+        const pen = c.tag === 'hostile' ? 'red' : c.tag === 'unknown' ? 'yellow' : 'white';
+        ctx.setLineDash([12, 13]);
+        put(stroke(end.x * half * 0.95, -end.y * half * 0.95, c.id, 4.4), half, half, pen);
+        ctx.setLineDash([]);
+        if (beamOnly(s, c)) {
+          put(script(letter(c.id), 40, c.id * 3), half + end.x * half - 13, half - end.y * half - 20, pen);
+          if (view.chosen === c.id) put(ring(34, c.id, 5), half + end.x * half, half - end.y * half, 'white');
+          continue;
+        }
+      }
       if (!m) {
+        if (deep) continue;
         // nur gehört: Peilstrahl der Funkpeilung
         if (!c.esm) continue;
         const d = away(c);
@@ -175,6 +197,17 @@ void main() {
         const half = c.tag === 'friend' ? Array.from({ length: 13 }, (_, i) => [-r * Math.cos((i / 12) * Math.PI), 6 - r * 1.1 * Math.sin((i / 12) * Math.PI)]).flat()
           : c.tag === 'hostile' ? [-r * 1.1, 6, 0, -r * 1.05, r * 1.1, 6] : [-r * 0.9, 6, -r * 0.9, -r * 0.8, r * 0.9, -r * 0.8, r * 0.9, 6];
         put({ lines: [half], length: 999, width: 1, thick: 4.5 }, x, y, pen);
+      } else if (deep) {
+        // unter Wasser: nur die untere Hälfte des Zeichens; der Kreis wächst, so weit kann es seither gefahren sein
+        const low = c.tag === 'friend' ? Array.from({ length: 13 }, (_, i) => [-r * Math.cos((i / 12) * Math.PI), -6 + r * 1.1 * Math.sin((i / 12) * Math.PI)]).flat()
+          : c.tag === 'hostile' ? [-r * 1.1, -6, 0, r * 1.05, r * 1.1, -6] : [-r * 0.9, -6, -r * 0.9, r * 0.8, r * 0.9, r * 0.8, r * 0.9, -6];
+        put({ lines: [low], length: 999, width: 1, thick: 4.5 }, x, y, pen);
+        const wide = px(m.speed * PACE * old);
+        if (wide > r) {
+          ctx.setLineDash([8, 12]);
+          put(ring(wide, c.id, 3, 1.01), x, y, pen);
+          ctx.setLineDash([]);
+        }
       } else if (c.tag === 'friend') put(ring(r, c.id, 4.5), x, y, pen);
       else if (c.tag !== 'unknown') {
         const k = c.tag === 'hostile' ? [0, -r * 1.25, r * 1.25, 0, 0, r * 1.25, -r * 1.25, 0, 0, -r * 1.25] : [-r, -r, r, -r, r, r, -r, r, -r, -r];
@@ -192,6 +225,12 @@ void main() {
       }
     }
     for (const v of inbound(s)) {
+      if (v.fish) {
+        // Torpedo: das Horchgerät kennt nur die Richtung
+        const d = away(v.start);
+        put(stroke((v.start.x / d) * half * 0.8, (v.start.z / d) * half * 0.8, v.id, 6), half, half, 'red');
+        continue;
+      }
       const x = half + px(v.x);
       const y = half + px(v.z);
       put({ lines: [[-22, 12, 0, -22, 22, 12]], length: 999, width: 1, thick: 6 }, x, y, 'red');
@@ -207,9 +246,10 @@ void main() {
       ctx.clearRect(0, 0, PX, PX);
       texture.needsUpdate = true;
     },
-    at: (c) => (c.mark ? { x: c.mark.x * SCALE, y: -c.mark.z * SCALE } : null),
+    at: (c) => (domain(c) === 'deep' && c.heard && !c.mark ? tip(c) : c.mark ? { x: c.mark.x * SCALE, y: -c.mark.z * SCALE } : null),
     pick(watch, x, y, now) {
-      const near = live(watch).filter((c) => c.mark).map((c) => ({ id: c.id, d: Math.hypot(c.mark!.x * SCALE - x, -c.mark!.z * SCALE - y) })).filter((e) => e.d < 0.075).sort((a, b) => a.d - b.d);
+      const spot = (c: Contact) => (beamOnly(watch, c) ? tip(c) : c.mark ? { x: c.mark.x * SCALE, y: -c.mark.z * SCALE } : null);
+      const near = live(watch).filter(spot).map((c) => ({ id: c.id, d: Math.hypot(spot(c)!.x - x, spot(c)!.y - y) })).filter((e) => e.d < 0.075).sort((a, b) => a.d - b.d);
       if (!near.length) return null;
       // mehrere übereinander: nochmals klicken nimmt das nächste
       const i = near.findIndex((e) => e.id === now);
@@ -243,13 +283,14 @@ void main() {
           if (!others.has(key)) others.set(key, new Vector4(0, 0, size, -99));
           if (watch.radiating && swept(x, z)) others.get(key)!.set(x, z, size, time);
         };
-        for (const v of inbound(watch)) track(`v${v.id}`, v.x, v.z, 0.45);
-        for (const b of watch.birds) track(`b${b.target}${b.salvo}${b.at}`, b.x, b.z, 0.35);
+        for (const v of inbound(watch)) if (!v.fish) track(`v${v.id}`, v.x, v.z, 0.45);
+        for (const b of watch.birds) if (b.wet === undefined) track(`b${b.target}${b.salvo}${b.at}`, b.x, b.z, 0.35);
         if (watch.helo.state !== 'deck') track('helo', watch.helo.x, watch.helo.z, 0.35);
         if (watch.cap.state !== 'deck') track('cap', watch.cap.x, watch.cap.z, 0.4);
         for (const key of others.keys()) if (!seen.has(key)) others.delete(key);
         for (const c of watch.contacts) {
           if (!c.mark || time - c.mark.at > 9) continue;
+          if (domain(c) === 'deep' && !exposed(watch, c)) continue;
           add(c.mark.x, c.mark.z, ECHO[echo(c)], c.mark.at);
           const last = c.mark.trail[0];
           if (last && c.mark.speed > 0.5) add(last.x, last.z, ECHO[echo(c)] * 0.55, c.mark.at - SWEEP);
@@ -258,7 +299,7 @@ void main() {
         const noise = strobes(watch);
         jams.forEach((j, i) => j.set(noise[i]?.angle ?? 0, noise[i] ? 0.13 : 0, 0, 0));
         // Fettstift nur nachziehen, wenn sich etwas geändert hat
-        const now = [view.chosen, view.reach, inbound(watch).map((v) => `${Math.round(v.x / 60)}/${Math.round(v.z / 60)}`).join(), live(watch).map((c) => `${c.id}${c.tag}${c.mark?.at ?? ''}${c.mark ? '' : `${emission(watch, c)}${Math.round(Math.atan2(c.x, c.z) * 30)}${c.esm}`}`).join()].join('|');
+        const now = [Math.floor(time * 1.4) * Number(live(watch).some((c) => domain(c) === 'deep' && c.heard)), view.chosen, view.reach, inbound(watch).map((v) => `${Math.round(v.x / 60)}/${Math.round(v.z / 60)}`).join(), live(watch).map((c) => `${c.id}${c.tag}${c.mark?.at ?? ''}${c.mark ? '' : `${emission(watch, c)}${Math.round(Math.atan2(c.x, c.z) * 30)}${c.esm}`}`).join()].join('|');
         if (now !== state && (time >= next || time < next - 1)) {
           state = now;
           next = time + 0.12;

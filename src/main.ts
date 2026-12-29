@@ -7,7 +7,6 @@ import { jetFor, jetNeeded, tooMuch } from './core/jets.ts';
 import type { Tape } from './core/recorder.ts';
 import { EFFECT_NAMES, partById, type PartId } from './core/parts.ts';
 import { gearOf, jetsOf, knows, newFirsts, sortieScience, techOf, type First } from './core/research.ts';
-import { isPlane } from './core/planes.ts';
 import { rocketMissing } from './core/rocket.ts';
 import { siteById } from './core/sites.ts';
 import { withRefit } from './core/refit.ts';
@@ -23,7 +22,7 @@ import { dayOf, meets, meetsSpace, meetsWatch, type Order } from './core/orders.
 import { DUTIES, levelOf, type DutyId } from './core/duties.ts';
 import { defended } from './core/sam.ts';
 import { SHIPS, shipById, type ShipDef, type ShipId } from './core/ships.ts';
-import { fireAt, settle, title, type Contact } from './core/watch.ts';
+import { domain, fireAt, settle, title, type Contact } from './core/watch.ts';
 import { createBattle } from './game/battle.ts';
 import { allowTilt, createInput } from './game/input.ts';
 import { createLauncher } from './game/launch.ts';
@@ -389,7 +388,7 @@ async function startTest(design: Design, ship: ShipDef): Promise<void> {
 async function shootAt(target: Contact): Promise<void> {
   const { watch } = central;
   // Flugzeuge bekämpft nur die Abwehrrakete, von Hand fliegt man auf Schiffe
-  if (!watch || contact || isPlane(target.ship)) return;
+  if (!watch || contact || domain(target) !== 'sea') return;
   const def = shipById(hullOf(target));
   contact = target;
   input.mode = save.steering === 'tilt' && (await allowTilt()) ? 'tilt' : 'finger';

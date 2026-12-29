@@ -1,6 +1,7 @@
 /** Die Wachen im CIC: Lage, Besetzung und was die Rakete können muss. Alles erfunden. */
 import type { PlaneId } from './planes.ts';
 import type { ShipId } from './ships.ts';
+import type { DeepId } from './sonar.ts';
 
 export type Side = 'friend' | 'neutral' | 'hostile';
 /**
@@ -14,19 +15,21 @@ export type Side = 'friend' | 'neutral' | 'hostile';
  * Freunde: patrol = Rundfahrt, home = kommt heim, mute = kommt heim, Kennung kaputt, charge = Frachter im Konvoi, den wir schützen.
  * In der Luft: strafe = greift an, bomber = schiesst aus der Ferne, airliner = auf der Luftstrasse,
  *   stray = verirrtes Sportflugzeug, cap = eigene Jäger kommen heim, lame = eigener Jäger, Kennung kaputt.
+ * Unter Wasser: lurk = U-Boot schleicht heran und schiesst Torpedos, sister = eigenes U-Boot auf Durchfahrt, whale = Wal.
  */
 export type Act =
   | 'raid' | 'mask' | 'spy' | 'creep' | 'boat' | 'jam' | 'mayday' | 'decoy'
   | 'lane' | 'fish' | 'lost' | 'deaf' | 'tattle' | 'patrol' | 'home' | 'mute' | 'charge'
-  | 'strafe' | 'bomber' | 'airliner' | 'stray' | 'cap' | 'lame';
-/** alles, was auf dem Radar vorkommt */
-export type CraftId = ShipId | PlaneId;
+  | 'strafe' | 'bomber' | 'airliner' | 'stray' | 'cap' | 'lame'
+  | 'lurk' | 'sister' | 'whale';
+/** alles, was auf dem Radar oder im Horchgerät vorkommt */
+export type CraftId = ShipId | PlaneId | DeepId;
 /** flank = kommt von dieser Seite: -1 Westen, 1 Osten; late = so viele Sekunden nach Beginn; low = im Tiefflug; prey = greift den Konvoi an statt uns */
 export interface Cast { act: Act; ships: readonly CraftId[]; count: readonly [number, number]; flank?: -1 | 1; late?: number; low?: boolean; prey?: boolean }
 
 /** die ersten zwölf Wachen in ihrer alten Reihenfolge, für ältere Spielstände */
 export const FIRST_TWELVE = ['first', 'colors', 'word', 'vampire', 'ghost', 'strobe', 'shadow', 'diversion', 'heavy', 'mayday', 'night', 'quarters'] as const;
-export type DutyId = (typeof FIRST_TWELVE)[number] | 'bogey' | 'standoff' | 'deck' | 'convoy' | 'tankers';
+export type DutyId = (typeof FIRST_TWELVE)[number] | 'bogey' | 'standoff' | 'deck' | 'convoy' | 'tankers' | 'sierra' | 'wolves' | 'silent';
 
 export interface Duty {
   /** bleibt für immer gleich: Unter diesem Namen steht die Note im Spielstand */
@@ -49,6 +52,8 @@ export interface Duty {
   strikes: number;
   /** Abwehrraketen gegen Flugzeuge; ohne Angabe kommen keine */
   sams?: number;
+  /** Raketentorpedos gegen U-Boote; ohne Angabe kommen keine */
+  torps?: number;
   cast: readonly Cast[];
   /** Empfehlung: Reichweite in m und das stärkste Schiff */
   range: number;
@@ -100,6 +105,12 @@ export const DUTIES: readonly Duty[] = [
     cast: [cast('decoy', ['corvette', 'patrol'], 2), cast('raid', ['patrol'], 1, 1, { late: 45 }), cast('creep', BOATS), cast('mute', ['corvette']), cast('lane', CARGO, 1, 2), cast('fish', ['trawler']), cast('lost', ['trawler'])]
   },
   {
+    id: 'sierra', name: 'Sierra', start: 8, night: false, length: 130, missiles: 5, chaff: 5, strikes: 0, torps: 5, range: 2500, toughest: 'speedboat', hits: 2,
+    brief: ['Orange submarines are in the area. Radar cannot see them.', 'A sonar bearing without a radar track is a boat, or a whale.'],
+    roe: 'Weapons tight. Use the telephone before you shoot.',
+    cast: [cast('lurk', ['sub'], 1, 1, { late: 5 }), cast('lurk', ['sub'], 1, 1, { late: 66 }), cast('whale', ['whale'], 1, 1, { late: 12 }), cast('raid', BOATS), cast('lane', TRADE), cast('lost', BOATS), cast('home', ['patrol'])]
+  },
+  {
     id: 'convoy', name: 'Convoy Duty', start: 12, night: false, length: 150, missiles: 8, chaff: 3, strikes: 0, range: 2600, toughest: 'patrol', hits: 2,
     brief: ['Three freighters are bound for Port Sterling.', 'Orange goes for them, not for us. Watch who turns toward the convoy.'],
     roe: 'Weapons tight. Bring the convoy in.',
@@ -122,6 +133,12 @@ export const DUTIES: readonly Duty[] = [
     brief: ['A snooper in international waters reports our position.', 'Do not sink it. Warn it off, or keep the radar silent.'],
     roe: 'Weapons tight. The snooper is off limits.',
     cast: [cast('tattle', ['trawler']), cast('boat', ['patrol', 'corvette'], 2), cast('raid', BOATS), cast('home', ['corvette']), cast('lane', CARGO, 1, 2), cast('deaf', ['speedboat'])]
+  },
+  {
+    id: 'wolves', name: 'Wolf Pack', start: 4, night: true, length: 140, missiles: 7, chaff: 5, strikes: 0, torps: 6, range: 2700, toughest: 'patrol', hits: 2,
+    brief: ['Submarines are lying in wait along the convoy route.', 'Find them before the freighters get there.'],
+    roe: 'Weapons tight. Bring the convoy in.',
+    cast: [cast('charge', ['freighter'], 3), cast('lurk', ['sub'], 1, 1, { prey: true, late: 1 }), cast('lurk', ['sub'], 1, 1, { late: 48 }), cast('whale', ['whale'], 1, 1, { late: 22 }), cast('raid', ['patrol'], 1, 1, { prey: true, late: 56 }), cast('raid', BOATS), cast('lane', TRADE), cast('home', ['patrol'])]
   },
   {
     id: 'diversion', name: 'Diversion', start: 0, night: true, length: 165, missiles: 9, chaff: 5, strikes: 1, range: 2800, toughest: 'corvette', hits: 2,
@@ -152,6 +169,12 @@ export const DUTIES: readonly Duty[] = [
     brief: ['Orange fakes distress calls to close the range.', 'A ship adrift does not make fifteen knots.'],
     roe: 'Weapons tight. Real mariners need our help.',
     cast: [cast('mayday', ['trawler', 'speedboat', 'patrol'], 2), cast('lost', ['trawler', 'dinghy'], 2), cast('jam', ['patrol', 'corvette']), cast('boat', ['patrol']), cast('home', ['patrol', 'corvette']), cast('lane', TRADE, 1, 2)]
+  },
+  {
+    id: 'silent', name: 'Silent Service', start: 0, night: true, length: 170, missiles: 8, chaff: 7, strikes: 1, torps: 6, range: 3000, toughest: 'corvette', hits: 2,
+    brief: ['One of our own submarines is passing through, submerged.', 'Orange boats hum at 50 hertz, ours at 60.'],
+    roe: 'Weapons tight. Do not sink our own boat.',
+    cast: [cast('sister', ['sub'], 1, 1, { late: 3 }), cast('lurk', ['sub'], 1, 1, { late: 14 }), cast('lurk', ['sub'], 1, 1, { late: 84 }), cast('whale', ['whale'], 1, 1, { late: 40 }), cast('boat', ['patrol', 'corvette']), cast('creep', BOATS), cast('mute', ['patrol']), cast('lane', CARGO), cast('deaf', ['speedboat'])]
   },
   {
     id: 'night', name: 'The Long Night', start: 0, night: true, length: 185, missiles: 11, chaff: 8, strikes: 2, range: 3300, toughest: 'frigate', hits: 3,

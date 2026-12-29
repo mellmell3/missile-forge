@@ -236,7 +236,7 @@ export function storeSave(store: Store, save: Save): boolean {
 }
 
 /** Was im Erkennungsbuch eine Seite hat: Kriegsschiffe, Frachter der Gegenseite und Angreifer aus der Luft */
-export const TROPHIES: readonly CraftId[] = [...SHIPS.map((s) => s.id), 'freighter', 'attack', 'bomber'];
+export const TROPHIES: readonly CraftId[] = [...SHIPS.map((s) => s.id), 'freighter', 'attack', 'bomber', 'sub'];
 export function countKill(save: Pick<Save, 'kills'>, id: CraftId): void {
   if (TROPHIES.includes(id)) save.kills[id] = (save.kills[id] ?? 0) + 1;
 }

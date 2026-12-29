@@ -172,7 +172,7 @@ export function drawOrder(s: Sheet, w: Watch, level: number, fit: Fit, sats: rea
   const end = String((d.start + 4) % 24).padStart(2, '0');
   s.type(`WATCH: ${String(d.start).padStart(2, '0')}00-${end}00  "${d.name.toUpperCase()}"`, x, 328, 28, INK, true);
   let y = 400;
-  const load = `${d.missiles} missiles, ${d.sams ? `${d.sams} interceptors, ` : ''}${d.chaff} chaff${w.strikes ? `, ${w.strikes} air strike${w.strikes > 1 ? 's' : ''}` : ''}.${sky.pass && ` Overhead: ${sky.pass}.`}${sky.stay && ` On station: ${sky.stay}.`}`;
+  const load = `${d.missiles} missiles, ${d.sams ? `${d.sams} interceptors, ` : ''}${d.torps ? `${d.torps} rocket torpedoes, ` : ''}${d.chaff} ${d.torps ? 'decoys' : 'chaff'}${w.strikes ? `, ${w.strikes} air strike${w.strikes > 1 ? 's' : ''}` : ''}.${sky.pass && ` Overhead: ${sky.pass}.`}${sky.stay && ` On station: ${sky.stay}.`}`;
   // viel Text: kleiner schreiben, damit unten Platz für die Unterschrift bleibt
   const texts = [d.brief[0]!, d.brief[1]!, d.roe, load];
   const tall = (size: number, gap: number) => 400 + texts.reduce((n, t) => n + 46 + s.rows(t, size, width - 34) * size * 1.42 + gap, 0) + 54 + (d.sams ? 3 : 2) * 58;
@@ -247,7 +247,9 @@ export function drawCard(s: Sheet, w: Watch): void {
 export async function drawIntel(s: Sheet, w: Watch, pictures: Partial<Record<ShipId, string>>, sats: readonly Sat[] = []): Promise<void> {
   const eye = sats.find((x) => x.id === 'sat-2');
   const fly = w.waiting.some((c) => isPlane(c.ship));
-  const types = SHIPS.filter((d) => w.waiting.some((c) => c.ship === d.id && c.side === 'hostile')).slice((eye ? 1 : 0) + (fly ? 1 : 0) - 3);
+  const dive = w.waiting.some((c) => c.ship === 'sub');
+  const room = 3 - [eye, fly, dive].filter(Boolean).length;
+  const types = room ? SHIPS.filter((d) => w.waiting.some((c) => c.ship === d.id && c.side === 'hostile')).slice(-room) : [];
   const images = await Promise.all(types.map((d) => new Promise<HTMLImageElement | null>((done) => {
     const src = pictures[d.id];
     if (!src) return done(null);
@@ -313,8 +315,9 @@ export async function drawIntel(s: Sheet, w: Watch, pictures: Partial<Record<Shi
     s.type(`GUNS FROM ${range(at)} YD${POINT_DEFENSE[d.id] ? ' - SHOOTS MISSILES DOWN' : ''}`, 60, y + ph + 92, 26);
   });
   if (fly) drawPlanes(s, 60, 168 + types.length * 372, s.w - 120, 262);
+  if (dive) drawSubs(s, 60, 168 + (types.length + (fly ? 1 : 0)) * 372, s.w - 120, 262);
   if (eye) {
-    const y = 168 + (types.length + (fly ? 1 : 0)) * 372;
+    const y = 168 + (types.length + (fly ? 1 : 0) + (dive ? 1 : 0)) * 372;
     drawWeather(s, 60, y, s.w - 120, 262, w.duty.start * 31 + eye.apo);
     s.type(`WEATHER FROM ORBIT  ${passTime(w, eye)}`, 60, y + 312, 31, INK, true);
   }
@@ -337,6 +340,28 @@ export function planeShape(id: PlaneId): HTMLElement {
   const line = [...half.map((q) => at(q, 1)), ...[...half].reverse().map((q) => at(q, -1))].join('L');
   span.innerHTML = `<svg viewBox="-4 0 108 120" aria-hidden="true"><path d="M${line}z"/>${pods.flatMap((q) => [-1, 1].map((s) => `<rect x="${((1 - 0.27 - q * 0.5 - 0.13) * 100).toFixed(1)}" y="${(60 + s * q * 100 - 2.5).toFixed(1)}" width="13" height="5"/>`)).join('')}</svg>`;
   return span;
+}
+/** U-Boot von der Seite, Bug rechts: Einheit 100 × 26, Wasserlinie bei 15 */
+const SUB = 'M1 17L6 12.500L18 10L52 9.200L53.500 3.400L57 2.600L58 -1.500L58.700 -1.500L59.200 2.400L66 2.800L68.500 9.200L88 9.800Q97 11 99 14.500Q97 18.500 88 19.800L20 20.600Q8 20 1 17ZM3 8L8.500 8L10 12L4 13.500ZM2.500 19L9 19.500L8 24.500L4 24Z';
+export function subShape(): HTMLElement {
+  const span = document.createElement('span');
+  span.className = 'shape';
+  span.innerHTML = `<svg viewBox="-3 -6 106 36" aria-hidden="true"><path d="${SUB}"/></svg>`;
+  return span;
+}
+/** Tafel unter Wasser: Umriss und die zwei Brummtöne */
+function drawSubs(s: Sheet, x: number, y: number, w: number, h: number): void {
+  const { c } = s;
+  c.fillStyle = '#efece0';
+  c.fillRect(x - 8, y - 8, w + 16, h + 16);
+  c.save();
+  c.translate(x + w * 0.09, y + h * 0.2);
+  c.scale((w * 0.82) / 100, (w * 0.82) / 100);
+  c.fillStyle = INK;
+  c.fill(new Path2D(SUB));
+  c.restore();
+  s.type('SUBMARINE', x, y + h + 50, 31, INK, true);
+  s.type('HUMS AT 50 HZ. OUR BOATS AT 60.', x, y + h + 92, 26);
 }
 /** Erkennungstafel: schwarze Umrisse der Flugzeuge mit Tempo und Höhe, die zivilen heller */
 function drawPlanes(s: Sheet, x: number, y: number, w: number, h: number): void {

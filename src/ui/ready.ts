@@ -3,13 +3,14 @@ import { merit, RANKS, RIBBONS } from '../core/career.ts';
 import { planOf, ZONE_NAMES } from '../core/damage.ts';
 import { GUNS } from '../core/flak.ts';
 import { DAILY, parseOrder, reward, wording, type Order } from '../core/orders.ts';
+import { DEEPS, isDeep } from '../core/sonar.ts';
 import { isPlane, PLANES } from '../core/planes.ts';
 import { racked } from '../core/sam.ts';
 import { isUnlocked, swapOrder, TROPHIES, type Save } from '../core/save.ts';
 import { shipById, SHIPS, type ShipId } from '../core/ships.ts';
 import { DUTIES, type CraftId } from '../core/duties.ts';
 import { feet, knots, mark, num } from '../core/units.ts';
-import { planeShape } from '../cic/papers.ts';
+import { planeShape, subShape } from '../cic/papers.ts';
 import type { Frame } from '../game/ship-thumbs.ts';
 import { h, icons, money } from './dom.ts';
 import { ribbonBar, sleeve } from './honors.ts';
@@ -30,7 +31,8 @@ interface Hooks {
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 /** Laufnummer: hängt am Befehl, bleibt also gleich */
 const serial = (id: string): number => 100 + ([...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7) % 900);
-const nameOf = (id: CraftId): string => (isPlane(id) ? PLANES[id].name : shipById(id).name);
+const nameOf = (id: CraftId): string => (isPlane(id) ? PLANES[id].name : isDeep(id) ? DEEPS[id].name : shipById(id).name);
+const isShip = (id: CraftId): id is ShipId => !isPlane(id) && !isDeep(id);
 /** Strichliste: Fünferbündel, höchstens vier */
 function tally(n: number): HTMLElement {
   const span = h('span.tally', { role: 'img', 'aria-label': `${n} sunk` });
@@ -107,16 +109,17 @@ export function createReady(hooks: Hooks): ReadyRoom {
 
   const silhouette = (id: CraftId): HTMLElement | null => {
     if (isPlane(id)) return planeShape(id);
+    if (isDeep(id)) return subShape();
     const p = hooks.picture(id);
     return p && h('img', { src: p.src, alt: '', draggable: 'false' });
   };
   /** gesehen haben wir, was wir jagen dürfen, und was wir getroffen haben */
-  const known = (id: CraftId): boolean => !!save.kills[id] || (!isPlane(id) && isUnlocked(save, id));
+  const known = (id: CraftId): boolean => !!save.kills[id] || (isShip(id) && isUnlocked(save, id));
   const drawBook = () => {
     const kills = save.kills[page] ?? 0;
     const seen = known(page);
-    const plan = isPlane(page) ? {} : planOf(page);
-    const p = isPlane(page) ? null : hooks.picture(page);
+    const plan = isShip(page) ? planOf(page) : {};
+    const p = isShip(page) ? hooks.picture(page) : null;
     const spots = kills && p ? (['bridge', 'magazine', 'engine'] as const).flatMap((z) => {
       const a = plan[z];
       if (!a) return [];
@@ -127,6 +130,7 @@ export function createReady(hooks: Hooks): ReadyRoom {
     const zones = spots.length ? (['bridge', 'magazine', 'engine'] as const).filter((z) => plan[z]) : [];
     const facts: [string, string][] = !seen ? [] : isPlane(page)
       ? [['Length', `${num(feet(PLANES[page].length))} ft`], ['Speed', `${PLANES[page].kts} kt`]]
+      : isDeep(page) ? [['Length', `${num(feet(DEEPS[page].length))} ft`], ['Speed', `${knots(DEEPS[page].speed)} kt`], ['Hum', '50 Hz']]
       : [['Length', `${num(feet(shipById(page).length))} ft`], ['Speed', `${knots(shipById(page).speed)} kt`], ['Guns', String(GUNS[page]?.length ?? 0)], ['Missiles', String(racked(page))]];
     book.replaceChildren(
       h('header', null, h('small', null, 'Recognition manual'), h('h2', null, seen ? nameOf(page) : 'No report')),

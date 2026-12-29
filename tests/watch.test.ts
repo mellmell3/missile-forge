@@ -2,16 +2,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DUTIES, levelOf, type Duty, type DutyId } from '../src/core/duties.ts';
 import {
-  ask, attackOf, away, bears, courseText, callStrike, canAsk, clock, contactById, cpa, designate, emission, fireAt, fireAuto, fireSam, hitChance, holdFire, inAir, inbound, launchChaff, live, menace, newWatch, PASS, reachOf, REACH, review, SAM_RELOAD, seeded, setRadar, settle, sideOf, speedOf,
+  ask, attackOf, away, bears, courseText, callStrike, canAsk, clock, contactById, cpa, designate, domain, emission, fireAt, fireAuto, fireFish, fireSam, hitChance, holdFire, inAir, inbound, launchChaff, lureFor, live, menace, newWatch, PASS, reachOf, REACH, review, SAM_RELOAD, seeded, setRadar, settle, sideOf, speedOf,
   soundQuarters, stepWatch, SWEEP, trend, turnShip, typeName, WAIT, type Contact, type Query, type Review, type Watch
 } from '../src/core/watch.ts';
 import { isPlane, PLANES } from '../src/core/planes.ts';
+import { carry, isDeep, kindOf, TORPEDO, type Voice } from '../src/core/sonar.ts';
 import { shipById, type ShipId } from '../src/core/ships.ts';
 import { mark } from '../src/core/units.ts';
 
 const duty = (id: DutyId): Duty => DUTIES[levelOf(id)]!;
 /** Was man im CIC weiss; Entscheide dürfen nur davon abhängen */
-interface Seen { convoy: boolean; id: number; far: number; to: string; pass: number; shown: Contact['shown']; air: boolean; alt: number; claim: string; esm: Contact['esm']; sighted: string; knots: number; asked: Contact['asked']; since: number }
+interface Seen { convoy: boolean; id: number; far: number; to: string; pass: number; shown: Contact['shown']; air: boolean; alt: number; claim: string; esm: Contact['esm']; sighted: string; knots: number; asked: Contact['asked']; since: number; /** nur unter Wasser: Klangbild */ voice: Voice['kind'] | null }
 type Verdict = Query | 'fire' | null;
 type Policy = (c: Seen, s: Watch) => Verdict;
 
@@ -29,18 +30,33 @@ function play(duty: Duty, seed: number, policy: Policy, rocket = { damage: 0, ai
     if (s.time < next) continue;
     next = s.time + 0.8;
     // wer dem Konvoi zu nahe kommt, eilt am meisten
-    const hurry = (c: Contact) => away(c.mark!) - (menace(s, c) ? 3000 : 0);
-    const list = live(s).filter((c) => c.mark).sort((a, b) => hurry(a) - hurry(b));
+    const hurry = (c: Contact) => away(c.mark ?? c) - (menace(s, c) ? 3000 : 0);
+    const list = live(s).filter((c) => c.mark || c.heard).sort((a, b) => hurry(a) - hurry(b));
     for (const c of list) {
       const heard = s.lines.some((l) => l.id === c.id && l.from === 'them' && l.query === 'hail');
       // die eigenen Frachter kennt man
       if (c.act === 'charge') continue;
+      // erkannte eigene Boote markieren, das sperrt den Torpedo
+      if (domain(c) === 'deep' && heard && c.claim === `AUTH ${s.reply}`) designate(s, c.id, 'friend');
       const act = policy({
-        convoy: !!menace(s, c), id: c.id, far: away(c.mark!), to: trend(s, c), pass: cpa(c.mark!).pass, shown: c.shown, air: inAir(c), alt: c.mark!.alt, claim: heard ? c.claim : '', esm: c.esm, sighted: c.sighted, knots: speedOf(c, c.mark!.speed),
+        convoy: !!menace(s, c), id: c.id, far: away(c.mark ?? c), to: trend(s, c), pass: c.mark ? cpa(c.mark).pass : 0, shown: c.shown, air: inAir(c), alt: c.mark?.alt ?? 0, claim: heard ? c.claim : '', esm: c.esm, sighted: c.sighted, knots: speedOf(c, c.mark?.speed ?? 0), voice: domain(c) === 'deep' ? kindOf(s, c) : null,
         asked: c.asked, since: s.time - Math.max(0, ...Object.values(c.asked))
       }, s);
       if (!act) continue;
       if (act === 'fire') {
+        if (domain(c) === 'deep') {
+          designate(s, c.id, 'hostile');
+          if (s.birds.some((b) => b.kind === 'torp')) continue;
+          // erst ein frischer Ort: Hubschrauber, sonst ein Ping
+          if (!c.mark || s.time - c.mark.at > 4) {
+            const q = c.held > s.time ? null : canAsk(s, c.id, 'helo') ? 'helo' : s.helo.id === c.id ? null : 'iff';
+            if (q && canAsk(s, c.id, q)) ask(s, c.id, q);
+            continue;
+          }
+          if (holdFire(s, c, range)) continue;
+          fireFish(s, c);
+          break;
+        }
         if (inAir(c)) {
           designate(s, c.id, 'hostile');
           if (holdFire(s, c, range, 'auto') || s.birds.some((b) => b.target === c.id)) continue;
@@ -83,8 +99,15 @@ const carefulAir: Policy = (c, s) => {
   if (c.asked.warn === undefined) return c.since > 1.2 ? (fast ? 'warn' : 'advise') : null;
   return fast && c.since > 1.6 && c.asked.hail !== undefined && c.alt < 9500 ? 'fire' : null;
 };
+/** Unter Wasser: Klangbild lesen, anrufen, dann erst schiessen */
+const carefulDeep: Policy = (c, s) => {
+  if (c.voice === 'whale' || ours(c, s)) return null;
+  if (c.asked.hail === undefined) return 'hail';
+  return c.since > 1.2 && c.voice !== 'own' ? 'fire' : null;
+};
 /** Wer auf uns zufährt, wird der Reihe nach geprüft; alle Hinweise zählen */
 const careful: Policy = (c, s) => {
+  if (c.voice) return carefulDeep(c, s);
   if (ours(c, s) || /reflector|passengers|confused/.test(c.sighted)) return null;
   if (c.air) return carefulAir(c, s);
   if (/MERIDIAN/.test(c.claim)) return c.asked.warn === undefined ? 'warn' : null;
@@ -113,7 +136,7 @@ const N = Number(process.env.N ?? 80);
 const results = (duty: Duty, policy: Policy) => Array.from({ length: N }, (_, i) => play(duty, i * 7919 + 13, policy).review);
 
 test('Prüfen lohnt sich, Schiessen auf alle und Nichtstun nicht', () => {
-  for (const duty of DUTIES) {
+  for (const duty of DUTIES.filter((d) => !process.env.WACHE || process.env.WACHE.split(',').includes(d.id))) {
     const all = [careful, none, everyone, trigger, blunt].map((p) => results(duty, p)) as [Review[], Review[], Review[], Review[], Review[]];
     const [good] = all;
     const grades = all.map((r) => mean(r.map((e) => e.grade)));
@@ -150,6 +173,13 @@ test('Jeder Gegner verrät sich, bevor er trifft', () => {
       assert.ok(!c.squawk && !c.answer.includes(s.reply), 'kennt die richtige Antwort nie');
       if (c.act === 'decoy') continue;
       if (c.act === 'bomber') continue;
+      if (isDeep(c.ship)) {
+        // hörbar, bevor es schiessen kann, auch wenn wir gepingt haben
+        assert.ok(carry(s, c) > TORPEDO.told + 300 || c.prey, `gehört ab ${carry(s, c)}`);
+        assert.ok(away(c) > TORPEDO.told + 500 || c.prey, 'liegt nicht schon vor uns');
+        assert.ok((away(c) - TORPEDO.quiet) / (c.speed * 10) > 30 || c.prey, 'Zeit zum Horchen, Anrufen und Orten');
+        continue;
+      }
       // Tiefflieger verraten sich mit Höhe und Tempo, da genügt eine kurze Prüfung
       const low = c.alt > 0 && c.alt < 500;
       const time = ((low ? s.gear.low : REACH) - attackOf(c.ship).at) / (c.speed * 10);
@@ -413,4 +443,86 @@ test('Spezialspitzen im CIC: Radarjäger trifft nur, wer sendet; Bomblets machen
     for (let i = 0; i < 400; i++) stepWatch(s, 0.05);
   }
   assert.ok(c.muted && !c.fate);
+});
+
+test('Unter Wasser: Radar sieht nichts, Ping und Hubschrauber geben einen Ort, der schnell alt wird', () => {
+  const s = newWatch(duty('sierra'), 5);
+  while (!live(s).some((c) => c.act === 'lurk' && c.heard)) stepWatch(s, 1 / 20);
+  const c = live(s).find((x) => x.act === 'lurk')!;
+  assert.ok(!c.mark && s.lines.some((l) => l.id === c.id && /No radar track. Designate SIERRA/.test(l.text)));
+  designate(s, c.id, 'hostile');
+  assert.equal(holdFire(s, c, 5000), 'No position');
+  assert.ok(!canAsk(s, c.id, 'advise') && canAsk(s, c.id, 'iff'));
+  ask(s, c.id, 'iff');
+  for (let i = 0; i < 24; i++) stepWatch(s, 1 / 20);
+  assert.ok(c.mark && !c.shown, 'Ort, aber keine Kennung');
+  assert.equal(holdFire(s, c, 5000), '');
+  assert.ok(canAsk(s, c.id, 'iff'), 'nochmals pingen geht');
+  // ohne neue Ortung wird es zu alt
+  const cold = structuredClone({ ...s, random: undefined }) as unknown as Watch;
+  cold.random = () => 0.5;
+  const old = contactById(cold, c.id)!;
+  old.mark!.at -= 20;
+  assert.equal(holdFire(cold, old, 5000), 'Position is old');
+});
+
+test('Raketentorpedo: nimmt das nächste Boot am Ort, Täuschkörper und weite Fehler retten es', () => {
+  const run = (shift: number, bubble: boolean, roll: number) => {
+    const s = newWatch(duty('sierra'), 5);
+    while (!live(s).some((c) => c.act === 'lurk' && c.heard)) stepWatch(s, 1 / 20);
+    const c = live(s).find((x) => x.act === 'lurk')!;
+    c.speed = 0;
+    designate(s, c.id, 'hostile');
+    c.mark = { x: c.x + shift, z: c.z, heading: 0, speed: 0, alt: 0, at: s.time, trail: [] };
+    s.course = Math.PI;
+    s.ordered = Math.PI;
+    if (bubble) c.bubble = { x: c.x, z: c.z, until: s.time + 9 };
+    s.random = () => roll;
+    fireFish(s, c);
+    for (let i = 0; i < 400 && s.birds.length; i++) stepWatch(s, 1 / 20);
+    return c.fate;
+  };
+  assert.equal(run(100, false, 0.5), 'sunk');
+  assert.equal(run(700, false, 0.1), null);
+  assert.equal(run(100, true, 0.3), null, 'jagt die Blasen');
+  assert.equal(run(100, true, 0.7), 'sunk');
+});
+
+test('Torpedos auf uns: Geschütze helfen nicht, der Köder schon; ein Ping lockt sie früher heraus', () => {
+  const fired = (ping: boolean) => {
+    const s = newWatch(duty('sierra'), 11);
+    while (!inbound(s).some((v) => v.fish)) {
+      if (ping) s.pinged = s.time;
+      stepWatch(s, 1 / 20);
+      assert.ok(s.time < 150);
+    }
+    return s;
+  };
+  const [near, far] = [fired(false), fired(true)].map((s) => away(inbound(s).find((v) => v.fish)!.start));
+  assert.ok(far! > near! + 500, `${far} / ${near}`);
+  const end = (lure: boolean) => {
+    const s = fired(false);
+    const v = inbound(s).find((x) => x.fish)!;
+    assert.equal(lureFor(s), 'noise');
+    // Breitseite, damit nur der Köder zählt
+    s.course = s.ordered = Math.atan2(v.start.x, -v.start.z) + Math.PI / 2;
+    s.random = () => 0.4;
+    while (v.state === 'in') {
+      if (lure && (s.time - v.at) / v.time > 0.4 && s.noise < s.time) launchChaff(s);
+      stepWatch(s, 1 / 20);
+    }
+    return v.state;
+  };
+  assert.equal(end(true), 'decoyed');
+  assert.equal(end(false), 'hit');
+});
+
+test('Klangbilder: Freund und Feind unterscheiden sich im Brummen, nichts verrät es im Text', () => {
+  const s = newWatch(duty('silent'), 3);
+  for (let i = 0; i < 1000; i++) stepWatch(s, 1 / 10);
+  const kinds = new Map(s.contacts.filter((c) => isDeep(c.ship)).map((c) => [c.act, kindOf({ time: 1e6 }, { ...c, up: 0 })]));
+  assert.equal(kinds.get('lurk'), 'battery');
+  assert.equal(kinds.get('sister'), 'own');
+  assert.equal(kinds.get('whale'), 'whale');
+  assert.ok(!s.lines.some((l) => /hertz|whale|submarine/i.test(l.text) && l.from === 'cic'));
 });

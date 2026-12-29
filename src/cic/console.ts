@@ -1,5 +1,5 @@
 /** Waffenpult: beleuchtete Tasten, Lampen und Anzeigen auf einer Stahlplatte. Jede Taste ist ein Feld, das man anklicken kann. */
-import { away, holdFire, hitChance, holdShore, inAir, type Mode, type Profile, RELOAD, SAM_RELOAD, type Watch } from '../core/watch.ts';
+import { away, domain, holdFire, hitChance, holdShore, inAir, lureFor, type Mode, type Profile, RELOAD, SAM_RELOAD, type Watch } from '../core/watch.ts';
 import type { Stats } from '../core/parts.ts';
 import { letter, num, range, yards } from '../core/units.ts';
 import { LABEL } from './glass.ts';
@@ -94,20 +94,23 @@ export class Firing {
     const far = c?.mark ? Math.hypot(c.mark.x, c.mark.z) : null;
     // gegen Flugzeuge: andere Rakete, anderes Magazin, immer selbstlenkend
     const air = !!c && inAir(c);
-    const reach = air ? w!.sam.reach : b.reach;
-    const salvo = air ? b.pair : b.salvo;
-    const auto = air || b.mode === 'auto';
+    // unter Wasser: Raketentorpedo auf den gemeldeten Ort
+    const deep = !!c && domain(c) === 'deep';
+    const reach = air ? w!.sam.reach : deep ? w!.fish.reach : b.reach;
+    const salvo = air ? b.pair : deep ? 1 : b.salvo;
+    const auto = air || deep || b.mode === 'auto';
+    const lure = w ? lureFor(w) : 'chaff';
     const hold = w && c ? holdFire(w, c, reach, b.mode, salvo) : 'No target';
     const shore = w && c ? holdShore(w, c) : 'No target';
-    const state = [b.profile, w?.shore?.left, shore, air, w?.sams, w?.missiles, w?.chaff, w?.strikes, w && Math.ceil(w.reload * 4), w?.radiating, b.mode, salvo, Math.round(reach), c?.id, c?.tag, far && Math.round(far / 40), hold, w?.helo.state, w && w.cloud > w.time].join('|');
+    const state = [deep, w?.torps, lure, w && w.noise > w.time, deep && c.mark && Math.floor(w!.time - c.mark.at), b.profile, w?.shore?.left, shore, air, w?.sams, w?.missiles, w?.chaff, w?.strikes, w && Math.ceil(w.reload * 4), w?.radiating, b.mode, salvo, Math.round(reach), c?.id, c?.tag, far && Math.round(far / 40), hold, w?.helo.state, w && w.cloud > w.time].join('|');
     if (state === this.state) return;
     this.state = state;
     const { c: x } = this.sheet;
     x.setTransform(1, 0, 0, 1, 0, 0);
     x.drawImage(this.base(), 0, 0);
     // eine Lampe je Rakete
-    const total = (air ? w!.duty.sams : w?.duty.missiles) ? (air ? w!.duty.sams! : w!.duty.missiles) + w!.gear.rounds : 0;
-    const left = (air ? w!.sams : w?.missiles) ?? 0;
+    const total = deep ? (w!.duty.torps ? w!.duty.torps + w!.gear.rounds / 2 : 0) : (air ? w!.duty.sams : w?.duty.missiles) ? (air ? w!.duty.sams! : w!.duty.missiles) + w!.gear.rounds : 0;
+    const left = (deep ? w!.torps : air ? w!.sams : w?.missiles) ?? 0;
     for (let i = 0; i < Math.min(16, total); i++) {
       const [px, py] = [96 + i * 50, 132];
       const on = i < left;
@@ -128,9 +131,9 @@ export class Firing {
       x.fillStyle = color;
       x.fillText(t, px, py);
     };
-    text(air ? `${left} INTERCEPTORS` : `${left} LEFT`, 72, 196, 38);
+    text(air ? `${left} INTERCEPTORS` : deep ? `${left} TORPEDOES` : `${left} LEFT`, 72, 196, 38);
     const ready = !!w && w.reload <= 0 && left > 0;
-    text(!w || !left ? 'EMPTY' : ready ? 'LAUNCHER READY' : 'RELOADING', air ? 340 : 300, 196, 38, ready ? '#a9dcbb' : '#e4b659');
+    text(!w || !left ? 'EMPTY' : ready ? 'LAUNCHER READY' : 'RELOADING', air || deep ? 340 : 300, 196, 38, ready ? '#a9dcbb' : '#e4b659');
     if (w && !ready && left) {
       x.fillStyle = '#1b2020';
       x.fillRect(560, 184, 280, 24);
@@ -139,9 +142,10 @@ export class Firing {
     }
     // Ziel
     if (c) {
-      text(`${c.tag === 'unknown' ? (air ? 'BOGEY' : 'SKUNK') : c.tag.toUpperCase()} ${letter(c.id)}`, 72, 350, 72, c.tag === 'hostile' ? '#f08a6a' : 'rgb(238 240 226)');
-      text(far === null ? 'NO RADAR TRACK' : `${range(far)} YD`, 72, 425, 44);
-      text(`HIT CHANCE ${Math.round(hitChance(air ? w!.sam.stats : b.stats, c.ship, w!.gear.aim, c.emits === 'none') * 100)}%`, 430, 425, 44);
+      text(`${c.tag === 'unknown' ? (air ? 'BOGEY' : deep ? 'SIERRA' : 'SKUNK') : c.tag.toUpperCase()} ${letter(c.id)}`, 72, 350, 72, c.tag === 'hostile' ? '#f08a6a' : 'rgb(238 240 226)');
+      text(far === null ? (deep ? 'BEARING ONLY' : 'NO RADAR TRACK') : `${range(far)} YD`, 72, 425, 44);
+      if (deep) text(c.mark ? `POSITION ${Math.floor(w!.time - c.mark.at)} S OLD` : 'NEEDS A POSITION', 430, 425, 44);
+      else text(`HIT CHANCE ${Math.round(hitChance(air ? w!.sam.stats : b.stats, c.ship, w!.gear.aim, c.emits === 'none') * 100)}%`, 430, 425, 44);
     } else text('NO TARGET', 72, 380, 72, 'rgb(222 230 222 / 0.45)');
     // Entfernung als Bandanzeige
     const top = Math.max(reach * 1.25, 4200);
@@ -172,15 +176,15 @@ export class Firing {
     text(`MAX ${range(reach)} YD`, 980, 356, 42, '#a9dcbb');
     text('X1000 YD', 1330, 356, 32, 'rgb(222 230 222 / 0.6)');
     const z = (id: Switch) => ZONES.find((e) => e.id === id)!;
-    this.button(z('manual'), 'FLY IT IN', air ? 'SHIPS ONLY' : 'BY HAND', auto ? 'off' : 'on', air);
-    this.button(z('auto'), air ? 'INTERCEPT' : 'BEAM RIDER', 'AUTOMATIC', auto ? 'on' : 'off');
-    this.button(z('salvo'), `SALVO ${salvo}`, auto ? 'BIRDS' : 'AUTO ONLY', salvo > 1 && auto ? 'on' : 'off', !auto);
-    this.button(z('profile'), b.profile === 'skim' ? 'SEA SKIM' : 'HIGH DIVE', !auto || air ? 'BEAM ONLY' : b.profile === 'skim' ? 'SLIPS PAST GUNS' : 'HITS HARDER', auto && !air ? 'on' : 'off', !auto || air);
+    this.button(z('manual'), 'FLY IT IN', air || deep ? 'SHIPS ONLY' : 'BY HAND', auto ? 'off' : 'on', air || deep);
+    this.button(z('auto'), air ? 'INTERCEPT' : deep ? 'TORPEDO' : 'BEAM RIDER', deep ? 'BY ROCKET' : 'AUTOMATIC', auto ? 'on' : 'off');
+    this.button(z('salvo'), `SALVO ${salvo}`, auto ? 'BIRDS' : 'AUTO ONLY', salvo > 1 && auto ? 'on' : 'off', !auto || deep);
+    this.button(z('profile'), b.profile === 'skim' ? 'SEA SKIM' : 'HIGH DIVE', !auto || air || deep ? 'BEAM ONLY' : b.profile === 'skim' ? 'SLIPS PAST GUNS' : 'HITS HARDER', auto && !air && !deep ? 'on' : 'off', !auto || air || deep);
     this.button(z('shore'), 'SHORE BTRY', !w?.shore ? 'NOT BUILT' : w.shore.left && w.shore.reload > 0 ? 'RELOADING' : `${num(w.shore.left)} READY`, shore ? 'off' : 'ready', !w?.shore?.left);
-    this.button(z('chaff'), 'CHAFF', `${num(w?.chaff ?? 0)} LEFT`, w && w.cloud > w.time ? 'on' : 'off', !w?.chaff);
-    this.button(z('strike'), 'AIR STRIKE', `${num(w?.strikes ?? 0)} ON CALL`, c?.tag === 'hostile' && !air && w?.strikes ? 'ready' : 'off', !w?.strikes || air);
+    this.button(z('chaff'), lure === 'noise' ? 'NOISEMAKER' : w?.duty.torps ? 'DECOYS' : 'CHAFF', `${num(w?.chaff ?? 0)} LEFT`, w && (w.cloud > w.time || w.noise > w.time) ? 'on' : 'off', !w?.chaff);
+    this.button(z('strike'), 'AIR STRIKE', `${num(w?.strikes ?? 0)} ON CALL`, c?.tag === 'hostile' && !air && !deep && w?.strikes ? 'ready' : 'off', !w?.strikes || air || deep);
     this.button(z('radar'), 'RADAR', w && !w.radiating ? 'SILENT' : 'RADIATING', w && !w.radiating ? 'off' : 'on');
-    this.button(z('fire'), 'FIRE', hold ? hold.toUpperCase() : `${auto ? `${salvo} BIRD${salvo > 1 ? 'S' : ''}` : 'BY HAND'}`, hold ? 'off' : 'red', !!hold);
+    this.button(z('fire'), 'FIRE', hold ? hold.toUpperCase() : `${deep ? 'TORPEDO' : auto ? `${salvo} BIRD${salvo > 1 ? 'S' : ''}` : 'BY HAND'}`, hold ? 'off' : 'red', !!hold);
     this.sheet.done();
   }
   /** Taste unter 0…1 / 0…1 (von oben) */
