@@ -145,7 +145,7 @@ export interface Contact extends Spot {
 }
 export type Code =
   | 'new' | 'friend' | 'civil' | 'none' | 'claim' | 'auth' | 'quiet' | 'roger' | 'turning' | 'faster' | 'flees' | 'sighted' | 'esm' | 'vampire'
-  | 'chaff' | 'decoyed' | 'splash' | 'struck' | 'birds' | 'intercept' | 'miss' | 'hit' | 'sunk' | 'order' | 'info' | 'strobe' | 'quarters';
+  | 'chaff' | 'decoyed' | 'splash' | 'struck' | 'birds' | 'intercept' | 'miss' | 'hit' | 'sunk' | 'order' | 'info' | 'strobe' | 'quarters' | 'zebra';
 export interface Line {
   t: number;
   /** Kontakt, 0 = keiner */
@@ -610,7 +610,7 @@ function stepShip(s: Watch, dt: number): void {
   if (q.state === 'off' || s.time < q.until) return;
   if (q.state === 'setting') {
     s.quarters = { state: 'set', until: s.time + QUARTERS.hold, since: s.time };
-    say(s, 0, 'cic', 'info', 'Condition Zebra set. All stations manned and ready.', 'good');
+    say(s, 0, 'cic', 'zebra', 'Condition Zebra set. All stations manned and ready.', 'good');
   } else if (q.state === 'set') standDown(s);
   else s.quarters = { state: 'off', until: 0, since: 0 };
 }

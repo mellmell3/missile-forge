@@ -1,9 +1,9 @@
 /**
  * Start vom eigenen Schiff: berührt die Rakete beim Abheben etwas, fährt die Kamera durch das Schiff, bleibt alles auf dem Bildschirm?
- * node tools/check-deck.mjs <Grösse> [Bau] (MF = Adresse)
+ * node tools/check-deck.mjs <Grösse> [Bau] [Ziel x,z] [Winkel vom Bug in Grad, Steuerbord positiv] (MF = Adresse)
  */
 import { chromium } from 'playwright-core';
-const [,, size = '1280x800', bau = 'nose-6 body-2 body-3 engine-4 | fin-2@5.7 wing-5@2.72', at = '500,-2300'] = process.argv;
+const [,, size = '1280x800', bau = 'nose-6 body-2 body-3 engine-4 | fin-2@5.7 wing-5@2.72', at = '500,-2300', off = '83'] = process.argv;
 const [width, height] = size.split('x').map(Number);
 const [x, z] = at.split(',').map(Number);
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
@@ -14,7 +14,7 @@ page.on('pageerror', (e) => errors.push(e.message));
 await page.goto(process.env.MF ?? 'http://localhost:5183/');
 await page.waitForFunction('window.game');
 await page.waitForSelector('#loading', { state: 'detached' });
-const result = await page.evaluate(({ bau, x, z }) => {
+const result = await page.evaluate(({ bau, x, z, off }) => {
   const { game } = window;
   game.renderer.setAnimationLoop(null);
   game.build(bau);
@@ -24,6 +24,8 @@ const result = await page.evaluate(({ bau, x, z }) => {
   game.tick(() => game.central.watch.contacts.length > 0, 200, 1 / 10);
   const c = game.central.watch.contacts[0];
   Object.assign(c, { x, z });
+  const s = game.central.watch;
+  s.course = s.ordered = Math.atan2(x, -z) - (off * Math.PI) / 180;
   game.shootAt(c);
   const { battle } = game;
   battle.update(1 / 60);
@@ -129,10 +131,10 @@ const result = await page.evaluate(({ bau, x, z }) => {
   }
   report.frames = frames;
   return report;
-}, { bau, x, z });
+}, { bau, x, z, off: Number(off) });
 const { touch = {}, ...rest } = result;
 const ok = !result.missing && !errors.length && result.camera > 1 && !result.through && result.low > 3.9 && Object.keys(touch).length === 6 && Object.values(touch).every((t) => !Object.keys(t).length);
-console.log(ok ? 'ok    ' : 'FEHLER', size, bau.slice(0, 60), JSON.stringify(rest), errors.length ? errors : '');
+console.log(ok ? 'ok    ' : 'FEHLER', size, `${off}°`, bau.slice(0, 60), JSON.stringify(rest), errors.length ? errors : '');
 for (const [when, hits] of Object.entries(touch)) for (const [name, h] of Object.entries(hits)) console.log(' ', when, name, JSON.stringify(h));
 clearTimeout(stop);
 await browser.close();

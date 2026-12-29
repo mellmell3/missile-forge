@@ -4,18 +4,21 @@ import { hitsFor } from '../core/mission.ts';
 import { DUTIES } from '../core/duties.ts';
 import { missing, statsOf } from '../core/design.ts';
 import {
-  ask, away, BASIC_GEAR, callStrike, canAsk, clock, contactById, cpa, designate, EMITTER_NAMES, fireAuto, headingOf, holdFire, inbound, launchChaff, live, newWatch, PASS, reachOf, review, setRadar, SHIP_LIFE, stepWatch, title, trend, ZONE,
+  ask, away, BASIC_GEAR, callStrike, canAsk, clock, contactById, cpa, designate, EMITTER_NAMES, fireAuto, fireSam, headingOf, holdFire, inAir, inbound, launchChaff, live, newWatch, PASS, reachOf, review,
+  setRadar, SHIP_LIFE, soundQuarters, speedOf, stepWatch, title, trend, turnShip, ZONE,
   type Contact, type Gear, type Line, type Mode, type Query, type Review, type Tag, type Watch
 } from '../core/watch.ts';
 import { shipById, type ShipId } from '../core/ships.ts';
 import { createAboard, type Cue } from '../core/aboard.ts';
-import { markOf, nextUp, openTo, type Save } from '../core/save.ts';
-import { bearing, knots, letter, mark as gradeText, range as yd, skunk } from '../core/units.ts';
+import { airChance, DECK } from '../core/planes.ts';
+import { interceptors, loadedSam, markOf, nextUp, openTo, type Save } from '../core/save.ts';
+import { bearing, letter, mark as gradeText, range as yd, skunk } from '../core/units.ts';
 import { createCicRoom, type Station } from '../cic/room.ts';
 import type { Switch } from '../cic/console.ts';
 import { SCOPE } from '../cic/furniture.ts';
 import { tracked } from '../cic/glass.ts';
 import { drawCard, drawChart, drawIntel, drawOrder, headline, skyText } from '../cic/papers.ts';
+import { createBridge } from './bridge.ts';
 import { h, icons, money } from './dom.ts';
 import type { DutyBrief } from './panel.ts';
 import { ring, script, sketch, tick } from './pencil.ts';
@@ -67,7 +70,9 @@ interface Hooks {
   build(): void;
   lab?(): void;
   home(): void;
-  heard(kind: 'click' | 'ping' | 'radio' | 'alarm' | 'type' | 'bell' | 'pencil'): void;
+  heard(kind: 'click' | 'ping' | 'radio' | 'alarm' | 'type' | 'bell' | 'pencil' | 'quarters' | 'hatch'): void;
+  /** Spielstand sichern */
+  changed?(): void;
   /** Geräusch an Bord */
   aboard(cue: Cue): void;
   sound(): void;
@@ -87,6 +92,9 @@ export function createCentral(hooks: Hooks): Central {
   const { save, canvas } = hooks;
   const room = createCicRoom(hooks.renderer);
   const aboard = createAboard();
+  /** nächste Schritte beim Alarm, abwechselnd links und rechts */
+  let rush = 0.6;
+  let flank = 1;
   /** gewählte Wache; frei ist die erste noch nicht bestandene */
   let level = nextUp(save);
   let watch: Watch | null = null;
@@ -99,7 +107,7 @@ export function createCentral(hooks: Hooks): Central {
   let jolt = 99;
   let leaving = false;
   let drawn = '';
-  const battery = { mode: 'manual' as Mode, salvo: 1 };
+  const battery = { mode: 'manual' as Mode, salvo: 1, pair: 1 };
   const stats = () => statsOf(save.design);
   const reach = () => reachOf(stats().range);
 
@@ -127,13 +135,18 @@ export function createCentral(hooks: Hooks): Central {
   const stock = h('span.stock');
   const mute = h('button.round', { type: 'button', onclick: () => { hooks.sound(); drawHead(); } });
   const back = h('button.round', { type: 'button', 'data-back': '', 'aria-label': 'Back', onclick: () => retreat() }, icons.left());
-  const facts = h('div.facts', null, hour, h('small', null, 'Reply ', word), lives, stock);
+  const sams = h('span.stock');
+  const facts = h('div.facts', null, hour, h('small', null, 'Reply ', word), lives, stock, sams);
   const tabs = new Map(STATIONS.map(([id, name, key]) => [id, h('button', { type: 'button', 'data-station': id, onclick: () => go(id === room.at ? 'room' : id) }, h('kbd', null, key), name)]));
   const head = h('header.top', null, back, facts, h('nav.stations', null, ...tabs.values()), mute);
   const captions = h('ol.captions', { 'aria-live': 'polite' });
   const label = h('div.tip', { hidden: true });
+  const bridge = createBridge({
+    helm: (steps) => steer(steps),
+    quarters: () => alert()
+  });
   const sheet = h('div.report');
-  const root = h('div.central', { hidden: true }, head, captions, strip, label, sheet);
+  const root = h('div.central', { hidden: true }, head, captions, bridge.root, strip, label, sheet);
 
   const free = (station: Station = room.at) => {
     const low = strip.offsetHeight || 120;
@@ -173,7 +186,24 @@ export function createCentral(hooks: Hooks): Central {
     nextBoard = 0;
     drawDesk();
   };
+  /** Ruder und Gefechtsalarm */
+  const steer = (steps: number) => {
+    if (!watch || mode !== 'radar') return;
+    turnShip(watch, steps);
+    hooks.heard('click');
+    bridge.draw(watch);
+  };
+  const alert = () => {
+    if (!watch || mode !== 'radar' || !soundQuarters(watch)) return;
+    bridge.draw(watch);
+  };
+  const target = () => (watch && chosen !== null ? contactById(watch, chosen) : undefined);
   const cycle = () => {
+    const c = target();
+    if (c && inAir(c)) {
+      battery.pair = battery.pair === 1 ? 2 : 1;
+      return drawDesk();
+    }
     // von Hand → eine selbstlenkende → zwei → von Hand
     if (battery.mode === 'manual') Object.assign(battery, { mode: 'auto', salvo: 1 });
     else if (battery.salvo === 1) battery.salvo = 2;
@@ -185,7 +215,10 @@ export function createCentral(hooks: Hooks): Central {
     if (!s || mode !== 'radar') return;
     const c = chosen !== null ? contactById(s, chosen) : undefined;
     hooks.heard('click');
-    if (id === 'manual') Object.assign(battery, { mode: 'manual', salvo: 1 });
+    const air = !!c && inAir(c);
+    if (air && (id === 'manual' || id === 'auto')) return;
+    if (air && id === 'salvo') battery.pair = battery.pair === 1 ? 2 : 1;
+    else if (id === 'manual') Object.assign(battery, { mode: 'manual', salvo: 1 });
     else if (id === 'auto') battery.mode = 'auto';
     else if (id === 'salvo') Object.assign(battery, { mode: 'auto', salvo: battery.salvo === 1 ? 2 : 1 });
     else if (id === 'chaff') launchChaff(s);
@@ -195,8 +228,12 @@ export function createCentral(hooks: Hooks): Central {
     drawDesk();
   };
   const shoot = () => {
-    const c = watch && chosen !== null ? contactById(watch, chosen) : undefined;
-    if (!watch || !c || !c.mark || holdFire(watch, c, reach(), battery.mode, battery.salvo)) return;
+    const c = target();
+    if (!watch || !c || !c.mark || holdFire(watch, c, reach(), battery.mode, inAir(c) ? battery.pair : battery.salvo)) return;
+    if (inAir(c)) {
+      fireSam(watch, c, battery.pair);
+      return drawDesk();
+    }
     if (battery.mode === 'manual') return hooks.fire(c);
     fireAuto(watch, c, stats(), battery.salvo);
     drawDesk();
@@ -207,7 +244,7 @@ export function createCentral(hooks: Hooks): Central {
   /** again = dieselbe Wache nochmals aufsetzen, damit neue Ausrüstung und Satelliten gleich zählen */
   const fresh = (again = false) => {
     if (!again) seed = (Math.random() * 2 ** 31) | 0;
-    watch = newWatch(DUTIES[level]!, seed, hooks.gear?.() ?? BASIC_GEAR);
+    watch = newWatch(DUTIES[level]!, seed, hooks.gear?.() ?? BASIC_GEAR, loadedSam(save));
     chosen = null;
     time = heardLines = nextBoard = alarm = 0;
     room.ppi.clear();
@@ -217,7 +254,8 @@ export function createCentral(hooks: Hooks): Central {
     room.teletype.clear(headline(watch, level));
     room.light(watch.duty.night);
     captions.replaceChildren();
-    Object.assign(battery, { mode: 'manual', salvo: 1 });
+    Object.assign(battery, { mode: 'manual', salvo: 1, pair: 1 });
+    bridge.draw(watch);
   };
   const goal = (): DutyBrief => {
     const duty = DUTIES[level]!;
@@ -261,12 +299,28 @@ export function createCentral(hooks: Hooks): Central {
         h('button.step', { type: 'button', 'data-step': 'next', 'aria-label': 'Next watch', disabled: level >= openTo(save), onclick: step(1) }, icons.right())),
       h('ul.checks', null,
         check(f.far, `Reach ${yd(b.range)} yd`, `${yd(f.reach)} yd`),
-        check(f.strong, `${b.toughest} in ${b.hits}`, Number.isFinite(f.hits) ? `${f.hits} hit${f.hits === 1 ? '' : 's'}` : 'no warhead')),
+        check(f.strong, `${b.toughest} in ${b.hits}`, Number.isFinite(f.hits) ? `${f.hits} hit${f.hits === 1 ? '' : 's'}` : 'no warhead'),
+        !!duty.sams && loader(watch)),
       h('div.row', null,
         hooks.lab && h('button.quiet', { type: 'button', 'data-lab': '', onclick: hooks.lab }, 'Research'),
         h('button.quiet', { type: 'button', 'data-build': '', onclick: hooks.build }, 'Build missile'),
         h('button.go', { type: 'button', 'data-primary': '', disabled: !!lack, onclick: begin }, lack ?? 'Take the watch')));
     drawHead();
+  };
+  /** Rakete gegen Flugzeuge: Navy oder ein eigener Bauplan */
+  const loader = (s: Watch) => {
+    const list = interceptors(save);
+    const p = airChance(s.sam.stats, 'attack', s.gear.aim);
+    return h('li', { 'data-ok': p >= 0.5 }, h('i', { 'aria-hidden': 'true' }), h('span', null, `Interceptor hits ${Math.round(p * 100)}%`),
+      h('button.swap', {
+        type: 'button', 'data-sam': '', title: 'Change interceptor', onclick: () => {
+          const next = list[(list.findIndex((x) => x.name === s.sam.name) + 1) % list.length]!;
+          save.sam = next === list[0] ? '' : next.name;
+          s.sam = next;
+          hooks.changed?.();
+          drawPlan();
+        }
+      }, s.sam.name, icons.right()));
   };
   const begin = () => {
     if (!watch || missing(save.design)) return;
@@ -283,6 +337,7 @@ export function createCentral(hooks: Hooks): Central {
     hour.textContent = clock(watch, watch.time);
     word.textContent = watch.reply;
     stock.textContent = `${watch.missiles} missile${watch.missiles === 1 ? '' : 's'}`;
+    sams.textContent = watch.duty.sams ? `${watch.sams} SAM${watch.sams === 1 ? '' : 's'}` : '';
     lives.setAttribute('aria-label', `Ship ${watch.life} of ${SHIP_LIFE}`);
     [...lives.children].forEach((icon, i) => icon.toggleAttribute('data-used', i >= watch!.life));
     if (mute.dataset.on !== String(save.sound)) {
@@ -313,9 +368,10 @@ export function createCentral(hooks: Hooks): Central {
     if (!c) chosen = null;
     const m = c?.mark;
     const waiting = s.pending.filter((p) => p.id === chosen).map((p) => p.query);
-    if (s.helo.state === 'out' && s.helo.id === chosen) waiting.push('helo');
-    const hold = c ? (m ? holdFire(s, c, reach(), battery.mode, battery.salvo) : 'No radar track') : 'x';
-    const state = [chosen, m?.at, c?.tag, c?.esm, c?.shown, c?.sighted, waiting.join(), hold, s.pending.length, s.helo.state, c && Object.keys(c.asked).length, live(s).length > 0, s.missiles, s.chaff, s.strikes, s.radiating, battery.mode, battery.salvo, s.birds.length, s.cloud > s.time].join('|');
+    if ((s.helo.state === 'out' && s.helo.id === chosen) || (s.cap.state === 'out' && s.cap.id === chosen)) waiting.push('helo');
+    const air = !!c && inAir(c);
+    const hold = c ? (m ? holdFire(s, c, reach(), battery.mode, air ? battery.pair : battery.salvo) : 'No radar track') : 'x';
+    const state = [battery.pair, s.sams, s.cap.state, m?.alt, chosen, m?.at, c?.tag, c?.esm, c?.shown, c?.sighted, waiting.join(), hold, s.pending.length, s.helo.state, c && Object.keys(c.asked).length, live(s).length > 0, s.missiles, s.chaff, s.strikes, s.radiating, battery.mode, battery.salvo, s.birds.length, s.cloud > s.time].join('|');
     if (state === drawn) return;
     drawn = state;
     if (!c) card.replaceChildren(h('strong', null, live(s).some((e) => e.mark) ? 'Select a contact' : 'Searching …'));
@@ -323,8 +379,9 @@ export function createCentral(hooks: Hooks): Central {
       const to = trend(s, c);
       const near = m && cpa(m);
       const rows: [string, string, boolean?][] = [
-        ['Brg', bearing((m ?? c).x, (m ?? c).z)], ['Range', m ? yd(away(m)) : '–'], ['Course', m ? headingOf(m) : '–'], ['Knots', m ? String(knots(m.speed)) : '–'],
-        ['CPA', near ? yd(near.pass) : '–', !!near && near.pass < ZONE && to === 'inbound'], ['Emitter', c.esm ? EMITTER_NAMES[c.esm].toLowerCase() : '–', c.esm === 'jam' || c.esm === 'fire']
+        ['Brg', bearing((m ?? c).x, (m ?? c).z)], ['Range', m ? yd(away(m)) : '–'], ['Course', m ? headingOf(m) : '–'], ['Knots', m ? String(speedOf(c, m.speed)) : '–'],
+        air ? ['Altitude', m ? (m.alt < DECK ? 'on deck' : `${(Math.round(m.alt / 500) / 2).toFixed(1)}K ft`) : '–', !!m && m.alt < 9500 && to === 'inbound' && c.shown !== 'civil']
+          : ['CPA', near ? yd(near.pass) : '–', !!near && near.pass < ZONE && to === 'inbound'], ['Emitter', c.esm ? EMITTER_NAMES[c.esm].toLowerCase() : '–', c.esm === 'jam' || c.esm === 'fire']
       ];
       card.replaceChildren(h('strong', { 'data-tag': c.tag }, title(c)), h('dl', null, ...rows.map(([k, v, hotly]) => h('div', { 'data-hot': !!hotly }, h('dt', null, k), h('dd', null, v)))));
     }
@@ -337,14 +394,16 @@ export function createCentral(hooks: Hooks): Central {
       b.disabled = !c;
       b.toggleAttribute('data-on', c?.tag === t);
     }
+    askButtons.get('helo')!.children[1]!.textContent = air ? 'Fighter' : 'Helo';
     const set = (b: HTMLElement, name: string, small: string, on: boolean, dead = false) => {
       b.children[1]!.textContent = name;
       b.children[2]!.textContent = small;
       b.toggleAttribute('data-on', on);
       (b as HTMLButtonElement).disabled = dead;
     };
-    set(guide, battery.mode === 'manual' ? 'By hand' : 'Beam rider', battery.mode === 'manual' ? '' : `×${battery.salvo}`, battery.mode === 'auto');
-    set(strike, 'Air strike', String(s.strikes), false, !s.strikes || c?.tag !== 'hostile');
+    if (air) set(guide, 'SAM', `×${battery.pair}`, true);
+    else set(guide, battery.mode === 'manual' ? 'By hand' : 'Beam rider', battery.mode === 'manual' ? '' : `×${battery.salvo}`, battery.mode === 'auto');
+    set(strike, 'Air strike', String(s.strikes), false, !s.strikes || air || c?.tag !== 'hostile');
     set(chaff, 'Chaff', String(s.chaff), s.cloud > s.time, !s.chaff);
     set(emcon, 'Radar', s.radiating ? 'on' : 'off', s.radiating);
     fire.disabled = !c || !!hold;
@@ -372,7 +431,12 @@ export function createCentral(hooks: Hooks): Central {
           void root.offsetWidth;
           root.classList.add('struck');
         }
-      } else if (l.code === 'new') hooks.heard('ping');
+      } else if (l.code === 'quarters') {
+        hooks.heard('quarters');
+        aboard.hush(4);
+        alarm = 2.4;
+      } else if (l.code === 'zebra') hooks.heard('hatch');
+      else if (l.code === 'new') hooks.heard('ping');
       else if (l.from !== 'us') {
         hooks.heard('radio');
         aboard.hush(1.1);
@@ -536,9 +600,18 @@ export function createCentral(hooks: Hooks): Central {
       return room.project('weapons', u, v);
     },
     update(dt) {
+      const s = watch;
+      // Gefechtsalarm: Die Mannschaft rennt auf ihre Posten
+      if (s?.quarters.state === 'setting' && mode === 'radar') {
+        rush -= dt;
+        if (rush <= 0) {
+          rush = 0.85 + Math.random() * 0.5;
+          flank = -flank;
+          hooks.aboard({ clip: 'steps', gain: 1.15, pitch: 1.28 + Math.random() * 0.16, pan: flank * (0.35 + Math.random() * 0.5) });
+        }
+      }
       const cue = aboard.step(dt);
       if (cue) hooks.aboard(cue);
-      const s = watch;
       alarm = Math.max(0, alarm - dt);
       jolt += dt;
       if (s && mode === 'radar' && !leaving) {
@@ -546,6 +619,7 @@ export function createCentral(hooks: Hooks): Central {
         time += dt;
         stepWatch(s, dt);
         if (Math.floor(s.time) !== second) drawHead();
+        bridge.draw(s);
         listen(s);
         drawDesk();
         if (time >= nextBoard) {
@@ -568,7 +642,8 @@ export function createCentral(hooks: Hooks): Central {
       const hhmm = s ? clock(s, s.time) : '1200';
       room.update(dt, {
         watch: mode === 'radar' ? s : null, view: { reach: reach(), chosen }, roll: aboard.roll, minutes: Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(2)),
-        row: chosen === null ? null : room.status.row(chosen), alarm, jolt
+        row: chosen === null ? null : room.status.row(chosen), alarm, jolt,
+        battle: mode === 'radar' && !!s && (s.quarters.state === 'setting' || s.quarters.state === 'set')
       });
     },
     key(code) {
@@ -592,6 +667,9 @@ export function createCentral(hooks: Hooks): Central {
       else if (code === 'KeyK') pull('strike');
       else if (code === 'KeyX') pull('chaff');
       else if (code === 'KeyE') pull('radar');
+      else if (code === 'KeyA') steer(-1);
+      else if (code === 'KeyD') steer(1);
+      else if (code === 'KeyQ') alert();
       else if (code === 'Tab') {
         const list = tracked(watch);
         if (!list.length) return true;

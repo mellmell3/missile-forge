@@ -43,7 +43,7 @@ export interface CicRoom {
   look(x: number, y: number): void;
   /** Ort auf dem Schirm */
   project(station: Station, u: number, v: number): { x: number; y: number };
-  update(dt: number, s: { watch: Watch | null; view: View; roll: number; minutes: number; row: { v: number; h: number } | null; alarm: number; /** Sekunden seit einem Treffer, erst dunkel, dann Notlicht */ jolt: number }): void;
+  update(dt: number, s: { watch: Watch | null; view: View; roll: number; minutes: number; row: { v: number; h: number } | null; alarm: number; /** Gefechtsalarm: nur noch rotes Licht */ battle: boolean; /** Sekunden seit einem Treffer, erst dunkel, dann Notlicht */ jolt: number }): void;
   readonly moving: boolean;
 }
 interface Spot { mesh: Mesh; w: number; h: number; pad: number; parent: Station }
@@ -319,6 +319,7 @@ export function createCicRoom(renderer: WebGLRenderer): CicRoom {
   /** Lichtfarbe je nach Tageszeit */
   let out = false;
   let night = false;
+  let battle = false;
 
   const room: CicRoom = {
     scene, camera, ppi, plot, status, firing, teletype, order, intel, card, chart,
@@ -345,10 +346,11 @@ export function createCicRoom(renderer: WebGLRenderer): CicRoom {
     },
     light(dark) {
       night = dark;
-      const color = dark ? 0xff5a3c : 0xffe6c4;
+      dark ||= battle;
+      const color = battle ? 0xff4526 : dark ? 0xff5a3c : 0xffe6c4;
       for (const { light, bulb } of bulbs) {
         light.color.setHex(color);
-        light.intensity = dark ? 1.15 : 2.5;
+        light.intensity = battle ? 1.45 : dark ? 1.15 : 2.5;
         bulb.color.setHex(dark ? 0xff6a48 : 0xfff1d8);
       }
       sky.intensity = dark ? 0.5 : 1.05;
@@ -419,6 +421,10 @@ export function createCicRoom(renderer: WebGLRenderer): CicRoom {
       }
       hands[0]!.rotation.z = -(s.minutes / 720) * Math.PI * 2;
       hands[1]!.rotation.z = -(s.minutes / 60) * Math.PI * 2;
+      if (s.battle !== battle) {
+        battle = s.battle;
+        room.light(night);
+      }
       // Alarm: die Lampen pulsen rot
       if (s.alarm > 0) for (const { light, bulb } of bulbs) {
         const beat = 0.5 + 0.5 * Math.sin(s.alarm * 16);

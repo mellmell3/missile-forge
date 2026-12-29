@@ -33,6 +33,8 @@ export interface Post {
   hp: number;
   /** nur Gegner schiessen zurück */
   armed: boolean;
+  /** Kurs des eigenen Schiffs, 0 = Norden, im Uhrzeigersinn */
+  course: number;
 }
 /** Was man hört. at = Ort in der Welt, power je nach Art (Grösse in m oder Schaden) */
 export type Noise = 'release' | 'ignite' | 'gun' | 'pointGun' | 'burst' | 'pointBurst' | 'hurt' | 'blast' | 'splash' | 'sink' | 'lock' | 'lure';
@@ -516,7 +518,9 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     booster = createBooster();
     booster.group.position.copy(rocket.nozzle);
     rocket.group.add(booster.group);
-    site.aim(bearing);
+    // Winkel vom Bug zum Ziel, Steuerbord positiv
+    const off = -bearing - (post?.course ?? 0);
+    site.aim(bearing, Math.atan2(Math.sin(off), Math.cos(off)));
     input.reset();
     readPose(flight, 0);
     look.copy(quat);

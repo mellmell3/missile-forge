@@ -203,6 +203,7 @@ const central = createCentral({
   aboard: (cue) => sound.aboard(cue),
   sound: () => toggleSound(),
   gear: () => withSats(gearOf(save), save.sats),
+  changed: persist,
   booked: (level, result) => {
     const points = shiftScience(save, level, result.grade);
     bookShift(save, level, result.grade, result.coins);
@@ -281,7 +282,7 @@ async function shootAt(target: Contact): Promise<void> {
   enterBattle();
   fireAt(watch, target);
   const { x, z, heading, hp } = target;
-  battle.begin(def, save.design, carrier(), { x, z, heading, hp, speed: target.halt > 0 ? 0 : target.speed, armed: target.side === 'hostile' && target.act !== 'decoy' }, moodAt(watch.duty.start, watch.duty.rough));
+  battle.begin(def, save.design, carrier(), { x, z, heading, hp, speed: target.halt > 0 ? 0 : target.speed, armed: target.side === 'hostile' && target.act !== 'decoy', course: watch.course }, moodAt(watch.duty.start, watch.duty.rough));
   hud.begin(battle.mission!, Object.keys(save.sunk).length || Object.keys(save.marks).length ? '' : hint(), { name: title(target), left: watch.missiles });
 }
 // ───────────── Raketenstart ─────────────

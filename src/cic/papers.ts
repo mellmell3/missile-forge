@@ -3,6 +3,7 @@ import { CanvasTexture, SRGBColorSpace } from 'three';
 import { ATTACK, clock, OWN_CALL, OWN_SHIP, POINT_DEFENSE, REACH, ZONE, type Watch } from '../core/watch.ts';
 import { DUTIES } from '../core/duties.ts';
 import { isHigh, passOf, SERVICE, type Sat } from '../core/satellites.ts';
+import { airChance, isPlane, PLANES, type PlaneId } from '../core/planes.ts';
 import { SHIPS, shipById, type ShipId } from '../core/ships.ts';
 import { feet, knots, range, skunk } from '../core/units.ts';
 import { ring, script, stroke, tick, trace, wax, type Ink, type Rgb } from '../ui/pencil.ts';
@@ -95,6 +96,20 @@ export class Sheet {
     this.type(line, x, y, size);
     return y + size * gap;
   }
+  /** so viele Zeilen macht wrap() daraus */
+  rows(text: string, size: number, width: number): number {
+    const most = Math.floor(width / (size * 0.6));
+    let rows = 1;
+    let used = 0;
+    for (const word of text.split(' ')) {
+      if (used && used + word.length + 1 > most) {
+        rows++;
+        used = 0;
+      }
+      used += (used ? 1 : 0) + word.length;
+    }
+    return rows;
+  }
   hand(ink: Ink, x: number, y: number, color: Rgb): void {
     this.c.strokeStyle = wax(this.c, color);
     trace(this.c, ink, x, y);
@@ -140,8 +155,6 @@ export interface Fit { reach: number; far: boolean; hits: number; strong: boolea
 export function drawOrder(s: Sheet, w: Watch, level: number, fit: Fit, sats: readonly Sat[] = []): void {
   const d = w.duty;
   const sky = skyText(w, sats);
-  // viele Satelliten, viel Text: kleiner schreiben, damit unten Platz für die Unterschrift bleibt
-  const tight = sats.length > 2;
   s.paper('#ddd1b2', 3 + level);
   const x = 78;
   const width = s.w - 2 * x;
@@ -156,14 +169,19 @@ export function drawOrder(s: Sheet, w: Watch, level: number, fit: Fit, sats: rea
   const end = String((d.start + 4) % 24).padStart(2, '0');
   s.type(`WATCH: ${String(d.start).padStart(2, '0')}00-${end}00  "${d.name.toUpperCase()}"`, x, 328, 28, INK, true);
   let y = 400;
+  const load = `${d.missiles} missiles, ${d.sams ? `${d.sams} interceptors, ` : ''}${d.chaff} chaff${w.strikes ? `, ${w.strikes} air strike${w.strikes > 1 ? 's' : ''}` : ''}.${sky.pass && ` Overhead: ${sky.pass}.`}${sky.stay && ` On station: ${sky.stay}.`}`;
+  // viel Text: kleiner schreiben, damit unten Platz für die Unterschrift bleibt
+  const texts = [d.brief[0]!, d.brief[1]!, d.roe, load];
+  const tall = (size: number, gap: number) => 400 + texts.reduce((n, t) => n + 46 + s.rows(t, size, width - 34) * size * 1.42 + gap, 0) + 54 + (d.sams ? 3 : 2) * 58;
+  const [size, space] = ([[36, 26], [32, 14], [29, 8], [27, 2]] as const).find(([a, b]) => tall(a, b) < s.h - 100) ?? [27, 2];
   const part = (name: string, text: string) => {
     s.type(name, x, y, 31, INK, true);
-    y = s.wrap(text, x + 34, y + 46, tight ? 32 : 36, width - 34) + (tight ? 14 : 26);
+    y = s.wrap(text, x + 34, y + 46, size, width - 34) + space;
   };
-  part('1. SITUATION', d.brief[0]!);
-  part('2. MISSION', d.brief[1]!);
-  part('3. RULES OF ENGAGEMENT', d.roe);
-  part('4. ORDNANCE', `${d.missiles} missiles, ${d.chaff} chaff${w.strikes ? `, ${w.strikes} air strike${w.strikes > 1 ? 's' : ''}` : ''}.${sky.pass && ` Overhead: ${sky.pass}.`}${sky.stay && ` On station: ${sky.stay}.`}`);
+  part('1. SITUATION', texts[0]!);
+  part('2. MISSION', texts[1]!);
+  part('3. RULES OF ENGAGEMENT', texts[2]!);
+  part('4. ORDNANCE', load);
   s.type('5. MISSILE MUST', x, y, 31, INK, true);
   y += 54;
   const check = (ok: boolean, text: string, own: string) => {
@@ -178,6 +196,10 @@ export function drawOrder(s: Sheet, w: Watch, level: number, fit: Fit, sats: rea
   check(fit.far, `REACH ${range(d.range)} YD`, `${range(fit.reach)} YD`);
   const top = shipById(d.toughest).name.toUpperCase();
   check(fit.strong, `SINK A ${top} WITH ${d.hits}`, Number.isFinite(fit.hits) ? `TAKES ${fit.hits}` : 'NO WARHEAD');
+  if (d.sams) {
+    const p = airChance(w.sam.stats, 'attack', w.gear.aim);
+    check(p >= 0.5, 'STOP A JET', `HITS ${Math.round(p * 10)} OF 10`);
+  }
   s.hand(script('J. Halloran', 46, 9), s.w - x - 330, s.h - 128, BLUE);
   s.hand(stroke(310, -8, 3, 4), s.w - x - 340, s.h - 66, BLUE);
   s.type('J. R. HALLORAN, CDR, USN', s.w - x - 400, s.h - 30, 26);
@@ -202,7 +224,7 @@ export function drawCard(s: Sheet, w: Watch): void {
   s.type('YESTERDAY', x, 372, 30);
   s.type(w.stale, x + 250, 372, 34);
   s.hand(stroke(w.stale.length * 21, -8, 5, 6), x + 246, 364, RED);
-  s.type('OWN UNITS AT SEA', x, 460, 32, INK, true);
+  s.type('OWN UNITS OUT', x, 460, 32, INK, true);
   w.forces.forEach((f, i) => s.type(f, x + 24 + (i % 2) * 330, 510 + Math.floor(i / 2) * 44, 32));
   if (!w.forces.length) s.type('NONE', x + 24, 510, 32);
   s.done();
@@ -211,7 +233,8 @@ export function drawCard(s: Sheet, w: Watch): void {
 /** Feindbilder: unscharfe Schwarzweissfotos aus der Luft mit Werten */
 export async function drawIntel(s: Sheet, w: Watch, pictures: Partial<Record<ShipId, string>>, sats: readonly Sat[] = []): Promise<void> {
   const eye = sats.find((x) => x.id === 'sat-2');
-  const types = SHIPS.filter((d) => w.waiting.some((c) => c.ship === d.id && c.side === 'hostile')).slice(eye ? -2 : -3);
+  const fly = w.waiting.some((c) => isPlane(c.ship));
+  const types = SHIPS.filter((d) => w.waiting.some((c) => c.ship === d.id && c.side === 'hostile')).slice((eye ? 1 : 0) + (fly ? 1 : 0) - 3);
   const images = await Promise.all(types.map((d) => new Promise<HTMLImageElement | null>((done) => {
     const src = pictures[d.id];
     if (!src) return done(null);
@@ -222,7 +245,7 @@ export async function drawIntel(s: Sheet, w: Watch, pictures: Partial<Record<Shi
   })));
   s.paper('#d8d0ba', 21, false);
   s.type('RECOGNITION', 60, 84, 42, INK, true);
-  s.type('ORANGE SURFACE UNITS', 60, 128, 28);
+  s.type(fly ? 'ORANGE UNITS, ALL AIRCRAFT' : 'ORANGE SURFACE UNITS', 60, 128, 28);
   s.stamp('SECRET', s.w - 170, 86, 40, 0.06);
   types.forEach((d, i) => {
     const y = 168 + i * 372;
@@ -257,12 +280,52 @@ export async function drawIntel(s: Sheet, w: Watch, pictures: Partial<Record<Shi
     s.type(`${d.name.toUpperCase()}  ${Math.round(feet(d.length))} FT  ${knots(d.speed)} KT`, 60, y + ph + 50, 31, INK, true);
     s.type(`GUNS FROM ${range(at)} YD${POINT_DEFENSE[d.id] ? ' - SHOOTS MISSILES DOWN' : ''}`, 60, y + ph + 92, 26);
   });
+  if (fly) drawPlanes(s, 60, 168 + types.length * 372, s.w - 120, 262);
   if (eye) {
-    const y = 168 + types.length * 372;
+    const y = 168 + (types.length + (fly ? 1 : 0)) * 372;
     drawWeather(s, 60, y, s.w - 120, 262, w.duty.start * 31 + eye.apo);
     s.type(`WEATHER FROM ORBIT  ${passTime(w, eye)}`, 60, y + 312, 31, INK, true);
   }
   s.done();
+}
+
+/** Umrisse von oben, halbe Breite: [vorn 0…1 hinten, Abstand von der Achse in Längen] */
+const OUTLINE: Record<Exclude<PlaneId, 'fighter'>, { color: string; half: readonly (readonly [number, number])[]; pods?: readonly number[] }> = {
+  attack: { color: INK, half: [[0, 0.008], [0.12, 0.04], [0.3, 0.055], [0.4, 0.06], [0.64, 0.36], [0.72, 0.36], [0.68, 0.07], [0.82, 0.06], [0.95, 0.2], [1, 0.2], [0.97, 0.03]] },
+  bomber: { color: INK, half: [[0, 0.01], [0.06, 0.04], [0.3, 0.045], [0.62, 0.56], [0.69, 0.56], [0.5, 0.045], [0.84, 0.03], [0.96, 0.2], [1, 0.2], [0.97, 0.015]], pods: [0.2, 0.38] },
+  airliner: { color: 'rgb(56 74 66)', half: [[0, 0.01], [0.06, 0.05], [0.33, 0.055], [0.56, 0.48], [0.61, 0.48], [0.55, 0.055], [0.84, 0.04], [0.94, 0.19], [0.98, 0.19], [0.97, 0.02]], pods: [0.18, 0.32] },
+  prop: { color: 'rgb(56 74 66)', half: [[0, 0.03], [0.16, 0.06], [0.25, 0.065], [0.26, 0.62], [0.45, 0.62], [0.46, 0.05], [0.84, 0.022], [0.85, 0.22], [0.98, 0.2], [1, 0.012]] }
+};
+/** Erkennungstafel: schwarze Umrisse der Flugzeuge mit Tempo und Höhe, die zivilen heller */
+function drawPlanes(s: Sheet, x: number, y: number, w: number, h: number): void {
+  const { c } = s;
+  c.fillStyle = '#efece0';
+  c.fillRect(x - 8, y - 8, w + 16, h + 16);
+  const list = Object.keys(OUTLINE) as (keyof typeof OUTLINE)[];
+  const wide = w / list.length;
+  list.forEach((id, i) => {
+    const { color, half, pods } = OUTLINE[id];
+    const d = PLANES[id];
+    const size = Math.min(200, 118 + d.length * 1.7);
+    c.save();
+    c.translate(x + wide * (i + 0.5), y + h / 2 - size / 2);
+    c.fillStyle = color;
+    c.beginPath();
+    for (const side of [1, -1]) {
+      const points = side > 0 ? half : [...half].reverse();
+      for (const [along, out] of points) c.lineTo(side * out * size, along * size);
+    }
+    c.closePath();
+    c.fill();
+    for (const p of pods ?? []) for (const side of [-1, 1]) c.fillRect(side * p * size - 5, (0.27 + p * 0.5) * size, 10, size * 0.13);
+    c.restore();
+    if (i) {
+      c.fillStyle = 'rgb(20 18 17 / 0.4)';
+      c.fillRect(x + wide * i, y + 14, 2, h - 28);
+    }
+    s.type(d.name.toUpperCase(), x + wide * i + 4, y + h + 44, 25, INK, true);
+    s.type(`${d.kts} KT`, x + wide * i + 4, y + h + 76, 25);
+  });
 }
 
 /** Fernsehbild eines Wettersatelliten: Wolkenwirbel in Zeilen, Messkreuze */

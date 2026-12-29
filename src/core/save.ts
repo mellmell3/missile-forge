@@ -1,5 +1,7 @@
 import { cleanName, design as planOf, ROCKETS, type Craft } from './blueprint.ts';
-import { fromLoadout, parseDesign, STARTER, type Design } from './design.ts';
+import { fromLoadout, missing, parseDesign, STARTER, statsOf, type Design } from './design.ts';
+import { NAVY_ISSUE, type Interceptor } from './planes.ts';
+import { reachOf } from './watch.ts';
 import { METALS, PARTS, partById, type Metal, type PartId } from './parts.ts';
 import { DUTIES, FIRST_TWELVE, type DutyId } from './duties.ts';
 import { earned, FIRSTS, implied, knows, paidFor, techOf, techOfMetal, watchScience, withNeeds, type Progress } from './research.ts';
@@ -16,6 +18,8 @@ export interface Save extends Progress {
   metals: Metal[];
   /** kann auch unfertig sein */
   design: Design;
+  /** Bauplan im Werfer gegen Flugzeuge; leer = Rakete der Navy */
+  sam: string;
   /** Name dieser Rakete und die Mappe mit Bauplänen */
   craft: string;
   crafts: Craft[];
@@ -51,7 +55,7 @@ type Store = Pick<Storage, 'getItem' | 'setItem'>;
 export const FIRST_ROCKET: Design = planOf(ROCKETS[0]!.text);
 export const newSave = (): Save => ({
   version: 1, coins: 0, owned: PARTS.filter((p) => p.price === 0 && !p.space).map((p) => p.id),
-  metals: [], design: STARTER, craft: 'Trainer', crafts: [], rocket: FIRST_ROCKET, rocketName: ROCKETS[0]!.name, rockets: [], sats: [], sites: ['cape'], site: 'cape', sunk: {}, target: 'dinghy', science: 0, tech: [], firsts: [], marks: {}, steering: 'finger', sound: true
+  metals: [], design: STARTER, sam: '', craft: 'Trainer', crafts: [], rocket: FIRST_ROCKET, rocketName: ROCKETS[0]!.name, rockets: [], sats: [], sites: ['cape'], site: 'cape', sunk: {}, target: 'dinghy', science: 0, tech: [], firsts: [], marks: {}, steering: 'finger', sound: true
 });
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -135,6 +139,7 @@ export function parseSave(text: string | null): Save {
     const plan = parseDesign(design, save.owned, save.metals, true);
     if (plan && cleanName(name)) keep(save, { name: cleanName(name), design: plan }, 'rockets');
   }
+  save.sam = cleanName(raw.sam);
   save.sats = parseSats(raw.sats);
   if (Array.isArray(raw.sites)) save.sites = SITES.filter((x) => !x.price || (raw.sites as unknown[]).includes(x.id)).map((x) => x.id);
   if (isSite(raw.site) && save.sites.includes(raw.site)) save.site = raw.site;
@@ -203,6 +208,17 @@ export function keep(save: Save, craft: Craft, folder: 'crafts' | 'rockets' = 'c
   else list[i] = craft;
   return true;
 }
+
+/** Was gegen Flugzeuge in den Werfer passt: die Rakete der Navy, die von der Werkbank und die ganze Mappe */
+export function interceptors(save: Pick<Save, 'design' | 'craft' | 'crafts'>): Interceptor[] {
+  const own = [{ name: save.craft, design: save.design }, ...save.crafts.filter((c) => c.name !== save.craft)];
+  return [NAVY_ISSUE, ...own.filter((c) => !missing(c.design)).map(({ name, design }) => {
+    const stats = statsOf(design);
+    return { name, stats, reach: Math.min(5200, reachOf(stats.range)) };
+  })];
+}
+/** gibt es den gewählten Bauplan nicht mehr, liefert die Navy */
+export const loadedSam = (save: Parameters<typeof interceptors>[0] & Pick<Save, 'sam'>): Interceptor => interceptors(save).find((x) => x.name === save.sam) ?? NAVY_ISSUE;
 
 export function buyMetal(save: Save, metal: Metal): boolean {
   if (save.metals.includes(metal) || save.coins < METALS[metal].price || !knows(save, techOfMetal(metal))) return false;

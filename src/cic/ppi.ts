@@ -3,7 +3,7 @@
  * und klingt danach aus. Die Fettstift-Zeichen auf dem Schutzglas liegen als eigene Schicht darüber.
  */
 import { CanvasTexture, CircleGeometry, Group, Mesh, MeshBasicMaterial, ShaderMaterial, SRGBColorSpace, Vector4 } from 'three';
-import { away, echo, emission, inbound, live, REACH, strobes, SWEEP, ZONE, type Contact, type Watch } from '../core/watch.ts';
+import { away, BLIND, echo, emission, inAir, inbound, live, REACH, strobes, SWEEP, ZONE, type Contact, type Watch } from '../core/watch.ts';
 import { letter } from '../core/units.ts';
 import { PENS, ring, script, stroke, trace, wax, type Ink } from '../ui/pencil.ts';
 
@@ -31,13 +31,14 @@ export function createPpi(radius: number): Ppi {
   const blips = Array.from({ length: MAX }, () => new Vector4(0, 0, 0, -99));
   const jams = Array.from({ length: 3 }, () => new Vector4(0, 0, 0, 0));
   const screen = new ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uOn: { value: 1 }, uFade: { value: 0 }, uBlips: { value: blips }, uCount: { value: 0 }, uJams: { value: jams }, uZone: { value: ZONE * SCALE }, uCloud: { value: 0 } },
+    uniforms: { uTime: { value: 0 }, uOn: { value: 1 }, uFade: { value: 0 }, uBlips: { value: blips }, uCount: { value: 0 }, uJams: { value: jams }, uZone: { value: ZONE * SCALE }, uCloud: { value: 0 }, uHead: { value: -1 } },
     vertexShader: 'varying vec2 vP; void main() { vP = position.xy / ' + radius.toFixed(4) + '; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `
 #define MAX ${MAX}
 #define SWEEP ${SWEEP.toFixed(3)}
+#define BLIND ${BLIND.toFixed(4)}
 varying vec2 vP;
-uniform float uTime, uOn, uFade, uZone, uCloud; uniform int uCount; uniform vec4 uBlips[MAX]; uniform vec4 uJams[3];
+uniform float uTime, uOn, uFade, uZone, uCloud, uHead; uniform int uCount; uniform vec4 uBlips[MAX]; uniform vec4 uJams[3];
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float soft(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 void main() {
@@ -89,6 +90,13 @@ void main() {
   for (int i = 1; i < 5; i++) rings += smoothstep(px * 1.4, 0.0, abs(r - float(i) * 0.2427));
   float lines = smoothstep(px * 1.3, 0.0, abs(vP.x)) + smoothstep(px * 1.3, 0.0, abs(vP.y));
   glow += (rings * 0.17 + lines * 0.05) * (0.4 + 0.6 * exp(-age * 0.5)) * max(uOn, 0.35);
+  // eigener Kurs: heller Strich voraus, daneben gestrichelt der tote Winkel des Werfers
+  if (uHead > -0.5) {
+    float ahead = atan(sin(a - uHead), cos(a - uHead));
+    float edge = abs(abs(ahead) - BLIND) * r;
+    glow += smoothstep(px * 1.7, 0.0, abs(ahead) * r) * step(abs(ahead), 1.0) * 0.42;
+    glow += smoothstep(px * 1.5, 0.0, edge) * step(0.5, fract(r * 26.0)) * step(r, 0.72) * 0.26;
+  }
   glow += sweep + exp(-r * r * 5000.0) * 0.8;
   // Leuchtstoff: dunkel grün, hell fast weiss
   vec3 color = vec3(0.010, 0.026, 0.018) + vec3(0.10, 0.78, 0.36) * glow + vec3(0.55, 0.75, 0.55) * pow(min(glow, 1.6), 3.0) * 0.55;
@@ -156,13 +164,18 @@ void main() {
       const pen = c.tag === 'hostile' ? 'red' : c.tag === 'unknown' ? 'yellow' : 'white';
       for (const p of m.trail) put(ring(2.2, 3, 4, 1), half + px(p.x), half + px(p.z), 'yellow');
       const r = 26;
-      if (c.tag === 'friend') put(ring(r, c.id, 4.5), x, y, pen);
+      if (inAir(c)) {
+        // Flugzeuge: nur die obere Hälfte des Zeichens, wie auf den Schirmen der Navy
+        const half = c.tag === 'friend' ? Array.from({ length: 13 }, (_, i) => [-r * Math.cos((i / 12) * Math.PI), 6 - r * 1.1 * Math.sin((i / 12) * Math.PI)]).flat()
+          : c.tag === 'hostile' ? [-r * 1.1, 6, 0, -r * 1.05, r * 1.1, 6] : [-r * 0.9, 6, -r * 0.9, -r * 0.8, r * 0.9, -r * 0.8, r * 0.9, 6];
+        put({ lines: [half], length: 999, width: 1, thick: 4.5 }, x, y, pen);
+      } else if (c.tag === 'friend') put(ring(r, c.id, 4.5), x, y, pen);
       else if (c.tag !== 'unknown') {
         const k = c.tag === 'hostile' ? [0, -r * 1.25, r * 1.25, 0, 0, r * 1.25, -r * 1.25, 0, 0, -r * 1.25] : [-r, -r, r, -r, r, r, -r, r, -r, -r];
         put({ lines: [k], length: 999, width: 1, thick: 4.5 }, x, y, pen);
       }
       // Fahrtstrich: Ort in etwa zwölf Sekunden
-      const lead = m.speed * 120;
+      const lead = m.speed * (inAir(c) ? 50 : 120);
       if (m.speed > 0.4) put(stroke(px(Math.cos(m.heading) * lead), px(-Math.sin(m.heading) * lead), c.id, 3.4), x, y, pen);
       const spot = label(x, y);
       put(script(letter(c.id), 40, c.id * 3), spot.x, spot.y, pen);
@@ -205,6 +218,7 @@ void main() {
       u.uTime!.value = time;
       u.uOn!.value = on ? 1 : 0;
       u.uFade!.value = off;
+      u.uHead!.value = watch ? ((watch.course % TAU) + TAU) % TAU : -1;
       u.uCloud!.value = watch && watch.cloud > watch.time ? 1 : 0;
       let n = 0;
       const add = (x: number, z: number, size: number, at: number) => {
@@ -225,6 +239,7 @@ void main() {
         for (const v of inbound(watch)) track(`v${v.id}`, v.x, v.z, 0.45);
         for (const b of watch.birds) track(`b${b.target}${b.salvo}${b.at}`, b.x, b.z, 0.35);
         if (watch.helo.state !== 'deck') track('helo', watch.helo.x, watch.helo.z, 0.35);
+        if (watch.cap.state !== 'deck') track('cap', watch.cap.x, watch.cap.z, 0.4);
         for (const key of others.keys()) if (!seen.has(key)) others.delete(key);
         for (const c of watch.contacts) {
           if (!c.mark || time - c.mark.at > 9) continue;

@@ -200,6 +200,27 @@ export const RECIPES = {
     for (const at of [0, 0.55]) for (const f of [311, 392]) t.add(t.tone(() => f, horn), (x) => (x < at || x > at + 0.42 ? 0 : 0.34 * Math.min(1, (x - at) / 0.03) * Math.min(1, (at + 0.42 - x) / 0.06)));
     return once(t, 0.75, 0.2);
   },
+  /** Gefechtsalarm: schnelle Gongschläge aus dem Bordlautsprecher */
+  quarters: () => {
+    const t = new Track(RATE, 4.6, 191);
+    for (let i = 0; i < 13; i++) t.ring(i * 0.29, [[622, 0.62, 0.17], [1244, 0.26, 0.11], [1713, 0.2, 0.07], [2490, 0.1, 0.05]], 0.72);
+    // kleiner Lautsprecher: keine Tiefen, etwas verzerrt
+    const horn = t.filter(t.data, 'band', 1150, 0.7);
+    t.data.set(horn);
+    return once(t.drive(1.5), 0.72, 0.4);
+  },
+  /** Schott fällt zu, dann drehen die Riegel */
+  hatch: () => {
+    const t = new Track(RATE, 1.5, 193);
+    const n = t.noise();
+    t.add(t.filter(n, 'low', 300, 0.9), (x) => 2.2 * hit(0.09, 0.002, 0.02)(x));
+    t.ring(0.02, metal(124, 0.22), 0.9);
+    for (const at of [0.42, 0.55, 0.66, 0.8]) {
+      t.ring(at, metal(402, 0.035), 0.34);
+      t.add(t.filter(n, 'band', 1500, 1), (x) => 0.35 * hit(0.02, 0.001, at)(x));
+    }
+    return once(t.drive(1.1), 0.8, 0.3);
+  },
   /** Schreibmaschine: eine Zeile Anschläge, ungleich wie von Hand */
   type: () => {
     const t = new Track(RATE, 0.62, 97);

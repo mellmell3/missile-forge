@@ -85,6 +85,29 @@
 
 .central.struck::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 40%, rgb(196 44 20 / 0.6) 115%); animation: flash 1.1s ease-out forwards; }
 
+/* Pult der Brücke, nur beim Radar */
+.bridge { position: absolute; right: 16px; bottom: 122px; display: none; grid-template-columns: 46px 118px 46px; gap: 6px; padding: 10px; border-radius: 4px; pointer-events: auto; background: linear-gradient(rgb(40 47 45 / 0.95), rgb(24 29 28 / 0.97)); box-shadow: 0 0 0 1.5px #0b0e0e, inset 0 1px 0 rgb(255 255 255 / 0.14), 0 10px 26px rgb(0 0 0 / 0.55); }
+.central[data-mode='radar'][data-station='scope'] .bridge { display: grid; }
+.bridge .key { min-height: 0; padding: 20px 6px 8px; }
+.bridge .key .icon { width: 24px; height: 24px; }
+.bridge [data-bridge='quarters'] { grid-column: 1 / -1; min-height: 50px; padding: 8px; }
+.bridge [data-bridge='quarters'][data-on] { background: linear-gradient(#a83a26, #7a2114); }
+.gyro { display: grid; justify-items: center; }
+.gyro svg { width: 118px; height: 118px; fill: none; stroke: none; }
+.gyro .glass { fill: #0d1211; stroke: #59645f; stroke-width: 2.500; }
+.gyro g path { stroke: #cfd8d0; }
+.gyro g text { fill: #e2e8e2; font-family: var(--label); }
+.gyro .blind { fill: rgb(240 138 106 / 0.16); }
+.gyro .ship { fill: #7d8983; }
+.gyro .lubber { stroke: var(--amber); stroke-width: 2; }
+.gyro .bug { fill: var(--amber); stroke: none; }
+.gyro strong { margin-top: 4px; font: 400 23px/1 var(--label); font-variant-numeric: tabular-nums; }
+.gyro small { font: 400 14px/1 var(--label); color: #a9b3ad; }
+.bridge[data-turning] .gyro small { color: var(--amber); }
+.checks .swap { grid-column: 2; display: flex; align-items: center; gap: 4px; width: max-content; max-width: 170px; padding: 0; font-weight: 650; font-size: 14px; color: var(--amber); }
+.checks .swap .icon { width: 15px; height: 15px; }
+.checks .swap:hover { color: #fff; }
+
 /* Fragen und Bericht */
 .report { position: absolute; inset: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 24px; background: rgb(4 6 6 / 0.6); pointer-events: auto; }
 .report:empty { display: none; }

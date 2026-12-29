@@ -7,7 +7,7 @@ import type { Creak, Cue } from '../core/aboard.ts';
 import { LOOPS, distant, levels, type LoopName, type Scene, type Voice } from './mix.ts';
 import type { ClipName } from './recipes.ts';
 
-export type Tap = 'click' | 'mount' | 'coins' | 'win' | 'ping' | 'radio' | 'alarm' | 'type' | 'bell' | 'pencil' | 'stamp';
+export type Tap = 'click' | 'mount' | 'coins' | 'win' | 'ping' | 'radio' | 'alarm' | 'type' | 'bell' | 'pencil' | 'stamp' | 'quarters' | 'hatch';
 export interface Sound {
   /** ein oder aus */
   on: boolean;
@@ -45,7 +45,8 @@ const VOICES: Record<Noise, (power: number) => Voice> = {
 const TAPS: Record<Tap, { gain: number; pitch: number }> = {
   click: { gain: 0.16, pitch: 1 }, mount: { gain: 0.4, pitch: 1 }, coins: { gain: 0.3, pitch: 1 }, win: { gain: 0.42, pitch: 1 },
   ping: { gain: 0.2, pitch: 1 }, radio: { gain: 0.2, pitch: 1 }, alarm: { gain: 0.34, pitch: 1 },
-  type: { gain: 0.13, pitch: 1 }, bell: { gain: 0.07, pitch: 1 }, pencil: { gain: 0.035, pitch: 1 }, stamp: { gain: 0.5, pitch: 1 }
+  type: { gain: 0.13, pitch: 1 }, bell: { gain: 0.07, pitch: 1 }, pencil: { gain: 0.035, pitch: 1 }, stamp: { gain: 0.5, pitch: 1 },
+  quarters: { gain: 0.3, pitch: 1 }, hatch: { gain: 0.42, pitch: 1 }
 };
 /** deutlich über dem Raumton, aber leiser als der Funk */
 const ABOARD: Record<Creak, number> = { seat: 0.2, swivel: 0.12, hull: 0.2, steps: 0.2, rattle: 0.09, voices: 0.08 };

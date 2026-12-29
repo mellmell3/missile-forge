@@ -1,7 +1,7 @@
 /**
  * Das eigene Schiff: Lenkwaffen-Zerstörer nach Art der 60er-Jahre, das Startgerät steht auf dem Achterdeck.
- * Weltursprung = Startgerät auf Meereshöhe. Vor jedem Schuss dreht das Schiff bei: das Ziel liegt immer querab,
- * der Aufbau nie in der Schusslinie. Erfundener Entwurf ohne Kennungen.
+ * Weltursprung = Startgerät auf Meereshöhe. Das Schiff liegt auf seinem Kurs, nur über den Bug wird nie geschossen:
+ * So steht der Aufbau nie in der Schusslinie. Erfundener Entwurf ohne Kennungen.
  */
 import { Group, Mesh, PointLight, Vector3 } from 'three';
 import { RAMP } from '../core/flight.ts';
@@ -16,8 +16,8 @@ import { GREEN, RED, WARM, WHITE } from './ship-types.ts';
 
 export interface OwnShip {
   group: Group;
-  /** beidrehen und das Startgerät in diese Richtung schwenken */
-  aim(yaw: number): void;
+  /** Startgerät in diese Richtung schwenken; side = Winkel vom Bug zum Ziel, Steuerbord positiv. Ohne Angabe liegt es querab */
+  aim(yaw: number, side?: number): void;
   /** Feuerschein beim Zünden */
   ignite(): void;
   /** Standort der Kamera beim Start; t = 0…1 bis zum Zünden */
@@ -44,13 +44,20 @@ function bowl(b: Builder, r: number, deep: number): void {
   b.surface(rows(1, 0), { closed: true });
 }
 
-/** Feuerleitradar: Schüssel auf Gabel und Turm, schaut zum Ziel an Steuerbord */
-function director(b: Builder, x: number, y: number, tall: number): void {
+/** Feuerleitradar: Der Turm steht fest, die Schüssel auf ihrer Gabel dreht sich zum Ziel */
+function director(b: Builder, x: number, y: number, tall: number): Turning {
   b.whole(() => {
     b.paint(0x737e84, { ...TRIM, panel: 0.4 }).cyl([x, y, 0], [x, y + tall, 0], 1.25, 1.02, 22);
     b.paint(0x4c5559, STEEL).cyl([x, y + tall, 0], [x, y + tall + 0.22, 0], 1.3, 1.3, 26);
     b.addShade([x - 1.1, y, -1.1], [x + 1.1, y + tall, 1.1]);
-    b.at({ x, y: y + tall + 0.2, z: 0, ry: -BEAM }, () => {
+  });
+  const head = new Builder(37);
+  dish(head);
+  return { build: head, x, y: y + tall + 0.2 };
+}
+function dish(b: Builder): void {
+  b.whole(() => {
+    b.at({}, () => {
       b.paint(0x6a757b, { ...TRIM, panel: 0.3 });
       b.both(() => b.soft(-0.25, 0, 0.98, 0.95, 1.95, 0.26, 0.09, 2));
       b.soft(-0.6, 0.1, 0, 1.1, 0.9, 1.7, 0.12, 2);
@@ -84,7 +91,8 @@ function mattress(b: Builder, w: number, h: number): void {
   });
 }
 
-interface Plan { build: Builder; hull: Hull; lamps: Lamp[]; /** Geschütz vorn, bleibt in Ruhelage */ still: Builder[]; spins: { build: Builder; x: number; y: number; speed: number }[] }
+interface Turning { build: Builder; x: number; y: number }
+interface Plan { build: Builder; hull: Hull; lamps: Lamp[]; /** Geschütz vorn, bleibt in Ruhelage */ still: Builder[]; spins: (Turning & { speed: number })[]; /** schauen zum Ziel */ trackers: Turning[] }
 
 function plan(): Plan {
   const b = new Builder(31);
@@ -138,10 +146,10 @@ function plan(): Plan {
     ring(b, [-31.6, 5.4, 3.93], 0.33, 0.07, 0x9c4a26);
   });
   rail(b, [[-32.6, 8.6, 3.55], [-32.9, 8.6, 0], [-32.6, 8.6, -3.55]], { step: 1.5 });
-  director(b, -29, 8.6, 1.5);
+  const trackers = [director(b, -29, 8.6, 1.5)];
   const step: HouseSpec = { x0: -25, x1: -17, y0: 8.5, y1: 11.6, w: 2.7, side: 0.12, back: 0.2, cutBack: [0.5, 0.5], hit: true, rows: 2, cols: 2 };
   house(b, { ...step, roof: deckPaint }, wall);
-  director(b, -22, 11.7, 1.5);
+  trackers.push(director(b, -22, 11.7, 1.5));
 
   // Achterer Aufbau mit Schornstein, Gittermast mit Suchradar
   const back: HouseSpec = { x0: -20, x1: 6, y0: 6.4, y1: 9.7, w: 4.7, side: 0.15, hit: true, rows: 3, cols: 6 };
@@ -179,7 +187,7 @@ function plan(): Plan {
     ...h3, roof: deckPaint,
     win: { front: { y0: 1.2, y1: 2.1, w: 0.8, gap: 0.16, margin: 0.06 }, corner: { y0: 1.2, y1: 2.1, w: 0.8, gap: 0.16, margin: 0.06 }, side: { y0: 1.2, y1: 2.05, w: 0.85, gap: 0.2, margin: 0.8, lit: 0.1 } }
   }, wall);
-  director(b, 25.5, 16.3, 0.9);
+  trackers.push(director(b, 25.5, 16.3, 0.9));
 
   b.both(() => {
     // Seitendeck mit Booten, Inseln und Türen
@@ -216,7 +224,8 @@ function plan(): Plan {
   b.paint(0x8d2b1f, { rough: 0.8, wear: 1, rust: 0.1 });
   const circle = (r: number): V3[] => range(0, Math.PI * 2, 73).map((a): V3 => [AFT + Math.cos(a) * r, DECK + 0.02, -Math.sin(a) * r]);
   b.surface([circle(5.15), circle(4.95)], { closed: true });
-  b.at({ x: AFT, y: DECK, z: 0, ry: -BEAM }, () => {
+  // Hitzebleche auf beiden Seiten: geschossen wird nach Backbord und Steuerbord
+  for (const side of [-1, 1]) b.at({ x: AFT, y: DECK, z: 0, ry: side * BEAM }, () => {
     for (let i = 0; i < 2; i++) for (let k = 0; k < 3; k++) {
       b.paint(i ? 0x202324 : 0x17191a, { rough: 0.95, wear: 1, rust: 0.45 }).soft(-3.05 - i * 1.32, -0.01, (k - 1) * 1.32, 1.26, 0.06, 1.26, 0.02, 1);
     }
@@ -238,7 +247,7 @@ function plan(): Plan {
   mattress(search, 5.6, 2.3);
   radarBar(surface, 3.2);
   return {
-    build: b, hull, still: [cannon.mount, cannon.tube],
+    build: b, hull, still: [cannon.mount, cannon.tube], trackers,
     lamps: [
       { x: 16.8, y: 34.1, z: 0, color: WHITE, size: 2.4 }, { x: -58.8, y: DECK + 3.3, z: 0, color: WHITE, size: 1.0 },
       { x: 23, y: 14.4, z: 4.4, color: GREEN, size: 1.4 }, { x: 23, y: 14.4, z: -4.4, color: RED, size: 1.4 }, { x: -4, y: 24.8, z: 1.3, color: RED, size: 1.1 },
@@ -312,7 +321,7 @@ function launcher(): Builder {
 }
 
 export function createOwnShip(): OwnShip {
-  const { build, hull, lamps, still, spins } = plan();
+  const { build, hull, lamps, still, spins, trackers } = plan();
   // hinter dem Heckspiegel ist kein Deck mehr, das Schatten wirft
   build.bakeShade((x, y, z) => (x < -LENGTH / 2 ? 99 : hull.ground(x, y, z)), 1.1);
   const mats = createShipMaterials({ bottom: 0x4a211b, bootTop: 0.8, frame: 1.2, tear: 1 });
@@ -338,6 +347,12 @@ export function createOwnShip(): OwnShip {
     body.add(mesh);
     return { mesh, speed: r.speed };
   });
+  const heads = trackers.map((r) => {
+    const mesh = solid(r.build);
+    mesh.position.set(r.x, r.y, 0);
+    body.add(mesh);
+    return mesh;
+  });
   group.add(turn.add(sway.add(body)));
 
   const mount = new Group();
@@ -354,18 +369,22 @@ export function createOwnShip(): OwnShip {
   mount.add(fire);
 
   let facing = 0;
+  let hand = 1;
   let heat = 0;
   return {
     group,
-    aim(yaw) {
+    aim(yaw, side = BEAM) {
       mount.rotation.y = facing = yaw;
-      turn.rotation.y = yaw + BEAM + Math.PI / 2;
+      turn.rotation.y = yaw + side + Math.PI / 2;
+      for (const head of heads) head.rotation.y = -side;
+      // Kamera auf der Seite des Hecks, der Aufbau steht hinter der Rakete
+      hand = side < 0 ? -1 : 1;
     },
     ignite() { heat = 1; },
     lookout(aspect, t, out) {
       // hochkant weiter weg und mehr von der Seite, damit der Aufbau hinter der Rakete steht
       const [far, side, turned] = aspect < 1 ? [14.5, 1.26, 0.11] : [10.8, 1.02, 0.26];
-      const a = facing + side - turned * t;
+      const a = facing + hand * (side - turned * t);
       out.set(Math.sin(a) * far, RAMP.height - 1.1 + 0.5 * t, Math.cos(a) * far);
     },
     update(time, dt) {

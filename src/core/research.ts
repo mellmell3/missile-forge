@@ -99,6 +99,7 @@ export const TECHS: readonly Tech[] = [
   t('c1', 1954, 'Fast Chaff', 22, 'c0', 'Clouds bloom sooner and fool more missiles.', { gear: { chaff: 0.72 } }),
   t('c2', 1961, 'Turbine Helo', 32, 'c0', 'BLACKBIRD gets there faster.', { gear: { helo: 900 } }),
   t('c3', 1968, 'Burn-Through Radar', 44, 'c0', 'Sees through jamming from farther out.', { gear: { burn: 3800 } }),
+  t('c9', 1972, 'Look-Down Radar', 50, 'c3', 'Finds jets that hug the waves.', { gear: { low: 5000 } }),
   t('c4', 1975, 'Signal Library', 56, 'c3', 'Names a radar by its voice in seconds.', { gear: { esm: 3.5 } }),
   t('c5', 1980, 'Gatling Defense', 72, 'c1', 'Guns that aim themselves at incoming missiles.', { gear: { guns: 0.5 } }),
   t('c6', 1991, 'Fire Control Computer', 92, 'c4', 'Our missiles hit more often.', { gear: { aim: 0.12 } }),

@@ -1,6 +1,6 @@
 /**
  * Prüft die Kommandozentrale in einem eigenen, leeren Browser: node tools/check-cic.mjs [teil…] [breite x höhe]
- * Teile: plan maus tasten hand auto spaet innocent englisch zeit satellit
+ * Teile: plan maus tasten hand auto spaet innocent englisch zeit satellit luft
  */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
@@ -40,7 +40,7 @@ const tests = {
     assert.equal(await p.textContent('.choose strong'), 'Yesterday’s Word');
     assert.ok(await p.isDisabled('[data-step=next]'));
     await p.click('[data-step=back]');
-    assert.equal(await p.textContent('.choose strong'), 'False Colors');
+    assert.equal(await p.textContent('.choose strong'), 'Bogey Dope');
     // Startrakete: Reichweite zu klein für die dritte Wache, Lampe ist rot
     await p.click('[data-step=next]');
     assert.equal(await p.locator('.checks li[data-ok]').count() < 2, true, 'Startrakete genügt hier nicht');
@@ -202,6 +202,57 @@ const tests = {
     assert.equal(await p.textContent('.log footer b'), '$0K');
   },
   /** geplante Wache, dann bauen und einen Satelliten starten: dieselbe Wache, aber mit seiner Hilfe */
+  async luft() {
+    const p = await open();
+    // Rakete gegen Flugzeuge wählen: Navy → eigene → Navy
+    await p.evaluate(() => { game.build('nose-2 body-2 body-2 engine-2 | fin-2@3.9 wing-2@2.98'); game.watch('bogey'); });
+    assert.equal(await p.textContent('[data-sam]'), 'Navy issue');
+    await p.click('[data-sam]');
+    const mine = await p.textContent('[data-sam]');
+    assert.notEqual(mine, 'Navy issue');
+    assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('missile-forge')).sam), mine, 'bleibt gespeichert');
+    while (await p.textContent('[data-sam]') !== 'Navy issue') await p.click('[data-sam]');
+    await start(p, 'bogey', '');
+    await p.evaluate(() => game.renderer.setAnimationLoop(null));
+    assert.ok(await p.isVisible('.bridge'));
+    // Ruder mit Taste und Maus, Gefechtsalarm
+    const course = () => p.evaluate(() => Math.round((game.central.watch.ordered * 180) / Math.PI));
+    const was = await course();
+    await p.keyboard.press('a');
+    await p.keyboard.press('a');
+    assert.equal(await course(), was - 60);
+    await p.click('[data-bridge=right]');
+    assert.equal(await course(), was - 30);
+    await tick(p, 's.course === s.ordered && !s.helmAt', 12);
+    assert.match(await p.textContent('.captions'), /standard rudder/);
+    await p.keyboard.press('d');
+    await p.keyboard.press('q');
+    assert.equal(await p.evaluate(() => game.central.watch.quarters.state), 'setting');
+    await tick(p, "s.quarters.state === 'set'", 10);
+    assert.match(await p.textContent('.bridge [data-bridge=quarters]'), /Zebra set/);
+    // Flugzeug auswählen: andere Rakete, Jäger statt Hubschrauber
+    await tick(p, "s.contacts.some((c) => c.act === 'strafe' && c.mark && !c.fate)");
+    const id = await p.evaluate(() => { const c = game.central.watch.contacts.find((e) => e.act === 'strafe' && e.mark && !e.fate); game.central.select(c.id); return c.id; });
+    assert.match(await p.textContent('.track strong'), /BOGEY/);
+    assert.match(await p.textContent('.track'), /Altitude/);
+    assert.match(await p.textContent('[data-ask=helo]'), /Fighter/);
+    assert.equal(await p.textContent('.fire'), 'Not hostile');
+    await p.keyboard.press('1');
+    await p.keyboard.press('5');
+    await tick(p, `s.contacts.find((c) => c.id === ${id}).sighted`, 8);
+    await p.keyboard.press('h');
+    await p.keyboard.press('g');
+    assert.match(await p.textContent('[data-do=guide]'), /SAM×2/);
+    await tick(p, `Math.hypot(s.contacts.find((c) => c.id === ${id}).x, s.contacts.find((c) => c.id === ${id}).z) < 2900 && !s.reload`, 20);
+    const sams = await p.evaluate(() => [game.central.watch.sams, game.central.watch.missiles]);
+    await p.keyboard.press('f');
+    assert.deepEqual(await p.evaluate(() => [game.central.watch.sams, game.central.watch.missiles]), [sams[0] - 2, sams[1]], 'zwei Abwehrraketen, keine Schiffsrakete');
+    assert.equal(await p.evaluate(() => game.central.mode), 'radar', 'kein Flug von Hand');
+    await tick(p, '!s.birds.length', 12);
+    await tick(p, 's.over', 260);
+    assert.match(await p.textContent('.log'), /Attack Jet/);
+    assert.doesNotMatch(await p.textContent('.log'), /undefined|NaN/);
+  },
   async satellit() {
     const p = await open();
     await p.evaluate(() => { game.renderer.setAnimationLoop(null); game.build('4333'); game.rocket('sat-3 comp-1 tank-1[s-1] bell-4 ring-1 tank-2 tank-1 bell-2', 'T'); game.watch('strobe'); });

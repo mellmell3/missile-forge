@@ -1,8 +1,9 @@
 /** Plexiglas mit Fettstift: Lagekarte und Statustafel. Ein Mann dahinter schreibt alles Strich für Strich. */
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import { PENS, ring, script, stroke, trace, wax, type Ink } from '../ui/pencil.ts';
-import { clock, cpa, EMITTER_NAMES, away, headingOf, live, REACH, ZONE, type Contact, type Watch } from '../core/watch.ts';
-import { bearing, knots, letter, range } from '../core/units.ts';
+import { clock, cpa, EMITTER_NAMES, away, headingOf, inAir, live, REACH, speedOf, ZONE, type Contact, type Watch } from '../core/watch.ts';
+import { angels } from '../core/planes.ts';
+import { bearing, letter, range } from '../core/units.ts';
 
 export const LABEL = "'DIN Condensed', 'DIN Alternate', 'Bahnschrift', 'Arial Narrow', sans-serif";
 type Pen = keyof typeof PENS;
@@ -166,7 +167,8 @@ export class Plot {
       }
       if (!before) {
         this.last.set(c.id, { ...p, at: watch.time, marks: 0 });
-        this.pane.add('x', ring(9, c.id, 4), p.x, p.y, pen);
+        // Schiffe bekommen einen Kreis, Flugzeuge einen Winkel
+        this.pane.add('x', inAir(c) ? { lines: [[-12, 7, 0, -10, 12, 7]], length: 44, width: 24, thick: 4 } : ring(9, c.id, 4), p.x, p.y, pen);
         this.pane.add('x', script(letter(c.id), 40, c.id), p.x + 16, p.y - 46, pen);
         continue;
       }
@@ -194,11 +196,12 @@ const SLOW: ReadonlySet<Column> = new Set(['bearing', 'range', 'course', 'speed'
 /** was die Wache bis jetzt weiss, in Stichworten */
 export const remark = (s: Watch, c: Contact): string => {
   const said = s.lines.filter((l) => l.id === c.id);
-  const last = said.findLast((l) => l.code !== 'esm' && l.code !== 'new' && l.code !== 'friend' && l.code !== 'none' && l.from !== 'us');
-  if (c.fate === 'sunk') return 'SUNK';
+  const last = said.findLast((l) => l.code !== 'esm' && l.code !== 'new' && l.code !== 'friend' && l.code !== 'civil' && l.code !== 'none' && l.from !== 'us');
+  const air = inAir(c);
+  if (c.fate === 'sunk') return air ? 'SPLASHED' : 'SUNK';
   if (last) {
     if (last.code === 'vampire') return 'FIRED MISSILE';
-    if (last.code === 'struck') return 'FIRED ON US';
+    if (last.code === 'struck') return air ? 'BOMBED US' : 'FIRED ON US';
     if (last.code === 'hit') return 'HIT, AFLOAT';
     if (last.code === 'intercept') return 'SHOOTS BIRDS DOWN';
     if (last.code === 'miss') return 'MISSED';
@@ -207,7 +210,7 @@ export const remark = (s: Watch, c: Contact): string => {
     if (last.code === 'faster') return 'SPEEDING UP!';
     if (last.code === 'quiet') return 'NO ANSWER';
   }
-  return said.some((l) => l.from === 'them' && l.query === 'hail') ? c.claim : '';
+  return said.some((l) => l.from === 'them' && l.query === 'hail') ? c.claim : air && c.mark ? angels(c.mark.alt) : '';
 };
 export class Status {
   readonly pane = new Pane(W, H);
@@ -293,7 +296,7 @@ export class Status {
       if (this.struck.has(c.id)) continue;
       if (c.fate) {
         this.struck.add(c.id);
-        if (c.fate === 'sunk') this.put(slot, 'remarks', 'SUNK', 'red', s.time);
+        if (c.fate === 'sunk') this.put(slot, 'remarks', remark(s, c), 'red', s.time);
         this.pane.add('strike', stroke(this.spot('remarks').x - PAD - 30, slot % 2 ? 3 : -3, slot, c.fate === 'sunk' ? 7 : 4), PAD + 10, HEAD + this.line * (slot + 0.5), c.fate === 'sunk' ? 'red' : 'white');
         continue;
       }
@@ -304,11 +307,11 @@ export class Status {
         const near = cpa(m);
         this.put(slot, 'range', range(away(m)), 'yellow', s.time);
         this.put(slot, 'course', headingOf(m), 'yellow', s.time);
-        this.put(slot, 'speed', String(knots(m.speed)), 'yellow', s.time);
-        this.put(slot, 'cpa', range(near.pass), near.pass < ZONE ? 'red' : 'yellow', s.time);
+        this.put(slot, 'speed', String(speedOf(c, m.speed)), 'yellow', s.time);
+        this.put(slot, 'cpa', range(near.pass), near.pass < ZONE && c.shown !== 'civil' ? 'red' : 'yellow', s.time);
       }
       this.put(slot, 'bearing', bearing((m ?? c).x, (m ?? c).z), 'yellow', s.time);
-      this.put(slot, 'iff', c.shown === 'friend' ? 'FRIEND' : c.shown ? 'NONE' : '', 'yellow', s.time);
+      this.put(slot, 'iff', c.shown === 'friend' ? 'FRIEND' : c.shown === 'civil' ? 'CIVIL' : c.shown ? 'NONE' : '', 'yellow', s.time);
       if (c.esm) this.put(slot, 'esm', EMITTER_NAMES[c.esm], c.esm === 'jam' || c.esm === 'fire' ? 'red' : 'yellow', s.time);
       const note = remark(s, c);
       if (note) this.put(slot, 'remarks', note, /!|FIRED|HIT/.test(note) ? 'red' : 'yellow', s.time);
