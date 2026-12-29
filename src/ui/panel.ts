@@ -1,19 +1,21 @@
 /** Werkstatt am Computer: links das Regal, rechts Werte und Stufen, unten Werkzeuge, dazwischen die Rakete. */
 import type { Workshop } from '../contracts.ts';
-import { cleanName, design as planOf, lacking, NAME_MAX, silhouette, STOCK } from '../core/blueprint.ts';
+import { cleanName, design as planOf, lacking, NAME_MAX, ROCKETS, silhouette, STOCK } from '../core/blueprint.ts';
 import { balanceOf, legsOf, lengthOf, missing, partsIn, report, stagesOf, statsOf, STARTER, type Design, type Leg } from '../core/design.ts';
 import { hitsFor } from '../core/mission.ts';
 import {
-  COLORS, finOf, hasMetal, isFin, LORE, METALS, partById, PARTS, partsOf, ringOf, RINGS, sectionOf, sectionPart, SHELF_NAMES, SHELVES, spanOf, STAT_KEYS, STAT_MAX,
+  COLORS, finOf, hasMetal, isFin, LORE, METALS, partById, PARTS, partsOf, ringOf, RINGS, sectionOf, sectionPart, SHELF_NAMES, SHELVES, SPACE_NAMES, spanOf, STAT_KEYS, STAT_MAX,
   STAT_NAMES, STAT_UNITS, WRAPS, type FinId, type Metal, type PartId, type SectionId, type Shelf, type Trim
 } from '../core/parts.ts';
 import { tooMuch, type JetDef } from '../core/jets.ts';
 import { affordable, knows, techOf, techOfMetal } from '../core/research.ts';
 import { isUnlocked, keep, type Save } from '../core/save.ts';
 import { reachOf } from '../core/watch.ts';
+import { figuresOf, needFor, payloadOf, rocketMissing, rocketReport, SCALE, type Burn } from '../core/rocket.ts';
+import { isSat, SERVICE } from '../core/satellites.ts';
 import { SHIPS, type ShipId } from '../core/ships.ts';
-import { createBuilder, degrees, type Builder } from './builder.ts';
-import { feet, knots, pounds, range, yards } from '../core/units.ts';
+import { createBuilder, degrees, type Builder, type Desk } from './builder.ts';
+import { feet, fps, knots, nmi, pounds, range, yards } from '../core/units.ts';
 import { coins, h, icons, money } from './dom.ts';
 
 /** Werte in Anzeige-Einheiten */
@@ -39,6 +41,11 @@ export interface Panel {
 export interface DutyBrief { title: string; range: number; hp: number; hits: number; toughest: string }
 interface Hooks {
   save: Save;
+  desk: Desk;
+  /** Werkbank für Trägerraketen */
+  space: boolean;
+  /** zur anderen Werkbank */
+  swap(space: boolean): void;
   workshop: Workshop;
   canvas: HTMLElement;
   touch: boolean;
@@ -64,7 +71,11 @@ const MOODS = { wild: 'unstable', calm: 'stable', stiff: 'sluggish' } as const;
 type Piece = { readonly id: PartId } & Trim;
 
 export function createPanel(hooks: Hooks): Panel {
-  const { save } = hooks;
+  const { save, desk, space } = hooks;
+  const folder = space ? 'rockets' : 'crafts';
+  const names = space ? SPACE_NAMES : SHELF_NAMES;
+  const check = space ? rocketReport : report;
+  const unfit = space ? rocketMissing : missing;
   let shelf: Shelf = 'nose';
   let wanted = '';
   /** Lack, Muster und Material für die ganze Rakete */
@@ -85,26 +96,26 @@ export function createPanel(hooks: Hooks): Panel {
   const tool = (name: string, icon: HTMLElement, go: () => void, key = '') => h('button.tool', { type: 'button', 'aria-label': name, title: key ? `${name} (${key})` : name, onclick: go }, icon);
   const undoButton = tool('Undo', icons.undo(), () => builder.undo(), '⌘Z');
   const redoButton = tool('Redo', icons.redo(), () => builder.redo(), '⇧⌘Z');
-  const title = h('input.craft', { type: 'text', maxlength: NAME_MAX, spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Name of this missile' });
+  const title = h('input.craft', { type: 'text', maxlength: NAME_MAX, spellcheck: 'false', autocomplete: 'off', 'aria-label': space ? 'Name of this rocket' : 'Name of this missile' });
   const rename = () => {
-    save.craft = cleanName(title.value) || 'Untitled';
-    title.value = save.craft;
+    desk.craft = cleanName(title.value) || 'Untitled';
+    title.value = desk.craft;
     hooks.changed();
   };
   title.onchange = rename;
   title.onkeydown = (e) => { if (e.key === 'Enter' || e.key === 'Escape') title.blur(); };
   const storeButton = tool('Save blueprint', icons.store(), () => {
     rename();
-    if (!save.design.length) return note('Nothing to save');
-    if (!keep(save, { name: save.craft, design: save.design })) return note('Folder is full');
+    if (!desk.design.length) return note('Nothing to save');
+    if (!keep(save, { name: desk.craft, design: desk.design }, folder)) return note('Folder is full');
     hooks.changed();
-    note(`Saved: ${save.craft}`);
+    note(`Saved: ${desk.craft}`);
     if (popup === 'plans') draw();
   });
   const plansButton = tool('Open blueprint', icons.folder(), () => toggle('plans'));
-  const newButton = tool('New missile', icons.file(), () => builder.load([], 'Untitled'));
-  const desk = h('div.desk', null, newButton, plansButton, storeButton, title, undoButton, redoButton);
-  const top = h('header.top', null, purse, labButton, desk, h('div.tools', null, hooks.touch && steerButton, soundButton));
+  const newButton = tool(space ? 'New rocket' : 'New missile', icons.file(), () => builder.load([], 'Untitled'));
+  const papers = h('div.desk', null, newButton, plansButton, storeButton, title, undoButton, redoButton);
+  const top = h('header.top', null, purse, labButton, papers, h('div.tools', null, hooks.touch && steerButton, soundButton));
 
   // ───────────── Regal ─────────────
   const search = h('input.search', { type: 'search', placeholder: 'Search parts', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Search parts' });
@@ -112,7 +123,15 @@ export function createPanel(hooks: Hooks): Panel {
   search.onkeydown = (e) => { if (e.key === 'Escape') { search.value = wanted = ''; search.blur(); drawCards(); } };
   const tabs = h('div.tabs', { role: 'tablist' });
   const cards = h('div.cards');
-  const catalog = h('aside.catalog', null, tabs, search, cards);
+  const benches = h('div.benches', { role: 'tablist' });
+  const drawBenches = () => {
+    const open = knows(save, techOf('sat-1'));
+    benches.replaceChildren(...([['Missiles', false], ['Rockets', true]] as const).map(([name, on]) => h('button', {
+      type: 'button', role: 'tab', 'data-bench': name.toLowerCase(), 'aria-selected': String(on === space), title: on && !open ? 'Research the Space Program first' : `${name} (B)`,
+      onclick: () => { if (on && !open) hooks.research('r0'); else if (on !== space) hooks.swap(on); }
+    }, on && !open ? icons.lock() : null, name)));
+  };
+  const catalog = h('aside.catalog', null, benches, tabs, search, cards);
   const leaflet = h('div.leaflet', { hidden: true });
 
   // ───────────── Rechts ─────────────
@@ -120,7 +139,7 @@ export function createPanel(hooks: Hooks): Panel {
   const balance = h('button.balance', { type: 'button', onclick: () => toggle('report') });
   const stages = h('ol.stages');
   const goal = h('div.goal');
-  const plane = h('button.plane', { type: 'button', title: 'Research aircraft', onclick: () => hooks.research('p1') });
+  const plane = h('button.plane', { type: 'button', title: space ? 'Space research' : 'Research aircraft', onclick: () => hooks.research(space ? 'r0' : 'p1') });
   const start = h('button.go', { type: 'button', onclick: () => (hooks.duty() ? hooks.central() : hooks.start()) }, 'Launch');
   const centralButton = h('button.quiet.post', { type: 'button', onclick: () => (hooks.duty() ? hooks.leaveDuty() : hooks.central()) });
   const launch = h('div.row.launch', null, centralButton, start);
@@ -151,7 +170,7 @@ export function createPanel(hooks: Hooks): Panel {
     toastTimer = window.setTimeout(() => (toast.hidden = true), 2600);
   };
   const builder = createBuilder({
-    save, workshop: hooks.workshop, canvas: hooks.canvas, open: hooks.open, changed: hooks.changed, heard: hooks.heard, note,
+    save, desk, workshop: hooks.workshop, canvas: hooks.canvas, open: hooks.open, changed: hooks.changed, heard: hooks.heard, note,
     draw: () => draw()
   });
 
@@ -179,9 +198,18 @@ export function createPanel(hooks: Hooks): Panel {
     if (e.target instanceof Element && e.target.hasPointerCapture(e.pointerId)) e.target.releasePointerCapture(e.pointerId);
   };
 
+  /** Schub in tausend Pfund, Treibstoff in amerikanischen Tonnen */
+  const thrust = (n: number) => `${coins(Math.round(n / 4448.2))}k lbf`;
+  const tons = (kg: number) => coins(Math.round(kg / 907.185));
   /** Unterzeile: was das Teil kann */
   const gist = (id: PartId): string => {
     const part = partById(id)!;
+    if (part.space) {
+      if (part.thrust) return `${thrust(part.thrust.vac)}`;
+      if (part.fuel) return `${tons(part.fuel)} t fuel`;
+      if ('orbit' in part && part.orbit) return `${nmi(part.orbit)} nmi`;
+      return part.kind === 'brain' ? 'flies itself' : part.kind === 'fin' ? 'steadies' : 'separates';
+    }
     if (isFin(id)) return part.kind === 'fin' ? 'steers' : part.kind === 'boost' ? `+${knots((part as { power?: number }).power!)} kn` : part.kind === 'pod' ? `${range((part as { range?: number }).range!)} yd` : 'lifts';
     const p = sectionPart(id);
     if (p.range) return `${range(p.range)} yd`;
@@ -199,6 +227,17 @@ export function createPanel(hooks: Hooks): Panel {
   const sheetOf = (item: Piece): [string, string][] => {
     const { id } = item;
     const out: [string, string][] = [];
+    if (partById(id)!.space) {
+      const p = isFin(id) ? finOf(item as Piece & { id: FinId }) : sectionOf(item as Piece & { id: SectionId });
+      out.push(['Empty', `${coins(pounds(p.mass))} lb`]);
+      if ('length' in p) out.push(['Length', `${feet(p.length * SCALE).toFixed(0)} ft`]);
+      if (p.fuel) out.push(['Propellant', `${tons(p.fuel)} tons`]);
+      if (p.thrust) out.push(['Sea level', thrust(p.thrust.sea)], ['Vacuum', thrust(p.thrust.vac)], ['Impulse', `${p.thrust.isp} s`]);
+      if (p.thrust?.thin) out.push(['Fuel', 'hydrogen, 40 % weight']);
+      if ('orbit' in p && p.orbit) out.push(['Orbit', `${nmi(p.orbit)} nmi`], ['Needs', `${coins(fps(needFor(p.orbit)))} ft/s`]);
+      if (isSat(id)) out.push(['CIC', SERVICE[id].does]);
+      return out;
+    }
     if (isFin(id)) {
       const p = finOf(item as Piece & { id: FinId });
       out.push(['Weight', `${coins(pounds(p.mass))} lb`]);
@@ -236,38 +275,56 @@ export function createPanel(hooks: Hooks): Panel {
     leaflet.style.top = `${Math.max(60, Math.min(innerHeight - leaflet.offsetHeight - 12, card.top))}px`;
   };
 
+  interface Gauge { name: string; now: number; next: number; max: number; text: string; /** Strich auf dem Balken: so viel braucht es */ need?: number }
+  const gauges = (): Gauge[] => {
+    if (!space) {
+      const [now, next] = [statsOf(desk.design), statsOf(builder.shown)];
+      return STAT_KEYS.map((key) => ({ name: STAT_NAMES[key], now: now[key], next: next[key], max: STAT_MAX[key], text: `${coins(shown(key, next[key]))}${STAT_UNITS[key] && ` ${STAT_UNITS[key]}`}` }));
+    }
+    const [now, next] = [figuresOf(desk.design), figuresOf(builder.shown)];
+    const high = (f: typeof now) => (f && f.dv > needFor(150) ? 200 + (f.dv - needFor(200)) / 5 : 0);
+    return [
+      { name: 'Delta-v', now: now?.dv ?? 0, next: next?.dv ?? 0, max: 13_000, text: next ? `${coins(fps(next.dv))} ft/s` : '–', need: next?.need },
+      { name: 'Liftoff', now: now?.push ?? 0, next: next?.push ?? 0, max: 2.5, text: next ? `${next.push.toFixed(2)} g` : '–', need: 1.2 },
+      { name: 'Payload', now: now?.payload ?? 0, next: next?.payload ?? 0, max: 5000, text: next ? `${coins(pounds(next.payload))} lb` : '–' },
+      { name: 'Ceiling', now: high(now), next: high(next), max: 1000, text: high(next) ? `${coins(nmi(high(next)))} nmi` : 'no orbit' }
+    ];
+  };
   const drawStats = () => {
-    const now = statsOf(save.design);
-    const next = statsOf(builder.shown);
-    stats.replaceChildren(...STAT_KEYS.map((key) => {
-      const diff = next[key] - now[key];
-      const low = Math.min(now[key], next[key]) / STAT_MAX[key];
-      const high = Math.max(now[key], next[key]) / STAT_MAX[key];
+    stats.replaceChildren(...gauges().map(({ name, now, next, max, text, need }) => {
+      const diff = next - now;
+      const low = Math.min(now, next) / max;
+      const high = Math.max(now, next) / max;
       return h('div.stat', null,
-        h('span.name', null, STAT_NAMES[key]),
-        h('span.value', { 'data-diff': diff > 0 ? 'up' : diff < 0 ? 'down' : undefined },
-          `${coins(shown(key, next[key]))}${STAT_UNITS[key] && ` ${STAT_UNITS[key]}`}`),
+        h('span.name', null, name),
+        h('span.value', { 'data-diff': diff > 0 ? 'up' : diff < 0 ? 'down' : undefined }, text),
         h('span.bar', null,
           h('i', { style: `width:${Math.min(100, high * 100)}%`, class: diff > 0 ? 'up' : diff < 0 ? 'down' : '' }),
-          h('b', { style: `width:${Math.min(100, low * 100)}%` })));
+          h('b', { style: `width:${Math.min(100, low * 100)}%` }),
+          need ? h('u', { style: `left:${Math.min(100, (need / max) * 100)}%` }) : null));
     }));
-    const { mass, mood } = balanceOf(builder.shown);
-    const issues = report(builder.shown);
+    const issues = check(builder.shown);
     const stop = issues.find((i) => i.level === 'stop');
-    balance.dataset.mood = stop ? 'lack' : mood;
-    balance.replaceChildren(h('i'), h('span', null, `${coins(pounds(mass))} lb · ${feet(lengthOf(builder.shown)).toFixed(1)} ft`), h('b', null, stop?.text ?? MOODS[mood]));
-    const off = !!stop || !markers;
+    const { mood } = balanceOf(builder.shown);
+    const f = space ? figuresOf(builder.shown) : null;
+    const mass = space ? f?.mass ?? 0 : balanceOf(builder.shown).mass;
+    balance.dataset.mood = stop ? 'lack' : space ? (issues.length ? 'wild' : 'calm') : mood;
+    balance.replaceChildren(h('i'), h('span', null, `${coins(pounds(mass))} lb · ${space ? feet(lengthOf(builder.shown) * SCALE).toFixed(0) : feet(lengthOf(builder.shown)).toFixed(1)} ft`),
+      h('b', null, stop?.text ?? (space ? (f && f.dv < f.need ? 'short of orbit' : 'ready') : MOODS[mood])));
+    const off = !!stop || !markers || space;
     for (const el of [weight, air]) el.hidden = off;
     const { focus } = { focus: peek ?? (builder.spot ? null : builder.stage) };
     hooks.workshop.focus(focus !== null && stagesOf(builder.shown).length > 1 ? focus : null);
-    air.dataset.mood = focus === null ? mood : legsOf(builder.shown).filter((l) => l.stage === focus).at(-1)?.balance.mood ?? mood;
+    if (!space) air.dataset.mood = focus === null ? mood : legsOf(builder.shown).filter((l) => l.stage === focus).at(-1)?.balance.mood ?? mood;
   };
 
   // ───────────── Stufen ─────────────
   const drawStages = () => {
     const design = builder.shown;
     const list = stagesOf(design);
-    const legs = legsOf(design);
+    const legs = space ? [] : legsOf(design);
+    const burns = space ? figuresOf(design)?.burns ?? [] : [];
+    const numbers = (b: Burn) => h('span.figures', null, h('b', null, `${coins(fps(b.dv))} ft/s`), h('b', null, `${b.push.toFixed(2)} g`), h('b', null, `${b.seconds.toFixed(0)} s`));
     const many = list.length > 1;
     const figures = (l: Leg) => {
       const burn = l.speed ? l.range / l.speed : 0;
@@ -284,7 +341,9 @@ export function createPanel(hooks: Hooks): Panel {
         return h('span.leg', null, icon(part.id), h('em', null, `${partById(part.id)!.name} ×${ringOf(part)}`), figures(l));
       });
       const main = own.find((l) => !l.side)!;
-      const lbs = own[0] ? pounds(own[0].balance.mass) : 0;
+      const burn = burns.find((b) => b.stage === stage);
+      if (space) extra.push(...sides.map((f) => h('span.leg', null, icon(f.id), h('em', null, `${partById(f.id)!.name} ×${ringOf(f)}`))));
+      const lbs = space ? pounds(burn?.mass ?? 0) : own[0] ? pounds(own[0].balance.mass) : 0;
       return h('li', { 'data-on': builder.stage === stage && many ? '' : undefined },
         h('button.stage', {
           type: 'button', 'data-stage': stage, 'aria-pressed': String(builder.stage === stage && many),
@@ -292,9 +351,9 @@ export function createPanel(hooks: Hooks): Panel {
           onpointerenter: () => { peek = stage; drawStats(); }, onpointerleave: () => { peek = null; drawStats(); }
         },
         h('i.number', null, String(list.length - stage)),
-        h('span.leg', null, engine ? icon(engine.id) : h('span.blank'), h('em', null, engine ? partById(engine.id)!.name : 'No motor'), engine ? figures(main) : null),
+        h('span.leg', null, engine ? icon(engine.id) : h('span.blank'), h('em', null, engine ? partById(engine.id)!.name : space ? 'No engine' : 'No motor'), engine && (space ? burn && numbers(burn) : figures(main))),
         ...extra.reverse(),
-        h('small', null, `${coins(lbs)} lb at ignition · ${main.agility} °/s`)));
+        h('small', null, `${coins(lbs)} lb at ignition${space ? '' : ` · ${main.agility} °/s`}`)));
     });
     stages.replaceChildren(...rows, h('li.add', null, h('button', { type: 'button', 'data-extend': '', onclick: () => builder.extend() }, icons.plus(), 'Add stage')));
   };
@@ -321,7 +380,7 @@ export function createPanel(hooks: Hooks): Panel {
     if (part.steps) {
       const [lo, hi] = part.steps;
       const values = Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
-      const text = (size: number) => (isFin(id) ? `${Math.round(spanOf(size) * 100)} %` : `${feet(sectionOf({ ...item, size } as Piece & { id: SectionId }).length).toFixed(1)} ft`);
+      const text = (size: number) => (isFin(id) ? `${Math.round(spanOf(size) * 100)} %` : `${(feet(sectionOf({ ...item, size } as Piece & { id: SectionId }).length) * (space ? SCALE : 1)).toFixed(space ? 0 : 1)} ft`);
       rows.push(scale(isFin(id) ? 'Span' : 'Length', 'size', values, item.size ?? 0, text, (size) => ({ size })));
     }
     if (part.kind === 'tank') rows.push(scale('Fuel', 'fill', [3, 2, 1, 0], item.fill ?? 0, (v) => `${100 - v * 25} %`, (fill) => ({ fill })));
@@ -368,11 +427,12 @@ export function createPanel(hooks: Hooks): Panel {
         small('Done', icons.close(), () => builder.pick(null))),
       h('p.gist', null, sheetOf(item).map(([a, b]) => `${a} ${b}`).join(' · ')),
       ...rows,
-      h('label.whole', null, h('input', { type: 'checkbox', checked: all, onchange: () => { all = !all; draw(); } }), 'Same look for the whole missile'));
+      h('label.whole', null, h('input', { type: 'checkbox', checked: all, onchange: () => { all = !all; draw(); } }), `Same look for the whole ${space ? 'rocket' : 'missile'}`));
   };
 
   // ───────────── Regal ─────────────
   const drawCards = () => {
+    drawBenches();
     tabs.replaceChildren(...SHELVES.map((s) => h('button', {
       type: 'button', role: 'tab', 'data-shelf': s, 'aria-selected': String(!wanted && s === shelf),
       onclick: () => {
@@ -382,10 +442,10 @@ export function createPanel(hooks: Hooks): Panel {
         if (builder.preview) builder.clear();
         else draw();
       }
-    }, SHELF_NAMES[s])));
+    }, names[s])));
     const used = partsIn(builder.shown);
     const { preview } = builder;
-    const list = wanted ? PARTS.filter((p) => `${p.name} ${SHELF_NAMES[p.shelf]}`.toLowerCase().includes(wanted)) : partsOf(shelf);
+    const list = wanted ? PARTS.filter((p) => !!p.space === space && `${p.name} ${names[p.shelf]}`.toLowerCase().includes(wanted)) : partsOf(shelf, space);
     cards.replaceChildren(...list.map((part) => {
       const owned = save.owned.includes(part.id);
       const on = owned && used.includes(part.id);
@@ -420,13 +480,14 @@ export function createPanel(hooks: Hooks): Panel {
     if (!popup) return;
     const head = (text: string) => h('header', null, h('h2', null, text), h('button.step', { type: 'button', 'aria-label': 'Close', onclick: () => toggle(popup!) }, icons.close()));
     if (popup === 'report') {
-      const issues = report(builder.shown);
+      const issues = check(builder.shown);
       return sheet.replaceChildren(head('Engineer’s report'), h('ul.issues', null, ...(issues.length ? issues.map((i) => h('li', { 'data-level': i.level },
-        i.spot || i.stage !== undefined ? h('button', { type: 'button', onclick: () => (i.spot ? builder.pick(i.spot) : builder.work(i.stage!)) }, i.text) : h('span', null, i.text))) : [h('li', { 'data-level': 'good' }, h('span', null, 'Cleared for launch'))])));
+        i.spot || i.stage !== undefined ? h('button', { type: 'button', onclick: () => (i.spot ? builder.pick(i.spot) : builder.work(i.stage!)) }, i.text) : h('span', null, i.text))) : [h('li', { 'data-level': 'good' }, h('span', null, space ? 'Go for launch' : 'Cleared for launch'))])));
     }
     const plan = (name: string, d: Design, noteText: string, own: boolean) => {
       const lack = lacking(d, save.owned);
-      const s = missing(d) ? null : statsOf(d);
+      const s = space || missing(d) ? null : statsOf(d);
+      const f = space ? figuresOf(d) : null;
       return h('li', { 'data-off': lack.length ? '' : undefined },
         h('button.plan', {
           type: 'button', 'data-plan': name, disabled: lack.length > 0,
@@ -435,21 +496,22 @@ export function createPanel(hooks: Hooks): Panel {
             builder.load(d, name);
           }
         }, picture(d), h('strong', null, name),
-        h('small', null, lack.length ? `Needs ${lack.slice(0, 3).map((id) => partById(id)!.name).join(', ')}${lack.length > 3 ? ` +${lack.length - 3}` : ''}` : s ? `${knots(s.speed)} kn · ${range(s.range)} yd · Damage ${s.damage}` : 'Unfinished'),
+        h('small', null, lack.length ? `Needs ${lack.slice(0, 3).map((id) => partById(id)!.name).join(', ')}${lack.length > 3 ? ` +${lack.length - 3}` : ''}` : s ? `${knots(s.speed)} kn · ${range(s.range)} yd · Damage ${s.damage}` : f ? `${coins(fps(f.dv))} ft/s · ${f.push.toFixed(2)} g · ${coins(pounds(f.payload))} lb` : 'Unfinished'),
         noteText ? h('em', null, noteText) : null),
         own && h('button.step', { type: 'button', 'aria-label': `Delete ${name}`, title: 'Delete', onclick: () => {
-          save.crafts = save.crafts.filter((c) => c.name !== name);
+          save[folder] = save[folder].filter((c) => c.name !== name);
           hooks.changed();
           draw();
         } }, icons.remove()));
     };
     sheet.replaceChildren(head('Blueprints'),
-      ...(save.crafts.length ? [h('h3', null, 'My missiles'), h('ul.plans', null, ...save.crafts.map((c) => plan(c.name, c.design, '', true)))] : []),
-      h('h3', null, 'From the Navy yard'), h('ul.plans', null, ...STOCK.map((c) => plan(c.name, c.text === '1111' ? STARTER : planOf(c.text), c.note, false))));
+      ...(save[folder].length ? [h('h3', null, space ? 'My rockets' : 'My missiles'), h('ul.plans', null, ...save[folder].map((c) => plan(c.name, c.design, '', true)))] : []),
+      h('h3', null, space ? 'From the launch team' : 'From the Navy yard'), h('ul.plans', null, ...(space ? ROCKETS : STOCK).map((c) => plan(c.name, c.text === '1111' ? STARTER : planOf(c.text), c.note, false))));
   };
 
   const drawDock = () => {
-    const issues = report(builder.shown);
+    const issues = check(builder.shown);
+    markButton.hidden = space;
     const stop = issues.filter((i) => i.level === 'stop').length;
     ringButton.replaceChildren(icons.ring(), h('span', null, 'Symmetry'), h('b', null, builder.ring ? `${builder.ring} ×` : 'auto'));
     snapButton.replaceChildren(icons.snap(), h('span', null, 'Snap'), h('b', null, builder.snap ? 'on' : 'off'));
@@ -461,16 +523,33 @@ export function createPanel(hooks: Hooks): Panel {
   const REASON = { heavy: 'Too heavy', long: 'Too long', wide: 'Warhead too big' } as const;
   const drawPlane = () => {
     const jet = hooks.carrier();
-    const over = save.design.length ? tooMuch(jet, builder.shown) : null;
+    const over = desk.design.length ? tooMuch(jet, builder.shown) : null;
     const { mass, length } = jet.carry;
     plane.hidden = !!hooks.duty();
     plane.toggleAttribute('data-over', !!over);
     plane.replaceChildren(h('b', null, jet.name), h('span', null, over === 'wide' ? 'warhead too big' : Number.isFinite(mass) ? `carries ${coins(pounds(mass))} lb, ${feet(length).toFixed(1)} ft` : 'carries anything'));
   };
+  /** Bahn, Nutzen des Satelliten und was schon oben ist */
+  const drawOrbit = () => {
+    const load = payloadOf(builder.shown);
+    const f = figuresOf(builder.shown);
+    centralButton.replaceChildren(icons.radar(), 'CIC');
+    plane.hidden = !save.sats.length;
+    plane.replaceChildren(h('b', null, 'In orbit'), h('span', null, save.sats.map((s) => `${partById(s.id)!.name}, ${s.left} watch${s.left > 1 ? 'es' : ''}`).join(' · ')));
+    goal.replaceChildren(h('span'), h('div.ship.need', null,
+      h('strong', null, load ? load.name : 'No payload'),
+      load ? h('small', null, `Orbit ${nmi(load.orbit!)} nmi`, ' · ', h('span', { class: !f || f.dv < f.need ? 'far' : '' }, `needs ${coins(fps(needFor(load.orbit!)))} ft/s`)) : null,
+      load && isSat(load.id) ? h('small', null, SERVICE[load.id].does) : null), h('span'));
+    const lack = unfit(desk.design);
+    start.disabled = !!lack;
+    const extra = builder.preview ? partById(builder.preview)!.name : builder.trial && METALS[builder.trial].name;
+    start.textContent = lack ?? (extra ? `Roll out without ${extra}` : 'Roll out');
+  };
   const drawGoal = () => {
+    if (space) return drawOrbit();
     drawPlane();
     const duty = hooks.duty();
-    const lack = missing(save.design);
+    const lack = missing(desk.design);
     centralButton.replaceChildren(...(duty ? ['Strike missions'] : [icons.radar(), 'CIC']));
     if (duty) {
       const s = statsOf(builder.shown);
@@ -509,7 +588,7 @@ export function createPanel(hooks: Hooks): Panel {
           : h('small', null, icons.lock(), `First: ${SHIPS[target - 1]!.name}`),
         h('span.pips', null, ...SHIPS.map((s, i) => h('i', { 'data-now': i === target ? '' : undefined, 'data-done': save.sunk[s.id] ? '' : undefined })))),
       h('button.step', { type: 'button', 'aria-label': 'Larger ship', disabled: target === SHIPS.length - 1, onclick: step(1) }, icons.right()));
-    const over = lack ? null : tooMuch(hooks.carrier(), save.design);
+    const over = lack ? null : tooMuch(hooks.carrier(), desk.design);
     start.disabled = !open || !!lack || !!over;
     // angesehenes Teil fliegt nicht mit, solange es nicht gekauft ist
     const extra = builder.preview ? partById(builder.preview)!.name : builder.trial && METALS[builder.trial].name;
@@ -525,7 +604,7 @@ export function createPanel(hooks: Hooks): Panel {
     soundButton.replaceChildren(save.sound ? icons.sound() : icons.mute());
     soundButton.setAttribute('aria-label', save.sound ? 'Sound off' : 'Sound on');
     steerButton.setAttribute('aria-label', `Steering: ${tilt ? 'Tilt' : 'Touch'}`);
-    if (document.activeElement !== title) title.value = save.craft;
+    if (document.activeElement !== title) title.value = desk.craft;
     undoButton.disabled = !builder.canUndo;
     redoButton.disabled = !builder.canRedo;
     plansButton.setAttribute('aria-pressed', String(popup === 'plans'));

@@ -61,8 +61,16 @@ export interface Builder {
   clear(): void;
   frame(): void;
 }
+/** Was hier gebaut wird: der Bauplan samt Namen liegt im Spielstand, je nach Werkbank an anderer Stelle */
+export interface Desk {
+  design: Design;
+  craft: string;
+  /** Teile für eine neue Stufe: Trennring, Tank, Antrieb */
+  readonly stage: readonly [PartId, PartId, PartId];
+}
 interface Hooks {
   save: Save;
+  desk: Desk;
   workshop: Workshop;
   canvas: HTMLElement;
   /** Werkstatt ist zu sehen */
@@ -104,7 +112,7 @@ const LIFT = 54;
 const FINE = 0.01;
 
 export function createBuilder(hooks: Hooks): Builder {
-  const { save, workshop, canvas } = hooks;
+  const { save, desk, workshop, canvas } = hooks;
   let preview: PartId | null = null;
   let previewAt = 0;
   let spot: Spot | null = null;
@@ -115,25 +123,25 @@ export function createBuilder(hooks: Hooks): Builder {
   let snap = true;
   /** Bauplan samt Name, damit Rückgängig nicht den falschen Bauplan überschreibt */
   interface Step { design: Design; craft: string }
-  const now = (): Step => ({ design: save.design, craft: save.craft });
+  const now = (): Step => ({ design: desk.design, craft: desk.craft });
   const past: Step[] = [];
   const future: Step[] = [];
   /** Finger liegt auf, noch nicht entschieden: drehen, antippen oder abziehen */
   let press: { pointer: number; x: number; y: number; lastX: number; lastY: number; spot: Spot | null; mode: 'wait' | 'turn'; touch: boolean } | null = null;
 
-  const fitted = (change: Trim, all: boolean): Design | null => (all ? trimAll(save.design, change) : spot && trimAt(save.design, spot, change));
+  const fitted = (change: Trim, all: boolean): Design | null => (all ? trimAll(desk.design, change) : spot && trimAt(desk.design, spot, change));
   /** Stufe, in die ein angetipptes Teil gehört */
-  const site = () => (spot ? stageAt(save.design, spot.section) : stage ?? undefined);
+  const site = () => (spot ? stageAt(desk.design, spot.section) : stage ?? undefined);
   const step = () => (snap ? undefined : FINE);
   const fresh = (id: PartId): Placed | null => {
-    const placed = addAt(save.design, id, site());
+    const placed = addAt(desk.design, id, site());
     if (!placed || !isFin(id) || !ring) return placed;
     const design = trimAt(placed.design, placed.spot, { count: ring });
     return design && { design, spot: placed.spot };
   };
   const shownDesign = (): Design => {
     if (hold) return hold.fit?.design ?? hold.base;
-    return (preview ? fresh(preview)?.design : trial && fitted({ metal: trial.metal }, trial.all)) ?? save.design;
+    return (preview ? fresh(preview)?.design : trial && fitted({ metal: trial.metal }, trial.all)) ?? desk.design;
   };
 
   const show = () => {
@@ -142,13 +150,13 @@ export function createBuilder(hooks: Hooks): Builder {
     hooks.draw();
   };
   const same = (a: Design, b: Design) => JSON.stringify(a) === JSON.stringify(b);
-  const commit = (design: Design, next: Spot | null, craft = save.craft) => {
-    if (!same(design, save.design) || craft !== save.craft) {
+  const commit = (design: Design, next: Spot | null, craft = desk.craft) => {
+    if (!same(design, desk.design) || craft !== desk.craft) {
       past.push(now());
       if (past.length > 60) past.shift();
       future.length = 0;
-      save.design = design;
-      save.craft = craft;
+      desk.design = design;
+      desk.craft = craft;
       if (stage !== null && stage >= stagesOf(design).length) stage = null;
       hooks.changed();
     }
@@ -165,7 +173,7 @@ export function createBuilder(hooks: Hooks): Builder {
     trial = null;
     spot = null;
     hold = {
-      item, base, before: save.design, grip, pointer: e.pointerId, touch: e.pointerType !== 'mouse',
+      item, base, before: desk.design, grip, pointer: e.pointerId, touch: e.pointerType !== 'mouse',
       x: e.clientX, y: e.clientY, way: 0, fit: null, key: '', full: false
     };
     workshop.hold(base, isChunk(item) ? lengthOf(item) : 0);
@@ -230,19 +238,19 @@ export function createBuilder(hooks: Hooks): Builder {
 
   const lift = (e: PointerEvent, at: Spot) => {
     const { z } = workshop.touch(press!.x, press!.y);
-    const { starts, fins } = layout(save.design);
+    const { starts, fins } = layout(desk.design);
     // Alt nimmt eine Kopie, das Teil bleibt dran
     const copy = e.altKey;
     if (at.fin !== undefined) {
-      const fin: Fin = save.design[at.section]!.fins[at.fin]!;
+      const fin: Fin = desk.design[at.section]!.fins[at.fin]!;
       const mid = fins.find((f) => f.spot.section === at.section && f.spot.fin === at.fin)!.z;
       const [a, b] = finPart(fin.id).reach;
       const { at: _, ...item } = fin;
-      return grab(item, copy ? save.design : remove(save.design, at), e, Math.max(-a, Math.min(b, z - mid)));
+      return grab(item, copy ? desk.design : remove(desk.design, at), e, Math.max(-a, Math.min(b, z - mid)));
     }
     // Umschalt nimmt alles dahinter mit
-    const chunk = e.shiftKey ? save.design.slice(at.section) : chunkAt(save.design, at.section);
-    const base = copy ? save.design : e.shiftKey ? save.design.slice(0, at.section) : remove(save.design, at);
+    const chunk = e.shiftKey ? desk.design.slice(at.section) : chunkAt(desk.design, at.section);
+    const base = copy ? desk.design : e.shiftKey ? desk.design.slice(0, at.section) : remove(desk.design, at);
     const length = lengthOf(chunk);
     grab(chunk, base, e, Math.max(-length / 2, Math.min(length / 2, z - starts[at.section]! - length / 2)));
   };
@@ -334,7 +342,7 @@ export function createBuilder(hooks: Hooks): Builder {
   /** Kranz, um den es gerade geht */
   const ringItem = (): Loose | null => {
     if (hold) return isChunk(hold.item) ? null : hold.item;
-    const item = spot && itemAt(save.design, spot);
+    const item = spot && itemAt(desk.design, spot);
     return item && isFin(item.id) ? item as Loose : null;
   };
   const retrim = (change: Trim) => {
@@ -355,7 +363,7 @@ export function createBuilder(hooks: Hooks): Builder {
     if (!step) return;
     to.push(now());
     const next = step.design;
-    Object.assign(save, step);
+    Object.assign(desk, step);
     // nur angepasst: das Teil bleibt gewählt
     if (spot && !itemAt(next, spot)) spot = null;
     if (stage !== null && stage >= stagesOf(next).length) stage = null;
@@ -369,9 +377,9 @@ export function createBuilder(hooks: Hooks): Builder {
   const builder: Builder = {
     get shown() { return shownDesign(); },
     get preview() { return preview; },
-    get chosen() { return hold ? null : (spot && itemAt(save.design, spot)) ?? null; },
+    get chosen() { return hold ? null : (spot && itemAt(desk.design, spot)) ?? null; },
     get spot() { return hold ? null : spot; },
-    get stage() { return spot ? stageAt(save.design, spot.section) : stage; },
+    get stage() { return spot ? stageAt(desk.design, spot.section) : stage; },
     get trial() { return trial?.metal ?? null; },
     get holding() { return !!hold; },
     get canUndo() { return past.length > 0; },
@@ -400,7 +408,7 @@ export function createBuilder(hooks: Hooks): Builder {
         refuse(id);
         return show();
       }
-      if (!same(next.design, save.design)) hooks.heard('mount');
+      if (!same(next.design, desk.design)) hooks.heard('mount');
       commit(next.design, next.spot);
       show();
     },
@@ -411,11 +419,11 @@ export function createBuilder(hooks: Hooks): Builder {
         return hooks.note(knows(save, techOf(id)) ? 'Buy it first' : 'Research it first');
       }
       // Spitze und Antrieb gibt es je Stufe nur einmal: das alte Teil bleibt, bis das neue einrastet
-      grab(isFin(id) ? { id, ...(ring && cleanTrim(id, { count: ring })) } : [{ id, ...heir(save.design, id), fins: [] }], save.design, e);
+      grab(isFin(id) ? { id, ...(ring && cleanTrim(id, { count: ring })) } : [{ id, ...heir(desk.design, id), fins: [] }], desk.design, e);
     },
-    canNudge: (way) => !!spot && !!shift(save.design, spot, way),
+    canNudge: (way) => !!spot && !!shift(desk.design, spot, way),
     nudge(way) {
-      const next = spot && shift(save.design, spot, way);
+      const next = spot && shift(desk.design, spot, way);
       if (!next) return;
       commit(next.design, next.spot);
       hooks.heard('click');
@@ -423,18 +431,18 @@ export function createBuilder(hooks: Hooks): Builder {
     },
     drop() {
       if (!spot) return;
-      commit(remove(save.design, spot), null);
+      commit(remove(desk.design, spot), null);
       hooks.heard('click');
       show();
     },
     copy() {
-      const item = spot && itemAt(save.design, spot);
+      const item = spot && itemAt(desk.design, spot);
       if (!item || !spot) return;
       let next: Placed | null;
       if ('at' in item) {
         const { at, ...loose } = item;
-        next = mountAt(save.design, loose, layout(save.design).starts[spot.section]! + at);
-      } else next = insertAt(save.design, chunkAt(save.design, spot.section), spot.section + 1);
+        next = mountAt(desk.design, loose, layout(desk.design).starts[spot.section]! + at);
+      } else next = insertAt(desk.design, chunkAt(desk.design, spot.section), spot.section + 1);
       if (!next) return refuse(item.id);
       commit(next.design, next.spot);
       hooks.heard('mount');
@@ -486,14 +494,14 @@ export function createBuilder(hooks: Hooks): Builder {
     },
     pick(next) {
       if (hold) return;
-      spot = next && itemAt(save.design, next) ? next : null;
+      spot = next && itemAt(desk.design, next) ? next : null;
       preview = null;
       trial = null;
       show();
     },
     work(next) {
       if (hold) return;
-      const now = spot ? stageAt(save.design, spot.section) : stage;
+      const now = spot ? stageAt(desk.design, spot.section) : stage;
       stage = next === null || (now === next && !spot) ? null : next;
       spot = null;
       preview = null;
@@ -501,12 +509,13 @@ export function createBuilder(hooks: Hooks): Builder {
     },
     extend() {
       if (hold) return;
-      if (!save.owned.includes('split-1')) return builder.tap('split-1');
-      const last = stagesOf(save.design).length - 1;
-      let next = addAt(save.design, 'split-1', last);
+      const [ring, ...rest] = desk.stage;
+      if (!save.owned.includes(ring)) return builder.tap(ring);
+      const last = stagesOf(desk.design).length - 1;
+      let next = addAt(desk.design, ring, last);
       // gleich mit dem kleinsten Tank und Antrieb, damit sie fliegt
-      for (const id of ['body-1', 'engine-1'] as const) next = next && addAt(next.design, id, last + 1);
-      if (!next) return refuse('split-1');
+      for (const id of rest) next = next && addAt(next.design, id, last + 1);
+      if (!next) return refuse(ring);
       commit(next.design, null);
       stage = last + 1;
       hooks.heard('mount');

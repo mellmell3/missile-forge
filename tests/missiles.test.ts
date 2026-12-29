@@ -50,7 +50,7 @@ test('Lack: Werk bleibt gleich, Farbe und Muster landen auf der Hülle, Schraube
         assert.equal(c.count, old.count, id);
         for (let i = 0; i < c.count; i++) {
           const moved = Math.abs(c.getX(i) - old.getX(i)) + Math.abs(c.getY(i) - old.getY(i)) + Math.abs(c.getZ(i) - old.getZ(i)) > 1e-4;
-          if (moved && !['brain-1', 'ballast-1', 'fin-3', 'split-2'].includes(id)) assert.equal(pbr.getX(i), 0, `${id}: Metall umgefärbt`);
+          if (moved && !['brain-1', 'ballast-1', 'fin-3', 'split-2', 'tank-3'].includes(id)) assert.equal(pbr.getX(i), 0, `${id}: Metall umgefärbt`);
           painted += Number(moved);
           wrapped += Number(dye.getW(i) > 0);
         }

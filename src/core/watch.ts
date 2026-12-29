@@ -60,8 +60,10 @@ export interface Gear {
   aim: number;
   /** Aufklärungssatellit: Zahl der Kontakte, die er beim Auftauchen erkennt */
   recon: number;
+  /** zusätzliche Luftangriffe */
+  strikes: number;
 }
-export const BASIC_GEAR: Gear = { esm: 7, burn: 2600, chaff: 0.6, guns: 0.3, helo: 620, aim: 0, recon: 0 };
+export const BASIC_GEAR: Gear = { esm: 7, burn: 2600, chaff: 0.6, guns: 0.3, helo: 620, aim: 0, recon: 0, strikes: 0 };
 
 interface Spot { x: number; z: number }
 export type Fate = 'gone' | 'docked' | 'sunk';
@@ -226,7 +228,7 @@ export function newWatch(duty: Duty, seed: number, gear: Gear = BASIC_GEAR): Wat
   const names = shuffled(NAMES);
   const calls = shuffled(CALLS);
   const watch: Watch = {
-    duty, gear, time: 0, challenge, reply, stale, forces: [], harbour, lane, life: SHIP_LIFE, missiles: duty.missiles, chaff: duty.chaff, strikes: duty.strikes, reload: 0,
+    duty, gear, time: 0, challenge, reply, stale, forces: [], harbour, lane, life: SHIP_LIFE, missiles: duty.missiles, chaff: duty.chaff, strikes: duty.strikes + gear.strikes, reload: 0,
     radiating: true, cloud: 0, helo: { state: 'deck', id: 0, x: 0, z: 0 },
     waiting: [], contacts: [], vampires: [], birds: [], pending: [], lines: [], over: false, random
   };

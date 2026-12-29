@@ -22,3 +22,6 @@ export const skunk = (id: number): string => PHONETIC[(id - 1) % 26]!;
 
 /** Noten gibt es intern von 1 bis 6; angezeigt wird die alte Skala der Navy: 4.0 ist perfekt, 2.5 bestanden */
 export const mark = (grade: number): string => (grade >= 4 ? 2.5 + (grade - 4) * 0.75 : ((grade - 1) / 3) * 2.4).toFixed(1);
+/** Weltraum: Tempo in Fuss je Sekunde, Höhe in Seemeilen, wie auf den Flugplänen von damals */
+export const fps = (ms: number): number => Math.round((ms * 3.28084) / 100) * 100;
+export const nmi = (km: number): number => Math.round(km / 1.852);

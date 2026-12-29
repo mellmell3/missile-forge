@@ -5,6 +5,8 @@ import type { Bait } from './lures.ts';
 
 export type Shelf = 'nose' | 'body' | 'wings' | 'engine' | 'stage';
 export const SHELVES: readonly Shelf[] = ['nose', 'body', 'wings', 'engine', 'stage'];
+/** dieselben Fächer beim Bau einer Trägerrakete */
+export const SPACE_NAMES: Record<Shelf, string> = { nose: 'Payload', body: 'Tanks', wings: 'Extras', engine: 'Engines', stage: 'Staging' };
 export const SHELF_NAMES: Record<Shelf, string> = { nose: 'Warhead', body: 'Airframe', wings: 'Fins', engine: 'Propulsion', stage: 'Staging' };
 
 /** Teile, die hintereinander stecken */
@@ -13,9 +15,10 @@ export type SectionId =
   | 'body-1' | 'body-2' | 'body-3' | 'body-4' | 'charge-1' | 'charge-2' | 'charge-3' | 'brain-1' | 'ballast-1'
   | 'seek-1' | 'seek-2' | 'seek-3' | 'seek-4' | 'jam-1'
   | 'engine-1' | 'engine-2' | 'engine-3' | 'engine-4' | 'engine-5' | 'engine-6' | 'engine-7' | 'engine-8'
-  | 'split-1' | 'split-2';
+  | 'split-1' | 'split-2'
+  | 'sat-1' | 'sat-2' | 'sat-3' | 'tank-1' | 'tank-2' | 'tank-3' | 'comp-1' | 'ring-1' | 'bell-1' | 'bell-2' | 'bell-3' | 'bell-4' | 'bell-5';
 /** Teile, die im Kreis aussen am Rumpf sitzen: fin = bewegliche Ruder, wing = feste Flügel, boost = Zusatzraketen, pod = Abwurftanks */
-export type FinId = 'fin-1' | 'fin-2' | 'fin-3' | 'fin-4' | 'wing-1' | 'wing-2' | 'wing-3' | 'wing-4' | 'wing-5' | 'boost-1' | 'boost-2' | 'pod-1';
+export type FinId = 'fin-1' | 'fin-2' | 'fin-3' | 'fin-4' | 'wing-1' | 'wing-2' | 'wing-3' | 'wing-4' | 'wing-5' | 'boost-1' | 'boost-2' | 'pod-1' | 'strap-1' | 'strap-2' | 'vane-1';
 export type PartId = SectionId | FinId;
 
 /** Material: Alu ist normal, Stahl hält mehr Flak aus, Carbon ist leicht und heikel, Titan beides ein wenig, Tarnhaut sieht das Radar spät */
@@ -60,15 +63,20 @@ interface Common {
   shelf: Shelf; name: string; price: number; /** Gewicht leer in kg */ mass: number; drag: number;
   /** kleinster und grösster Schritt für size */
   steps?: readonly [number, number];
+  /** Teil einer Trägerrakete: Modell 1:10, Gewicht, Schub und Treibstoff in echten Kilogramm und Newton; drag = cw · Fläche in m² */
+  space?: true;
+  fuel?: number;
+  thrust?: Thrust;
 }
+/** Schub am Meer und im Vakuum in N, isp im Vakuum in s; thin = so viel wiegt sein Treibstoff im gleichen Tank */
+export interface Thrust { sea: number; vac: number; isp: number; thin?: number }
 export interface SectionPart extends Common {
   id: SectionId;
   kind: 'nose' | 'tank' | 'charge' | 'brain' | 'ballast' | 'seek' | 'jam' | 'engine' | 'split';
   /** Länge in Metern */
   length: number;
   damage?: number;
-  /** Treibstoff in kg und die Reichweite, die er etwa bringt */
-  fuel?: number;
+  /** Reichweite, die der Treibstoff etwa bringt */
   range?: number;
   /** Tempo, das der Antrieb einer leichten Rakete gibt */
   power?: number;
@@ -85,6 +93,8 @@ export interface SectionPart extends Common {
   jam?: number;
   /** Spitze: ab welchem Flugzeug sie mitfliegt */
   jet?: 1 | 2 | 3 | 4;
+  /** Satellit: Bahnhöhe in km, in die er gehört */
+  orbit?: number;
 }
 export interface FinPart extends Common {
   id: FinId;
@@ -150,7 +160,24 @@ export const PARTS: readonly Part[] = [
   { id: 'split-2', shelf: 'stage', kind: 'split', name: 'Lattice Ring', price: 420, mass: 8, drag: 0.05, length: 0.3 },
   { id: 'boost-1', shelf: 'stage', kind: 'boost', name: 'Booster S', price: 450, mass: 52, drag: 0.09, reach: [0.46, 0.46], lift: 3, turn: 0, count: 2, power: 55, range: 700 },
   { id: 'boost-2', shelf: 'stage', kind: 'boost', name: 'Booster M', price: 1400, mass: 120, drag: 0.13, reach: [0.7, 0.7], lift: 5, turn: 0, count: 2, power: 90, range: 1200 },
-  { id: 'pod-1', shelf: 'stage', kind: 'pod', name: 'Drop Tanks', price: 380, mass: 70, drag: 0.1, reach: [0.52, 0.52], lift: 3, turn: 0, count: 2, range: 1300 }
+  { id: 'pod-1', shelf: 'stage', kind: 'pod', name: 'Drop Tanks', price: 380, mass: 70, drag: 0.1, reach: [0.52, 0.52], lift: 3, turn: 0, count: 2, range: 1300 },
+  // Trägerraketen
+  { id: 'sat-1', space: true, shelf: 'nose', kind: 'nose', name: 'Beacon', price: 0, mass: 420, drag: 3.2, length: 0.62, orbit: 200 },
+  { id: 'sat-2', space: true, shelf: 'nose', kind: 'nose', name: 'Weather Eye', price: 1600, mass: 1500, drag: 3.6, length: 0.86, orbit: 300 },
+  { id: 'sat-3', space: true, shelf: 'nose', kind: 'nose', name: 'Recon', price: 3200, mass: 2900, drag: 4, length: 1.14, orbit: 240 },
+  { id: 'tank-1', space: true, shelf: 'body', kind: 'tank', name: 'Tank A', price: 0, mass: 6200, drag: 0.2, length: 0.6, fuel: 80_000, steps: [-3, 6] },
+  { id: 'tank-2', space: true, shelf: 'body', kind: 'tank', name: 'Tank B', price: 900, mass: 11_000, drag: 0.3, length: 1.2, fuel: 164_000, steps: [-3, 8] },
+  { id: 'tank-3', space: true, shelf: 'body', kind: 'tank', name: 'Balloon Tank', price: 3400, mass: 5600, drag: 0.3, length: 1.2, fuel: 168_000, steps: [-6, 6] },
+  { id: 'comp-1', space: true, shelf: 'wings', kind: 'brain', name: 'Autopilot Ring', price: 700, mass: 380, drag: 0.1, length: 0.14 },
+  { id: 'vane-1', space: true, shelf: 'wings', kind: 'fin', name: 'Stabilizers', price: 200, mass: 900, drag: 0.9, reach: [0.2, 0.2], lift: 12, turn: 20, steps: [-2, 3] },
+  { id: 'bell-1', space: true, shelf: 'engine', kind: 'engine', name: 'Solo', price: 0, mass: 2600, drag: 0.2, length: 0.5, thrust: { sea: 1.68e6, vac: 1.9e6, isp: 292 } },
+  { id: 'bell-4', space: true, shelf: 'engine', kind: 'engine', name: 'High Bell', price: 0, mass: 900, drag: 0.1, length: 0.5, thrust: { sea: 1.6e5, vac: 6.2e5, isp: 326 } },
+  { id: 'bell-2', space: true, shelf: 'engine', kind: 'engine', name: 'Quartet', price: 2200, mass: 6200, drag: 0.5, length: 0.56, thrust: { sea: 4.3e6, vac: 4.8e6, isp: 298 } },
+  { id: 'bell-5', space: true, shelf: 'engine', kind: 'engine', name: 'Cold Bell', price: 4800, mass: 1500, drag: 0.1, length: 0.6, thrust: { sea: 2e5, vac: 7.4e5, isp: 446, thin: 0.4 } },
+  { id: 'bell-3', space: true, shelf: 'engine', kind: 'engine', name: 'Nonet', price: 7800, mass: 8600, drag: 0.4, length: 0.5, thrust: { sea: 7.2e6, vac: 7.9e6, isp: 311 } },
+  { id: 'ring-1', space: true, shelf: 'stage', kind: 'split', name: 'Interstage', price: 0, mass: 900, drag: 0.1, length: 0.16 },
+  { id: 'strap-1', space: true, shelf: 'stage', kind: 'boost', name: 'Strap-On S', price: 900, mass: 7600, drag: 1.4, reach: [0.4, 0.4], lift: 3, turn: 0, count: 2, fuel: 44_000, thrust: { sea: 1.5e6, vac: 1.66e6, isp: 262 } },
+  { id: 'strap-2', space: true, shelf: 'stage', kind: 'boost', name: 'Strap-On L', price: 3800, mass: 21_000, drag: 2, reach: [0.95, 0.95], lift: 5, turn: 0, count: 2, fuel: 148_000, thrust: { sea: 4.4e6, vac: 4.9e6, isp: 268 } }
 ];
 
 /** Baujahr (für die Forschung) und ein Satz für das Regal */
@@ -198,7 +225,23 @@ export const LORE: Record<PartId, readonly [year: number, about: string]> = {
   'split-2': [1959, 'Open truss decoupler. Longer, lighter, looks mean.'],
   'boost-1': [1952, 'Strapped to the side. Extra speed, then falls away.'],
   'boost-2': [1959, 'Big strap-on boosters for heavy missiles.'],
-  'pod-1': [1953, 'Outside tanks. Used first, then dropped.']
+  'pod-1': [1953, 'Outside tanks. Used first, then dropped.'],
+  'sat-1': [1957, 'A ball, a battery and a radio. It beeps, the world listens.'],
+  'sat-2': [1960, 'Television cameras for clouds. Carrier planes fly in any weather.'],
+  'sat-3': [1965, 'Drops its film by parachute. Names ships before they are in range.'],
+  'tank-1': [1957, 'Kerosene below, liquid oxygen above.'],
+  'tank-2': [1964, 'Twice the tank, less wall per gallon.'],
+  'tank-3': [1973, 'Steel thinner than a coin. Only pressure keeps it round.'],
+  'comp-1': [1962, 'Flies the climb by itself.'],
+  'vane-1': [1958, 'Keep a rocket straight in thick air.'],
+  'bell-1': [1957, 'One big chamber. Enough for a small satellite.'],
+  'bell-4': [1957, 'Long nozzle for thin air. Useless at the pad.'],
+  'bell-2': [1964, 'Four chambers, one roar.'],
+  'bell-5': [1968, 'Burns hydrogen. Very light fuel, very big tanks.'],
+  'bell-3': [2010, 'Nine small engines. One may fail.'],
+  'ring-1': [1957, 'Holds two stages together until it does not.'],
+  'strap-1': [1958, 'Solid rockets on the side. They fall off empty.'],
+  'strap-2': [1973, 'Once lit, nothing stops them.']
 };
 
 const BY_ID = new Map<string, Part>(PARTS.map((p) => [p.id, p]));
@@ -223,7 +266,8 @@ export function sectionOf(s: { readonly id: SectionId } & Trim): SectionPart {
   return {
     ...p, length: Math.round(p.length * k * 100) / 100, drag: p.drag * k, mass: p.mass * k * metalMass(p, s.metal),
     fuel: more(p.fuel && p.fuel * full), range: more(p.range && p.range * full), damage: p.damage === undefined ? undefined : Math.round(p.damage * k),
-    ...(s.limit && { power: p.power! * open, thrift: (p.thrift ?? 1) * (1 + (1 - open) * 0.7) })
+    ...(s.limit && p.power && { power: p.power * open, thrift: (p.thrift ?? 1) * (1 + (1 - open) * 0.7) }),
+    ...(s.limit && p.thrust && { thrust: { ...p.thrust, sea: p.thrust.sea * open, vac: p.thrust.vac * open } })
   };
 }
 /** Werte einer Flosse mit ihren Anpassungen; der Platz am Rumpf bleibt gleich */
@@ -235,6 +279,8 @@ export function finOf(f: { readonly id: FinId } & Trim): FinPart {
   return {
     ...p, mass: p.mass * k * metalMass(p, f.metal) * n, drag: p.drag * k ** 1.4 * n, lift: p.lift * k ** 1.2 * n, turn: p.turn * k ** 0.6 * n ** 0.6, glide: (p.glide ?? 0) * k * n ** 0.5,
     ...(p.power && { power: p.power * n }),
+    ...(p.fuel && { fuel: p.fuel * n }),
+    ...(p.thrust && { thrust: { ...p.thrust, sea: p.thrust.sea * n, vac: p.thrust.vac * n } }),
     // Zusatzraketen brennen alle gleichzeitig, Tanks laufen nacheinander leer
     ...(p.range && { range: p.kind === 'pod' ? p.range * n : p.range })
   };
@@ -278,7 +324,8 @@ export function cleanTrim(id: PartId, t: Trim, metals: readonly Metal[] = Object
 /** Kürzel für das Aussehen: gleiches Kürzel, gleiche Form */
 export const trimKey = (t: Trim): string => `${t.size ?? 0}${t.metal ?? ''}/${t.color ?? 0}${t.wrap ?? 0}${t.count || t.turn ? `/${t.count ?? 0}/${t.turn ?? 0}` : ''}`;
 
-export const partsOf = (shelf: Shelf): Part[] => PARTS.filter((p) => p.shelf === shelf);
+/** space = Teile für Trägerraketen, sonst für Kampfraketen */
+export const partsOf = (shelf: Shelf, space = false): Part[] => PARTS.filter((p) => p.shelf === shelf && !!p.space === space);
 
 /** speed m/s · range m · damage Punkte · agility Grad/s */
 export interface Stats {

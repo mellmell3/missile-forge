@@ -6,7 +6,7 @@ import { PARTS } from '../src/core/parts.ts';
 
 /** Raketen ohne Stufen dürfen sich nie ändern: daran hängen alle Wachen. Neu schreiben: GOLDEN=1 node --test tests/golden.test.ts */
 const FILE = new URL('./golden.json', import.meta.url);
-const all = PARTS.map((p) => p.id);
+const all = PARTS.filter((p) => !p.space).map((p) => p.id);
 const build = (...ids: string[]): Design => parseDesign(ids.map((id) => ({ id, fins: [] })), all, ['steel', 'carbon'])!;
 const with_ = (d: Design, ...fins: [string, number][]) => fins.reduce((n, [id, z]) => mount(n, id as 'fin-1', z)!, d);
 const folding = with_(build('nose-6', 'body-2', 'body-3', 'engine-4'), ['fin-2', 5.7], ['wing-5', 2.72]);

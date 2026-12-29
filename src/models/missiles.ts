@@ -3,6 +3,7 @@
  * Achsen: -Z Spitze, Ursprung in der Mitte. Flügel und Ruder stehen im X (45°),
  * damit unten Platz für den Ständer und dazwischen für die Lufteinläufe bleibt.
  */
+import { rocketShapes } from './rockets.ts';
 import {
   AddEquation, BufferAttribute, BufferGeometry, Color, CustomBlending, DataTexture, DoubleSide, Group,
   InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh,
@@ -432,7 +433,7 @@ const ATLAS_H = 512;
 const DECALS = {
   panel: [16, 16, 240, 176], hatch: [272, 16, 368, 112], port: [656, 16, 104, 104],
   lines: [16, 208, 240, 80], center: [272, 144, 104, 104], bars: [392, 144, 176, 72], arrow: [584, 144, 168, 64],
-  chevrons: [16, 304, 480, 56], dashes: [16, 376, 480, 40],
+  chevrons: [16, 304, 480, 56], dashes: [16, 376, 480, 40], navy: [16, 428, 480, 76], star: [512, 424, 160, 80],
   warn: [784, 16, 112, 112], stop: [784, 144, 224, 48], redbars: [784, 208, 200, 72]
 } as const;
 export type DecalName = keyof typeof DECALS;
@@ -736,6 +737,34 @@ function bakeDecals(): DataTexture {
   {
     const [x, y, w, h] = DECALS.dashes;
     for (let i = 0; i < 12; i++) k.fillRect(x + 8 + i * ((w - 16) / 12), y + h / 2 - 5, 24, 10);
+  }
+  {
+    const [x, y, w, h] = DECALS.navy;
+    k.font = `800 ${h - 6}px "Arial Narrow", "Helvetica Neue", Arial, sans-serif`;
+    k.textAlign = 'center';
+    k.textBaseline = 'middle';
+    k.fillText('U.S. NAVY', x + w / 2, y + h / 2 + 3, w - 16);
+  }
+  {
+    // Stern im Kreis mit zwei Balken
+    const [x, y, w, h] = DECALS.star;
+    const [mx, my] = [x + w / 2, y + h / 2];
+    k.fillRect(x + 4, my - 13, w - 8, 26);
+    k.beginPath();
+    k.arc(mx, my, 37, 0, 7);
+    k.fill();
+    k.fillStyle = '#000';
+    k.fillRect(x + 9, my - 8, 32, 16);
+    k.fillRect(x + w - 41, my - 8, 32, 16);
+    k.beginPath();
+    for (let i = 0; i < 10; i++) {
+      // im Atlas liegt die Raketenspitze links: der Stern zeigt dorthin
+      const a = Math.PI + (i * Math.PI) / 5;
+      const r = i % 2 ? 13.5 : 35;
+      k.lineTo(mx + r * Math.cos(a), my + r * Math.sin(a));
+    }
+    k.fill();
+    k.fillStyle = '#fff';
   }
   {
     const [x, y, w, h] = DECALS.warn;
@@ -1448,12 +1477,13 @@ function rod(b: Builder, t: Tone, a: V, c: V, size: number): void {
 /** Verkleidung zwischen Antrieb und Trennring: so lang, vorne so weit, dazwischen so dick, dass die Düse hineinpasst */
 const SKIRTS: Record<string, readonly [length: number, front: number, wide: number]> = {
   'engine-1': [0.46, R, R], 'engine-2': [0.6, R, R + 0.058], 'engine-3': [0.3, 0.286, 0.27], 'engine-4': [0.25, 0.244, 0.236], 'engine-5': [0.42, 0.262, 0.275],
-  'engine-6': [0.55, 0.2, R], 'engine-7': [0.44, R, R + 0.03], 'engine-8': [0.34, 0.27, 0.285]
+  'engine-6': [0.55, 0.2, R], 'engine-7': [0.44, R, R + 0.03], 'engine-8': [0.34, 0.27, 0.285],
+  'bell-1': [0.32, R, R], 'bell-2': [0.35, 0.249, 0.249], 'bell-3': [0.25, 0.237, 0.237], 'bell-4': [0.47, R, R], 'bell-5': [0.57, R, R]
 };
 export const skirtOf = (id: SectionId | undefined) => (id ? SKIRTS[id] : undefined);
 /** endet hinten bei z = 0 am Trennring */
-function skirt(open: boolean, long: number, front: number, wide: number): (b: Builder) => void {
-  const skin = paint(0x4a5054, 0.52, 0.6);
+function skirt(open: boolean, long: number, front: number, wide: number, space = false): (b: Builder) => void {
+  const skin = space ? paint(0xb3b4ac, 0.5, 0.45) : paint(0x4a5054, 0.52, 0.6);
   const at = (t: number) => (t < 0.35 ? front + (wide - front) * (t / 0.35) : t < 0.72 ? wide : wide + (R - wide) * ((t - 0.72) / 0.28)) + 0.003;
   if (!open) return (b) => {
     b.turn([IRON, [front - 0.006, -long], [front + 0.012, -long], [front + 0.012, -long + 0.03], skin, ...curve(16, (t) => [at(t), -long + 0.032 + t * (long - 0.06)] as const),
@@ -1485,7 +1515,7 @@ function skirt(open: boolean, long: number, front: number, wide: number): (b: Bu
 }
 
 /** Kränze um den eigenen Mittelpunkt; blade = ein bewegliches Ruder oder ein Zusatz, radial +Y */
-interface FinPlan {
+export interface FinPlan {
   /** y(m) = Abstand von der Achse mit angepasster Spannweite; ring zeichnet rundherum */
   fixed?(b: Builder, y: Along, ring: Ring): void;
   blade?(b: Builder, y: Along): void;
@@ -1502,7 +1532,7 @@ const boss = (b: Builder, ring: Ring, z: number, size = 0.055): void => {
     b.at(m, () => b.turn([IRON, [0, -0.02], [size * 0.8, -0.02], [size, -0.006], [size, 0.02]], 24, 0.003));
   });
 };
-const FINS: Record<FinId, FinPlan> = {
+const FINS: Record<Exclude<FinId, 'strap-1' | 'strap-2' | 'vane-1'>, FinPlan> = {
   'fin-1': {
     fixed: (b, y, ring) => {
       hoop(b, WING_TONES.klein, R, -0.01, 0.36, 0.009);
@@ -1687,14 +1717,14 @@ function saddle(b: Builder, top: number, at: readonly number[]): void {
   }
 }
 /** Feststoffrakete mit Achse bei +Y: Nase, Mantel mit Spannbändern, Düse */
-function strapOn(b: Builder, r: number, long: number, hex: number): void {
+function strapOn(b: Builder, r: number, long: number, hex: number, tip = 0x86281e): void {
   const y = R + 0.04 + r;
   const z0 = -long / 2;
   const z1 = long / 2;
   const skin = paint(hex, 0.55, 0.8);
   const nose = r * 2.6;
   b.at(new Matrix4().makeTranslation(0, y, 0), () => {
-    b.turn([IRON, [0, z0], ...curve(3, (t) => [r * 0.12 * Math.sin(t * 1.4), z0 + t * 0.012] as const), paint(0x86281e, 0.55), ...curve(12, (t) => [r * (0.12 + 0.88 * Math.sin((t * Math.PI) / 2) ** 0.82), z0 + 0.014 + t * nose] as const),
+    b.turn([IRON, [0, z0], ...curve(3, (t) => [r * 0.12 * Math.sin(t * 1.4), z0 + t * 0.012] as const), paint(tip, 0.55), ...curve(12, (t) => [r * (0.12 + 0.88 * Math.sin((t * Math.PI) / 2) ** 0.82), z0 + 0.014 + t * nose] as const),
       IRON, [r + 0.005, z0 + nose + 0.016], [r + 0.005, z0 + nose + 0.036], skin, [r, z0 + nose + 0.036], [r, z1 - 0.2],
       IRON, [r + 0.005, z1 - 0.2], [r + 0.005, z1 - 0.17], DARK_IRON, [r - 0.004, z1 - 0.17], [r * 0.62, z1 - 0.115], [r * 0.4, z1 - 0.105],
       ...curve(8, (t) => [r * (0.4 + 0.42 * t ** 0.7), z1 - 0.1 + t * 0.1, heat(0.1 + t * 0.85)] as const), IRON, [r * 0.76, z1], SOOT, [r * 0.4, z1 - 0.09], VOID, [0, z1 - 0.09]], 48, 0.002);
@@ -1956,6 +1986,15 @@ function intake(b: Builder, skin: Tone, dark: Tone): void {
   for (const z of [0.2, 0.34]) b.box(0, top + 0.002, z, 0.1, 0.008, 0.022, dark, 0.003);
 }
 
+// Trägerraketen
+const TOOLS = { R, paint, tone, curve, hoop, studs, strut, rod, heat, strapOn, JOINT_IN, jointOut, STEEL, IRON, DARK_IRON, VOID, SOOT, GLASS };
+export type Tools = typeof TOOLS;
+const SPACE = rocketShapes(TOOLS);
+Object.assign(NOSE, SPACE.nose);
+Object.assign(BODY, SPACE.body);
+Object.assign(ENGINE, SPACE.engine);
+const RINGS_OF: Record<FinId, FinPlan> = { ...FINS, ...SPACE.fins };
+
 // ───────────────────────────── Flamme ─────────────────────────────
 
 interface FlameLook {
@@ -1977,6 +2016,13 @@ const FLAMES: Record<string, FlameLook> = {
   'engine-5': { length: 3.6, radius: 0.2, diamonds: 5, outer: [1.0, 0.27, 0.05], inner: [1.0, 0.6, 0.24], core: [0.95, 0.92, 0.8] },
   'engine-6': { length: 1.1, radius: 0.1, diamonds: 0, outer: [1.0, 0.3, 0.04], inner: [1.0, 0.55, 0.16], core: [1.0, 0.78, 0.42] },
   'engine-7': { length: 3.4, radius: 0.19, diamonds: 5, outer: [1.0, 0.34, 0.08], inner: [1.0, 0.7, 0.36], core: [1.0, 0.94, 0.8] },
+  'bell-1': { length: 4.4, radius: 0.17, diamonds: 3, outer: [1.0, 0.3, 0.05], inner: [1.0, 0.6, 0.2], core: [1.0, 0.9, 0.66] },
+  'bell-2': { length: 5.4, radius: 0.27, diamonds: 3, outer: [1.0, 0.3, 0.05], inner: [1.0, 0.6, 0.2], core: [1.0, 0.9, 0.66] },
+  'bell-3': { length: 5.8, radius: 0.26, diamonds: 4, outer: [1.0, 0.33, 0.08], inner: [1.0, 0.66, 0.3], core: [1.0, 0.92, 0.74] },
+  'bell-4': { length: 2.6, radius: 0.19, diamonds: 0, outer: [0.42, 0.24, 0.16], inner: [0.6, 0.46, 0.36], core: [0.9, 0.8, 0.66] },
+  'bell-5': { length: 2.8, radius: 0.2, diamonds: 2, outer: [0.16, 0.2, 0.34], inner: [0.3, 0.4, 0.62], core: [0.62, 0.76, 1.0] },
+  'strap-1': { length: 3.0, radius: 0.1, diamonds: 1, outer: [1.0, 0.34, 0.06], inner: [1.0, 0.7, 0.3], core: [1.0, 0.94, 0.74] },
+  'strap-2': { length: 4.6, radius: 0.16, diamonds: 1, outer: [1.0, 0.34, 0.06], inner: [1.0, 0.7, 0.3], core: [1.0, 0.94, 0.74] },
   'engine-8': { length: 4.6, radius: 0.22, diamonds: 7, outer: [0.5, 0.3, 0.3], inner: [0.45, 0.55, 0.75], core: [0.65, 0.85, 1.0] }
 };
 
@@ -2232,7 +2278,7 @@ export function partShapes(id: PartId, trim: Trim = {}): BufferGeometry[] {
     return b.build();
   };
   if (!isFin(id)) return [shape(id, trim), ...(id === 'engine-5' ? [SWIVEL] : [])].map(make);
-  const plan = FINS[id];
+  const plan = RINGS_OF[id];
   const y: Along = (m) => R + m * spanOf(trim.size);
   const [first = 0] = anglesOf(id, trim);
   const out: BufferGeometry[] = [];
@@ -2279,7 +2325,7 @@ export const createModule: CreateModule = (id, trim = {}, behind): Module => {
   let pods: Pods | null = null;
   const flames: ReturnType<typeof addFlame>[] = [];
   if (isFin(id)) {
-    const plan = FINS[id];
+    const plan = RINGS_OF[id];
     const span = spanOf(trim.size);
     const y: Along = (m) => R + m * span;
     const angles = anglesOf(id, trim);
@@ -2307,7 +2353,7 @@ export const createModule: CreateModule = (id, trim = {}, behind): Module => {
       group.add(swivel);
     } else if (sectionPart(id).kind === 'engine') flames.push(addFlame(id, kit, group, lengthOf(id) - 0.03));
     const cover = sectionPart(id).kind === 'split' && skirtOf(behind);
-    if (cover) group.add(kit.mesh(`${id}/${behind}`, skirt(id === 'split-2', ...cover), trim));
+    if (cover) group.add(kit.mesh(`${id}/${behind}`, skirt(id === 'split-2', ...cover, id === 'ring-1'), trim));
   }
   let alive = true;
   return {
@@ -2434,6 +2480,15 @@ export const createMissile: CreateMissile = (design) => {
     }
   };
 };
+
+/** Satellit ohne Verkleidung, in echten Metern um seine Mitte */
+export function createSatellite(id: string): { group: Group; dispose(): void } {
+  const kit = new Kit();
+  const group = new Group();
+  group.name = id;
+  group.add(kit.mesh(`${id}/satellite`, SPACE.sats[id]!));
+  return { group, dispose: () => { group.removeFromParent(); kit.dispose(); } };
+}
 
 /** Einzelteil um den Ursprung, fürs Vorschaubild. Freigeben mit part.userData.dispose(). */
 export const createPart: CreatePart = (partId) => {

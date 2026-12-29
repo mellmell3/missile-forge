@@ -6,7 +6,7 @@ import { launch, stepFlight, STEP } from '../src/core/flight.ts';
 import { hitsFor } from '../src/core/mission.ts';
 import { SHIPS } from '../src/core/ships.ts';
 
-const ALL = PARTS.map((p) => p.id);
+const ALL = PARTS.filter((p) => !p.space).map((p) => p.id);
 const ids = (d: Design) => d.map((s) => s.id).join(' ');
 const fins = (d: Design) => layout(d).fins.map((f) => f.id).join(' ');
 

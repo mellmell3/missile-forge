@@ -380,7 +380,7 @@ export function balanceOf(design: Design): Balance {
   });
   for (const f of fins) {
     const p = finOf(f.item);
-    weigh(p.mass, f.z);
+    weigh(p.mass + (p.fuel ?? 0), f.z);
     push(p.lift, f.z);
   }
   const weight = mass ? moment / mass : length / 2;
@@ -533,7 +533,7 @@ export const STARTER: Design = fromCode('1111');
 export const partsIn = (design: Design): PartId[] => [...new Set(design.flatMap((s) => [s.id, ...s.fins.map((f) => f.id)]))];
 
 /** Gespeicherten Bauplan lesen; owned und metals = was montiert sein darf. null = unbrauchbar */
-export function parseDesign(raw: unknown, owned: readonly PartId[], metals: readonly Metal[] = []): Design | null {
+export function parseDesign(raw: unknown, owned: readonly PartId[], metals: readonly Metal[] = [], space = false): Design | null {
   if (!Array.isArray(raw) || raw.length > 24) return null;
   const out: Section[] = [];
   const fins: { item: Loose; host: number; at: number }[] = [];
@@ -541,13 +541,13 @@ export function parseDesign(raw: unknown, owned: readonly PartId[], metals: read
   for (const [i, item] of raw.entries()) {
     const { id, fins: list } = (item ?? {}) as { id?: unknown; fins?: unknown };
     const part = typeof id === 'string' ? partById(id) : undefined;
-    if (!part || !('length' in part) || !owned.includes(part.id)) return null;
+    if (!part || !('length' in part) || !owned.includes(part.id) || !!part.space !== space) return null;
     const section = plain(part.id, cleanTrim(part.id, item as Trim, metals));
     const { length } = sectionOf(section);
     for (const f of Array.isArray(list) ? list : []) {
       const { id: fid, at } = (f ?? {}) as { id?: unknown; at?: unknown };
       const fin = typeof fid === 'string' ? partById(fid) : undefined;
-      if (fin && 'reach' in fin && owned.includes(fin.id) && typeof at === 'number' && at >= 0 && at <= length + ROUND) {
+      if (fin && 'reach' in fin && owned.includes(fin.id) && !!fin.space === space && typeof at === 'number' && at >= 0 && at <= length + ROUND) {
         fins.push({ item: { id: fin.id, ...cleanTrim(fin.id, f as Trim, metals) }, host: i, at });
       }
     }

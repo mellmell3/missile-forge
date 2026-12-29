@@ -6,10 +6,10 @@ import { DUTIES } from './duties.ts';
 import { SHIPS, type ShipId } from './ships.ts';
 import { BASIC_GEAR, type Gear } from './watch.ts';
 
-export type Lane = 'warhead' | 'airframe' | 'fins' | 'engine' | 'stage' | 'brain' | 'air' | 'cic';
+export type Lane = 'warhead' | 'airframe' | 'fins' | 'engine' | 'stage' | 'brain' | 'air' | 'cic' | 'space';
 export const LANES: readonly { id: Lane; name: string }[] = [
   { id: 'warhead', name: 'Warheads' }, { id: 'airframe', name: 'Airframe' }, { id: 'fins', name: 'Fins' }, { id: 'engine', name: 'Propulsion' },
-  { id: 'stage', name: 'Staging' }, { id: 'brain', name: 'Guidance' }, { id: 'air', name: 'Aircraft' }, { id: 'cic', name: 'CIC' }
+  { id: 'stage', name: 'Staging' }, { id: 'brain', name: 'Guidance' }, { id: 'air', name: 'Aircraft' }, { id: 'cic', name: 'CIC' }, { id: 'space', name: 'Space' }
 ];
 export const ERAS: readonly { from: number; name: string }[] = [
   { from: 1944, name: 'World War II' }, { from: 1948, name: 'Early Jet Age' }, { from: 1956, name: 'Space Race' }, { from: 1964, name: 'Vietnam Era' },
@@ -33,11 +33,11 @@ export interface Tech {
   /** verbessert die Ausrüstung im CIC */
   gear?: Partial<Gear>;
 }
-const LETTERS: Record<string, Lane> = { w: 'warhead', a: 'airframe', f: 'fins', e: 'engine', s: 'stage', b: 'brain', p: 'air', c: 'cic' };
+const LETTERS: Record<string, Lane> = { w: 'warhead', a: 'airframe', f: 'fins', e: 'engine', s: 'stage', b: 'brain', p: 'air', c: 'cic', r: 'space' };
 const t = (id: string, year: number, name: string, cost: number, needs: string, about: string, gives: Pick<Tech, 'parts' | 'metals' | 'jet' | 'gear'> = {}): Tech =>
   ({ id, lane: LETTERS[id[0]!]!, year, name, cost, needs: needs.split(' ').filter(Boolean), about, ...gives });
 
-/** Der Buchstabe der Kennung ist die Reihe: w Spitzen, a Rumpf, f Flossen, e Antrieb, s Stufen, b Lenkung, p Flugzeuge, c Zentrale */
+/** Der Buchstabe der Kennung ist die Reihe: w Spitzen, a Rumpf, f Flossen, e Antrieb, s Stufen, b Lenkung, p Flugzeuge, c Zentrale, r Weltraum */
 export const TECHS: readonly Tech[] = [
   t('w0', 1944, 'Blast Warhead', 0, '', 'A bomb with a glass nose. It is a start.', { parts: ['nose-1'] }),
   t('w1', 1945, 'Booster Charge', 8, 'w0', 'Stack more explosive behind the warhead.', { parts: ['charge-1'] }),
@@ -103,7 +103,17 @@ export const TECHS: readonly Tech[] = [
   t('c5', 1980, 'Gatling Defense', 72, 'c1', 'Guns that aim themselves at incoming missiles.', { gear: { guns: 0.5 } }),
   t('c6', 1991, 'Fire Control Computer', 92, 'c4', 'Our missiles hit more often.', { gear: { aim: 0.12 } }),
   t('c7', 2009, 'Smart Decoys', 120, 'c1 c6', 'Floating decoys that look like us.', { gear: { chaff: 0.88 } }),
-  t('c8', 2021, 'Laser Defense', 150, 'c5 c6', 'Silent, and it never runs out.', { gear: { guns: 0.72 } })
+  t('c8', 2021, 'Laser Defense', 150, 'c5 c6', 'Silent, and it never runs out.', { gear: { guns: 0.72 } }),
+
+  t('r0', 1957, 'Space Program', 26, 's0', 'A small rocket, a small satellite and a pad by the sea.', { parts: ['sat-1', 'tank-1', 'bell-1', 'bell-4', 'ring-1'] }),
+  t('r1', 1958, 'Solid Strap-Ons', 24, 'r0', 'Extra push for the first two minutes.', { parts: ['strap-1', 'vane-1'] }),
+  t('r2', 1960, 'Weather Satellite', 34, 'r1', 'Sees the storm before the fleet does.', { parts: ['sat-2'] }),
+  t('r3', 1962, 'Ascent Autopilot', 30, 'r0 b1', 'Four gyros and a tape. It flies better than you.', { parts: ['comp-1'] }),
+  t('r4', 1964, 'Engine Cluster', 40, 'r1', 'Four chambers fed by one pump.', { parts: ['bell-2', 'tank-2'] }),
+  t('r5', 1965, 'Spy Satellite', 52, 'r4 r2', 'A camera the size of a bus.', { parts: ['sat-3'] }),
+  t('r6', 1968, 'Hydrogen Stage', 58, 'r4', 'The lightest fuel there is, colder than anything on earth.', { parts: ['bell-5'] }),
+  t('r7', 1973, 'Heavy Launcher', 64, 'r6', 'Thin steel tanks and very large solids.', { parts: ['tank-3', 'strap-2'] }),
+  t('r8', 2010, 'Nine-Engine Stage', 120, 'r7', 'Many small engines, built on a line.', { parts: ['bell-3'] })
 ];
 const BY_ID = new Map(TECHS.map((x) => [x.id, x]));
 export const techById = (id: string): Tech | undefined => BY_ID.get(id);

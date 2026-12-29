@@ -12,7 +12,7 @@ import { SHIPS, shipById, type ShipDef } from '../src/core/ships.ts';
 import { waveHeight } from '../src/core/waves.ts';
 import { design } from './design.ts';
 
-interface Game { central: Central; resize?(): void; toCentral(): void; panel: { refresh(): void }; battle: Battle; input: Input; save: Save; renderer: { setAnimationLoop(f: null): void }; draw(now: number, dt: number): void; startMission(def: ShipDef): Promise<void> }
+interface Game { central: Central; resize?(): void; toCentral(): void; panel: { refresh(): void }; swapBench(space: boolean): void; battle: Battle; input: Input; save: Save; renderer: { setAnimationLoop(f: null): void }; draw(now: number, dt: number): void; startMission(def: ShipDef): Promise<void> }
 
 export function attach(game: Game) {
   const human = game.input.read;
@@ -58,6 +58,16 @@ export function attach(game: Game) {
     /** Rakete setzen: «4333» oder «nose-4 charge-1 body-3 engine-3 | fin-3@4.8»; alle Teile gehören dann dazu */
     build(text: string) {
       grant(design(text));
+      game.panel.refresh();
+    },
+    /** Trägerrakete setzen und an ihre Werkbank gehen */
+    rocket(text: string, name = 'Untitled') {
+      const d = design(text);
+      game.save.owned = PARTS.map((p) => p.id);
+      game.save.rocket = d;
+      game.save.rocketName = name;
+      game.save.tech = withNeeds([...new Set([...game.save.tech, ...partsIn(d).map((id) => techOf(id).id)])]);
+      game.swapBench(true);
       game.panel.refresh();
     },
     guns: GUN_TYPES, flakStop: FLAK_STOP, part: partById,

@@ -1,8 +1,9 @@
-import { cleanName, type Craft } from './blueprint.ts';
+import { cleanName, design as planOf, ROCKETS, type Craft } from './blueprint.ts';
 import { fromLoadout, parseDesign, STARTER, type Design } from './design.ts';
 import { METALS, PARTS, partById, type Metal, type PartId } from './parts.ts';
 import { DUTIES } from './duties.ts';
 import { earned, FIRSTS, implied, knows, paidFor, techOf, techOfMetal, watchScience, withNeeds, type Progress } from './research.ts';
+import { ageAll, parseSats, SPACE_FIRSTS, type Sat } from './satellites.ts';
 import { SHIPS, shipById, type ShipId } from './ships.ts';
 
 export type Steering = 'finger' | 'tilt';
@@ -17,6 +18,12 @@ export interface Save extends Progress {
   /** Name dieser Rakete und die Mappe mit Bauplänen */
   craft: string;
   crafts: Craft[];
+  /** Trägerrakete, ihr Name und ihre Mappe */
+  rocket: Design;
+  rocketName: string;
+  rockets: Craft[];
+  /** Satelliten im Dienst */
+  sats: Sat[];
   sunk: Partial<Record<ShipId, number>>;
   target: ShipId;
   /** Bestmarken, die schon Punkte brachten */
@@ -34,9 +41,11 @@ export const BACKUP = 'missile-forge-1.2';
 export const BACKUP_2 = 'missile-forge-2.2';
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
+/** Erste Trägerrakete; ihre Teile gibt es mit dem Raumfahrtprogramm */
+export const FIRST_ROCKET: Design = planOf(ROCKETS[0]!.text);
 export const newSave = (): Save => ({
-  version: 1, coins: 0, owned: PARTS.filter((p) => p.price === 0).map((p) => p.id),
-  metals: [], design: STARTER, craft: 'Trainer', crafts: [], sunk: {}, target: 'dinghy', science: 0, tech: [], firsts: [], grades: [], steering: 'finger', sound: true
+  version: 1, coins: 0, owned: PARTS.filter((p) => p.price === 0 && !p.space).map((p) => p.id),
+  metals: [], design: STARTER, craft: 'Trainer', crafts: [], rocket: FIRST_ROCKET, rocketName: ROCKETS[0]!.name, rockets: [], sats: [], sunk: {}, target: 'dinghy', science: 0, tech: [], firsts: [], grades: [], steering: 'finger', sound: true
 });
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -101,7 +110,18 @@ export function parseSave(text: string | null): Save {
   // Gekauftes bleibt immer benutzbar: es gilt als erforscht, samt allem davor
   save.tech = Array.isArray(raw.tech) ? withNeeds([...raw.tech.map(String), ...paidFor(save.owned, save.metals)]) : implied(save.owned, save.metals, [save.design, ...save.crafts.map((c) => c.design)]);
   save.science = Array.isArray(raw.tech) ? count(raw.science) : earned(save.sunk, save.grades);
-  if (Array.isArray(raw.firsts)) save.firsts = FIRSTS.filter((f) => (raw.firsts as unknown[]).includes(f.id)).map((f) => f.id);
+  grantFree(save);
+  if (raw.rocket !== undefined) {
+    save.rocket = parseDesign(raw.rocket, save.owned, save.metals, true) ?? FIRST_ROCKET;
+    save.rocketName = cleanName(raw.rocketName) || 'Untitled';
+  }
+  for (const c of Array.isArray(raw.rockets) ? raw.rockets.slice(0, CRAFTS_MAX) : []) {
+    const { name, design } = (c ?? {}) as Record<string, unknown>;
+    const plan = parseDesign(design, save.owned, save.metals, true);
+    if (plan && cleanName(name)) keep(save, { name: cleanName(name), design: plan }, 'rockets');
+  }
+  save.sats = parseSats(raw.sats);
+  if (Array.isArray(raw.firsts)) save.firsts = [...FIRSTS, ...SPACE_FIRSTS].filter((f) => (raw.firsts as unknown[]).includes(f.id)).map((f) => f.id);
   if (raw.steering === 'tilt') save.steering = 'tilt';
   // ältere Spielstände kennen das Feld nicht: Ton an
   if (raw.sound === false) save.sound = false;
@@ -134,6 +154,10 @@ export function isUnlocked(save: Save, id: ShipId): boolean {
   return i === 0 || (i > 0 && (save.sunk[SHIPS[i - 1]!.id] ?? 0) > 0);
 }
 
+/** Teile ohne Preis kommen mit ihrem Projekt */
+export function grantFree(save: Save): void {
+  for (const p of PARTS) if (!p.price && !save.owned.includes(p.id) && knows(save, techOf(p.id))) save.owned.push(p.id);
+}
 /** Einmal kaufen, beliebig oft verbauen */
 export function buy(save: Save, id: PartId): boolean {
   const part = partById(id);
@@ -145,11 +169,12 @@ export function buy(save: Save, id: PartId): boolean {
 
 export const CRAFTS_MAX = 40;
 /** Bauplan ablegen; gleicher Name ersetzt den alten. false = Mappe voll */
-export function keep(save: Save, craft: Craft): boolean {
-  const i = save.crafts.findIndex((c) => c.name.toLowerCase() === craft.name.toLowerCase());
-  if (i < 0 && save.crafts.length >= CRAFTS_MAX) return false;
-  if (i < 0) save.crafts.push(craft);
-  else save.crafts[i] = craft;
+export function keep(save: Save, craft: Craft, folder: 'crafts' | 'rockets' = 'crafts'): boolean {
+  const list = save[folder];
+  const i = list.findIndex((c) => c.name.toLowerCase() === craft.name.toLowerCase());
+  if (i < 0 && list.length >= CRAFTS_MAX) return false;
+  if (i < 0) list.push(craft);
+  else list[i] = craft;
   return true;
 }
 
@@ -166,6 +191,7 @@ export const shiftScience = (save: Save, level: number, grade: number): number =
 export function bookShift(save: Save, level: number, grade: number, coins: number): boolean {
   save.coins += Math.max(0, Math.round(coins));
   save.science += shiftScience(save, level, grade);
+  ageAll(save.sats);
   if (grade < 4 || level > save.grades.length) return false;
   const next = level === save.grades.length;
   save.grades[level] = Math.max(save.grades[level] ?? 0, grade);

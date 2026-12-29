@@ -2,10 +2,12 @@ import './ui/style.css';
 import './ui/workshop.css';
 import { missing } from './core/design.ts';
 import { jetFor, tooMuch } from './core/jets.ts';
-import { gearOf, jetsOf, newFirsts, sortieScience, type First } from './core/research.ts';
+import { partById, type PartId } from './core/parts.ts';
+import { gearOf, jetsOf, knows, newFirsts, sortieScience, techOf, type First } from './core/research.ts';
+import { withSats } from './core/satellites.ts';
 import { jetThumb } from './game/jet-thumbs.ts';
 import { createResearch } from './ui/research.ts';
-import { bookShift, isUnlocked, loadSave, newSave, shiftScience, storeSave } from './core/save.ts';
+import { bookShift, grantFree, isUnlocked, loadSave, newSave, shiftScience, storeSave } from './core/save.ts';
 import { isOver, payout, type Mission } from './core/mission.ts';
 import { SHIPS, shipById, type ShipDef, type ShipId } from './core/ships.ts';
 import { fireAt, settle, title, type Contact } from './core/watch.ts';
@@ -17,7 +19,8 @@ import { shipThumbs } from './game/ship-thumbs.ts';
 import { createWorkshop } from './models/workshop.ts';
 import { createSound } from './sound/sound.ts';
 import { createCentral } from './ui/central.ts';
-import { typing } from './ui/dom.ts';
+import type { Desk } from './ui/builder.ts';
+import { h, typing } from './ui/dom.ts';
 import { createHud } from './ui/hud.ts';
 import { moodAt, type Mood } from './world/moods.ts';
 import { createPanel } from './ui/panel.ts';
@@ -72,20 +75,36 @@ const persist = () => {
 /** Das neueste erforschte Flugzeug trägt die Rakete */
 const carrier = () => jetFor(jetsOf(save));
 let preparing = 0;
-const panel = createPanel({
-  save, workshop, canvas, touch,
-  open: () => screen === 'workshop',
+/** Zwei Werkbänke teilen sich eine Halle: Raketen fürs Flugzeug und Trägerraketen */
+const desks: Record<'missiles' | 'rockets', Desk> = {
+  missiles: {
+    get design() { return save.design; }, set design(d) { save.design = d; },
+    get craft() { return save.craft; }, set craft(name) { save.craft = name; },
+    stage: ['split-1', 'body-1', 'engine-1']
+  },
+  rockets: {
+    get design() { return save.rocket; }, set design(d) { save.rocket = d; },
+    get craft() { return save.rocketName; }, set craft(name) { save.rocketName = name; },
+    stage: ['ring-1', 'tank-1', 'bell-1']
+  }
+};
+let space = false;
+const yard = (own: boolean) => createPanel({
+  save, workshop, canvas, touch, space: own, desk: own ? desks.rockets : desks.missiles,
+  swap: (on) => swapBench(on),
+  open: () => screen === 'workshop' && space === own,
   changed: () => {
     persist();
+    if (own) return;
     // gleich bauen, nicht erst beim Start
     clearTimeout(preparing);
     preparing = window.setTimeout(() => battle.prepare(carrier()), 60);
   },
-  start: () => void startMission(shipById(save.target)!),
+  start: () => void (own ? startLaunch() : startMission(shipById(save.target)!)),
   central: () => toCentral(),
   research: (id) => research.show(id),
   carrier,
-  duty: () => (planning ? central.brief() : null),
+  duty: () => (planning && !own ? central.brief() : null),
   leaveDuty: () => {
     planning = false;
     panel.draw();
@@ -101,6 +120,37 @@ const panel = createPanel({
     panel.draw();
   }
 });
+const benches = { rockets: yard(true), missiles: yard(false) };
+benches.rockets.root.hidden = true;
+/** die Werkbank, an der gerade gebaut wird */
+const now = () => (space ? benches.rockets : benches.missiles);
+const panel = {
+  /** beide Werkbänke in einem Rahmen */
+  root: h('div.benchwork', null, benches.missiles.root, benches.rockets.root),
+  get builder() { return now().builder; },
+  frame: () => now().frame(),
+  refresh: () => now().refresh(),
+  draw: () => now().draw(),
+  free: () => now().free(),
+  note: (text: string) => now().note(text),
+  setThumbs(...all: Parameters<typeof benches.missiles.setThumbs>) {
+    benches.rockets.setThumbs(...all);
+    benches.missiles.setThumbs(...all);
+  },
+  reveal(id: PartId) {
+    swapBench(!!partById(id)!.space);
+    now().reveal(id);
+  }
+};
+function swapBench(on: boolean): void {
+  if (on === space || (on && !knows(save, techOf('sat-1')))) return;
+  space = on;
+  benches.missiles.root.hidden = on;
+  benches.rockets.root.hidden = !on;
+  sound.tap('mount');
+  panel.refresh();
+  resize();
+}
 function toggleSound(): void {
   save.sound = !save.sound;
   sound.on = save.sound;
@@ -114,6 +164,7 @@ const research = createResearch({
   thumb: (id) => thumbs?.[id],
   jet: (tier) => jetThumb(renderer, battle.envMap, tier),
   changed: () => {
+    grantFree(save);
     persist();
     battle.prepare(carrier());
     panel.draw();
@@ -145,7 +196,7 @@ const central = createCentral({
   heard: (kind) => sound.tap(kind),
   aboard: (cue) => sound.aboard(cue),
   sound: () => toggleSound(),
-  gear: () => gearOf(save),
+  gear: () => withSats(gearOf(save), save.sats),
   booked: (level, result) => {
     const points = shiftScience(save, level, result.grade);
     bookShift(save, level, result.grade, result.coins);
@@ -223,6 +274,7 @@ async function shootAt(target: Contact): Promise<void> {
   battle.begin(shipById(target.ship)!, save.design, carrier(), { x, z, heading, hp, speed: target.halt > 0 ? 0 : target.speed, armed: target.side === 'hostile' && target.act !== 'decoy' }, moodAt(watch.duty.start, watch.duty.rough));
   hud.begin(battle.mission!, Object.keys(save.sunk).length || save.grades.length ? '' : hint(), { name: title(target), left: watch.missiles });
 }
+async function startLaunch(): Promise<void> {}
 function backToRadar(): void {
   if (!contact) return;
   const { watch } = central;
@@ -337,6 +389,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (screen === 'workshop' && e.key.toLowerCase() === 'r' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) return research.show();
+  if (screen === 'workshop' && e.code === 'KeyB' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) return swapBench(!space);
   if (e.code === 'KeyM' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) toggleSound();
   if (screen === 'central' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && central.key(e.code)) return e.preventDefault();
   if (screen !== 'battle' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -466,6 +519,6 @@ setTimeout(() => loading.remove(), 700);
 
 if (import.meta.env.DEV) {
   const { attach } = await import('../dev/pilot.ts');
-  const game = { save, research, battle, central, shootAt, toCentral, workshop, panel, hud, input, renderer, sound, startMission, toWorkshop, finish, draw, post };
+  const game = { save, research, battle, central, shootAt, toCentral, workshop, panel, hud, input, renderer, sound, startMission, startLaunch, swapBench, toWorkshop, finish, draw, post };
   Object.assign(window, { game: Object.assign(game, attach(game)) });
 }

@@ -39,6 +39,12 @@ export const STOCK: readonly { name: string; note: string; text: string }[] = [
   { name: 'Sledge', note: 'Heavy hitter with boosters', text: 'nose-4 charge-1 body-2 body-2 engine-2 | boost-1@2.6 fin-3@4.4' },
   { name: 'Sea Lance', note: 'Turbojet cruise, ramjet sprint', text: 'nose-6 brain-1 body-1 engine-3 split-1 body-2 engine-4 | fin-2@2.3 fin-1@5.1' }
 ];
+/** Mitgelieferte Trägerraketen */
+export const ROCKETS: readonly { name: string; note: string; text: string }[] = [
+  { name: 'Pathfinder', note: 'Small, simple, beeps', text: 'sat-1 tank-1[s-3] bell-4 ring-1 tank-1 bell-1' },
+  { name: 'Tradewind', note: 'Puts an eye on the weather', text: 'sat-2 tank-1[s-2] bell-4 ring-1 tank-1[s2] bell-1 | strap-1@2.5' },
+  { name: 'Longshot', note: 'Lifts the big camera', text: 'sat-3 tank-1[s-1] bell-4 ring-1 tank-2 tank-1 bell-2' }
+];
 /** Teile, die für diesen Entwurf noch fehlen */
 export const lacking = (d: Design, owned: readonly PartId[]): PartId[] => partsIn(d).filter((id) => !owned.includes(id));
 
@@ -62,8 +68,8 @@ export function silhouette(d: Design): { body: string; fins: string; length: num
     const span = 1 + (f.item.size ?? 0) * 0.12;
     for (const s of [-1, 1]) {
       const y = (v: number) => (s * (R + v * span)).toFixed(1);
-      if (f.id.startsWith('boost') || f.id === 'pod-1') {
-        const half = f.id === 'boost-2' ? 0.66 : 0.45;
+      if (f.id.startsWith('boost') || f.id.startsWith('strap') || f.id === 'pod-1') {
+        const half = f.id === 'strap-2' ? 0.92 : f.id === 'strap-1' ? 0.38 : f.id === 'boost-2' ? 0.66 : 0.45;
         out += `M${n(f.z - half)} ${y(16)}Q${n(f.z - half * 0.6)} ${y(3)} ${n(f.z - half * 0.4)} ${y(3)}H${n(f.z + half)}V${y(28)}H${n(f.z - half * 0.4)}Q${n(f.z - half * 0.6)} ${y(28)} ${n(f.z - half)} ${y(16)}Z`;
       } else if (f.id === 'wing-4') out += `M${n(f.z - 0.18)} ${y(33)}H${n(f.z + 0.18)}V${y(37)}H${n(f.z - 0.18)}Z`;
       else {
