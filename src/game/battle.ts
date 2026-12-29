@@ -134,7 +134,7 @@ export interface Battle {
   /** was der letzte Flug geschafft hat */
   readonly telemetry: Telemetry;
   /** laufender Flug, für Prüfungen */
-  state(): { flight: Flight; track: Track; stats: Stats; def: ShipDef } | null;
+  state(): { flight: Flight; track: Track; stats: Stats; def: ShipDef; guards: readonly Escort[] } | null;
   envMap: Environment['envMap'];
   /** Sekunden bis zum Abwurf, für Prüfungen */
   readonly carry: number;
@@ -1119,7 +1119,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     get envMap() { return env.envMap; },
     get carry() { return carry; },
     get tempo() { return tempo; },
-    state: () => (phase === 'fly' && flight && track && def ? { flight, track, stats, def } : null),
+    state: () => (phase === 'fly' && flight && track && def ? { flight, track, stats, def, guards: guards.list } : null),
     endFlight() {
       if (phase !== 'fly' || !track || !def) return;
       dropMissile();

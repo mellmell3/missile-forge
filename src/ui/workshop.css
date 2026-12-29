@@ -46,7 +46,7 @@ input { font: inherit; color: inherit; background: none; border: 0; outline-offs
 .cards .card:hover { background: rgb(214 226 232 / 0.11); }
 .card[data-on] { box-shadow: inset 0 0 0 1px rgb(214 226 232 / 0.45); }
 .card[data-view] { box-shadow: inset 0 0 0 1px var(--brass); }
-.card img { width: 100%; max-width: 70px; aspect-ratio: 1; object-fit: contain; pointer-events: none; -webkit-user-drag: none; }
+.card:not(.sheet) img { width: 100%; max-width: 70px; aspect-ratio: 1; object-fit: contain; pointer-events: none; -webkit-user-drag: none; }
 .card .blank { width: 70px; aspect-ratio: 1; }
 .card[data-off]:not([data-view]) img { opacity: 0.55; }
 .card[data-locked]:not([data-view]) img { opacity: 0.28; filter: grayscale(1); }
@@ -245,10 +245,10 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
 
 @media (max-height: 760px) {
   .side { gap: 9px; padding-block: 14px 12px; }
-  .card img, .card .blank { max-width: 58px; }
+  .card:not(.sheet) img, .card .blank { max-width: 58px; }
 }
 @media (max-width: 1270px) { .pick { bottom: 74px; } .craft { width: 116px; font-size: 20px; } .tool { width: 34px; } }
-@media (min-width: 1700px) { .workshop { --left: 316px; --right: 372px; } .card img, .card .blank { max-width: 86px; } }
+@media (min-width: 1700px) { .workshop { --left: 316px; --right: 372px; } .card:not(.sheet) img, .card .blank { max-width: 86px; } }
 /* für kleine Bildschirme noch nicht gebaut: nur starten */
 @media (max-width: 959px) {
   .workshop :is(.catalog, .dock, .stages, .desk, .pick, .popup) { display: none; }

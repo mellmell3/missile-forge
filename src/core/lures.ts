@@ -7,7 +7,9 @@ export interface Lure { kind: Bait; x: number; y: number; z: number; vx: number;
 const LOAD: Partial<Record<ShipId, { salvos: number; kinds: readonly Bait[] }>> = {
   patrol: { salvos: 2, kinds: ['flare'] },
   corvette: { salvos: 2, kinds: ['flare', 'chaff'] },
-  frigate: { salvos: 3, kinds: ['flare', 'chaff'] }
+  frigate: { salvos: 3, kinds: ['flare', 'chaff'] },
+  cruiser: { salvos: 3, kinds: ['flare', 'chaff'] },
+  carrier: { salvos: 4, kinds: ['flare', 'chaff'] }
 };
 /** So nah muss die Rakete sein, in m */
 export const LURE_RANGE = 820;

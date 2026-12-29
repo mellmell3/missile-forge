@@ -17,11 +17,14 @@ interface Game { central: Central; resize?(): void; toCentral(): void; panel: { 
 
 export function attach(game: Game) {
   const human = game.input.read;
-  const pilot = { on: false, /** Zielfehler in Metern */ missX: 0, missY: 0, /** Schlangenlinie 0…1, solange geschossen wird */ dodge: 0, /** Höhe in m bis kurz vor dem Ziel, 0 = direkter Weg */ low: 0 };
+  const pilot = { on: false, /** Zielfehler in Metern */ missX: 0, missY: 0, /** Schlangenlinie 0…1, solange geschossen wird */ dodge: 0, /** Höhe in m bis kurz vor dem Ziel, 0 = direkter Weg */ low: 0, /** Begleitschiff statt Ziel ansteuern, -1 = keines */ guard: -1 };
   game.input.read = (dt) => {
     const s = game.battle.state();
     if (!pilot.on || !s) return human(dt);
-    const { flight: f, track: t, stats, def } = s;
+    const { flight: f, stats, guards } = s;
+    const other = guards[pilot.guard];
+    const def = other?.def ?? s.def;
+    const t = other ? { ...other.at, speed: s.track.speed } : s.track;
     const dist = Math.hypot(f.pos.x - t.x, f.pos.z - t.z);
     const eta = dist / Math.max(60, stats.speed);
     const x = t.x + Math.cos(t.heading) * t.speed * eta + pilot.missX - f.pos.x;

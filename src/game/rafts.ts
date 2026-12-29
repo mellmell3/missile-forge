@@ -23,7 +23,7 @@ function shape(): LatheGeometry {
 export function createRafts(scene: Scene): Rafts {
   const mesh = new InstancedMesh(shape(), new MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 }), MOST);
   const tint = new Color();
-  for (let i = 0; i < MOST; i++) mesh.setColorAt(i, tint.setHex(i % 3 === 1 ? 0x8a4a2c : 0x9c5230));
+  for (let i = 0; i < MOST; i++) mesh.setColorAt(i, tint.setHex(i % 3 === 1 ? 0x60331f : 0x733d25));
   mesh.frustumCulled = false;
   mesh.castShadow = true;
   mesh.visible = false;
