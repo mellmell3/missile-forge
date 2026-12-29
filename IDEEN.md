@@ -248,7 +248,7 @@
 | 2.4 | Weltraum: Raketen-Werkbank, Umlaufbahn, erste Satelliten (fertig) | 181, 183 |
 | 2.5 | Weltraum: Startplätze, alle Satelliten, Testflug (fertig) | 180, 182, 184 |
 | 2.6 | Flugzeuge auf dem Radar, Ruder und Gefechtsalarm (fertig) | 137, 163, 166 |
-| 2.7 | Konvoi, Werft, Küstenbatterie | 86, 87, 88, 138, 168 |
+| 2.7 | Konvoi, Werft, Küstenbatterie (fertig) | 86, 87, 88, 138, 168 |
 | 2.8 | Selbst hinschauen und genauer treffen | 37, 48, 78, 82, 106, 107, 127, 139, 142, 146 |
 | 2.9 | Anflug und neue Gegner | 34, 35, 40, 41, 42, 44, 79, 80, 83, 108, 109, 110, 125, 167 |
 | 2.10 | Endgegner, Spezialspitzen, Aufträge | 10, 11, 15, 16, 24, 32, 36, 43, 55, 56, 57, 59, 60, 61 |
