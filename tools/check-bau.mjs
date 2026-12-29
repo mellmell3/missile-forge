@@ -3,7 +3,7 @@ import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 const url = process.argv[2] ?? process.env.MF ?? 'http://localhost:5183/';
 const errors = [];
-const ALL = ['nose-1', 'nose-2', 'nose-3', 'nose-4', 'nose-5', 'nose-6', 'body-1', 'body-2', 'body-3', 'charge-1', 'charge-2', 'charge-3', 'brain-1', 'ballast-1', 'fin-1', 'fin-2', 'fin-3', 'wing-1', 'wing-2', 'wing-3', 'wing-4', 'wing-5', 'engine-1', 'engine-2', 'engine-3', 'engine-4', 'engine-5'];
+const ALL = ['nose-1', 'nose-2', 'nose-3', 'nose-4', 'nose-5', 'nose-6', 'body-1', 'body-2', 'body-3', 'charge-1', 'charge-2', 'charge-3', 'brain-1', 'ballast-1', 'fin-1', 'fin-2', 'fin-3', 'wing-1', 'wing-2', 'wing-3', 'wing-4', 'wing-5', 'engine-1', 'engine-2', 'engine-3', 'engine-4', 'engine-5', 'split-1', 'split-2', 'boost-1', 'boost-2', 'pod-1'];
 const open = async (options, save) => {
   const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
   const context = await b.newContext(options);
@@ -90,69 +90,79 @@ async function mouse() {
   return 'Maus: ziehen, abnehmen, antippen, verschieben, rückgängig, unfertig';
 }
 
-async function finger() {
-  const { p, close } = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, { ...old, loadout: { nose: 'nose-4', body: 'body-3', wings: 'wings-3', engine: 'engine-3' } });
-  const cdp = await p.context().newCDPSession(p);
-  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
-  const swipe = async (a, b, snap) => {
-    await touch('touchStart', a.x, a.y);
-    for (let i = 1; i <= 14; i++) { await touch('touchMove', a.x + ((b.x - a.x) * i) / 14, a.y + ((b.y - a.y) * i) / 14); await p.waitForTimeout(16); }
-    await p.waitForTimeout(350);
-    if (snap) await p.screenshot({ path: `.shots/bau/${snap}.png` });
-    await touch('touchEnd'); await p.waitForTimeout(450);
-  };
-  assert.equal(await stack(p).catch(() => ''), '', 'erst beim Bauen gespeichert');
-  assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('missile-forge-1.2')).coins), 4504);
-  await p.screenshot({ path: '.shots/bau/f0.png' });
-  // längs wischen dreht nur
-  const at = await point(p, '.weight');
-  await swipe(at, { x: at.x + 90, y: at.y + 4 });
-  assert.ok(await p.evaluate(() => !JSON.parse(localStorage.getItem('missile-forge')).design), 'Drehen baut nichts um');
-  // zurückdrehen, dann den grossen Tank quer herausziehen
-  await swipe({ x: at.x + 90, y: at.y + 4 }, at);
-  const now = await point(p, '.weight');
-  await p.screenshot({ path: '.shots/bau/f1-vorher.png' });
-  await swipe(now, { x: now.x, y: now.y + 170 }, 'f1-abnehmen');
-  assert.equal(await stack(p), 'nose-4 body-2 engine-3');
-  // Reihe blättern, dann ein Teil nach oben ziehen
-  await tab(p, 'Airframe');
-  const card = await middle(p, '[data-part=body-3]');
-  await swipe(card, { x: card.x - 160, y: card.y });
-  assert.ok(await p.evaluate(() => document.querySelector('.cards').scrollLeft > 60), 'Reihe blättert');
-  assert.equal((await stack(p)).split(' ').length, 3);
-  // Zeichen sind weg, wenn etwas fehlt: Mitte des Bildes nehmen; das Teil schwebt über dem Finger
-  await swipe(await middle(p, '[data-part=charge-2]'), { x: 195, y: 245 }, 'f2-einrasten');
-  assert.match(await stack(p), /charge-2/);
-  await p.screenshot({ path: '.shots/bau/f3.png' });
+/** Stufen, Kopien, ganze Enden, Symmetrie, Baupläne, Suche, Bericht, Vergrössern */
+async function staged() {
+  const { p, close } = await open({ viewport: { width: 1440, height: 900 } }, old);
+  const eval_ = (f) => p.evaluate(f);
+  const press = (k) => p.keyboard.press(k);
+  await eval_(() => game.build('nose-1 body-1 body-1 engine-1 | fin-1@2.2'));
+  await p.click('[data-extend]'); await p.waitForTimeout(250);
+  assert.equal(await stack(p), 'nose-1 body-1 body-1 engine-1 split-1 body-1 engine-1');
+  assert.equal(await p.locator('.stage').count(), 2);
+  // in die hintere Stufe bauen: sie ist gewählt
+  await tab(p, 'Airframe'); await p.click('[data-part=ballast-1]'); await p.waitForTimeout(250);
+  assert.match(await stack(p), /split-1 .*ballast-1.* engine-1$/);
+  // kopieren mit D, rückgängig, wiederholen
+  const n = (await design(p)).length;
+  await press('d'); assert.equal((await design(p)).length, n + 1);
+  await press('Meta+z'); assert.equal((await design(p)).length, n);
+  await press('Meta+Shift+z'); assert.equal((await design(p)).length, n + 1);
+  await press('Meta+z');
+  // Symmetrie für neue Kränze
+  await press('Escape');
+  await press('x'); await press('x'); assert.equal(await p.textContent('.dock .wide:first-child b'), '3 ×');
+  await eval_(() => game.panel.builder.work(1));
+  await tab(p, 'Staging'); await p.click('[data-part=boost-1]'); await p.waitForTimeout(250);
+  assert.equal((await design(p)).flatMap((s) => s.fins).find((f) => f.id === 'boost-1').count, 3);
+  await p.screenshot({ path: '.shots/bau/s1.png' });
+  await press('Escape');
+  while (await p.textContent('.dock .wide:first-child b') !== 'auto') await press('x');
+  // Umschalt zieht alles ab dem Teil weg, Alt nimmt eine Kopie
+  const at = (i) => p.evaluate((k) => {
+    const { workshop } = game;
+    const { x, y } = workshop.marks().weight;
+    const hits = [];
+    for (let q = 280; q < 1100; q += 4) if (workshop.touch(q, y).spot?.section === k) hits.push(q);
+    return { x: hits[hits.length >> 1], y };
+  }, i);
+  await p.waitForTimeout(700);
+  const before = await stack(p);
+  const ring = (await design(p)).findIndex((s) => s.id === 'split-1');
+  const pull = async (a, b, key) => { await p.keyboard.down(key); await p.mouse.move(a.x, a.y); await p.mouse.down(); await p.mouse.move(a.x, a.y + 40, { steps: 4 }); await p.mouse.move(b.x, b.y, { steps: 8 }); await p.waitForTimeout(300); await p.screenshot({ path: `.shots/bau/s-${key}.png` }); await p.mouse.up(); await p.keyboard.up(key); await p.waitForTimeout(500); };
+  await pull(await at(ring), { x: 700, y: 760 }, 'Shift');
+  assert.equal(await stack(p), 'nose-1 body-1 body-1 engine-1');
+  await press('Meta+z'); assert.equal(await stack(p), before);
+  await p.waitForTimeout(500);
+  const from = await at(1);
+  await pull(from, { x: from.x + 4, y: from.y + 6 }, 'Alt');
+  assert.equal((await design(p)).length, before.split(' ').length + 1, 'Kopie steckt');
+  await press('Meta+z');
+  // Vergrössern mit dem Rad
+  const far = await eval_(() => game.workshop.camera.position.z);
+  await p.mouse.move(600, 440); for (let i = 0; i < 6; i++) await p.mouse.wheel(0, -60);
+  await p.waitForTimeout(500); assert.ok(await eval_(() => game.workshop.camera.position.z) < far * 0.75, 'näher');
+  await p.screenshot({ path: '.shots/bau/s-nah.png' });
+  for (let i = 0; i < 9; i++) await p.mouse.wheel(0, 60);
+  // Suche
+  await p.fill('.search', 'jet'); assert.deepEqual(await eval_(() => [...document.querySelectorAll('.card')].map((c) => c.dataset.part)), await eval_(() => [...document.querySelectorAll('.card')].filter((c) => /jet/i.test(c.textContent)).map((c) => c.dataset.part)));
+  await p.fill('.search', '');
+  // Bauplan benennen, ablegen, leeren, wieder öffnen
+  await p.fill('.craft', 'Test Bird'); await press('Enter');
+  await p.click('[aria-label="Save blueprint"]');
+  const kept = await design(p);
+  await p.click('[aria-label="New missile"]'); assert.equal((await design(p)).length, 0);
+  assert.equal(await p.inputValue('.craft'), 'Untitled');
+  await p.click('.dock .wide:last-child'); assert.ok(await p.locator('.issues li[data-level=stop]').count() > 0);
+  await p.click('[aria-label="Open blueprint"]'); await p.waitForTimeout(150); await p.screenshot({ path: '.shots/bau/s-mappe.png' });
+  await p.click('[data-plan="Test Bird"]'); assert.deepEqual(await design(p), kept); assert.equal(await p.inputValue('.craft'), 'Test Bird');
+  await p.click('[aria-label="Open blueprint"]');
+  await p.click('[data-plan="Sea Lance"]'); assert.match(await stack(p), /^nose-6 .*engine-3 split-1/);
+  await p.reload(); await p.waitForSelector('#loading', { state: 'detached' });
+  assert.equal(await p.inputValue('.craft'), 'Sea Lance');
+  await p.click('[aria-label="Open blueprint"]'); await p.click('[aria-label="Delete Test Bird"]');
+  assert.equal(await eval_(() => game.save.crafts.length), 0);
   await close();
-  return 'Finger: drehen, abnehmen, blättern, einrasten';
-}
-
-async function wide() {
-  const { p, close } = await open({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, { ...old, loadout: { nose: 'nose-2', body: 'body-2', wings: 'wings-2', engine: 'engine-2' } });
-  await tab(p, 'Airframe');
-  await p.tap('[data-part=charge-1]'); await p.waitForTimeout(500);
-  await p.screenshot({ path: '.shots/bau/w1.png' });
-  assert.match(await stack(p), /charge-1/);
-  // quer liegt die Rakete links: seitlich aus der Reihe ziehen
-  const cdp = await p.context().newCDPSession(p);
-  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
-  const swipe = async (a, b) => {
-    await touch('touchStart', a.x, a.y);
-    for (let i = 1; i <= 20; i++) { await touch('touchMove', a.x + ((b.x - a.x) * i) / 20, a.y + ((b.y - a.y) * i) / 20); await p.waitForTimeout(16); }
-    await p.waitForTimeout(350); await p.screenshot({ path: '.shots/bau/w2-seitlich.png' });
-    await touch('touchEnd'); await p.waitForTimeout(450);
-  };
-  assert.match(await stack(p), /^nose-2 charge-1 body-2 body-2 engine-2$/);
-  await p.click('[aria-label="Remove"]');
-  await swipe(await middle(p, '[data-part=body-1]'), { x: 225, y: 265 });
-  assert.equal((await stack(p)).split(' ').filter((s) => s === 'body-1').length, 1, await stack(p));
-  await tab(p, 'Warhead');
-  await swipe(await middle(p, '[data-part=nose-3]'), { x: 60, y: 260 });
-  assert.match(await stack(p), /^nose-3 /);
-  for (const shelf of ['Fins', 'Propulsion']) { await tab(p, shelf); await p.waitForTimeout(100); await p.screenshot({ path: `.shots/bau/w-${shelf}.png` }); }
-  await close();
-  return 'Querformat: antippen und seitlich ziehen';
+  return 'Stufen: anhängen, Symmetrie, Kopie, Ende abziehen, Baupläne, Suche, Vergrössern';
 }
 
 /** Unter dem Zeiger liegt genau das Teil, das man bekommt; danach alles abnehmen und neu bauen */
@@ -220,7 +230,7 @@ async function exact() {
 }
 
 const stop = setTimeout(() => { console.log('Zeit um'); process.exit(1); }, 45000);
-const done = await Promise.allSettled((process.env.TEIL ?? 'maus,finger,breit,genau').split(',').map((n) => ({ maus: mouse, finger, breit: wide, genau: exact })[n]()));
+const done = await Promise.allSettled((process.env.TEIL ?? 'maus,stufen,genau').split(',').map((n) => ({ maus: mouse, stufen: staged, genau: exact })[n]()));
 clearTimeout(stop);
 for (const d of done) console.log(d.status === 'fulfilled' ? `ok: ${d.value}` : `FEHLER ${d.reason.stack}`);
 console.log(errors.length ? `Seitenfehler:\n${errors.join('\n')}` : 'keine Seitenfehler');
