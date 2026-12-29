@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DUTIES, levelOf, type Duty, type DutyId } from '../src/core/duties.ts';
 import {
-  ask, attackOf, away, bears, courseText, callStrike, canAsk, clock, contactById, cpa, designate, emission, fireAt, fireAuto, fireSam, holdFire, inAir, inbound, launchChaff, live, newWatch, PASS, reachOf, REACH, review, SAM_RELOAD, seeded, setRadar, settle, sideOf, speedOf,
+  ask, attackOf, away, bears, courseText, callStrike, canAsk, clock, contactById, cpa, designate, emission, fireAt, fireAuto, fireSam, holdFire, inAir, inbound, launchChaff, live, menace, newWatch, PASS, reachOf, REACH, review, SAM_RELOAD, seeded, setRadar, settle, sideOf, speedOf,
   soundQuarters, stepWatch, SWEEP, trend, turnShip, typeName, WAIT, type Contact, type Query, type Review, type Watch
 } from '../src/core/watch.ts';
 import { isPlane, PLANES } from '../src/core/planes.ts';
@@ -11,7 +11,7 @@ import { mark } from '../src/core/units.ts';
 
 const duty = (id: DutyId): Duty => DUTIES[levelOf(id)]!;
 /** Was man im CIC weiss; Entscheide dürfen nur davon abhängen */
-interface Seen { id: number; far: number; to: string; pass: number; shown: Contact['shown']; air: boolean; alt: number; claim: string; esm: Contact['esm']; sighted: string; knots: number; asked: Contact['asked']; since: number }
+interface Seen { convoy: boolean; id: number; far: number; to: string; pass: number; shown: Contact['shown']; air: boolean; alt: number; claim: string; esm: Contact['esm']; sighted: string; knots: number; asked: Contact['asked']; since: number }
 type Verdict = Query | 'fire' | null;
 type Policy = (c: Seen, s: Watch) => Verdict;
 
@@ -28,11 +28,15 @@ function play(duty: Duty, seed: number, policy: Policy, rocket = { damage: 0, ai
     if (chaff && inbound(s).some((v) => (s.time - v.at) / v.time > 0.35 && !v.checked)) launchChaff(s);
     if (s.time < next) continue;
     next = s.time + 0.8;
-    const list = live(s).filter((c) => c.mark).sort((a, b) => away(a.mark!) - away(b.mark!));
+    // wer dem Konvoi zu nahe kommt, eilt am meisten
+    const hurry = (c: Contact) => away(c.mark!) - (menace(s, c) ? 3000 : 0);
+    const list = live(s).filter((c) => c.mark).sort((a, b) => hurry(a) - hurry(b));
     for (const c of list) {
       const heard = s.lines.some((l) => l.id === c.id && l.from === 'them' && l.query === 'hail');
+      // die eigenen Frachter kennt man
+      if (c.act === 'charge') continue;
       const act = policy({
-        id: c.id, far: away(c.mark!), to: trend(s, c), pass: cpa(c.mark!).pass, shown: c.shown, air: inAir(c), alt: c.mark!.alt, claim: heard ? c.claim : '', esm: c.esm, sighted: c.sighted, knots: speedOf(c, c.mark!.speed),
+        convoy: !!menace(s, c), id: c.id, far: away(c.mark!), to: trend(s, c), pass: cpa(c.mark!).pass, shown: c.shown, air: inAir(c), alt: c.mark!.alt, claim: heard ? c.claim : '', esm: c.esm, sighted: c.sighted, knots: speedOf(c, c.mark!.speed),
         asked: c.asked, since: s.time - Math.max(0, ...Object.values(c.asked))
       }, s);
       if (!act) continue;
@@ -75,7 +79,7 @@ const carefulAir: Policy = (c, s) => {
   if (proven || (fast && c.alt < 500)) return c.asked.warn === undefined ? 'warn' : 'fire';
   if (c.asked.hail === undefined) return 'hail';
   if (c.asked.helo === undefined && fast && canAsk(s, c.id, 'helo')) return 'helo';
-  if (c.to !== 'inbound') return null;
+  if (c.to !== 'inbound' && !c.convoy) return null;
   if (c.asked.warn === undefined) return c.since > 1.2 ? (fast ? 'warn' : 'advise') : null;
   return fast && c.since > 1.6 && c.asked.hail !== undefined && c.alt < 9500 ? 'fire' : null;
 };
@@ -91,8 +95,8 @@ const careful: Policy = (c, s) => {
   // stumm mit Militärradar oder ein Widerspruch: der Hubschrauber schaut nach
   const odd = c.esm === 'search' || (/ADRIFT/.test(c.claim) && c.knots > 6) || (!c.claim && c.knots < 6);
   if (odd && c.asked.helo === undefined && canAsk(s, c.id, 'helo')) return 'helo';
-  if (c.to !== 'inbound') return null;
-  if (c.asked.advise === undefined && c.far > 2800) return 'advise';
+  if (c.to !== 'inbound' && !c.convoy) return null;
+  if (c.asked.advise === undefined && c.far > 2800 && !c.convoy) return 'advise';
   if (c.asked.warn === undefined) return c.since > 1.5 ? 'warn' : null;
   return c.since > 1.6 ? 'fire' : null;
 };
@@ -172,7 +176,7 @@ test('Antworten: Freunde kennen das Wort, Neutrale drehen ab, alle Rollen kommen
       if (c.side === 'friend') assert.ok(s.lines.some((l) => l.id === c.id && l.text.includes(s.reply)));
     }
   }
-  assert.equal(seen.size, 22);
+  assert.equal(seen.size, 23);
 });
 
 test('Log: Unschuldige zu treffen heisst schlechteste Note und kein Geld, daneben ist noch gut gegangen', () => {
@@ -270,7 +274,8 @@ test('Selbstlenkend: nur auf Feinde, Korvetten holen einzelne herunter, Salven k
       assert.equal(holdFire(s, c, 9999, 'auto', salvo), 'Not hostile');
       assert.ok(designate(s, c.id, 'hostile'));
       assert.equal(holdFire(s, c, 9999, 'auto', salvo), '');
-      fireAuto(s, c, stats, salvo);
+      // steil von oben: Da zählt die Nahabwehr voll
+      fireAuto(s, c, stats, salvo, 'dive');
       until(s, () => !s.birds.length, 20);
       if (c.fate === 'sunk') sunk++;
     }

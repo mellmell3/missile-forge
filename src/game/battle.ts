@@ -14,6 +14,7 @@ import { startTrack, stepTrack, type Track } from '../core/track.ts';
 import { waveHeight } from '../core/waves.ts';
 import { createBooster, type Booster } from '../models/booster.ts';
 import { createMissile } from '../models/missiles.ts';
+import type { Refits } from '../core/refit.ts';
 import { createOwnShip, type OwnShip } from '../models/own-ship.ts';
 import { createShip } from '../models/ships.ts';
 import { createEnvironment } from '../world/environment.ts';
@@ -35,6 +36,8 @@ export interface Post {
   armed: boolean;
   /** Kurs des eigenen Schiffs, 0 = Norden, im Uhrzeigersinn */
   course: number;
+  /** Umbauten aus der Werft, am Schiff zu sehen */
+  refits?: Refits;
 }
 /** Was man hört. at = Ort in der Welt, power je nach Art (Grösse in m oder Schaden) */
 export type Noise = 'release' | 'ignite' | 'gun' | 'pointGun' | 'burst' | 'pointBurst' | 'hurt' | 'blast' | 'splash' | 'sink' | 'lock' | 'lure';
@@ -155,6 +158,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   /** Start vom eigenen Schiff statt vom Flugzeug */
   let post: Post | null = null;
   let own: OwnShip | null = null;
+  let built = '';
   let booster: Booster | null = null;
 
   // Kamera
@@ -664,7 +668,14 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       if (post) {
         Object.assign(mission, { hp: post.hp, left: 1 });
         Object.assign(track, { x: post.x, z: post.z, heading: post.heading, course: post.heading, speed: post.speed });
-        if (!own) scene.add((own = createOwnShip()).group);
+        const yard = JSON.stringify(post.refits ?? {});
+        if (own && yard !== built) {
+          scene.remove(own.group);
+          own.dispose();
+          own = null;
+        }
+        built = yard;
+        if (!own) scene.add((own = createOwnShip(post.refits)).group);
         own.group.visible = true;
       }
       const boat = createShip(shipDef.id);

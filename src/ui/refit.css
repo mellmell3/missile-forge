@@ -1,0 +1,43 @@
+/* Werft: gleiches Papier wie der Forschungsplan, das Schiff in Tusche */
+.refit {
+  --paper: #d6cdb4; --pen: #2c3032; --faint: rgb(44 48 50 / 0.34); --red: #a8301f; --type: 'Courier New', Courier, monospace;
+  position: absolute; inset: 0; z-index: 5; display: grid; grid-template-rows: 56px minmax(0, 1fr); background: #14181a; color: var(--pen); pointer-events: auto;
+}
+.refit .top { position: static; justify-content: flex-start; gap: 18px; height: 56px; padding: 0 16px 0 10px; color: var(--text); }
+.refit h1 { font: 400 28px/1 var(--label); padding-top: 3px; }
+.yard {
+  position: relative; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); gap: 14px; min-height: 0; padding: 24px 30px;
+  background: linear-gradient(rgb(44 48 50 / 0.07) 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(90deg, rgb(44 48 50 / 0.07) 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(100deg, #cbc1a6, var(--paper) 30%, #ddd5bf 75%, #cfc6ab);
+}
+.yard > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.yard > svg path { fill: none; stroke: var(--pen); stroke-width: 1.4; }
+.yard > svg circle { fill: var(--paper); stroke: var(--pen); stroke-width: 1.6; }
+.yard > svg .on { stroke: var(--red); }
+.yard > svg circle.on { fill: var(--red); }
+.jobs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px; z-index: 1; }
+.hullplan { position: relative; justify-self: start; align-self: center; aspect-ratio: 128 / 46; max-width: 88%; max-height: 100%; height: 100%; margin-left: 1%; }
+.hullplan canvas { width: 100%; height: 100%; display: block; }
+.hullplan::after { content: ''; position: absolute; left: -2%; right: -14%; top: 82.6%; border-top: 1.5px solid var(--pen); }
+.coast { position: absolute; left: 101%; bottom: 16.500%; width: 14%; overflow: visible; }
+.coast path { fill: none; stroke: var(--pen); stroke-width: 1; }
+.coast .land { fill: rgb(44 48 50 / 0.1); stroke: none; }
+.coast .built { stroke: var(--red); stroke-width: 1.6; }
+.coast .idea { stroke-width: 1.1; stroke-dasharray: 3 2.5; opacity: 0.75; }
+.job {
+  display: grid; grid-template: auto auto / minmax(0, 1fr) auto; gap: 5px 12px; align-items: center; min-height: 70px; padding: 10px 14px 9px; text-align: left; border-radius: 2px;
+  background: #ece5d2; box-shadow: 0 0 0 1.5px var(--pen), 2px 3px 5px rgb(44 40 26 / 0.28); transition: transform 0.12s;
+}
+.job:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 0 0 2.5px var(--red), 2px 3px 6px rgb(44 40 26 / 0.35); }
+.job strong { font: 400 23px/1 var(--label); }
+.job small { font: 700 13px/1.2 var(--type); }
+.job em { font: 400 22px/1 var(--label); font-style: normal; color: var(--red); text-align: right; }
+.job[data-state='poor'] { background: #ddd5bf; }
+.job[data-state='poor'] em { color: rgb(44 48 50 / 0.7); }
+.job[data-state='done'] { background: #bfb698; box-shadow: 0 0 0 1.5px var(--pen); }
+.job[data-state='done'] em { color: var(--pen); }
+.steps { display: flex; gap: 5px; }
+.steps i { width: 13px; height: 13px; border: 1.8px solid var(--pen); }
+.steps i[data-done] { background: var(--red); border-color: var(--red); }
+.job.fresh .steps i[data-done]:last-of-type, .job.fresh { animation: fitted 0.5s ease-out; }
+@keyframes fitted { from { background: rgb(168 48 31 / 0.45); } }
+@media (prefers-reduced-motion: reduce) { .job.fresh { animation: none; } }

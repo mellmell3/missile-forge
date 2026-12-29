@@ -8,8 +8,10 @@ import { gearOf, jetsOf, knows, newFirsts, sortieScience, techOf, type First } f
 import { isPlane } from './core/planes.ts';
 import { rocketMissing } from './core/rocket.ts';
 import { siteById } from './core/sites.ts';
+import { withRefit } from './core/refit.ts';
 import { deploy, isSat, launchScience, newSpaceFirsts, withSats } from './core/satellites.ts';
 import { jetThumb } from './game/jet-thumbs.ts';
+import { createRefit } from './ui/refit.ts';
 import { createResearch } from './ui/research.ts';
 import { bookShift, grantFree, isUnlocked, loadSave, newSave, shiftScience, storeSave } from './core/save.ts';
 import { isOver, payout, type Mission } from './core/mission.ts';
@@ -20,6 +22,7 @@ import { allowTilt, createInput } from './game/input.ts';
 import { createLauncher } from './game/launch.ts';
 import { createPost, type Film } from './game/post.ts';
 import { createRenderer } from './game/renderer.ts';
+import { shipLines } from './game/ship-lines.ts';
 import { shipThumbs } from './game/ship-thumbs.ts';
 import { createWorkshop } from './models/workshop.ts';
 import { createSound } from './sound/sound.ts';
@@ -182,6 +185,18 @@ const research = createResearch({
   },
   heard: (kind) => sound.tap(kind)
 });
+/** Werft: Umbauten am eigenen Schiff */
+const refit = createRefit({
+  save,
+  drawing: () => shipLines(renderer, save.refits),
+  changed: () => {
+    persist();
+    panel.draw();
+  },
+  // Magazin, Rumpf und Mast gelten schon für die Wache auf dem Tisch
+  closed: () => central.plan(),
+  heard: (kind) => sound.tap(kind)
+});
 const hud = createHud({ camera: () => battle.toggleCamera(), quit: () => finish() });
 /** Seitenbilder der Schiffe, für Zielwahl und Feindbilder */
 let pictures: ReturnType<typeof shipThumbs> = {};
@@ -195,6 +210,7 @@ const central = createCentral({
     toWorkshop();
   },
   lab: () => research.show(),
+  yard: () => refit.show(),
   home: () => {
     planning = false;
     toWorkshop();
@@ -202,7 +218,7 @@ const central = createCentral({
   heard: (kind) => sound.tap(kind),
   aboard: (cue) => sound.aboard(cue),
   sound: () => toggleSound(),
-  gear: () => withSats(gearOf(save), save.sats),
+  gear: () => withRefit(withSats(gearOf(save), save.sats), save.refits),
   changed: persist,
   booked: (level, result) => {
     const points = shiftScience(save, level, result.grade);
@@ -215,7 +231,7 @@ const central = createCentral({
 const battle = createBattle(renderer, input);
 const launcher = createLauncher(renderer, battle);
 const launchHud = createLaunchHud(launcher, { quit: () => launcher.stop() });
-ui.append(panel.root, hud.root, launchHud.root, central.root, research.root);
+ui.append(panel.root, hud.root, launchHud.root, central.root, research.root, refit.root);
 panel.refresh();
 battle.onNoise = (kind, distance, pan, power) => sound.noise(kind, distance, pan, power);
 document.addEventListener('click', (e) => {
@@ -282,7 +298,7 @@ async function shootAt(target: Contact): Promise<void> {
   enterBattle();
   fireAt(watch, target);
   const { x, z, heading, hp } = target;
-  battle.begin(def, save.design, carrier(), { x, z, heading, hp, speed: target.halt > 0 ? 0 : target.speed, armed: target.side === 'hostile' && target.act !== 'decoy', course: watch.course }, moodAt(watch.duty.start, watch.duty.rough));
+  battle.begin(def, save.design, carrier(), { x, z, heading, hp, speed: target.halt > 0 ? 0 : target.speed, armed: target.side === 'hostile' && target.act !== 'decoy' && !target.muted, course: watch.course, refits: save.refits }, moodAt(watch.duty.start, watch.duty.rough));
   hud.begin(battle.mission!, Object.keys(save.sunk).length || Object.keys(save.marks).length ? '' : hint(), { name: title(target), left: watch.missiles });
 }
 // ───────────── Raketenstart ─────────────
@@ -439,6 +455,10 @@ window.addEventListener('keydown', (e) => {
   if (typing(e)) return;
   if (research.open) {
     if (!e.metaKey && !e.ctrlKey && !e.altKey && research.key(e)) e.preventDefault();
+    return;
+  }
+  if (refit.open) {
+    if (refit.key(e.code)) e.preventDefault();
     return;
   }
   if (screen === 'workshop' && e.key.toLowerCase() === 'r' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) return research.show();
@@ -618,6 +638,6 @@ setTimeout(() => loading.remove(), 700);
 
 if (import.meta.env.DEV) {
   const { attach } = await import('../dev/pilot.ts');
-  const game = { save, research, launcher, launchHud, battle, central, shootAt, toCentral, workshop, panel, hud, input, renderer, sound, startMission, startLaunch, swapBench, toWorkshop, finish, draw, post };
+  const game = { save, research, refit, launcher, launchHud, battle, central, shootAt, toCentral, workshop, panel, hud, input, renderer, sound, startMission, startLaunch, swapBench, toWorkshop, finish, draw, post };
   Object.assign(window, { game: Object.assign(game, attach(game)) });
 }

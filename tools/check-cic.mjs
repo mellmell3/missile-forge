@@ -1,6 +1,6 @@
 /**
  * Prüft die Kommandozentrale in einem eigenen, leeren Browser: node tools/check-cic.mjs [teil…] [breite x höhe]
- * Teile: plan maus tasten hand auto spaet innocent englisch zeit satellit luft
+ * Teile: plan maus tasten hand auto spaet innocent englisch zeit satellit luft konvoi werft
  */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
@@ -202,6 +202,59 @@ const tests = {
     assert.equal(await p.textContent('.log footer b'), '$0K');
   },
   /** geplante Wache, dann bauen und einen Satelliten starten: dieselbe Wache, aber mit seiner Hilfe */
+  async konvoi() {
+    const p = await open();
+    await p.evaluate(() => { game.save.refits = { shore: 2 }; });
+    await start(p, 'convoy');
+    await p.evaluate(() => game.renderer.setAnimationLoop(null));
+    await tick(p, 's.time > 6', 10);
+    assert.equal(await p.evaluate(() => game.central.watch.contacts.filter((c) => c.act === 'charge' && c.mark).length), 3, 'Konvoi ist von Anfang an auf dem Schirm');
+    await tick(p, 's.contacts.some((c) => c.prey && c.mark && !c.fate && Math.hypot(c.mark.x, c.mark.z) < 4300)');
+    // der Angreifer hält auf den Konvoi zu: die Karte sagt es
+    const id = await p.evaluate(() => { const c = game.central.watch.contacts.find((e) => e.prey && e.mark && !e.fate); game.central.select(c.id); return c.id; });
+    await tick(p, `document.querySelector('.track dl')?.textContent.includes('Convoy')`, 40);
+    assert.match(await p.textContent('.track'), /Convoy/);
+    assert.ok(await p.isDisabled('[data-bridge=shore]'), 'erst feindlich, dann schiessen');
+    await p.keyboard.press('h');
+    // Flugprofil wechselt nur im Leitstrahl
+    await p.keyboard.press('j');
+    assert.match(await p.textContent('[data-do=guide]'), /skim/);
+    await p.keyboard.press('j');
+    assert.match(await p.textContent('[data-do=guide]'), /dive/);
+    await tick(p, "!document.querySelector('[data-bridge=shore]').disabled", 40);
+    await p.click('[data-bridge=shore]');
+    assert.equal(await p.evaluate(() => game.central.watch.shore.left), 1);
+    assert.ok(await p.evaluate(() => game.central.watch.birds.some((b) => b.kind === 'shore')));
+    await tick(p, "!s.birds.length", 40);
+    // niemand hilft mehr: der Konvoi wird getroffen, der Bericht nennt ihn
+    await tick(p, 'false', 900);
+    await p.waitForSelector('.log');
+    assert.match(await p.textContent('.log'), /SS [A-Z ]+/);
+    assert.ok(await p.evaluate(() => game.central.watch.lines.some((l) => l.code === 'convoy')));
+  },
+  async werft() {
+    const p = await open();
+    await p.evaluate(() => { game.save.coins = 2500; game.watch('first'); });
+    const word = await p.textContent('.facts b');
+    await p.click('[data-yard]');
+    await p.waitForSelector('.refit:not([hidden])');
+    assert.equal(await p.locator('.job').count(), 8);
+    // alles liegt auf dem Blatt, nichts steht über
+    const out = await p.evaluate(() => [...document.querySelectorAll('.job')].filter((e) => { const r = e.getBoundingClientRect(); return r.right > innerWidth || r.bottom > innerHeight || r.top < 56 || e.scrollWidth > e.clientWidth + 1; }).map((e) => e.dataset.refit));
+    assert.deepEqual(out, []);
+    await p.click('[data-refit=armor]');
+    assert.equal(await p.evaluate(() => game.save.coins), 1000);
+    assert.equal(await p.getAttribute('[data-refit=armor]', 'data-state'), 'poor');
+    await p.click('[data-refit=magazine]');
+    assert.ok(await p.isDisabled('[data-refit=shore]'));
+    assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.getItem('missile-forge')).refits), { armor: 1, magazine: 1 }, 'gespeichert');
+    await p.keyboard.press('Escape');
+    assert.ok(await p.isHidden('.refit'));
+    assert.equal(await p.textContent('.facts b'), word, 'Parole bleibt nach der Werft');
+    // gilt schon für diese Wache
+    await p.click('.central [data-primary]');
+    assert.deepEqual(await p.evaluate(() => [game.central.watch.hull, game.central.watch.missiles - game.central.watch.duty.missiles, document.querySelectorAll('.lives .icon').length]), [4, 2, 4]);
+  },
   async luft() {
     const p = await open();
     // Rakete gegen Flugzeuge wählen: Navy → eigene → Navy

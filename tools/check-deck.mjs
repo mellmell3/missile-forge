@@ -1,6 +1,6 @@
 /**
  * Start vom eigenen Schiff: berührt die Rakete beim Abheben etwas, fährt die Kamera durch das Schiff, bleibt alles auf dem Bildschirm?
- * node tools/check-deck.mjs <Grösse> [Bau] [Ziel x,z] [Winkel vom Bug in Grad, Steuerbord positiv] (MF = Adresse)
+ * node tools/check-deck.mjs <Grösse> [Bau] [Ziel x,z] [Winkel vom Bug in Grad, Steuerbord positiv] (MF = Adresse, REFITS = Umbauten als JSON)
  */
 import { chromium } from 'playwright-core';
 const [,, size = '1280x800', bau = 'nose-6 body-2 body-3 engine-4 | fin-2@5.7 wing-5@2.72', at = '500,-2300', off = '83'] = process.argv;
@@ -14,8 +14,9 @@ page.on('pageerror', (e) => errors.push(e.message));
 await page.goto(process.env.MF ?? 'http://localhost:5183/');
 await page.waitForFunction('window.game');
 await page.waitForSelector('#loading', { state: 'detached' });
-const result = await page.evaluate(({ bau, x, z, off }) => {
+const result = await page.evaluate(({ bau, x, z, off, refits }) => {
   const { game } = window;
+  game.save.refits = refits;
   game.renderer.setAnimationLoop(null);
   game.build(bau);
   game.watch('word');
@@ -131,7 +132,7 @@ const result = await page.evaluate(({ bau, x, z, off }) => {
   }
   report.frames = frames;
   return report;
-}, { bau, x, z, off: Number(off) });
+}, { bau, x, z, off: Number(off) , refits: JSON.parse(process.env.REFITS ?? '{}') });
 const { touch = {}, ...rest } = result;
 const ok = !result.missing && !errors.length && result.camera > 1 && !result.through && result.low > 3.9 && Object.keys(touch).length === 6 && Object.values(touch).every((t) => !Object.keys(t).length);
 console.log(ok ? 'ok    ' : 'FEHLER', size, `${off}°`, bau.slice(0, 60), JSON.stringify(rest), errors.length ? errors : '');

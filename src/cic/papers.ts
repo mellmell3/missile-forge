@@ -213,20 +213,27 @@ export function drawCard(s: Sheet, w: Watch): void {
   s.c.strokeStyle = INK;
   s.c.lineWidth = 4;
   s.c.strokeRect(20, 20, s.w - 40, s.h - 40);
+  // mit Konvoi stehen die Zeilen enger
+  const convoy = w.waiting.filter((e) => e.act === 'charge');
+  const at = (y: number) => (convoy.length ? 86 + (y - 86) * 0.82 : y);
   s.type('AUTHENTICATION', x, 86, 44, INK, true);
-  s.type(`CALL SIGN  ${OWN_CALL}`, x, 146, 32);
-  s.type('CHALLENGE', x, 226, 30);
-  s.type(w.challenge, x + 250, 226, 42, INK, true);
-  s.type('REPLY', x, 292, 30);
-  s.type(w.reply, x + 250, 292, 42, INK, true);
+  s.type(`CALL SIGN  ${OWN_CALL}`, x, at(146), 32);
+  s.type('CHALLENGE', x, at(226), 30);
+  s.type(w.challenge, x + 250, at(226), 42, INK, true);
+  s.type('REPLY', x, at(292), 30);
+  s.type(w.reply, x + 250, at(292), 42, INK, true);
   const round = ring(118, 4, 6, 1.04);
-  s.hand({ ...round, lines: round.lines.map((l) => l.map((v, i) => (i % 2 ? v * 0.27 : v * (0.32 + w.reply.length * 0.11)))) }, x + 250 + w.reply.length * 12.6, 279, RED);
-  s.type('YESTERDAY', x, 372, 30);
-  s.type(w.stale, x + 250, 372, 34);
-  s.hand(stroke(w.stale.length * 21, -8, 5, 6), x + 246, 364, RED);
-  s.type('OWN UNITS OUT', x, 460, 32, INK, true);
-  w.forces.forEach((f, i) => s.type(f, x + 24 + (i % 2) * 330, 510 + Math.floor(i / 2) * 44, 32));
-  if (!w.forces.length) s.type('NONE', x + 24, 510, 32);
+  s.hand({ ...round, lines: round.lines.map((l) => l.map((v, i) => (i % 2 ? v * 0.27 : v * (0.32 + w.reply.length * 0.11)))) }, x + 250 + w.reply.length * 12.6, at(292) - 13, RED);
+  s.type('YESTERDAY', x, at(372), 30);
+  s.type(w.stale, x + 250, at(372), 34);
+  s.hand(stroke(w.stale.length * 21, -8, 5, 6), x + 246, at(372) - 8, RED);
+  s.type('OWN UNITS OUT', x, at(460), 32, INK, true);
+  w.forces.forEach((f, i) => s.type(f, x + 24 + (i % 2) * 330, at(510 + Math.floor(i / 2) * 44), 32));
+  if (!w.forces.length) s.type('NONE', x + 24, at(510), 32);
+  if (convoy.length) {
+    s.type('CONVOY', x, at(622), 32, INK, true);
+    convoy.forEach((e, i) => s.type(e.name, x + 24 + (i % 2) * 330, at(672 + Math.floor(i / 2) * 44), 30));
+  }
   s.done();
 }
 
@@ -424,6 +431,20 @@ export function drawChart(s: Sheet, w: Watch, reach: number, sats: readonly Sat[
   s.type('SHIPPING LANE', lx - 110, ly - 320 * k - 22, 28);
   const [hx, hy] = at(w.harbour);
   s.type('PORT STERLING', Math.min(s.w - 260, Math.max(20, hx - 110)), hy + 92, 28, INK, true);
+  // Weg des Konvois mit Pfeil, vom Kommandanten eingezeichnet
+  if (w.route) {
+    const way = w.route.map(at);
+    way.slice(1).forEach(([x, y], i) => {
+      const [fx, fy] = way[i]!;
+      s.hand(stroke(x - fx, y - fy, 31 + i, 3), fx, fy, BLUE);
+    });
+    const [tx, ty] = way.at(-1)!;
+    const [sx, sy] = way.at(-2)!;
+    const a = Math.atan2(ty - sy, tx - sx);
+    for (const side of [-0.42, 0.42]) s.hand(stroke(-Math.cos(a + side) * 34, -Math.sin(a + side) * 34, 40, 2), tx, ty, BLUE);
+    const [px, py] = way[0]!;
+    s.hand(script('CONVOY', 34, 21), px + 34, py + 70, BLUE);
+  }
   // Überflüge der Satelliten: Bleistiftstrich quer über die Karte
   skies(w, sats).pass.forEach((x, i) => {
     const [ax, ay, bx, by] = [s.w * (0.1 + 0.16 * i), s.h * 0.72, s.w * (0.62 + 0.13 * i), s.h * 0.06];

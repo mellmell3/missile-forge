@@ -324,7 +324,7 @@ function chartDesk(b: Builder): void {
       b.box(0, -h / 2, -0.09, w, h, 0.06, { bottom: true });
       // Parallellineal, Zirkel und Bleistift
       b.paint(0x15181a, { rough: 0.35 });
-      b.at({ x: 0.26, y: -0.27, z: 0.008, rz: 0.35 }, () => {
+      b.at({ x: -0.47, y: 0.02, z: 0.008, rz: 1.52 }, () => {
         b.soft(0, 0, 0, 0.34, 0.032, 0.006, 0.002);
         b.soft(0.03, 0.055, 0, 0.34, 0.032, 0.006, 0.002);
         b.paint(0xa08a50, { rough: 0.3, metal: 0.9 });

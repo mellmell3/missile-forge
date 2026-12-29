@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Box3, BufferGeometry, Mesh, Object3D, Vector3 } from 'three';
 import type { Emitter, Fx, Ship } from '../src/contracts.ts';
-import { SHIPS, type ShipId } from '../src/core/ships.ts';
+import { shipById, SHIPS, TRAFFIC, type ShipId } from '../src/core/ships.ts';
 import { waveHeight } from '../src/core/waves.ts';
 import { createShip } from '../src/models/ships.ts';
 import { sinkTime } from '../src/models/ship-sink.ts';
@@ -56,7 +56,7 @@ function above(ship: Ship, cut: number, time: number): number {
 
 /** Lässt ein Schiff sinken und prüft unterwegs den Verlauf */
 function run(ship: Ship, id: ShipId, dt: number, fx: Fx, extra?: (t: number) => void): number {
-  const limit = sinkTime(SHIPS.find((s) => s.id === id)!.length) + 2;
+  const limit = sinkTime(shipById(id).length) + 2;
   let last = 0;
   let t = 0;
   while (ship.sunk < 1 && t < limit) {
@@ -71,7 +71,7 @@ function run(ship: Ship, id: ShipId, dt: number, fx: Fx, extra?: (t: number) => 
   return t;
 }
 
-for (const def of SHIPS) {
+for (const def of [...SHIPS, ...TRAFFIC]) {
   test(`${def.name}: Netz, Kästen und Höhe passen zusammen`, () => {
     const ship = createShip(def.id);
     const main = meshes(ship.group)[0]!.geometry;
@@ -136,7 +136,7 @@ for (const def of SHIPS) {
   });
 }
 
-for (const def of SHIPS) {
+for (const def of [...SHIPS, ...TRAFFIC]) {
   test(`${def.name}: beide Hälften sind unter Wasser, bevor sie verschwinden`, () => {
     for (const k of [-0.25, 0, 0.25]) {
       const ship = createShip(def.id);

@@ -1,5 +1,5 @@
 /**
- * Die sechs Schiffe: Aufbau, Schwimmen, Brandschäden, Auseinanderbrechen und Sinken.
+ * Die Schiffe: Aufbau, Schwimmen, Brandschäden, Auseinanderbrechen und Sinken.
  * group trägt nur Ort und Kurs; Schaukeln und Schlagseite liegen darunter in body, die Hälften darin.
  */
 import { BufferGeometry, Euler, Group, Mesh, Points, Vector3 } from 'three';
@@ -14,9 +14,10 @@ import type { ShipModel, Turret } from './ship-types.ts';
 import { wreckGeometry } from './ship-wreck.ts';
 import { dinghy, speedboat } from './ship-small.ts';
 import { trawler } from './ship-trawler.ts';
+import { freighter } from './ship-freighter.ts';
 import { corvette, frigate, patrol } from './ship-navy.ts';
 
-const MODELS: Record<ShipId, () => ShipModel> = { dinghy, speedboat, trawler, patrol, corvette, frigate };
+const MODELS: Record<ShipId, () => ShipModel> = { dinghy, speedboat, trawler, patrol, corvette, frigate, freighter };
 
 interface Fire {
   emitter: Emitter;

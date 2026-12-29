@@ -1,8 +1,8 @@
 /** Kleines Pult der Brücke neben dem Radar: Kreiselkompass, Ruder und Gefechtsalarm */
-import { BLIND, courseText, orderedText, QUARTERS, type Watch } from '../core/watch.ts';
+import { BLIND, courseText, orderedText, QUARTERS, SHORE_CALL, type Watch } from '../core/watch.ts';
 import { h, icons } from './dom.ts';
 
-export interface Bridge { root: HTMLElement; draw(s: Watch): void }
+export interface Bridge { root: HTMLElement; /** hold = warum die Küstenbatterie nicht schiesst */ draw(s: Watch, hold?: string): void }
 const NS = 'http://www.w3.org/2000/svg';
 const node = (tag: string, props: Record<string, string | number>, ...children: Element[]): SVGElement => {
   const e = document.createElementNS(NS, tag);
@@ -30,25 +30,29 @@ function gyro() {
   return { svg, rose, bug };
 }
 
-export function createBridge(hooks: { helm(steps: number): void; quarters(): void }): Bridge {
+export function createBridge(hooks: { helm(steps: number): void; quarters(): void; shore(): void }): Bridge {
   const { svg, rose, bug } = gyro();
   const course = h('strong');
   const order = h('small');
   const alarm = h('button.key', { type: 'button', 'data-bridge': 'quarters', onclick: hooks.quarters }, h('kbd', null, 'Q'), h('span', null, 'General quarters'), h('small'));
+  const shore = h('button.key', { type: 'button', 'data-bridge': 'shore', title: SHORE_CALL, onclick: hooks.shore }, h('kbd', null, 'S'), h('span', null, 'Shore battery'), h('small'));
   const root = h('section.bridge', { 'aria-label': 'Bridge' },
     h('button.key', { type: 'button', 'data-bridge': 'left', 'aria-label': 'Come left', onclick: () => hooks.helm(-1) }, h('kbd', null, 'A'), icons.left()),
     h('div.gyro', null, svg, course, order),
     h('button.key', { type: 'button', 'data-bridge': 'right', 'aria-label': 'Come right', onclick: () => hooks.helm(1) }, h('kbd', null, 'D'), icons.right()),
-    alarm);
+    alarm, shore);
   let state = '';
   return {
     root,
-    draw(s) {
+    draw(s, hold = 'No target') {
       const q = s.quarters;
       const left = Math.max(0, Math.ceil(q.until - s.time));
-      const now = [s.course.toFixed(3), s.ordered.toFixed(3), q.state, left].join('|');
+      const now = [s.course.toFixed(3), s.ordered.toFixed(3), q.state, left, s.shore?.left, hold].join('|');
       if (now === state) return;
       state = now;
+      shore.hidden = !s.shore;
+      shore.disabled = !!hold;
+      shore.children[2]!.textContent = !s.shore ? '' : `${s.shore.left} left${hold && s.shore.left ? ` · ${hold.toLowerCase()}` : ''}`;
       const deg = (s.course * 180) / Math.PI;
       rose.setAttribute('transform', `rotate(${(-deg).toFixed(1)})`);
       bug.setAttribute('transform', `rotate(${((s.ordered * 180) / Math.PI).toFixed(1)})`);

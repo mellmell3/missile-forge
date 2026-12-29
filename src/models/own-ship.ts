@@ -5,10 +5,11 @@
  */
 import { Group, Mesh, PointLight, Vector3 } from 'three';
 import { RAMP } from '../core/flight.ts';
+import type { Refits } from '../core/refit.ts';
 import { Builder, mix, smooth, type P2, type Paint, type V3 } from './ship-build.ts';
 import { Hull, taper, tuck } from './ship-hull.ts';
 import {
-  anchors, bollards, breakwater, door, floodlight, gun, house, hullRail, lattice, louvre, onSide, portholes, radarBar, raft, rail, ring, staff, stairs, STEEL,
+  anchors, bollards, breakwater, door, floodlight, gun, house, hullRail, lattice, louvre, onSide, pointGun, portholes, radarBar, raft, rail, ring, staff, stairs, STEEL,
   stepWall, tender, vent, whip, winch, yard, type HouseSpec
 } from './ship-kit.ts';
 import { createLamps, createShipMaterials, type Lamp } from './ship-material.ts';
@@ -23,6 +24,7 @@ export interface OwnShip {
   /** Standort der Kamera beim Start; t = 0…1 bis zum Zünden */
   lookout(aspect: number, t: number, out: Vector3): void;
   update(time: number, dt: number): void;
+  dispose(): void;
 }
 
 const LENGTH = 118;
@@ -94,7 +96,59 @@ function mattress(b: Builder, w: number, h: number): void {
 interface Turning { build: Builder; x: number; y: number }
 interface Plan { build: Builder; hull: Hull; lamps: Lamp[]; /** Geschütz vorn, bleibt in Ruhelage */ still: Builder[]; spins: (Turning & { speed: number })[]; /** schauen zum Ziel */ trackers: Turning[] }
 
-function plan(): Plan {
+/** Umbauten aus der Werft, jede Stufe ist am Schiff zu sehen */
+function alter(b: Builder, hull: Hull, fit: Refits): Builder[] {
+  const still: Builder[] = [];
+  const { guns = 0, magazine = 0, rail: rails = 0, tubes = 0, armor = 0, rudder = 0 } = fit;
+  const mountGun = (x: number, y: number, z: number, ry: number): void => {
+    b.paint(0x5d676c, TRIM).cyl([x, y - 0.05, z], [x, y + 0.35, z], 1.25, 1.2, 24);
+    const g = pointGun({ x, y: y + 0.3, z, ry, s: 1.15 }, 0x7f8a90);
+    still.push(g.mount, g.tube);
+  };
+  if (guns) mountGun(32.3, 9.8, 0, 0);
+  if (guns > 1) for (const side of [-1, 1]) mountGun(-7.1, 9.8, side * 2.7, -side * 1.3);
+  // Munitionskästen neben dem Magazin
+  b.both(() => {
+    for (const x of magazine > 1 ? [-28, -23.6] : magazine ? [-28] : []) {
+      b.paint(0x737e84, { ...TRIM, panel: 0.4 }).soft(x, 6.42, 5.0, 3.6, 2.5, 1.35, 0.1, 2);
+      b.paint(0x4a5458, TRIM);
+      for (const k of [-1.15, 0, 1.15]) b.soft(x + k, 6.8, 5.7, 0.95, 1.7, 0.08, 0.03, 1);
+    }
+  });
+  // Ladeschienen vom Magazintor zum Startgerät, die nächste Rakete hängt bereit
+  for (const z of rails > 1 ? [-1.55, 1.55] : rails ? [1.55] : []) {
+    b.paint(0x7f8a90, { ...TRIM }).box(-35.1, DECK + 3.36, z, 3.5, 0.3, 0.32, { bottom: true });
+    b.cyl([-36.5, DECK, z], [-36.5, DECK + 3.4, z], 0.13, 0.13, 10);
+    b.whole(() => {
+      b.paint(0xa9aeac, { rough: 0.45, wear: 0.5 }).cyl([-33.6, DECK + 2.9, z], [-36.0, DECK + 2.9, z], 0.24, 0.24, 18);
+      b.paint(0x353d40, STEEL).cyl([-36.0, DECK + 2.9, z], [-36.7, DECK + 2.9, z], 0.24, 0.03, 18);
+      for (const a of [0.8, 2.36, 3.93, 5.5]) b.cyl([-34.0, DECK + 2.9, z], [-34.0, DECK + 2.9 + Math.cos(a) * 0.55, z + Math.sin(a) * 0.55], 0.05, 0.03, 6);
+    });
+  }
+  // Düppelwerfer: Fächer kurzer Rohre zwischen Mast und Schornstein
+  b.both(() => {
+    for (const x of tubes > 1 ? [3.6, 0.6] : tubes ? [3.6] : []) b.whole(() => {
+      b.paint(0x5d676c, TRIM).soft(x, 9.75, 2.9, 1.9, 0.5, 1.1, 0.06, 1);
+      b.paint(0x3f474b, STEEL);
+      for (const k of [-0.6, -0.2, 0.2, 0.6]) b.cyl([x + k, 10.1, 2.8], [x + k * 1.9, 11.5, 3.6], 0.15, 0.15, 12, 0);
+    });
+  });
+  // Panzergürtel über der Wasserlinie, die Enden schräg
+  if (armor) {
+    const [from, to] = armor > 1 ? [-34, 33] : [-18, 19];
+    b.both(() => {
+      b.paint(0x5b666c, { rough: 0.5, wear: 0.9, panel: 0.9, rust: 0.3, kind: 1 });
+      const line = (y: number, out: number): V3[] => range(from, to, 30).map((x): V3 => { const at = x + (x < 0 ? 1 : -1) * Math.abs(y - 1.6) * 0.5; return [at, y, hull.half(hull.station(at, y), y) + out]; });
+      b.surface([line(0.1, 0), line(0.22, 0.16), line(1.5, 0.16), line(2.9, 0.16), line(3.02, 0)]);
+    });
+  }
+  // Ruder: eines in der Mitte, umgebaut zwei grosse
+  const blade = rudder > 1 ? 1.45 : rudder ? 1.2 : 0.85;
+  for (const z of rudder ? [-2, 2] : [0]) b.paint(0x4a211b, { rough: 0.8 }).soft(-55.6, -1.3 - 2.3 * blade, z, 2.3 * blade, 2.3 * blade, 0.3, 0.08, 1);
+  return still;
+}
+
+function plan(fit: Refits): Plan {
   const b = new Builder(31);
   // niedriges Achterdeck, ab der Stufe durchgehendes Hauptdeck
   const main = (s: number): number => 6.4 + 3.1 * Math.max(0, (s - 0.5) / 0.5) ** 2;
@@ -173,9 +227,12 @@ function plan(): Plan {
     });
   };
   mast(-4, 9.7, 23.5);
-  mast(17.5, 13.2, 28);
-  b.whole(() => b.paint(0x5f676a, STEEL).cyl([17.0, 28, 0], [16.8, 34, 0], 0.12, 0.05, 8));
-  yard(b, 16.9, 31, 1.9, 0.06);
+  // Spitze des vorderen Masts; die Werft macht ihn höher
+  const top = 28 + [0, 3, 5.5][fit.mast ?? 0]!;
+  mast(17.5, 13.2, top);
+  b.whole(() => b.paint(0x5f676a, STEEL).cyl([17.0, top, 0], [16.8, top + 6, 0], 0.12, 0.05, 8));
+  yard(b, 16.9, top + 3, 1.9, 0.06);
+  if (fit.mast) yard(b, 17.5, 26.5, 3.4, 0.08);
 
   // Brücke in Stufen
   const h1: HouseSpec = { x0: 6, x1: 34, y0: 6.4, y1: 9.7, w: 5.5, side: 0.2, front: 0.7, cutFront: [3.4, 2.4], hit: true, rows: 3, cols: 6 };
@@ -243,17 +300,19 @@ function plan(): Plan {
   staff(b, 56.5, main(0.98) - 0.05, 2.6);
   staff(b, -58.6, DECK, 3.2);
 
+  const extra = alter(b, hull, fit);
+
   const [search, surface] = [new Builder(5), new Builder(6)];
   mattress(search, 5.6, 2.3);
   radarBar(surface, 3.2);
   return {
-    build: b, hull, still: [cannon.mount, cannon.tube], trackers,
+    build: b, hull, still: [cannon.mount, cannon.tube, ...extra], trackers,
     lamps: [
-      { x: 16.8, y: 34.1, z: 0, color: WHITE, size: 2.4 }, { x: -58.8, y: DECK + 3.3, z: 0, color: WHITE, size: 1.0 },
+      { x: 16.8, y: top + 6.1, z: 0, color: WHITE, size: 2.4 }, { x: -58.8, y: DECK + 3.3, z: 0, color: WHITE, size: 1.0 },
       { x: 23, y: 14.4, z: 4.4, color: GREEN, size: 1.4 }, { x: 23, y: 14.4, z: -4.4, color: RED, size: 1.4 }, { x: -4, y: 24.8, z: 1.3, color: RED, size: 1.1 },
       ...[-3.1, 0, 3.1].map((z) => ({ x: -33.6, y: 7.88, z, color: WARM, size: 1.5 }))
     ],
-    spins: [{ build: search, x: -4, y: 24.2, speed: 1.35 }, { build: surface, x: 18.6, y: 28.6, speed: 2.3 }]
+    spins: [{ build: search, x: -4, y: 24.2, speed: 1.35 }, { build: surface, x: 18.6, y: top + 0.6, speed: 2.3 }]
   };
 }
 
@@ -320,8 +379,8 @@ function launcher(): Builder {
   return b;
 }
 
-export function createOwnShip(): OwnShip {
-  const { build, hull, lamps, still, spins, trackers } = plan();
+export function createOwnShip(fit: Refits = {}): OwnShip {
+  const { build, hull, lamps, still, spins, trackers } = plan(fit);
   // hinter dem Heckspiegel ist kein Deck mehr, das Schatten wirft
   build.bakeShade((x, y, z) => (x < -LENGTH / 2 ? 99 : hull.ground(x, y, z)), 1.1);
   const mats = createShipMaterials({ bottom: 0x4a211b, bootTop: 0.8, frame: 1.2, tear: 1 });
@@ -381,6 +440,10 @@ export function createOwnShip(): OwnShip {
       hand = side < 0 ? -1 : 1;
     },
     ignite() { heat = 1; },
+    dispose() {
+      group.traverse((o) => (o as Mesh).geometry?.dispose());
+      material.dispose();
+    },
     lookout(aspect, t, out) {
       // hochkant weiter weg und mehr von der Seite, damit der Aufbau hinter der Rakete steht
       const [far, side, turned] = aspect < 1 ? [14.5, 1.26, 0.11] : [10.8, 1.02, 0.26];

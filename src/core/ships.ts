@@ -1,5 +1,5 @@
-/** Die Ziele, vom kleinsten zum grössten. */
-export type ShipId = 'dinghy' | 'speedboat' | 'trawler' | 'patrol' | 'corvette' | 'frigate';
+/** Die Ziele, vom kleinsten zum grössten; dazu Schiffe, die nur auf dem Radar vorkommen. */
+export type ShipId = 'dinghy' | 'speedboat' | 'trawler' | 'patrol' | 'corvette' | 'frigate' | 'freighter';
 
 export interface ShipDef {
   id: ShipId;
@@ -27,10 +27,15 @@ export const SHIPS: readonly ShipDef[] = [
   { id: 'frigate', name: 'Frigate', length: 142, beam: 17, hp: 1200, distance: 3100, speed: 10, weave: 0.05, reward: 2400, missiles: 4 }
 ];
 
-const BY_ID = new Map<string, ShipDef>(SHIPS.map((s) => [s.id, s]));
+/** Handelsschiffe: kein Ziel in der Werkstatt, aber auf der Fahrstrasse und im Konvoi */
+export const TRAFFIC: readonly ShipDef[] = [
+  { id: 'freighter', name: 'Freighter', length: 124, beam: 17, hp: 600, distance: 2600, speed: 6, weave: 0.03, reward: 0, missiles: 3 }
+];
+
+const BY_ID = new Map<string, ShipDef>([...SHIPS, ...TRAFFIC].map((s) => [s.id, s]));
 export const shipById = (id: ShipId): ShipDef => BY_ID.get(id)!;
 /** für Text von aussen */
-export const findShip = (id: string): ShipDef | undefined => BY_ID.get(id);
+export const findShip = (id: string): ShipDef | undefined => SHIPS.find((s) => s.id === id);
 
 export interface ShipPose {
   x: number;

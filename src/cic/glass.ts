@@ -1,7 +1,7 @@
 /** Plexiglas mit Fettstift: Lagekarte und Statustafel. Ein Mann dahinter schreibt alles Strich für Strich. */
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import { PENS, ring, script, stroke, trace, wax, type Ink } from '../ui/pencil.ts';
-import { clock, cpa, EMITTER_NAMES, away, headingOf, inAir, live, REACH, speedOf, ZONE, type Contact, type Watch } from '../core/watch.ts';
+import { clock, cpa, EMITTER_NAMES, away, headingOf, inAir, live, menace, REACH, speedOf, ZONE, type Contact, type Watch } from '../core/watch.ts';
 import { angels } from '../core/planes.ts';
 import { bearing, letter, range } from '../core/units.ts';
 
@@ -146,6 +146,13 @@ export class Plot {
     });
     const mid = lane[1]!;
     pane.add('lane', script('Lane', 30, 3), mid.x - 40, mid.y - 52, 'white');
+    // Weg des Konvois gestrichelt daneben
+    const route = watch.route?.map((p) => this.at(p)) ?? [];
+    route.slice(1).forEach((p, i) => {
+      const a = route[i]!;
+      for (let k = 0; k < 7; k++) pane.add('lane', stroke(((p.x - a.x) * 0.6) / 7, ((p.y - a.y) * 0.6) / 7, i * 7 + k, 3.5), a.x + ((p.x - a.x) * k) / 7, a.y + ((p.y - a.y) * k) / 7, 'yellow');
+    });
+    if (route[1]) pane.add('lane', script('Convoy', 28, 5), route[1].x - 60, route[1].y + 18, 'yellow');
     pane.settle();
   }
   sync(watch: Watch): void {
@@ -199,6 +206,9 @@ export const remark = (s: Watch, c: Contact): string => {
   const last = said.findLast((l) => l.code !== 'esm' && l.code !== 'new' && l.code !== 'friend' && l.code !== 'civil' && l.code !== 'none' && l.from !== 'us');
   const air = inAir(c);
   if (c.fate === 'sunk') return air ? 'SPLASHED' : 'SUNK';
+  if (c.act === 'charge') return c.fate === 'lost' ? 'LOST' : c.wounds ? 'CONVOY, DAMAGED' : 'CONVOY';
+  if (c.prey && c.attacked) return 'HIT THE CONVOY';
+  if (!last && menace(s, c)) return 'CLOSING CONVOY';
   if (last) {
     if (last.code === 'vampire') return 'FIRED MISSILE';
     if (last.code === 'struck') return air ? 'BOMBED US' : 'FIRED ON US';
@@ -296,7 +306,7 @@ export class Status {
       if (this.struck.has(c.id)) continue;
       if (c.fate) {
         this.struck.add(c.id);
-        if (c.fate === 'sunk') this.put(slot, 'remarks', remark(s, c), 'red', s.time);
+        if (c.fate === 'sunk' || c.fate === 'lost') this.put(slot, 'remarks', remark(s, c), 'red', s.time);
         this.pane.add('strike', stroke(this.spot('remarks').x - PAD - 30, slot % 2 ? 3 : -3, slot, c.fate === 'sunk' ? 7 : 4), PAD + 10, HEAD + this.line * (slot + 0.5), c.fate === 'sunk' ? 'red' : 'white');
         continue;
       }

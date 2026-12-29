@@ -90,7 +90,7 @@
 .central[data-mode='radar'][data-station='scope'] .bridge { display: grid; }
 .bridge .key { min-height: 0; padding: 20px 6px 8px; }
 .bridge .key .icon { width: 24px; height: 24px; }
-.bridge [data-bridge='quarters'] { grid-column: 1 / -1; min-height: 50px; padding: 8px; }
+.bridge [data-bridge='quarters'], .bridge [data-bridge='shore'] { grid-column: 1 / -1; min-height: 50px; padding: 8px; }
 .bridge [data-bridge='quarters'][data-on] { background: linear-gradient(#a83a26, #7a2114); }
 .gyro { display: grid; justify-items: center; }
 .gyro svg { width: 118px; height: 118px; fill: none; stroke: none; }

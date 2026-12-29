@@ -11,22 +11,22 @@ export type Side = 'friend' | 'neutral' | 'hostile';
  * Täuschkörper: decoy = Floss mit Radarspiegel, gross auf dem Schirm, aber leer.
  * Neutrale: lane = Fahrstrasse, fish = fischt, lost = verirrt, deaf = verirrt und Funk aus,
  *   tattle = Spionageschiff in internationalen Gewässern: verrät unseren Ort, darf aber nicht beschossen werden.
- * Freunde: patrol = Rundfahrt, home = kommt heim, mute = kommt heim, Kennung kaputt.
+ * Freunde: patrol = Rundfahrt, home = kommt heim, mute = kommt heim, Kennung kaputt, charge = Frachter im Konvoi, den wir schützen.
  * In der Luft: strafe = greift an, bomber = schiesst aus der Ferne, airliner = auf der Luftstrasse,
  *   stray = verirrtes Sportflugzeug, cap = eigene Jäger kommen heim, lame = eigener Jäger, Kennung kaputt.
  */
 export type Act =
   | 'raid' | 'mask' | 'spy' | 'creep' | 'boat' | 'jam' | 'mayday' | 'decoy'
-  | 'lane' | 'fish' | 'lost' | 'deaf' | 'tattle' | 'patrol' | 'home' | 'mute'
+  | 'lane' | 'fish' | 'lost' | 'deaf' | 'tattle' | 'patrol' | 'home' | 'mute' | 'charge'
   | 'strafe' | 'bomber' | 'airliner' | 'stray' | 'cap' | 'lame';
 /** alles, was auf dem Radar vorkommt */
 export type CraftId = ShipId | PlaneId;
-/** flank = kommt von dieser Seite: -1 Westen, 1 Osten; late = so viele Sekunden nach Beginn; low = im Tiefflug */
-export interface Cast { act: Act; ships: readonly CraftId[]; count: readonly [number, number]; flank?: -1 | 1; late?: number; low?: boolean }
+/** flank = kommt von dieser Seite: -1 Westen, 1 Osten; late = so viele Sekunden nach Beginn; low = im Tiefflug; prey = greift den Konvoi an statt uns */
+export interface Cast { act: Act; ships: readonly CraftId[]; count: readonly [number, number]; flank?: -1 | 1; late?: number; low?: boolean; prey?: boolean }
 
 /** die ersten zwölf Wachen in ihrer alten Reihenfolge, für ältere Spielstände */
 export const FIRST_TWELVE = ['first', 'colors', 'word', 'vampire', 'ghost', 'strobe', 'shadow', 'diversion', 'heavy', 'mayday', 'night', 'quarters'] as const;
-export type DutyId = (typeof FIRST_TWELVE)[number] | 'bogey' | 'standoff' | 'deck';
+export type DutyId = (typeof FIRST_TWELVE)[number] | 'bogey' | 'standoff' | 'deck' | 'convoy' | 'tankers';
 
 export interface Duty {
   /** bleibt für immer gleich: Unter diesem Namen steht die Note im Spielstand */
@@ -57,9 +57,10 @@ export interface Duty {
   hits: number;
 }
 
-const cast = (act: Act, ships: readonly CraftId[], min = 1, max = min, more: Pick<Cast, 'flank' | 'late' | 'low'> = {}): Cast => ({ act, ships, count: [min, max], ...more });
+const cast = (act: Act, ships: readonly CraftId[], min = 1, max = min, more: Pick<Cast, 'flank' | 'late' | 'low' | 'prey'> = {}): Cast => ({ act, ships, count: [min, max], ...more });
 const BOATS = ['dinghy', 'speedboat'] as const;
 const TRADE = ['trawler', 'trawler', 'speedboat'] as const;
+const CARGO = ['freighter', 'freighter', 'trawler'] as const;
 
 export const DUTIES: readonly Duty[] = [
   {
@@ -96,7 +97,13 @@ export const DUTIES: readonly Duty[] = [
     id: 'ghost', name: 'Ghost Fleet', start: 4, night: true, length: 160, missiles: 6, chaff: 4, strikes: 0, range: 2500, toughest: 'patrol', hits: 2,
     brief: ['Big echoes may be rafts with radar reflectors.', 'Send the helo to look before you shoot.'],
     roe: 'Weapons tight. Do not waste missiles.',
-    cast: [cast('decoy', ['corvette', 'patrol'], 2), cast('raid', ['patrol'], 1, 1, { late: 45 }), cast('creep', BOATS), cast('mute', ['corvette']), cast('lane', TRADE, 1, 2), cast('fish', ['trawler']), cast('lost', ['trawler'])]
+    cast: [cast('decoy', ['corvette', 'patrol'], 2), cast('raid', ['patrol'], 1, 1, { late: 45 }), cast('creep', BOATS), cast('mute', ['corvette']), cast('lane', CARGO, 1, 2), cast('fish', ['trawler']), cast('lost', ['trawler'])]
+  },
+  {
+    id: 'convoy', name: 'Convoy Duty', start: 12, night: false, length: 150, missiles: 8, chaff: 3, strikes: 0, range: 2600, toughest: 'patrol', hits: 2,
+    brief: ['Three freighters are bound for Port Sterling.', 'Orange goes for them, not for us. Watch who turns toward the convoy.'],
+    roe: 'Weapons tight. Bring the convoy in.',
+    cast: [cast('charge', ['freighter'], 3), cast('raid', BOATS, 2, 2, { prey: true }), cast('raid', ['patrol'], 1, 1, { prey: true, late: 60 }), cast('creep', BOATS, 1, 1, { prey: true }), cast('raid', BOATS), cast('lane', TRADE), cast('lost', ['trawler']), cast('home', ['patrol'])]
   },
   {
     id: 'standoff', name: 'Standoff', start: 16, night: false, length: 160, missiles: 5, chaff: 6, strikes: 0, sams: 8, range: 2500, toughest: 'patrol', hits: 2,
@@ -114,7 +121,7 @@ export const DUTIES: readonly Duty[] = [
     id: 'shadow', name: 'The Shadow', start: 16, night: false, length: 165, missiles: 8, chaff: 6, strikes: 1, range: 2700, toughest: 'corvette', hits: 2,
     brief: ['A snooper in international waters reports our position.', 'Do not sink it. Warn it off, or keep the radar silent.'],
     roe: 'Weapons tight. The snooper is off limits.',
-    cast: [cast('tattle', ['trawler']), cast('boat', ['patrol', 'corvette'], 2), cast('raid', BOATS), cast('home', ['corvette']), cast('lane', TRADE, 1, 2), cast('deaf', ['speedboat'])]
+    cast: [cast('tattle', ['trawler']), cast('boat', ['patrol', 'corvette'], 2), cast('raid', BOATS), cast('home', ['corvette']), cast('lane', CARGO, 1, 2), cast('deaf', ['speedboat'])]
   },
   {
     id: 'diversion', name: 'Diversion', start: 0, night: true, length: 165, missiles: 9, chaff: 5, strikes: 1, range: 2800, toughest: 'corvette', hits: 2,
@@ -132,7 +139,13 @@ export const DUTIES: readonly Duty[] = [
     id: 'heavy', name: 'Heavy Echoes', rough: true, start: 12, night: false, length: 170, missiles: 9, chaff: 6, strikes: 1, range: 2900, toughest: 'corvette', hits: 2,
     brief: ['Corvettes shoot single missiles down.', 'Fire salvos of two, or fly the missile in yourself.'],
     roe: 'Weapons tight. Our own corvettes are at sea.',
-    cast: [cast('boat', ['corvette']), cast('spy', ['corvette', 'patrol']), cast('raid', BOATS, 1, 2), cast('mute', ['corvette']), cast('patrol', ['frigate', 'corvette']), cast('lost', ['trawler']), cast('lane', TRADE, 2)]
+    cast: [cast('boat', ['corvette']), cast('spy', ['corvette', 'patrol']), cast('raid', BOATS, 1, 2), cast('mute', ['corvette']), cast('patrol', ['frigate', 'corvette']), cast('lost', ['trawler']), cast('lane', CARGO, 2)]
+  },
+  {
+    id: 'tankers', name: 'Tanker Run', start: 16, night: false, length: 160, missiles: 8, chaff: 5, strikes: 1, sams: 10, range: 3000, toughest: 'corvette', hits: 2,
+    brief: ['Fuel for the fleet is coming in, and Orange knows it.', 'Jets and boats will hit the convoy together.'],
+    roe: 'Weapons tight. Losing one tanker is losing the week.',
+    cast: [cast('charge', ['freighter'], 3), cast('strafe', ['attack'], 2, 2, { prey: true }), cast('raid', ['speedboat', 'patrol'], 1, 2, { prey: true }), cast('boat', ['corvette'], 1, 1, { late: 60 }), cast('airliner', ['airliner']), cast('cap', ['fighter']), cast('mute', ['patrol']), cast('lane', CARGO), cast('lost', ['trawler'])]
   },
   {
     id: 'mayday', name: 'Mayday', start: 20, night: true, length: 170, missiles: 9, chaff: 6, strikes: 1, range: 3000, toughest: 'corvette', hits: 2,
@@ -144,7 +157,7 @@ export const DUTIES: readonly Duty[] = [
     id: 'night', name: 'The Long Night', start: 0, night: true, length: 185, missiles: 11, chaff: 8, strikes: 2, range: 3300, toughest: 'frigate', hits: 3,
     brief: ['A frigate leads the attack under jamming.', 'Break the jammer first, then mass fire on the frigate.'],
     roe: 'Weapons free on tracks that jam or shoot.',
-    cast: [cast('boat', ['frigate'], 1, 1, { late: 70 }), cast('jam', ['patrol']), cast('mask', ['trawler']), cast('spy', ['corvette']), cast('raid', BOATS, 1, 2), cast('home', ['frigate', 'corvette']), cast('mute', ['corvette', 'patrol']), cast('lane', TRADE, 2), cast('deaf', ['trawler', 'speedboat'])]
+    cast: [cast('boat', ['frigate'], 1, 1, { late: 70 }), cast('jam', ['patrol']), cast('mask', ['trawler']), cast('spy', ['corvette']), cast('raid', BOATS, 1, 2), cast('home', ['frigate', 'corvette']), cast('mute', ['corvette', 'patrol']), cast('lane', CARGO, 2), cast('deaf', ['trawler', 'speedboat'])]
   },
   {
     id: 'quarters', name: 'General Quarters', start: 4, night: true, length: 210, missiles: 14, chaff: 10, strikes: 3, sams: 5, range: 3400, toughest: 'frigate', hits: 3,
@@ -152,7 +165,7 @@ export const DUTIES: readonly Duty[] = [
     roe: 'Weapons tight. Neutrals are still out there.',
     cast: [
       cast('boat', ['corvette'], 1, 1, { late: 35 }), cast('boat', ['frigate'], 1, 1, { late: 105 }), cast('jam', ['patrol']), cast('decoy', ['frigate', 'corvette'], 2), cast('mask', ['trawler']), cast('mayday', ['speedboat']),
-      cast('strafe', ['attack'], 1, 1, { late: 80 }), cast('airliner', ['airliner']), cast('raid', BOATS, 1, 2), cast('tattle', ['trawler']), cast('home', ['frigate']), cast('mute', ['corvette']), cast('lane', TRADE, 2), cast('lost', ['trawler'])
+      cast('strafe', ['attack'], 1, 1, { late: 80 }), cast('airliner', ['airliner']), cast('raid', BOATS, 1, 2), cast('tattle', ['trawler']), cast('home', ['frigate']), cast('mute', ['corvette']), cast('lane', CARGO, 2), cast('lost', ['trawler'])
     ]
   }
 ];
