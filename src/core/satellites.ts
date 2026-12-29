@@ -15,6 +15,8 @@ export interface Sat {
   peri: number;
   /** so viele Wachen hält er noch */
   left: number;
+  /** Film an Bord: nach der ersten Wache ist er voll, siehe dropFilm */
+  film?: boolean;
 }
 /** Wirkung im CIC und was dort auf der Tafel steht. best = von dort hält er länger, only = taugt nur von dort */
 export interface Service { gear: Partial<Gear>; does: string; code: string; best?: SiteId; only?: SiteId }
@@ -50,10 +52,19 @@ export const LIFE_MAX = 14;
 export function deploy(sats: Sat[], id: SatId, o: Orbit, site: SiteId = 'cape', cells = 0): Sat {
   const life = lifeOf(o.peri / 1000) + (SERVICE[id].best === site ? BONUS : 0) + cells * 2;
   const sat: Sat = { id, apo: Math.round(Math.min(o.apo, 9e8) / 1000), peri: Math.round(o.peri / 1000), left: Math.min(LIFE_MAX, placed(id, o, site) === 'good' ? life : Math.max(1, Math.floor(life / 2))) };
+  if (id === 'sat-3') sat.film = true;
   const i = sats.findIndex((s) => s.id === id);
   if (i < 0) sats.push(sat);
   else if (sats[i]!.left <= sat.left) sats[i] = sat;
+  // der alte bleibt und bekommt den neuen Film
+  else if (sat.film) sats[i]!.film = true;
   return sat;
+}
+/** Nach der ersten Wache ist der Film voll: true = seine Kapsel kommt jetzt herunter */
+export function dropFilm(sats: Sat[]): boolean {
+  const full = sats.find((s) => s.film);
+  delete full?.film;
+  return !!full;
 }
 /** Eine Wache ist vorbei. Gibt die Satelliten zurück, die jetzt verglühen. */
 export function ageAll(sats: Sat[]): Sat[] {
@@ -85,9 +96,9 @@ export function withSats(gear: Gear, sats: readonly Sat[]): Gear {
 export function parseSats(raw: unknown): Sat[] {
   const out: Sat[] = [];
   for (const s of Array.isArray(raw) ? raw : []) {
-    const { id, apo, peri, left } = (s ?? {}) as Record<string, unknown>;
+    const { id, apo, peri, left, film } = (s ?? {}) as Record<string, unknown>;
     const whole = (v: unknown, hi: number): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0 && v <= hi;
-    if (isSat(id) && whole(apo, 1e6) && whole(peri, 1e6) && whole(left, LIFE_MAX) && !out.some((x) => x.id === id)) out.push({ id, apo, peri, left });
+    if (isSat(id) && whole(apo, 1e6) && whole(peri, 1e6) && whole(left, LIFE_MAX) && !out.some((x) => x.id === id)) out.push({ id, apo, peri, left, ...(film === true && id === 'sat-3' ? { film } : {}) });
   }
   return out;
 }
@@ -123,9 +134,17 @@ export const SPACE_FIRSTS: readonly SpaceFirst[] = [
   { id: 'x-high', name: 'First high orbit', science: 50, test: (l) => !!l.orbit && l.apo >= 5000 },
   { id: 'x-range', name: 'First ocean test shot', science: 30, test: (l) => l.miss !== null && l.miss <= IN_AREA },
   { id: 'x-bull', name: 'First bullseye', science: 30, test: (l) => l.miss !== null && l.miss <= BULLSEYE },
+  // kein Start: siehe markCatch
+  { id: 'x-catch', name: 'First film caught in the air', science: 40, test: () => false },
   { id: 'x-moon', name: 'First on the moon', science: 80, test: (l) => typeof l.moon === 'number' },
   { id: 'x-spot', name: 'First hit on the marked spot', science: 50, test: (l) => typeof l.moon === 'number' && l.moon <= SPOT }
 ];
+/** Kapsel trocken gefangen: Bestmarke, wenn es die erste ist */
+export function markCatch(done: string[]): SpaceFirst[] {
+  if (done.includes('x-catch')) return [];
+  done.push('x-catch');
+  return SPACE_FIRSTS.filter((f) => f.id === 'x-catch');
+}
 /** Punkte ohne Bestmarke: auch ein Fehlstart lehrt etwas */
 export const launchScience = (l: Launch): number => (typeof l.moon === 'number' ? (l.moon <= SPOT ? 20 : 14) : l.orbit === 'good' || (l.miss !== null && l.miss <= BULLSEYE) ? 10 : l.orbit || (l.miss !== null && l.miss <= IN_AREA) ? 7 : l.top >= 100 ? 5 : l.top > 1 ? 3 : 1);
 export function newSpaceFirsts(done: string[], l: Launch): SpaceFirst[] {

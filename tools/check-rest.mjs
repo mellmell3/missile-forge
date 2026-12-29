@@ -1,4 +1,4 @@
-/** Verbindungen zwischen den Teilen des Spiels: TEIL=weltraum,gemischt,knapp,wellenpause,auftrag,zentrale,mond,daneben,schicht,sturm,klappen,fotomodus node --import ./tools/ohne-server.mjs tools/check-rest.mjs */
+/** Verbindungen zwischen den Teilen des Spiels: TEIL=weltraum,gemischt,knapp,wellenpause,auftrag,zentrale,mond,daneben,schicht,sturm,klappen,fotomodus,film,nass,anflug node --import ./tools/ohne-server.mjs tools/check-rest.mjs */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 const parts = (process.env.TEIL ?? 'weltraum').split(',');
@@ -405,8 +405,109 @@ const tests = {
     await p.evaluate('go(8)');
     assert.ok(await p.evaluate('game.launcher.readout.t') > t);
     return name;
+  },
+  /** Filmkapsel: von der Raketenbank aus los, mit den Tasten hinein, fangen, Bilder benennen, weiter in die Zentrale */
+  async film() {
+    const p = await open();
+    await film(p);
+    await p.locator('.plane[data-film]').click();
+    assert.equal(await p.evaluate('game.snatch.active'), true);
+    // Tasten wirken: D nach rechts
+    const x0 = await p.evaluate('game.snatch.state().x');
+    await p.keyboard.down('KeyD');
+    await p.evaluate('steps(45)');
+    await p.keyboard.up('KeyD');
+    assert.ok(await p.evaluate('game.snatch.state().vx') > 15 && (await p.evaluate('game.snatch.state().x')) > x0 + 10);
+    await p.evaluate('aim(18.2); game.draw(1000, 0)');
+    assert.match(await p.evaluate('String(game.snatch.state().out)'), /clean|caught/);
+    // Fotomodus geht auch hier
+    await p.keyboard.press('KeyF');
+    assert.equal(await p.evaluate('game.photo.active'), true);
+    await p.evaluate('game.draw(1016, 0.016)');
+    await p.keyboard.press('KeyF');
+    const before = await p.evaluate('({ coins: game.save.coins, science: game.save.science })');
+    await p.evaluate('steps(270); game.draw(1032, 0)');
+    await p.waitForSelector('.snatch .sheet.card');
+    assert.equal(await p.locator('.prints img').count(), 3);
+    assert.equal(await p.locator('.snatch .quit').isVisible(), false);
+    // ein Name je Bild, danach gesperrt; richtig gibt Punkte
+    for (let i = 0; i < 3; i++) await p.locator('.prints > div').nth(i).locator('button').first().click();
+    const right = await p.evaluate("document.querySelectorAll('.prints button[data-state=right]').length - document.querySelectorAll('.prints button[data-state=wrong]').length");
+    const after = await p.evaluate("(() => { const s = JSON.parse(localStorage.getItem('missile-forge')); return { coins: s.coins, science: s.science, film: s.film, first: s.firsts.includes('x-catch') }; })()");
+    assert.ok(after.coins - before.coins >= 1400);
+    assert.ok([70 + right * 6, 80 + right * 6].includes(after.science - before.science), `${after.science - before.science} ${right}`);
+    assert.deepEqual([after.film, after.first], [false, true]);
+    await p.keyboard.press('Enter');
+    await p.waitForFunction('!game.snatch.active');
+    assert.equal(await p.locator('.snatch').isVisible(), false);
+    return `${right} von 3 Schiffen erkannt`;
+  },
+  /** verfehlt: Skip geht zum nächsten Anflug; zerrissen gibt es keinen. Und der Weg dorthin: nach der ersten Wache des Aufklärers bietet die Zentrale den Fang an */
+  async anflug() {
+    const p = await open();
+    await film(p);
+    await p.evaluate('game.toFilm(); game.snatch.key("KeyD", true); steps(620); game.snatch.release(); game.draw(1000, 0)');
+    assert.equal(await p.evaluate('game.snatch.state().out'), 'wide');
+    await p.keyboard.press('Escape');
+    assert.deepEqual(await p.evaluate('[game.snatch.readout.pass, game.snatch.readout.phase, game.snatch.state().out]'), [2, 'run', null]);
+    await p.evaluate("game.snatch.state().out = 'struck'; steps(20)");
+    await p.keyboard.press('Escape');
+    assert.equal(await p.evaluate('game.snatch.readout.phase'), 'sea');
+    await p.keyboard.press('Escape');
+    await p.waitForSelector('.snatch .sheet.card');
+    assert.match(await p.textContent('.snatch h2'), /torn/);
+    await p.keyboard.press('Enter');
+    await p.evaluate(() => { game.save.sats = [{ id: 'sat-3', apo: 200, peri: 190, left: 5, film: true }]; game.save.film = false; game.watch('first'); });
+    await p.getByRole('button', { name: 'Take the watch' }).click();
+    await p.evaluate(() => { game.central.watch.time = 1e4; });
+    await p.evaluate(() => { for (let i = 0; i < 400 && !document.querySelector('.log .capsule'); i++) game.draw(2000 + i * 33, 0.033); });
+    await p.locator('.log .capsule').click();
+    assert.equal(await p.evaluate('game.snatch.active && !document.querySelector(".log")?.offsetParent'), true);
+    return 'zweiter Anflug, zerrissen, aus der Zentrale';
+  },
+  /** abbrechen: nass aus dem Meer; danach ist alles wieder frei */
+  async nass() {
+    const p = await open();
+    const seen = [];
+    for (let round = 0; round < 3; round++) {
+      await film(p);
+      await p.evaluate('game.toFilm(); steps(30); game.draw(1000, 0)');
+      await p.keyboard.press('Escape');
+      assert.equal(await p.evaluate('game.snatch.readout.phase'), 'sea');
+      await p.evaluate('steps(260); game.draw(1016, 0)');
+      await p.waitForSelector('.snatch .sheet.card');
+      assert.equal(await p.locator('.prints button').count(), 0);
+      assert.equal(await p.evaluate('game.save.film'), false);
+      await p.keyboard.press('Escape');
+      await p.evaluate('game.draw(1032, 0.016)');
+      assert.equal(await p.locator('.snatch').isVisible(), false);
+      seen.push(await p.evaluate('(({ geometries, textures }) => `${geometries} ${textures}`)(game.renderer.info.memory)'));
+    }
+    assert.equal(seen[2], seen[1], seen.join(' | '));
+    return seen[2];
   }
 };
+/** Aufklärer mit voller Kapsel im Dienst, Raketenbank offen; aim() hält das Flugzeug von Hand auf den Schirm */
+const film = (p) => p.evaluate(() => {
+  game.renderer.setAnimationLoop(null);
+  game.save.tech = game.everything();
+  game.save.film = true;
+  game.swapBench('rockets');
+  game.panel.refresh();
+  window.steps = (n) => { while (n--) game.snatch.update(1 / 30); };
+  window.aim = (t) => {
+    const s = game.snatch;
+    for (let k = 0; k < t * 30 && !s.state().out; k++) {
+      const g = s.state();
+      s.release();
+      const [x, y] = [g.cx - g.x - g.vx * 0.5, g.cy - (g.y - 6.75) - g.vy * 0.45];
+      if (Math.abs(x) > 0.5) s.key(x > 0 ? 'KeyD' : 'KeyA', true);
+      if (Math.abs(y) > 0.4) s.key(y > 0 ? 'KeyW' : 'KeyS', true);
+      s.update(1 / 30);
+    }
+    s.release();
+  };
+});
 for (const part of parts) {
   try {
     console.log(`✔ ${part}: ${await tests[part]()}`);

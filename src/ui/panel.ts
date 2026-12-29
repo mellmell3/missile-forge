@@ -78,6 +78,8 @@ interface Hooks {
   central(): void;
   /** Forschungsplan öffnen, wenn gewünscht gleich bei einem Projekt */
   research(id?: string): void;
+  /** Filmkapsel fangen */
+  film(): void;
   /** Flugzeug, das die Rakete trägt */
   carrier(): JetDef;
   /** Hangar: Flugzeug wählen und lackieren */
@@ -186,7 +188,7 @@ export function createPanel(hooks: Hooks): Panel {
   let folded = false;
   const tender = h('article.tender', { hidden: true, 'aria-label': 'Contract' });
   const goal = h('div.goal');
-  const plane = h('button.plane', { type: 'button', title: space ? 'Space research' : 'Hangar: aircraft and paint (H)', onclick: () => (proto ? hooks.build() : space ? hooks.research('r0') : hooks.hangar()) });
+  const plane = h('button.plane', { type: 'button', title: space ? 'Space research' : 'Hangar: aircraft and paint (H)', onclick: () => (proto ? hooks.build() : space ? (save.film ? hooks.film() : hooks.research('r0')) : hooks.hangar()) });
   const start = h('button.go', { type: 'button', onclick: () => (proto ? fly() : hooks.duty() ? hooks.central() : space && !save.sites.includes(site().id) ? settle() : hooks.start()) }, 'Launch');
   const centralButton = h('button.quiet.post', { type: 'button', onclick: () => (proto ? hooks.build() : hooks.duty() ? hooks.leaveDuty() : hooks.central()) });
   const launch = h('div.row.launch', null, centralButton, start);
@@ -751,9 +753,12 @@ export function createPanel(hooks: Hooks): Panel {
     const here = site();
     const owned = save.sites.includes(here.id);
     centralButton.replaceChildren(icons.radar(), 'CIC');
-    plane.hidden = !save.sats.length;
+    plane.hidden = !save.sats.length && !save.film;
     plane.replaceChildren(h('b', null, 'In orbit'), h('span', null, save.sats.map((s) => `${partById(s.id)!.name} ${s.left}`).join(' · ')));
-    plane.title = 'Satellites and the watches they have left';
+    const { film } = save;
+    plane.toggleAttribute('data-film', film);
+    if (film) plane.replaceChildren(h('b', null, 'Film capsule ready'), h('span', null, 'Catch it'));
+    plane.title = film ? 'Fly out and catch it in the air' : 'Satellites and the watches they have left';
     const step = (d: number) => () => {
       place = Math.min(SITES.length - 1, Math.max(0, place + d));
       if (save.sites.includes(site().id)) {

@@ -17,6 +17,7 @@
 .fleet > button:not(.plane):disabled { opacity: 0.25; }
 .fleet [hidden] { display: none; }
 .plane b { font: 400 18px/1 var(--label); color: var(--text); }
+.plane[data-film] b { color: var(--brass); }
 .plane:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .plane[data-over] span { color: var(--warn); }
 .desk { display: flex; align-items: center; margin-inline: auto; background: var(--plate); border-radius: var(--cut); pointer-events: auto; }

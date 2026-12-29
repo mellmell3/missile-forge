@@ -25,7 +25,7 @@ export interface JetDesign {
   spots: Record<'number' | 'tail' | 'kills', V>;
   seed: number;
   /** Propeller: Gelenk und Drehzahl in rad/s bei vollem Schub */
-  spin?: { joint: number; rate: number };
+  spin?: { joint: number; rate: number; /** zweiter Propeller */ also?: number };
   build(b: Build): void;
   /** Winkel der Knochen aus Rollen, Nicken (je -1…1) und Schacht (0…1) */
   pose(roll: number, pitch: number, bay: number, set: (joint: number, angle: number) => void, lift: (joint: number, y: number) => void): void;

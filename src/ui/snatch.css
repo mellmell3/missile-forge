@@ -1,0 +1,38 @@
+.snatch { position: absolute; inset: 0; z-index: 2; }
+.snatch .gate { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: #eef1ea; stroke-width: 2.5; filter: drop-shadow(0 0 2px rgb(0 0 0 / 0.55)); }
+.snatch .gate .silk { stroke: var(--warn); stroke-width: 2; }
+.snatch .gate .silk path { fill: var(--warn); stroke: none; }
+.snatch .gate[data-in] .hooks { stroke: var(--brass); }
+.snatch header { position: absolute; left: 24px; top: 20px; display: grid; gap: 4px; text-shadow: 0 1px 5px rgb(0 0 0 / 0.7); }
+.snatch header strong { font: 400 24px/1 var(--label); }
+.snatch .winch { margin: 0; font: 700 17px/1.3 'Courier New', Courier, monospace; min-height: 23px; }
+.snatch .winch.on { animation: rise 0.2s ease-out; }
+.snatch .data { position: absolute; right: 22px; top: 18px; display: flex; gap: 22px; padding: 10px 16px; border-radius: 4px; background: rgb(10 13 14 / 0.62); }
+.snatch .data div { display: grid; gap: 2px; min-width: 74px; }
+.snatch .data small { color: var(--dim); font-size: 12.5px; }
+.snatch .data b { font: 400 22px/1 var(--label); font-variant-numeric: tabular-nums; }
+.snatch .word { position: absolute; left: 0; right: 0; top: 19%; margin: 0; text-align: center; font: 400 42px/1 var(--label); text-shadow: 0 2px 14px rgb(0 0 0 / 0.75); opacity: 0; }
+.snatch .word.on { animation: word 2.6s ease both; }
+.snatch .keys { background: rgb(10 13 14 / 0.62); bottom: 26px; }
+.snatch .quit { position: absolute; right: 22px; bottom: 22px; pointer-events: auto; background: rgb(10 13 14 / 0.62); padding: 0 14px; height: 40px; }
+/* Schwarzblende während der Kehrtwende */
+.snatch .veil { position: absolute; inset: 0; background: #060809; opacity: 0; transition: opacity 0.9s ease; }
+.snatch[data-phase='turn'] .veil { opacity: 1; }
+.snatch:not([data-phase='run']) :is(.gate, .keys, .data) { visibility: hidden; }
+.snatch[data-phase='over'] :is(.word, header, .quit), .snatch[data-phase='sea'] header { visibility: hidden; }
+.snatch .sheet { bottom: auto; top: 50%; transform: translate(-50%, -50%); width: 660px; }
+/* Luftbilder als Abzüge mit weissem Rand */
+.prints { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 4px 0 2px; }
+.prints > div { display: grid; gap: 5px; align-content: start; }
+.prints button { height: 32px; padding: 0 8px; font-size: 13.5px; color: var(--text); background: rgb(200 214 210 / 0.09); border-radius: 3px; }
+.prints button:hover:not(:disabled) { background: rgb(200 214 210 / 0.2); }
+.prints button:disabled { color: var(--dim); background: none; }
+.prints [data-state='right'] { color: var(--brass) !important; box-shadow: inset 0 0 0 1px var(--brass); }
+.prints [data-state='wrong'] { text-decoration: line-through; }
+.snatch .ask { margin: 0; text-align: center; font: 700 14px/1.2 'Courier New', Courier, monospace; color: var(--dim); }
+.snatch .gain b { font: inherit; }
+.prints i { display: block; margin-bottom: 5px; padding: 6px 6px 18px; background: #e6e1d2; box-shadow: 0 2px 6px rgb(0 0 0 / 0.5); }
+.prints > :nth-child(2n) i { rotate: 1.1deg; }
+.prints > :nth-child(3n + 1) i { rotate: -0.9deg; }
+.prints img { display: block; width: 100%; aspect-ratio: 1.25; object-fit: cover; filter: grayscale(1) contrast(1.15); }
+.prints[data-wet] img { filter: grayscale(1) contrast(0.6) brightness(1.3) blur(1px); }

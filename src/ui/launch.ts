@@ -33,6 +33,7 @@ export interface LaunchResult {
   again(): void;
   workshop(): void;
   central(): void;
+  /** Filmkapsel wartet */
 }
 const [W, H] = [340, 170];
 const comma = (n: number) => Math.round(n).toLocaleString('en-US');
@@ -282,6 +283,7 @@ export function createLaunchHud(launcher: Launcher, hooks: { quit(): void; photo
           sat ? row('Orbit', `${nmi(orbit.peri / 1000)} × ${nmi(orbit.apo / 1000)} nmi`) : !moon && row('Highest point', tall(flown.top * 1000)),
           sat && row('In service', `${sat.left} watch${sat.left > 1 ? 'es' : ''}${flown.orbit === 'off' ? ', off target' : ''}`),
           sat && sat.id !== 'sat-1' && row('CIC', SERVICE[sat.id].does),
+          sat?.film && row('Film capsule', 'after your next watch'),
           flown.g > 0 && row('Peak load', `${flown.g.toFixed(1)} g`),
           ...orders.map((o) => carriedRow(o.label, `+${money(o.coins)}`)),
           ...firsts.map((f) => h('li.first', null, h('span', null, f.name), h('b', null, `+${f.science}`, icons.flask())))),

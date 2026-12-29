@@ -4,12 +4,14 @@
  */
 import { Bone, Group, Matrix4, Mesh, Skeleton, SkinnedMesh, Sphere, Vector3, Vector4, type BufferGeometry, type CanvasTexture } from 'three';
 import type { CreateJet, Jet } from '../contracts.ts';
+import type { JetLook } from '../core/livery.ts';
 import type { JetTier } from '../core/jets.ts';
 import { pelican } from './jet-0.ts';
 import { crow } from './jet-1.ts';
 import { buzzard } from './jet-2.ts';
 import { falcon } from './jet-3.ts';
 import { owl } from './jet-4.ts';
+import { hauler } from './jet-hauler.ts';
 import { Glow, glowMaterial } from './jet-glow.ts';
 import { Mesher } from './jet-kit.ts';
 import { COATS, Stencil } from './jet-look.ts';
@@ -17,11 +19,12 @@ import { giveMaterials, setPaint, SHEET, Sheet, takeMaterials } from './jet-mate
 import type { Build, JetDesign, Joint } from './jet-plan.ts';
 import { acquireSkin } from './missiles.ts';
 
-const DESIGNS: Record<JetTier, JetDesign> = { 0: pelican, 1: crow, 2: buzzard, 3: falcon, 4: owl };
+type Airframe = JetTier | 'hauler';
+const DESIGNS: Record<Airframe, JetDesign> = { 0: pelican, 1: crow, 2: buzzard, 3: falcon, 4: owl, hauler };
 
 /** Rechenergebnis eines Flugzeugs; das zuletzt gebaute bleibt im Arbeitsspeicher, die Grafikkarte wird frei */
 interface Built {
-  tier: JetTier;
+  tier: Airframe;
   design: JetDesign;
   skin: BufferGeometry;
   glass: BufferGeometry;
@@ -30,9 +33,9 @@ interface Built {
   joints: readonly Joint[];
   users: number;
 }
-const built = new Map<JetTier, Built>();
+const built = new Map<Airframe, Built>();
 
-function take(tier: JetTier): Built {
+function take(tier: Airframe): Built {
   let it = built.get(tier);
   if (!it) {
     for (const [key, old] of built) if (old.users === 0) built.delete(key);
@@ -59,7 +62,7 @@ function drop(it: Built): void {
 
 export const jetPaint = (tier: JetTier): JetDesign['paint'] => DESIGNS[tier].paint;
 
-export const createJet: CreateJet = (tier, look) => {
+const assemble = (tier: Airframe, look?: JetLook): Jet => {
   const it = take(tier);
   const { design, joints } = it;
   const missile = acquireSkin();
@@ -107,7 +110,7 @@ export const createJet: CreateJet = (tier, look) => {
       // Zeit klein halten, sonst ruckelt das Flackern bei wenig Genauigkeit
       const t = time % 1000;
       flow.set(a, t, 0, 0);
-      if (design.spin) turn(design.spin.joint, t * design.spin.rate);
+      if (design.spin) for (const joint of [design.spin.joint, design.spin.also]) if (joint) turn(joint, t * design.spin.rate);
       mats.uniforms.uHeat.value.set(a, 1 + 0.05 * Math.sin(t * 37) + 0.04 * Math.sin(t * 61), 0, 0);
     },
     steer(roll, pitch) {
@@ -145,3 +148,6 @@ export const createJet: CreateJet = (tier, look) => {
   if (look) jet.dress(look);
   return jet;
 };
+export const createJet: CreateJet = (tier, look) => assemble(tier, look);
+/** Transporter mit offenem Heck, nur für den Fang der Filmkapseln */
+export const createHauler = (): Jet => assemble('hauler');

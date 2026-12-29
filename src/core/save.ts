@@ -14,7 +14,7 @@ import { DUTIES, FIRST_TWELVE, type CraftId, type DutyId } from './duties.ts';
 import type { Mission } from './mission.ts';
 import { DAILY, daily, draft, idOf, parseOrder, reward, SLOTS, type Order, type Reach } from './orders.ts';
 import { earned, FIRSTS, implied, jetsOf, knows, paidFor, techOf, techOfMetal, watchScience, withNeeds, type Progress } from './research.ts';
-import { ageAll, parseSats, SPACE_FIRSTS, type Sat } from './satellites.ts';
+import { ageAll, dropFilm, parseSats, SPACE_FIRSTS, type Sat } from './satellites.ts';
 import { nextCost, parseRefits, type RefitId, type Refits } from './refit.ts';
 import { isSite, SITES, siteById, type SiteId } from './sites.ts';
 import { flagOpen, flagship, isRegion, REGIONS, type RegionId } from './regions.ts';
@@ -49,6 +49,8 @@ export interface Save extends Progress {
   rocketKits: Craft[];
   /** Satelliten im Dienst */
   sats: Sat[];
+  /** eine Filmkapsel wartet darauf, gefangen zu werden */
+  film: boolean;
   /** Startplätze, die uns gehören, und der gewählte */
   sites: SiteId[];
   site: SiteId;
@@ -113,7 +115,7 @@ export const FIRST_ROCKET: Design = planOf(ROCKETS[0]!.text);
 export const newSave = (): Save => ({
   version: 1, coins: 0, owned: PARTS.filter((p) => p.price === 0 && !p.space).map((p) => p.id),
   metals: [], design: STARTER, sam: '', fish: '', craft: 'Trainer', crafts: [], proto: STARTER, protoName: 'Prototype', rocket: FIRST_ROCKET, rocketName: ROCKETS[0]!.name, rockets: [], kits: [], rocketKits: [], sats: [], sites: ['cape'], site: 'cape', refits: {}, sunk: {}, target: 'dinghy', science: 0, tech: [], firsts: [], marks: {},
-  orders: [], orderNo: 0, grudges: [], contract: '', contractNo: 0, contracts: 0, daily: { day: '', id: '', done: false }, ordersDone: 0, dailies: 0, streak: 0, best: 0, ribbons: [], rank: 0, kills: {}, flags: {}, steering: 'finger', sound: true, run: 'level', salvo: 1
+  orders: [], orderNo: 0, film: false, grudges: [], contract: '', contractNo: 0, contracts: 0, daily: { day: '', id: '', done: false }, ordersDone: 0, dailies: 0, streak: 0, best: 0, ribbons: [], rank: 0, kills: {}, flags: {}, steering: 'finger', sound: true, run: 'level', salvo: 1
 });
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -227,6 +229,7 @@ export function parseSave(text: string | null): Save {
   save.sam = cleanName(raw.sam);
   save.fish = cleanName(raw.fish);
   save.sats = parseSats(raw.sats);
+  save.film = raw.film === true;
   if (Array.isArray(raw.sites)) save.sites = SITES.filter((x) => !x.price || (raw.sites as unknown[]).includes(x.id)).map((x) => x.id);
   if (isSite(raw.site) && save.sites.includes(raw.site)) save.site = raw.site;
   save.refits = parseRefits(raw.refits);
@@ -500,6 +503,7 @@ export const shiftScience = (save: Save, level: number, grade: number): number =
 export function bookShift(save: Save, level: number, grade: number, coins: number): boolean {
   save.coins += Math.max(0, Math.round(coins));
   save.science += shiftScience(save, level, grade);
+  if (dropFilm(save.sats)) save.film = true;
   ageAll(save.sats);
   if (grade < PASS || level > openTo(save)) return false;
   const before = markOf(save, level);
