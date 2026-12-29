@@ -5,10 +5,10 @@ import { DUTIES } from '../src/core/duties.ts';
 import { GUNS, newFlak, stepFlak } from '../src/core/flak.ts';
 import { applyHit, newMission, payout, seep } from '../src/core/mission.ts';
 import { DELAY, PROXIMITY } from '../src/core/parts.ts';
-import { SHIPS, shipById, TRAFFIC, type ShipId } from '../src/core/ships.ts';
+import { LAND, SHIPS, shipById, TRAFFIC, type ShipId } from '../src/core/ships.ts';
 import { newWatch, settle, stepWatch, type Contact } from '../src/core/watch.ts';
 
-const ALL = [...SHIPS, ...TRAFFIC];
+const ALL = [...SHIPS, ...LAND, ...TRAFFIC];
 const middle = (a: { x0: number; x1: number; y0: number; y1: number }): [number, number] => [(a.x0 + a.x1) / 2, Math.max(0.2, (a.y0 + a.y1) / 2)];
 
 test('Jede Zone liegt dort, wo sie eingezeichnet ist, und zählt nie weniger als ein normaler Treffer', () => {
@@ -127,7 +127,7 @@ test('Zünder: verzögert geht tief hinein, auf Abstand räumt das Deck ab, beid
   assert.equal(punch({ damage: 100 }, shipById('frigate')), 100);
 });
 test('Zielpunkt des Suchkopfs liegt in der gewählten Zone', () => {
-  for (const { id } of SHIPS) for (const [aim, zone] of [[2, 'engine'], [3, 'bridge']] as const) {
+  for (const { id } of [...SHIPS, ...LAND]) for (const [aim, zone] of [[2, 'engine'], [3, 'bridge']] as const) {
     if (!planOf(id)[zone]) assert.deepEqual(aimPoint(id, aim), aimPoint(id));
     else assert.equal(zoneAt(id, aimPoint(id, aim).x, aimPoint(id, aim).y), zone, `${id} ${zone}`);
   }

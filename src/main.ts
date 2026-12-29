@@ -14,6 +14,7 @@ import { deploy, isSat, launchScience, newSpaceFirsts, withSats } from './core/s
 import { jetThumb } from './game/jet-thumbs.ts';
 import { createRefit } from './ui/refit.ts';
 import { createReady } from './ui/ready.ts';
+import { createRecon } from './ui/recon.ts';
 import { createResearch } from './ui/research.ts';
 import { carriedText, newsLines } from './ui/honors.ts';
 import { bookShift, carryOut, countKill, grantFree, honors, postOrders, type Honors, isUnlocked, loadSave, newSave, orderFor, placeOrder, shiftScience, storeSave, testbed } from './core/save.ts';
@@ -21,7 +22,7 @@ import { award, bonuses, isOver, payout, streakOver, type Mission } from './core
 import { dayOf, meets, meetsSpace, meetsWatch, type Order } from './core/orders.ts';
 import { DUTIES, levelOf, type DutyId } from './core/duties.ts';
 import { defended } from './core/sam.ts';
-import { SHIPS, shipById, type ShipDef, type ShipId } from './core/ships.ts';
+import { isLand, LAND, SHIPS, shipById, type ShipDef, type TargetId } from './core/ships.ts';
 import { domain, fireAt, settle, title, type Contact } from './core/watch.ts';
 import { createBattle } from './game/battle.ts';
 import { allowTilt, createInput } from './game/input.ts';
@@ -289,9 +290,10 @@ const central = createCentral({
 });
 const battle = createBattle(renderer, input);
 const lookout = createLookout(renderer, battle.stage, () => battle.phase === 'idle');
+const recon = createRecon(battle, { heard: (kind) => sound.tap(kind), chosen: () => { if (battle.phase === 'fly') hud.begin(battle.mission!, hint()); } });
 const launcher = createLauncher(renderer, battle);
 const launchHud = createLaunchHud(launcher, { quit: () => launcher.stop() });
-ui.append(panel.root, hud.root, launchHud.root, central.root, research.root, refit.root, ready.root);
+ui.append(panel.root, recon.root, hud.root, launchHud.root, central.root, research.root, refit.root, ready.root);
 panel.refresh();
 battle.onNoise = (kind, distance, pan, power) => sound.noise(kind, distance, pan, power);
 document.addEventListener('click', (e) => {
@@ -353,11 +355,12 @@ function enterBattle(): void {
   up = { ribbons: [], rank: null };
   Object.assign(pace, { frames: -10, sum: 0, settled: false });
   panel.root.hidden = true;
+  recon.clear();
   central.hide();
 }
 
 /** Übungsziele: jedes bei anderem Wetter */
-const moodOf = (id: ShipId): Mood => (['dusk', 'dawn', 'day', 'storm', 'night'] as const)[SHIPS.findIndex((s) => s.id === id) % 5]!;
+const moodOf = (id: TargetId): Mood => (isLand(id) ? ({ station: 'dawn', bunker: 'day', base: 'dusk' } as const)[id] : (['dusk', 'dawn', 'day', 'storm', 'night'] as const)[SHIPS.findIndex((s) => s.id === id) % 5]!);
 async function startMission(def: ShipDef): Promise<void> {
   if (!isUnlocked(save, def.id) || missing(save.design) || tooMuch(carrier(), save.design)) return;
   // iOS vergisst die Erlaubnis beim Schliessen, darum bei jedem Start fragen
@@ -367,7 +370,11 @@ async function startMission(def: ShipDef): Promise<void> {
   lookout.clear();
   flying = save.design;
   battle.begin(def, save.design, carrier(), undefined, moodOf(def.id));
-  hud.begin(battle.mission!, hint());
+  recon.begin();
+  if (battle.phase !== 'recon') return hud.begin(battle.mission!, hint());
+  hud.begin(battle.mission!, '');
+  // noch fliegt keine Rakete: Anzeigen weg
+  delete hud.root.dataset.flying;
 }
 
 async function startTest(design: Design, ship: ShipDef): Promise<void> {
@@ -510,8 +517,10 @@ function book(mission: Mission): void {
   save.science += points;
   gain += points;
   if (mission.hp <= 0) {
-    const next = SHIPS[SHIPS.indexOf(mission.ship) + 1];
-    if (next && !isUnlocked(save, next.id)) news = `New target: ${next.name}`;
+    const place = SHIPS.findIndex((s) => s.id === id);
+    const next = place < 0 ? undefined : SHIPS[place + 1];
+    const fresh = [next, LAND.find((s) => s.opens === id)].flatMap((s) => (s && !isUnlocked(save, s.id) ? [s.name] : []));
+    if (fresh.length) news = `New target${fresh.length > 1 ? 's' : ''}: ${fresh.join(', ')}`;
     save.sunk[id] = (save.sunk[id] ?? 0) + 1;
     countKill(save, id);
     if (next && !save.sunk[next.id]) save.target = next.id;
@@ -549,7 +558,7 @@ function finish(): void {
   cancel();
   paused = false;
   book(mission);
-  if (battle.phase === 'fly' && !payout(mission).total) return toWorkshop();
+  if ((battle.phase === 'fly' || battle.phase === 'recon') && !payout(mission).total) return toWorkshop();
   battle.endFlight();
   battle.makeRoom();
   cardAt = performance.now();
@@ -596,11 +605,16 @@ battle.onImpact = (outcome, damage, zone, guard) => {
   if (isOver(mission)) {
     book(mission);
     later(outcome === 'sunk' ? 3800 : 2200, finish);
-  } else later(1100, () => hud.offerNext(mission.left, rack(), (shot) => {
-    if (shot) flying = shot.design;
-    battle.shoot(shot?.design);
-    hud.begin(mission, '');
-  }));
+  } else {
+    const offer = (): void => hud.offerNext(mission.left, rack(), (shot) => {
+      if (shot) flying = shot.design;
+      battle.shoot(shot?.design);
+      hud.begin(mission, '');
+    }, battle.sites.length > 1 ? () => recon.table((i) => (battle.mark(i), offer())) : undefined);
+    // Attrappe: gleich nochmals die Bilder
+    if (outcome === 'mock') later(1900, () => recon.table((i) => (battle.mark(i), offer())));
+    else later(1100, offer);
+  }
 };
 
 /** Buchstaben nach der Beschriftung: Auf Schweizer Tastaturen liegen Y und Z anders als der Code sagt */
@@ -640,6 +654,8 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (screen !== 'battle' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.code !== 'Escape' && !(document.activeElement instanceof HTMLButtonElement && ['Space', 'Enter'].includes(e.code)) && recon.key(e.code)) return e.preventDefault();
+  if (recon.open && e.code !== 'Escape') return;
   if (e.code === 'KeyC') battle.toggleCamera();
   if (/^Digit[1-9]$/.test(e.code)) hud.root.querySelectorAll<HTMLButtonElement>('.rack button')[+e.code.slice(5) - 1]?.click();
   // aus der Zentrale nicht: dort würde Esc die Rakete sprengen
@@ -676,7 +692,7 @@ let tap: { id: number; x: number; y: number; t: number } | null = null;
 canvas.addEventListener('pointerdown', (e) => (tap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp }));
 canvas.addEventListener('pointerup', (e) => {
   if (screen !== 'battle' || paused || contact || e.pointerId !== tap?.id) return;
-  if (e.timeStamp - tap.t < 260 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 10) battle.dropNow();
+  if (e.timeStamp - tap.t < 260 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 10) battle.phase === 'recon' ? recon.shutter() : battle.dropNow();
 });
 
 // Weg vom Bild: Flug anhalten
@@ -686,7 +702,7 @@ document.addEventListener('visibilitychange', () => {
     paused = document.hidden;
     return;
   }
-  if (!document.hidden || screen !== 'battle' || battle.phase !== 'fly' || paused) return;
+  if (!document.hidden || screen !== 'battle' || (battle.phase !== 'fly' && battle.phase !== 'recon') || paused) return;
   paused = true;
   hud.pause(() => {
     input.reset();
@@ -785,8 +801,14 @@ function draw(now: number, dt: number): void {
   if (!paused) {
     adapt(dt);
     battle.update(dt * battle.tempo);
+    recon.frame();
     hud.frame(battle.readout, input, battle.phase === 'fly');
     if (trial?.coach && battle.phase === 'fly') teach();
+  }
+  if (recon.due) {
+    // das Foto selbst ist scharf, nicht das Fernsehbild der Drohne
+    post.render(battle.scene, battle.camera, { ...battle.film(), tv: 0, edge: 0.15, grain: 0.35 }, now / 1000);
+    recon.capture(canvas);
   }
   post.render(battle.scene, battle.camera, battle.film(), now / 1000);
 }

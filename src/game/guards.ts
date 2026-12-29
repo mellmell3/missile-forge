@@ -5,7 +5,7 @@ import { newDamage, record, type Blow, type Damage, type ZoneHit } from '../core
 import { GUARDS, SILENT, type Guard } from '../core/escort.ts';
 import { newFlak, resetFlak, stepFlak, type Body, type Flak, type FlakEvents } from '../core/flak.ts';
 import { hitMargin, snapToBoxes, sweepBoxes, toShip } from '../core/flight.ts';
-import { shipById, type ShipDef, type ShipId, type ShipPose } from '../core/ships.ts';
+import { shipById, type ShipDef, type TargetId, type ShipPose } from '../core/ships.ts';
 import { createShip } from '../models/ships.ts';
 
 export interface Escort {
@@ -23,7 +23,7 @@ type Target = Parameters<typeof stepFlak>[2];
 export interface Guards {
   readonly list: readonly Escort[];
   /** toward = Peilung vom Ziel zum Schützen */
-  begin(id: ShipId, main: ShipPose, toward: number, body: Body): void;
+  begin(id: TargetId, main: ShipPose, toward: number, body: Body): void;
   /** neue Rakete */
   reset(): void;
   step(main: ShipPose, target: Target, dt: number, on: (ship: Ship, flak: Flak) => FlakEvents): void;

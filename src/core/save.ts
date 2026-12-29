@@ -12,7 +12,7 @@ import { earned, FIRSTS, implied, knows, paidFor, techOf, techOfMetal, watchScie
 import { ageAll, parseSats, SPACE_FIRSTS, type Sat } from './satellites.ts';
 import { nextCost, parseRefits, type RefitId, type Refits } from './refit.ts';
 import { isSite, SITES, siteById, type SiteId } from './sites.ts';
-import { findShip, SHIPS, type ShipId } from './ships.ts';
+import { findShip, LAND, shipById, SHIPS, TARGETS, type LandId, type TargetId } from './ships.ts';
 
 export type Steering = 'finger' | 'tilt';
 export interface Save extends Progress {
@@ -48,8 +48,8 @@ export interface Save extends Progress {
   site: SiteId;
   /** Umbauten am Schiff: Stufe je Bereich */
   refits: Refits;
-  sunk: Partial<Record<ShipId, number>>;
-  target: ShipId;
+  sunk: Partial<Record<TargetId, number>>;
+  target: TargetId;
   /** Bestmarken, die schon Punkte brachten */
   firsts: string[];
   /** beste Note je bestandener Wache, nach ihrem Namen */
@@ -69,7 +69,7 @@ export interface Save extends Progress {
   /** Dienstgrad, der schon gefeiert ist */
   rank: number;
   /** alles, was wir versenkt oder abgeschossen haben, auch auf Wache */
-  kills: Partial<Record<CraftId, number>>;
+  kills: Partial<Record<Trophy, number>>;
   steering: Steering;
   sound: boolean;
 }
@@ -149,7 +149,7 @@ export function parseSave(text: string | null): Save {
     save.protoName = cleanName(raw.protoName) || 'Prototype';
   }
   const sunk = (raw.sunk ?? {}) as Record<string, unknown>;
-  for (const ship of SHIPS) {
+  for (const ship of TARGETS) {
     const n = count(sunk[ship.id]);
     if (n) save.sunk[ship.id] = n;
   }
@@ -203,7 +203,7 @@ export function parseSave(text: string | null): Save {
   if (typeof day === 'string' && /^\d{4}-\d\d-\d\d$/.test(day) && parseOrder(id)) save.daily = { day, id: String(id), done: done === true };
   const kills = (raw.kills ?? {}) as Record<string, unknown>;
   for (const id of TROPHIES) {
-    const n = Math.max(count(kills[id]), id in save.sunk ? save.sunk[id as ShipId]! : 0);
+    const n = Math.max(count(kills[id]), id in save.sunk ? save.sunk[id as TargetId]! : 0);
     if (n) save.kills[id] = n;
   }
   if (Array.isArray(raw.ribbons)) save.ribbons = RIBBONS.filter((r) => (raw.ribbons as unknown[]).includes(r.id)).map((r) => r.id);
@@ -239,15 +239,16 @@ export function storeSave(store: Store, save: Save): boolean {
   }
 }
 
-/** Was im Erkennungsbuch eine Seite hat: Kriegsschiffe, Frachter der Gegenseite und Angreifer aus der Luft */
-export const TROPHIES: readonly CraftId[] = [...SHIPS.map((s) => s.id), 'freighter', 'attack', 'bomber', 'sub'];
-export function countKill(save: Pick<Save, 'kills'>, id: CraftId): void {
+/** Was im Erkennungsbuch eine Seite hat: Kriegsschiffe, Frachter der Gegenseite, Angreifer aus der Luft, U-Boote und Ziele an Land */
+export type Trophy = CraftId | LandId;
+export const TROPHIES: readonly Trophy[] = [...SHIPS.map((s) => s.id), 'freighter', 'attack', 'bomber', 'sub', ...LAND.map((s) => s.id)];
+export function countKill(save: Pick<Save, 'kills'>, id: Trophy): void {
   if (TROPHIES.includes(id)) save.kills[id] = (save.kills[id] ?? 0) + 1;
 }
 
 /** Woraus Befehle entstehen dürfen */
 export const openings = (save: Save): Reach => ({
-  tech: save.tech, science: save.science, ships: SHIPS.filter((s) => isUnlocked(save, s.id)).map((s) => s.id), duties: DUTIES.slice(0, openTo(save) + 1).map((d) => d.id)
+  tech: save.tech, science: save.science, ships: SHIPS.filter((s) => isUnlocked(save, s.id)).map((s) => s.id), land: LAND.filter((s) => isUnlocked(save, s.id)).map((s) => s.id), duties: DUTIES.slice(0, openTo(save) + 1).map((d) => d.id)
 });
 /** Was ausser diesem Platz noch am Brett hängt, samt Tagesbefehl */
 const others = (save: Save, slot: number): Order[] => [...save.orders.filter((_, i) => i !== slot), save.daily.done ? '' : save.daily.id].flatMap((x) => parseOrder(x) ?? []);
@@ -296,7 +297,9 @@ export function honors(save: Save, m?: Mission): Honors {
 }
 
 /** Ein Schiff ist frei, sobald das kleinere davor einmal versenkt wurde. */
-export function isUnlocked(save: Save, id: ShipId): boolean {
+export function isUnlocked(save: Save, id: TargetId): boolean {
+  const { opens } = shipById(id);
+  if (opens) return (save.sunk[opens] ?? 0) > 0;
   const i = SHIPS.findIndex((s) => s.id === id);
   return i === 0 || (i > 0 && (save.sunk[SHIPS[i - 1]!.id] ?? 0) > 0);
 }

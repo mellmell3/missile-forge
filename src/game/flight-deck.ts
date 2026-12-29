@@ -1,7 +1,7 @@
 /** Vom Flugzeugträger starten während des Angriffs Jets: über das Katapult, dann steigend davon. */
 import { Euler, Quaternion, Vector3, type Scene } from 'three';
 import type { Emitter, Fx, Jet, Ship } from '../contracts.ts';
-import type { ShipId } from '../core/ships.ts';
+import type { TargetId } from '../core/ships.ts';
 import { createJet } from '../models/jets.ts';
 import { CATAPULT } from '../models/ship-capital.ts';
 
@@ -10,7 +10,7 @@ const RUN = 2.3;
 const AWAY = 9;
 const PAUSE = 5;
 export interface FlightDeck {
-  begin(id: ShipId): void;
+  begin(id: TargetId): void;
   /** open = Deck frei; ein brennendes startet nichts mehr */
   update(ship: Ship, heading: number, time: number, dt: number, open: boolean): void;
   clear(): void;

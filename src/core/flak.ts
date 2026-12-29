@@ -3,7 +3,7 @@
  * Die Geschütze zielen dorthin, wo die Rakete bei gleichem Kurs wäre: Wer geradeaus fliegt, wird getroffen, wer kurvt, kaum.
  */
 import type { Vec3 } from './flight.ts';
-import type { ShipId, ShipPose } from './ships.ts';
+import type { TargetId, ShipPose } from './ships.ts';
 
 export type GunKind = 'main' | 'point';
 export interface GunDef {
@@ -40,7 +40,7 @@ export const HULL = 100;
 /** So weit drehen die Türme aus der Ruhelage, in rad */
 const ARC = 2.4;
 
-export const GUNS: Partial<Record<ShipId, readonly GunDef[]>> = {
+export const GUNS: Partial<Record<TargetId, readonly GunDef[]>> = {
   patrol: [{ kind: 'main', x: 15.4, y: 5.3, z: 0, barrel: 4.5, rest: 0 }],
   corvette: [
     { kind: 'main', x: 30.4, y: 7.45, z: 0, barrel: 8.4, rest: 0 },
@@ -71,6 +71,22 @@ export const GUNS: Partial<Record<ShipId, readonly GunDef[]>> = {
     { kind: 'point', x: 6, y: 15.03, z: -9.4, barrel: 2.7, rest: 0.4 },
     { kind: 'point', x: -48, y: 13.08, z: 6.6, barrel: 2.7, rest: 0.5 - Math.PI },
     { kind: 'point', x: -48, y: 13.08, z: -6.6, barrel: 2.7, rest: Math.PI - 0.5 }
+  ],
+  // in Stellungen aus Sandsäcken vor den Gebäuden, Rohr zum Meer
+  station: [
+    { kind: 'point', x: -22, y: 16.16, z: 16, barrel: 3.28, rest: -Math.PI / 2 },
+    { kind: 'point', x: 24, y: 16.16, z: 17, barrel: 3.28, rest: -Math.PI / 2 }
+  ],
+  bunker: [
+    { kind: 'main', x: 20, y: 22.1, z: 17, barrel: 8.1, rest: -Math.PI / 2 },
+    { kind: 'point', x: -21, y: 22.16, z: 17, barrel: 3.28, rest: -Math.PI / 2 },
+    { kind: 'point', x: -2, y: 22.16, z: 21, barrel: 3.28, rest: -Math.PI / 2 }
+  ],
+  base: [
+    { kind: 'main', x: 104, y: 5.5, z: 40, barrel: 8.1, rest: -Math.PI / 2 },
+    { kind: 'main', x: -108, y: 5.5, z: 40, barrel: 8.1, rest: -Math.PI / 2 },
+    { kind: 'point', x: 32, y: 5.56, z: 42, barrel: 3.28, rest: -Math.PI / 2 },
+    { kind: 'point', x: -36, y: 5.56, z: 42, barrel: 3.28, rest: -Math.PI / 2 }
   ]
 };
 
@@ -102,7 +118,7 @@ export interface FlakEvents {
 
 /** Zustand der Rakete; schiessen mehrere Schiffe auf sie, teilen sie sich ihn */
 export interface Body { hull: number }
-export const newFlak = (id: ShipId, body: Body = { hull: HULL }): Flak => ({
+export const newFlak = (id: TargetId, body: Body = { hull: HULL }): Flak => ({
   guns: (GUNS[id] ?? []).map((def, i) => ({ def, aim: def.rest, lift: 0, wait: 0.3 + i * 0.7, shots: 0 })), shells: [], seen: null, body,
   get hull() { return body.hull; },
   set hull(left) { body.hull = left; }

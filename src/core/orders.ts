@@ -5,26 +5,26 @@ import { GUARDS } from './escort.ts';
 import { GUNS } from './flak.ts';
 import type { Mission } from './mission.ts';
 import { AGAIN, knows, techOf, type Progress } from './research.ts';
-import { findShip, shipById, type ShipId } from './ships.ts';
+import { findShip, isLand, shipById, type TargetId } from './ships.ts';
 import { mark } from './units.ts';
 import { isSat, satName, type SatId } from './satellites.ts';
 
 export type RuleId = 'few' | 'clean' | 'bridge' | 'engine' | 'gun' | 'low' | 'light' | 'hand' | 'escort' | 'blind';
 /** ship = Schiff versenken, watch = Wache mit Note, space = Satellit in die Bahn */
 export type Order =
-  | { kind: 'ship'; ship: ShipId; rule: RuleId; n: number }
+  | { kind: 'ship'; ship: TargetId; rule: RuleId; n: number }
   | { kind: 'watch'; duty: DutyId; n: number }
   | { kind: 'space'; sat: SatId };
 
 /** Mit so vielen Raketen geht es, wenn die Rakete gut ist (siehe tests/orders) */
-const FEW: Partial<Record<ShipId, number>> = { dinghy: 1, speedboat: 1, trawler: 2, patrol: 2, corvette: 3, frigate: 3, cruiser: 4, carrier: 6, battleship: 7 };
+const FEW: Partial<Record<TargetId, number>> = { dinghy: 1, speedboat: 1, trawler: 2, patrol: 2, corvette: 3, frigate: 3, cruiser: 4, carrier: 6, battleship: 7, station: 2, bunker: 4, base: 6 };
 /** Höchstgewicht je Rakete in Pfund */
-const LIGHT: Partial<Record<ShipId, number>> = { speedboat: 650, trawler: 700, patrol: 850, corvette: 1000, frigate: 1150, cruiser: 1250, carrier: 1250, battleship: 1550 };
+const LIGHT: Partial<Record<TargetId, number>> = { speedboat: 650, trawler: 700, patrol: 850, corvette: 1000, frigate: 1150, cruiser: 1250, carrier: 1250, battleship: 1550, station: 900, bunker: 1400, base: 1300 };
 export const POUND = 0.45359;
 
 interface Rule {
   /** Zusatz in der Bedingung; null = passt nicht zu diesem Schiff */
-  fits(ship: ShipId, save: Progress): number | null;
+  fits(ship: TargetId, save: Progress): number | null;
   /** getippter Befehl, kurz für die Werkstatt */
   text(n: number): string;
   short(n: number): string;
@@ -47,17 +47,17 @@ export const RULES: Record<RuleId, Rule> = {
     done: (m) => m.shots.every((s) => s.outcome === 'hit' || s.outcome === 'sunk' || s.outcome === 'guard')
   },
   bridge: {
-    fits: (ship) => yes(!!planOf(ship).bridge), pay: 0.35, text: () => 'Hit her bridge on the way.', short: () => 'hit her bridge', done: (m) => m.shots.some((s) => s.zone === 'bridge')
+    fits: (ship) => yes(!!planOf(ship).bridge && !isLand(ship)), pay: 0.35, text: () => 'Hit her bridge on the way.', short: () => 'hit her bridge', done: (m) => m.shots.some((s) => s.zone === 'bridge')
   },
   // hinter dem Gürtel des Schlachtschiffs kaum zu treffen
   engine: {
-    fits: (ship) => yes(!!planOf(ship).engine && ship !== 'battleship'), pay: 0.35, text: () => 'Put one into her engine room.', short: () => 'hit her engine room', done: (m) => m.shots.some((s) => s.zone === 'engine')
+    fits: (ship) => yes(!!planOf(ship).engine && ship !== 'battleship' && !isLand(ship)), pay: 0.35, text: () => 'Put one into her engine room.', short: () => 'hit her engine room', done: (m) => m.shots.some((s) => s.zone === 'engine')
   },
   gun: {
     fits: (ship) => yes((GUNS[ship]?.length ?? 0) > 1), pay: 0.4, text: () => 'Knock out a gun mount.', short: () => 'knock out a gun', done: (m) => m.damage.dead.length > 0
   },
   low: {
-    fits: (ship) => yes(!!GUNS[ship]), pay: 0.35, text: () => 'Come in low, under her radar.', short: () => 'come in low', done: (m) => m.shots.some((s) => s.low)
+    fits: (ship) => yes(!!GUNS[ship]), pay: 0.35, text: () => 'Come in low, under the radar.', short: () => 'come in low', done: (m) => m.shots.some((s) => s.low)
   },
   light: {
     fits: (ship) => LIGHT[ship] ?? null, pay: 0.4,
@@ -68,10 +68,10 @@ export const RULES: Record<RuleId, Rule> = {
     fits: (ship, save) => yes(knows(save, techOf('seek-1')) && shipById(ship).missiles > 3), pay: 0.3, text: () => 'No seekers. Steer by hand.', short: () => 'no seekers', done: (m) => m.shots.every((s) => !s.seeker)
   },
   escort: {
-    fits: (ship) => yes(!!GUARDS[ship]), pay: 0.35, text: () => 'Silence one of her escorts too.', short: () => 'silence an escort', done: (m) => m.shots.some((s) => s.silenced)
+    fits: (ship) => yes(!!GUARDS[ship]), pay: 0.35, text: () => 'Silence one of the escorts too.', short: () => 'silence an escort', done: (m) => m.shots.some((s) => s.silenced)
   },
   blind: {
-    fits: (ship, save) => yes(knows(save, techOf('nose-9')) && !!GUNS[ship] && !!planOf(ship).bridge), pay: 0.4, text: () => 'Take out her radar first.', short: () => 'destroy her radar', done: (m) => m.damage.dark
+    fits: (ship, save) => yes(knows(save, techOf('nose-9')) && !!GUNS[ship] && !!planOf(ship).bridge), pay: 0.4, text: () => 'Take out the radar first.', short: () => 'destroy the radar', done: (m) => m.damage.dark
   }
 };
 const RULE_IDS = Object.keys(RULES) as RuleId[];
@@ -95,7 +95,7 @@ export function parseOrder(text: unknown): Order | null {
 
 /** Überschrift und Bedingung für den Befehl auf Papier */
 export function wording(o: Order): { task: string; rule: string } {
-  if (o.kind === 'ship') return { task: `Sink one ${shipById(o.ship).name.toLowerCase()}.`, rule: RULES[o.rule].text(o.n) };
+  if (o.kind === 'ship') return { task: `${isLand(o.ship) ? 'Destroy' : 'Sink'} one ${shipById(o.ship).name.toLowerCase()}.`, rule: RULES[o.rule].text(o.n) };
   if (o.kind === 'watch') return { task: `Stand the watch “${DUTIES[levelOf(o.duty)]!.name}”.`, rule: `Mark ${mark(o.n)} or better.` };
   return { task: `Put a ${satName(o.sat)} into orbit.`, rule: 'Any good orbit will do.' };
 }
@@ -126,9 +126,9 @@ const roll = (seed: number): (() => number) => {
   };
 };
 /** Was der Spieler schon darf */
-export interface Reach extends Progress { /** offene Schiffe, das neueste zuletzt */ ships: readonly ShipId[]; /** offene Wachen */ duties: readonly DutyId[] }
+export interface Reach extends Progress { /** offene Schiffe, das neueste zuletzt */ ships: readonly TargetId[]; /** offene Ziele an Land */ land?: readonly TargetId[]; /** offene Wachen */ duties: readonly DutyId[] }
 /** Befehl für ein Schiff; avoid = Bedingungen, die schon am Brett hängen */
-function forShip(ship: ShipId, seed: number, save: Progress, avoid: readonly RuleId[]): Order {
+function forShip(ship: TargetId, seed: number, save: Progress, avoid: readonly RuleId[]): Order {
   const fit = RULE_IDS.flatMap((rule) => {
     const n = RULES[rule].fits(ship, save);
     return n === null ? [] : [{ kind: 'ship' as const, ship, rule, n }];
@@ -149,9 +149,12 @@ export function draft(slot: number, seed: number, reach: Reach, others: readonly
     const { duties } = reach;
     return { kind: 'watch', duty: duties[Math.max(0, duties.length - 1 - Math.floor(random() ** 1.6 * duties.length))]!, n: GOOD };
   }
-  const { ships } = reach;
+  const { ships, land = [] } = reach;
   const taken = others.flatMap((o) => (o.kind === 'ship' ? [o.ship] : []));
   const free = ships.filter((s) => !taken.includes(s));
+  // ab und zu ein Ziel an Land statt eines Schiffs
+  const ashore = land.filter((s) => !taken.includes(s));
+  if (slot === 1 && ashore.length && random() < 0.3) return forShip(ashore[Math.floor(random() * ashore.length)]!, seed * 17 + slot, reach, avoid);
   const ship = slot === 0 || !free.length ? ships.at(-1)! : free[Math.max(0, free.length - 1 - Math.floor(random() ** 1.4 * free.length))]!;
   return forShip(ship, seed * 17 + slot, reach, avoid);
 }

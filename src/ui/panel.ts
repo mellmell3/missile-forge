@@ -18,7 +18,7 @@ import { SITES, siteById, spinOf } from '../core/sites.ts';
 import { courseOf, figuresOf, goalOf, needFor, payloadOf, rocketMissing, rocketReport, SCALE, type Burn } from '../core/rocket.ts';
 import { circle } from '../core/ascent.ts';
 import { BONUS, isSat, SERVICE } from '../core/satellites.ts';
-import { SHIPS, type ShipDef, type ShipId } from '../core/ships.ts';
+import { isLand, LAND, shipById, SHIPS, type ShipDef, type TargetId } from '../core/ships.ts';
 import { createBuilder, degrees, type Builder, type Desk } from './builder.ts';
 import { feet, fps, knots, nmi, pounds, range, yards } from '../core/units.ts';
 import { coins, h, icons, money, typing } from './dom.ts';
@@ -34,7 +34,7 @@ export interface Panel {
   /** alles neu zeichnen (nach Kauf, Rückkehr aus dem Einsatz …) */
   refresh(): void;
   draw(): void;
-  setThumbs(parts: Record<PartId, string>, ships: Partial<Record<ShipId, string>>): void;
+  setThumbs(parts: Record<PartId, string>, ships: Partial<Record<TargetId, string>>): void;
   /** Bereich, in dem die Rakete frei zu sehen ist */
   free(): { x: number; y: number; width: number; height: number };
   note(text: string): void;
@@ -102,8 +102,8 @@ export function createPanel(hooks: Hooks): Panel {
   /** offene Seite der Leiste am gewählten Teil */
   let page: 'tune' | 'paint' = 'tune';
   let thumbs: Partial<Record<PartId, string>> = {};
-  let ships: Partial<Record<ShipId, string>> = {};
-  let target = SHIPS.findIndex((s) => s.id === save.target);
+  let ships: Partial<Record<TargetId, string>> = {};
+  let target: ShipDef = shipById(save.target);
   /** Stufe unter dem Zeiger */
   let peek: number | null = null;
   let popup: 'report' | 'plans' | null = null;
@@ -164,7 +164,7 @@ export function createPanel(hooks: Hooks): Panel {
   // ───────────── Rechts ─────────────
   const stats = h('div.stats');
   const balance = h('button.balance', { type: 'button', onclick: () => toggle('report') });
-  const fly = () => { if (!space && !unfit(builder.shown)) hooks.test(builder.shown, SHIPS[target]!); };
+  const fly = () => { if (!space && !unfit(builder.shown)) hooks.test(builder.shown, target); };
   const testButton = h('button.test', { type: 'button', title: 'Fly it at an old hulk. Costs nothing (T)', onclick: fly }, 'Test flight');
   const stages = h('ol.stages');
   const goal = h('div.goal');
@@ -749,31 +749,38 @@ export function createPanel(hooks: Hooks): Panel {
       start.textContent = lack ?? 'Back to CIC';
       return;
     }
-    const ship = SHIPS[target]!;
+    const ship = target;
+    const land = isLand(ship.id);
+    const list: readonly ShipDef[] = land ? LAND : SHIPS;
+    const at = list.indexOf(ship);
     const open = proto || isUnlocked(save, ship.id);
     const { range: far, ...force } = statsOf(builder.shown);
     const hits = hitsFor(ship.hp, punch(force, ship));
     const enough = hits <= ship.missiles;
-    const step = (d: number) => () => {
-      target = Math.min(SHIPS.length - 1, Math.max(0, target + d));
-      const id = SHIPS[target]!.id;
-      if (!proto && isUnlocked(save, id)) {
-        save.target = id;
+    // Land und See sind zwei Reihen; beim Wechsel zum schwersten Ziel, das schon offen ist
+    const last = (of: readonly ShipDef[]) => of.filter((s) => proto || isUnlocked(save, s.id)).at(-1) ?? of[0]!;
+    const realm = h('span.realm', { role: 'group', 'aria-label': 'Targets' }, ...([['At sea', SHIPS, false], ['Ashore', LAND, true]] as const).map(([label, of, on]) =>
+      h('button', { type: 'button', 'aria-pressed': String(on === land), onclick: on === land ? () => {} : () => take(last(of))() }, label)));
+    const take = (next: ShipDef) => () => {
+      target = next;
+      if (!proto && isUnlocked(save, next.id)) {
+        save.target = next.id;
         hooks.changed();
       }
       drawGoal();
     };
     goal.replaceChildren(
-      h('button.step', { type: 'button', 'aria-label': 'Smaller ship', disabled: target === 0, onclick: step(-1) }, icons.left()),
+      realm,
+      h('button.step', { type: 'button', 'aria-label': land ? 'Previous target' : 'Smaller ship', disabled: at === 0, onclick: take(list[at - 1] ?? ship) }, icons.left()),
       h('div.ship', { 'data-locked': open ? undefined : '' },
         ships[ship.id] ? h('img', { src: ships[ship.id], alt: '' }) : h('span.blank'),
-        h('strong', null, ship.name, ARMOR[ship.id] ? h('em', { title: 'Pierce the belt or dive at the deck' }, 'armored') : null),
+        h('strong', null, ship.name, ARMOR[ship.id] ? h('em', { title: land ? 'Thick concrete: pierce it or dive at the roof' : 'Pierce the belt or dive at the deck' }, 'armored') : null),
         open
-          ? h('small', null, h('span', { class: enough ? '' : 'far' }, !Number.isFinite(hits) ? 'No explosives' : enough ? `${hits} hit${hits > 1 ? 's' : ''} to sink` : `${hits} hits, only ${ship.missiles} missiles`),
+          ? h('small', null, h('span', { class: enough && !(land && force.effect === 'torpedo') ? '' : 'far' }, land && force.effect === 'torpedo' ? 'Torpedoes stop at the beach' : !Number.isFinite(hits) ? 'No explosives' : enough ? `${hits} hit${hits > 1 ? 's' : ''} to ${land ? 'destroy' : 'sink'}` : `${hits} hits, only ${ship.missiles} missiles`),
             ' · ', h('span', { class: far < ship.distance ? 'far' : '' }, `${range(ship.distance)} yd`))
-          : h('small', null, icons.lock(), `First: ${SHIPS[target - 1]!.name}`),
-        h('span.pips', null, ...SHIPS.map((s, i) => h('i', { 'data-now': i === target ? '' : undefined, 'data-done': save.sunk[s.id] ? '' : undefined })))),
-      h('button.step', { type: 'button', 'aria-label': 'Larger ship', disabled: target === SHIPS.length - 1, onclick: step(1) }, icons.right()),
+          : h('small', null, icons.lock(), `First: ${ship.opens ? shipById(ship.opens).name : SHIPS[at - 1]!.name}`),
+        h('span.pips', null, ...list.map((s) => h('i', { 'data-now': s === ship ? '' : undefined, 'data-done': save.sunk[s.id] ? '' : undefined })))),
+      h('button.step', { type: 'button', 'aria-label': land ? 'Next target' : 'Larger ship', disabled: at === list.length - 1, onclick: take(list[at + 1] ?? ship) }, icons.right()),
       ...(proto ? [] : [memo((o) => (o.kind === 'ship' && o.ship === ship.id ? RULES[o.rule].short(o.n) : null))]));
     if (proto) {
       start.disabled = !!lack;
@@ -835,7 +842,7 @@ export function createPanel(hooks: Hooks): Panel {
     refresh() {
       popup = null;
       builder.clear();
-      target = SHIPS.findIndex((s) => s.id === save.target);
+      target = shipById(save.target);
       place = SITES.findIndex((x) => x.id === save.site);
       draw();
     },

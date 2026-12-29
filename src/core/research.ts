@@ -3,7 +3,7 @@ import { jetNeeded, type JetTier } from './jets.ts';
 import { PARTS, type Metal, type PartId } from './parts.ts';
 import type { Design } from './design.ts';
 import { DUTIES, type DutyId } from './duties.ts';
-import { SHIPS, type ShipId } from './ships.ts';
+import { SHIPS, type TargetId } from './ships.ts';
 import { BASIC_GEAR, type Gear } from './watch.ts';
 
 export type Lane = 'warhead' | 'airframe' | 'fins' | 'engine' | 'stage' | 'brain' | 'air' | 'cic' | 'space';
@@ -198,10 +198,10 @@ export function implied(owned: readonly PartId[], metals: readonly Metal[], desi
 // ───────────── Forschungspunkte ─────────────
 
 /** Erstes Versenken bringt viel, danach noch ein wenig */
-const FIRST: Record<ShipId, number> = { dinghy: 14, speedboat: 20, trawler: 28, patrol: 44, corvette: 66, frigate: 100, cruiser: 150, carrier: 230, battleship: 320, freighter: 0, raft: 0 };
-export const AGAIN: Record<ShipId, number> = { dinghy: 4, speedboat: 6, trawler: 8, patrol: 15, corvette: 26, frigate: 42, cruiser: 60, carrier: 90, battleship: 120, freighter: 0, raft: 0 };
+const FIRST: Record<TargetId, number> = { dinghy: 14, speedboat: 20, trawler: 28, patrol: 44, corvette: 66, frigate: 100, cruiser: 150, carrier: 230, battleship: 320, station: 60, bunker: 130, base: 230, freighter: 0, raft: 0 };
+export const AGAIN: Record<TargetId, number> = { dinghy: 4, speedboat: 6, trawler: 8, patrol: 15, corvette: 26, frigate: 42, cruiser: 60, carrier: 90, battleship: 120, station: 24, bunker: 52, base: 90, freighter: 0, raft: 0 };
 /** part = Anteil des Schadens; auch ein Fehlschuss lehrt etwas */
-export const sortieScience = (ship: ShipId, sunkBefore: number, part: number, shots: number): number =>
+export const sortieScience = (ship: TargetId, sunkBefore: number, part: number, shots: number): number =>
   part >= 1 ? (sunkBefore ? AGAIN[ship] : FIRST[ship]) : Math.round(AGAIN[ship] * 0.6 * part) + Math.min(3, shots);
 /** Wache: erstes Bestehen, bessere Note, Wiederholung */
 export function watchScience(level: number, grade: number, best: number): number {
@@ -231,5 +231,5 @@ export function newFirsts(done: string[], flight: Telemetry): First[] {
   return out;
 }
 /** Nachträglich für alles, was ein älterer Spielstand schon geschafft hat */
-export const earned = (sunk: Partial<Record<ShipId, number>>, marks: Partial<Record<DutyId, number>>): number =>
+export const earned = (sunk: Partial<Record<TargetId, number>>, marks: Partial<Record<DutyId, number>>): number =>
   SHIPS.reduce((n, { id }) => n + (sunk[id] ? FIRST[id] : 0), 0) + DUTIES.reduce((n, d, i) => n + (marks[d.id] ? watchScience(i, marks[d.id]!, 0) : 0), 0);

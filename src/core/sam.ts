@@ -3,13 +3,15 @@
  * Sie sehen die Rakete etwas verspätet: Wer im letzten Moment hart wegdreht oder knapp über die Wellen taucht, wird sie los.
  */
 import type { Vec3 } from './flight.ts';
-import type { ShipId, ShipPose } from './ships.ts';
+import type { TargetId, ShipPose } from './ships.ts';
 
 /** Startplätze im Schiffsraum: x, y, z; so viele Abfangraketen je anfliegender Rakete */
-const RACKS: Partial<Record<ShipId, { rounds: number; from: readonly (readonly [number, number, number])[] }>> = {
+export const RACKS: Partial<Record<TargetId, { rounds: number; from: readonly (readonly [number, number, number])[] }>> = {
   cruiser: { rounds: 2, from: [[59.6, 9.6, 1.6], [59.6, 9.6, -1.6]] },
   carrier: { rounds: 2, from: [[-140, 15, 21], [112, 15, -19]] },
-  battleship: { rounds: 3, from: [[-18, 16.4, 1.5], [-15, 16.4, -1.5], [-21, 16.4, 0]] }
+  battleship: { rounds: 3, from: [[-18, 16.4, 1.5], [-15, 16.4, -1.5], [-21, 16.4, 0]] },
+  station: { rounds: 1, from: [[0, 17.5, -19]] },
+  base: { rounds: 2, from: [[14, 7, -26], [20, 7, -26]] }
 };
 export const SAM = {
   /** zwischen diesen Abständen wird gestartet, in m */
@@ -37,14 +39,14 @@ export interface Sam {
 export interface Battery { rounds: number; wait: number; from: readonly (readonly [number, number, number])[]; out: Sam[] }
 export interface SamEvents { launch(sam: Sam): void; /** damage 0 = daneben */ end(sam: Sam, damage: number): void }
 
-export const defended = (id: ShipId): boolean => !!RACKS[id];
+export const defended = (id: TargetId): boolean => !!RACKS[id];
 /** Abfangraketen an Bord */
-export const racked = (id: ShipId): number => RACKS[id]?.rounds ?? 0;
-export const newBattery = (id: ShipId | null): Battery => {
+export const racked = (id: TargetId): number => RACKS[id]?.rounds ?? 0;
+export const newBattery = (id: TargetId | null): Battery => {
   const { rounds = 0, from = [] } = (id && RACKS[id]) || {};
   return { rounds, from, wait: 1.2, out: [] };
 };
-export const refill = (b: Battery, id: ShipId): void => {
+export const refill = (b: Battery, id: TargetId): void => {
   b.rounds = RACKS[id]?.rounds ?? 0;
   b.wait = 1.2;
 };

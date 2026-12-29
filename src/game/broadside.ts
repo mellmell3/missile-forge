@@ -4,10 +4,10 @@ import type { Fx, Ship } from '../contracts.ts';
 import { BARRAGE, newBarrage, stepBarrage, WALL, type Barrage } from '../core/barrage.ts';
 import { GUNS } from '../core/flak.ts';
 import type { Vec3 } from '../core/flight.ts';
-import type { ShipId, ShipPose } from '../core/ships.ts';
+import type { TargetId, ShipPose } from '../core/ships.ts';
 
 export interface Broadside {
-  begin(id: ShipId | null): void;
+  begin(id: TargetId | null): void;
   /** neue Rakete: alles wieder still */
   reset(): void;
   /** hurry < 1 = die Mannschaft lädt langsamer */
@@ -18,7 +18,7 @@ export interface Broadside {
   ahead(pos: Vec3, vel: { x: number; z: number }): boolean;
 }
 export function createBroadside(fx: Fx, heard: (what: 'big' | 'splash', at: Vector3) => void, hurt: (damage: number) => void): Broadside {
-  let id: ShipId | null = null;
+  let id: TargetId | null = null;
   let state: Barrage | null = null;
   const [from, way, at] = [new Vector3(), new Vector3(), new Vector3()];
   return {

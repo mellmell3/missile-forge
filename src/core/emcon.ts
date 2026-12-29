@@ -4,14 +4,14 @@
  */
 import { planOf } from './damage.ts';
 import { GUNS } from './flak.ts';
-import type { ShipId } from './ships.ts';
+import type { TargetId } from './ships.ts';
 
 /** näher als das merkt die Mannschaft, was auf sie zukommt; so oft schaltet sie ab, und so lange */
 export const EMCON = { gap: 1900, odds: 0.55, silent: 6.5 };
 /** Trägerinsel steht nicht in der Mitte */
-const ASIDE: Partial<Record<ShipId, number>> = { carrier: 26.4 };
+const ASIDE: Partial<Record<TargetId, number>> = { carrier: 26.4 };
 /** Antenne im Schiffsraum; null = kein Feuerleitradar an Bord */
-export function radarOf(id: ShipId): { x: number; y: number; z: number } | null {
+export function radarOf(id: TargetId): { x: number; y: number; z: number } | null {
   const { bridge } = planOf(id);
   return GUNS[id] && bridge ? { x: (bridge.x0 + bridge.x1) / 2, y: bridge.y1 - 1.5, z: ASIDE[id] ?? 0 } : null;
 }

@@ -8,14 +8,15 @@ import { newBattery, refill, stepBattery, type Battery, type Sam } from '../core
 import { newEmcon, radarOf, stepEmcon, type Emcon } from '../core/emcon.ts';
 import { newSmoke, SMOKE, stepSmoke, veiled, type Float, type Smoke } from '../core/smoke.ts';
 import { applyHit, award, fire, newMission, seep, SKIM, skimPay, type Mission, type Shot } from '../core/mission.ts';
-import { aimPoint, BURST_GAP, copyDamage, lowOf, record, stepDamage, ZONE_NAMES, type Blow, type Damage, type Zone } from '../core/damage.ts';
+import { aimPoint, BURST_GAP, copyDamage, lowOf, record, stepDamage, zoneName, type Blow, type Damage, type Zone } from '../core/damage.ts';
 import { closeTape, mark, newTape, tapeStep, type Tape } from '../core/recorder.ts';
 import { balanceOf, legsOf, STARTER, type Design, type Leg } from '../core/design.ts';
 import type { Telemetry } from '../core/research.ts';
 import { fooledBy, newLures, stepLures, type Lure, type Lures } from '../core/lures.ts';
 import { homing } from '../core/seeker.ts';
 import { PROXIMITY, type Stats } from '../core/parts.ts';
-import { gapTo, type ShipDef } from '../core/ships.ts';
+import { gapTo, isLand, type LandId, type ShipDef } from '../core/ships.ts';
+import { groundAt, levelOf, SHORES } from '../core/shore.ts';
 import type { Dress } from '../core/dress.ts';
 import { startTrack, stepTrack, type Track } from '../core/track.ts';
 import { waveHeight } from '../core/waves.ts';
@@ -24,12 +25,15 @@ import { createBooster, type Booster } from '../models/booster.ts';
 import { createMissile } from '../models/missiles.ts';
 import type { Refits } from '../core/refit.ts';
 import { createOwnShip, type OwnShip } from '../models/own-ship.ts';
+import { createFort, type Fort } from '../models/land.ts';
 import { createShip } from '../models/ships.ts';
+import { createCoast, type Coast } from '../models/shore.ts';
 import { createEnvironment } from '../world/environment.ts';
 import type { Mood } from '../world/moods.ts';
 import type { Film } from './post.ts';
 import { createFx, type LitFx } from '../world/fx.ts';
 import { createCarrier } from './carrier.ts';
+import { createDrone, DRONE } from './drone.ts';
 import { createFalling } from './falling.ts';
 import { createFlightDeck } from './flight-deck.ts';
 import { createGuards, type Escort } from './guards.ts';
@@ -39,9 +43,12 @@ import { createRafts } from './rafts.ts';
 import type { Scene as Ear } from '../sound/mix.ts';
 import type { Input } from './input.ts';
 
-export type Phase = 'idle' | 'fly' | 'impact';
-/** guard = ein Begleitschiff getroffen statt das Ziel */
-export type Outcome = 'hit' | 'sunk' | 'miss' | 'shot' | 'abort' | 'guard';
+/** recon = die Drohne fliegt, oder ihre Bilder liegen auf dem Tisch */
+export type Phase = 'idle' | 'recon' | 'fly' | 'impact';
+/** guard = ein Begleitschiff getroffen statt das Ziel, mock = eine Attrappe an Land */
+export type Outcome = 'hit' | 'sunk' | 'miss' | 'shot' | 'abort' | 'guard' | 'mock';
+/** Platz an Land, auf dem etwas steht */
+export interface Site { x: number; z: number; real: boolean; gone: boolean }
 /** Schuss vom eigenen Schiff auf einen Kontakt der Zentrale; es liegt vor der Basis bei 0/0 */
 export interface Post {
   x: number; z: number; heading: number; speed: number;
@@ -118,6 +125,13 @@ export interface Battle {
   /** nächste Rakete; false, wenn keine übrig ist */
   /** nächste Rakete abwerfen; other = ein anderer Bauplan als beim letzten Schuss */
   shoot(other?: Design): boolean;
+  /** Plätze an Land, von links nach rechts; leer bei Schiffen */
+  readonly sites: readonly Site[];
+  /** diesen Platz anfliegen; aus der Aufklärung heraus geht es gleich los */
+  mark(site: number): void;
+  readonly marked: number;
+  /** Drohne: Bilder auf dem Film, fertig geflogen, auslösen, früher aufhören */
+  readonly drone: { readonly frames: number; readonly done: boolean; snap(): { site: number | null; off: number } | null; finish(): void };
   /** Noch am Flugzeug: sofort abwerfen. Danach ohne Wirkung. */
   dropNow(): void;
   toggleCamera(): void;
@@ -143,7 +157,7 @@ export interface Battle {
   /** was der letzte Flug geschafft hat */
   readonly telemetry: Telemetry;
   /** laufender Flug, für Prüfungen */
-  state(): { flight: Flight; track: Track; stats: Stats; def: ShipDef; guards: readonly Escort[] } | null;
+  state(): { flight: Flight; track: Track; stats: Stats; def: ShipDef; guards: readonly Escort[]; /** Ort, der angeflogen wird */ marked: { x: number; y: number; z: number } } | null;
   envMap: Environment['envMap'];
   /** Sekunden bis zum Abwurf, für Prüfungen */
   readonly carry: number;
@@ -156,6 +170,8 @@ const CARRY = 2.8;
 const CARRY_NEXT = 1.2;
 /** Rampe laden: Rakete fährt auf die Schiene, Hupe, Warnlicht */
 const LOAD = 2.5;
+/** so weit wirkt ein Einschlag im Boden noch auf ein Gebäude, in m */
+const NEAR = 13;
 /** so weit rückt sie dabei vor: lange Raketen kaum, sonst steckt das Heck im Deck */
 const slideOf = (tail: number): number => Math.min(1.7, Math.max(0.25, 4 - tail));
 
@@ -191,6 +207,13 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   let mission: Mission | null = null;
   let ship: Ship | null = null;
   let track: Track | null = null;
+  /** worauf gezielt wird: das Schiff oder der Platz an Land, den man gewählt hat; dort muss nicht das echte Ziel stehen */
+  const marked = { x: 0, y: 0, z: 0, heading: 0, site: 0 };
+  let land: LandId | null = null;
+  let coast: Coast | null = null;
+  let fort: Fort | null = null;
+  let sites: (Site & { fort: Fort })[] = [];
+  const drone = createDrone();
   let missile: Missile | null = null;
   let flight: Flight | null = null;
   let trail: Emitter | null = null;
@@ -259,6 +282,11 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   /** Messwerte des laufenden oder letzten Flugs */
   const telemetry: Telemetry = { speed: 0, flown: 0, stages: 0, boosts: 0, hit: false, damage: 0, sunk: false, homing: false };
 
+  /** was dort oben liegt: Wellen oder Boden */
+  const surface = (x: number, z: number): number => (land ? Math.max(waveHeight(x, z, time), groundAt(land, x, z)) : waveHeight(x, z, time));
+  const dry = (x: number, z: number): boolean => !!land && groundAt(land, x, z) > waveHeight(x, z, time) + 0.1;
+  /** an Land steht die Kamera immer auf der Seeseite, sonst schaut sie in den Hang */
+  const seaward = (angle: number): number => (land ? Math.max(-0.95, Math.min(0.95, Math.atan2(Math.sin(angle), Math.cos(angle)))) : angle);
   const heard = new Vector3();
   const noise = (kind: Noise, at: Vector3, power = 1) => {
     const distance = camera.position.distanceTo(at);
@@ -306,11 +334,19 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     return Math.max(size * 3.6, half / Math.min(0.62, halfWidth()) + type.length * 0.12 + depth);
   };
 
+  // im Hochformat mehr Höhe, damit die Breite nicht zu eng wird
+  const lens = () => (camera.aspect < 1 ? 74 : 56);
+  /** nach der Drohne wieder das normale Objektiv */
+  const useLens = () => {
+    if (camera.fov === lens()) return;
+    camera.fov = lens();
+    camera.updateProjectionMatrix();
+  };
   /** Abstand und Bildmitte passend zum Format; auch beim Drehen des Handys */
   const frameWatch = () => {
     if (phase === 'impact' && watch.ship && def && track) {
       watch.radius = watchRadius(def, blast, track.heading);
-      watch.lift = watch.radius * 0.24 + 3;
+      watch.lift = marked.y + watch.radius * 0.24 + 3;
     }
     if (card && height <= 480 && camera.aspect > 1) camera.setViewOffset(width, height, width * 0.213, 0, width, height);
     // der Streifen ist breit und deckt die untere Hälfte zu: alles nach oben rücken
@@ -327,7 +363,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       outcome = 'sunk';
     }
     if (tape && def) {
-      mark(tape, zone ? ZONE_NAMES[zone] : 'Splash');
+      mark(tape, zone ? zoneName(def.id, zone) : land ? 'Impact' : 'Splash');
       closeTape(tape, outcome === 'hit' || outcome === 'sunk', def.length / 2);
     }
     battle.onImpact(outcome, damage, zone, guard);
@@ -338,6 +374,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     sinking = true;
     const world = ship.group.localToWorld(at.clone());
     ship.sink(at, fx);
+    if (land) return noise('blast', world, 16);
     noise('sink', world, def.length);
     env.addFoam(world.x, world.z, 4 + def.length * 0.16);
     if (track) rafts.open(track, def.length, def.beam, Math.atan2(-env.sunDirection.x, -env.sunDirection.z));
@@ -355,8 +392,8 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     goDown(leak);
     carrier.hide();
     watch.ship = true;
-    watch.at.set(track!.x, 2, track!.z);
-    if (phase === 'fly') watch.angle = bearing;
+    watch.at.set(track!.x, marked.y + 2, track!.z);
+    if (phase === 'fly') watch.angle = seaward(bearing);
     blast = 6;
     impact('sunk', 0);
     frameWatch();
@@ -368,11 +405,12 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   let closest = Infinity;
   const log = (outcome: Shot['outcome'], zone: Zone | null = null, silenced = false) =>
     mission?.shots.push({ outcome, zone, near: closest, mass: design ? balanceOf(design).mass : 0, seeker: !!stats.seek, low: skim >= SKIM.meters, silenced });
-  const strike = (local: { x: number; y: number; z: number }) => {
+  /** share = Anteil der Wirkung, wenn es daneben im Boden einschlägt */
+  const strike = (local: { x: number; y: number; z: number }, share = 1) => {
     if (!ship || !def || !mission || !track) return;
     const at = new Vector3(local.x, local.y, local.z);
     const world = ship.group.localToWorld(at.clone());
-    const hit = record(mission.damage, def.id, local, stats.damage, stats.fuze, blow());
+    const hit = record(mission.damage, def.id, local, stats.damage * share, stats.fuze, blow());
     const damage = Math.min(hit.damage, mission.hp);
     const down = applyHit(mission, hit.damage);
     if (local.y < lowOf(def.length) || !leak.lengthSq()) leak.copy(at);
@@ -382,12 +420,12 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     if (!post && !tape && skim >= SKIM.meters) award(mission, 'Sea skimming', skimPay(def));
     // Beim letzten Treffer eher klein, damit man das Auseinanderbrechen sieht; den Rest macht das Schiff selbst
     const size = down ? Math.min(17, 2.6 + def.length * 0.1) : Math.min(15, 4 + stats.damage / 34);
-    if (local.y < 0) {
+    if (local.y < 0 && !land) {
       // Wassersäule an der Bordwand
       fx.splash(world, 22 + def.length * 0.16);
       env.addFoam(world.x, world.z, 9 + def.length * 0.06);
     }
-    fx.explosion(world, size, { water: local.y < 1.5, brief: true });
+    fx.explosion(world, size, { water: local.y < 1.5 && !land, brief: true });
     noise('blast', world, size);
     // Munition geht hoch: zweite, grössere Explosion
     if (hit.zone === 'magazine') {
@@ -407,11 +445,38 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     const sun = Math.atan2(-env.sunDirection.x, -env.sunDirection.z);
     const across = (a: number) => Math.abs(Math.cos(track!.heading - a));
     const wider = across(sun + 0.6) > across(sun - 0.6);
-    watch.angle = sun + (wider ? 0.6 : -0.6);
+    watch.angle = seaward(sun + (wider ? 0.6 : -0.6));
     blast = size;
+    // grosse Anlage: nahe an das getroffene Gebäude, erst am Ende das Ganze
+    if (land && !down && def.length > 100) {
+      watch.ship = false;
+      watch.radius = 92;
+      watch.lift = marked.y + 26;
+    }
     log(down ? 'sunk' : 'hit', hit.zone);
     impact(down ? 'sunk' : 'hit', damage, hit.zone);
     frameWatch();
+  };
+
+  /** Attrappe getroffen: Bretter und Leinwand fliegen, sonst nichts */
+  const strikeMock = (site: Site & { fort: Fort }, local: { x: number; y: number; z: number }) => {
+    if (!def) return;
+    const at = new Vector3(local.x, local.y, local.z);
+    const world = site.fort.group.localToWorld(at.clone());
+    const size = Math.min(13, 4 + stats.damage / 34);
+    fx.explosion(world, size, { brief: true });
+    noise('blast', world, size);
+    site.fort.hit(at, 0.3, fx);
+    site.fort.sink(at, fx);
+    site.gone = true;
+    shake = 1;
+    watch.ship = false;
+    watch.at.copy(world);
+    watch.angle = seaward(Math.atan2(-env.sunDirection.x, -env.sunDirection.z) + 0.5);
+    watch.radius = watchRadius(def, size, 0);
+    watch.lift = marked.y + watch.radius * 0.24 + 3;
+    log('mock');
+    impact('mock', 0);
   };
 
   /** Ein Begleitschiff getroffen: kein Schaden am Ziel, aber es schiesst vielleicht nicht mehr */
@@ -420,6 +485,10 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     const world = e.ship.group.localToWorld(new Vector3(local.x, local.y, local.z));
     const { hit, silenced, sunk } = guards.strike(e, local, stats.damage, stats.fuze, fx, blow());
     const size = Math.min(15, 4 + stats.damage / 34);
+    if (local.y < 0) {
+      fx.splash(world, 22 + e.def.length * 0.16);
+      env.addFoam(world.x, world.z, 9 + e.def.length * 0.06);
+    }
     fx.explosion(world, size, { water: local.y < 1.5, brief: true });
     noise('blast', world, size);
     if (sunk) {
@@ -475,28 +544,37 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     if (hit) return strike({ ...snapToBoxes(hit, ship.boxes), y: SWIM.depth });
     const other = guards.sweep(before, now, 0);
     if (other) return strikeGuard(other.escort, { ...other.local, y: SWIM.depth });
-    if (w.left <= 0) splashDown(f);
+    // am Strand ist Schluss
+    if (w.left <= 0 || (land && groundAt(land, w.x, w.z) > -1.5)) splashDown(f);
   };
   const splashDown = (f: Flight) => {
-    if (stats.effect === 'torpedo' && !swim) return plunge(f);
-    v.set(f.pos.x, waveHeight(f.pos.x, f.pos.z, time), f.pos.z);
+    const ashore = dry(f.pos.x, f.pos.z);
+    if (stats.effect === 'torpedo' && !swim && !ashore) return plunge(f);
+    v.set(f.pos.x, surface(f.pos.x, f.pos.z), f.pos.z);
     const size = Math.min(16, 4 + stats.damage / 32);
-    noise('splash', v, size);
-    fx.splash(v, 10 + size * 1.4);
-    fx.explosion(v, size * 0.45, { water: true });
-    env.addFoam(v.x, v.z, 5 + size);
+    if (ashore) {
+      // Erde und Steine
+      noise('blast', v, size * 0.8);
+      fx.explosion(v, size * 0.8, { brief: true });
+      fx.debris(v, 34, 0.45, 15 + size);
+    } else {
+      noise('splash', v, size);
+      fx.splash(v, 10 + size * 1.4);
+      fx.explosion(v, size * 0.45, { water: true });
+      env.addFoam(v.x, v.z, 5 + size);
+    }
     shake = 0.5;
     watch.ship = false;
     watch.at.copy(v);
     watch.radius = 52 + size;
-    watch.lift = 15;
+    watch.lift = v.y + 15;
     // vom Einschlag zum Schiff schauen, damit man sieht, wie weit daneben es war
     // etwas seitlich, sonst steht das Schiff genau hinter der Wassersäule
     watch.angle = f.yaw;
     if (track) {
       const t = 0.55 * Math.min(0.7, halfWidth());
-      const gap = Math.max(1, Math.hypot(v.x - track.x, v.z - track.z));
-      watch.angle = Math.atan2(v.x - track.x, v.z - track.z) + Math.atan(t) + Math.asin(Math.min(1, (t * watch.radius) / (gap * Math.hypot(1, t))));
+      const gap = Math.max(1, Math.hypot(v.x - marked.x, v.z - marked.z));
+      watch.angle = seaward(Math.atan2(v.x - marked.x, v.z - marked.z) + Math.atan(t) + Math.asin(Math.min(1, (t * watch.radius) / (gap * Math.hypot(1, t)))));
     }
     log('miss');
     impact('miss', 0);
@@ -515,7 +593,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     watch.at.copy(at);
     watch.radius = 44 + size * 2;
     watch.lift = at.y + watch.radius * 0.2;
-    watch.angle = Math.atan2(at.x - track.x, at.z - track.z) + 0.22 * Math.min(1, halfWidth() * 1.5);
+    watch.angle = Math.atan2(at.x - marked.x, at.z - marked.z) + 0.22 * Math.min(1, halfWidth() * 1.5);
     log(how);
     impact(how, 0);
   };
@@ -706,6 +784,9 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     time += STEP;
     const { damage: hurt } = mission ?? {};
     if (track && def) stepTrack(track, def, STEP, sinking, hurt?.way, !hurt?.blind);
+    if (track && !land) Object.assign(marked, { x: track.x, z: track.z, heading: track.heading });
+    if (phase === 'recon') drone.step(input.read(STEP).x, STEP);
+    if (hurt?.dark) fort?.stop();
     bleed();
     carrier.step();
     advance();
@@ -731,11 +812,11 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       readout.lock = led.lock;
       readout.silent = quiet || !on;
     } else if (stats.seek) {
-      const [c, s] = [Math.cos(track.heading) * track.speed, -Math.sin(track.heading) * track.speed];
+      const [c, s] = [Math.cos(marked.heading) * track.speed, -Math.sin(marked.heading) * track.speed];
       const lure = lures && fooledBy(lures, stats.bait);
       const spot = aimPoint(def.id, stats.aim);
-      const blind = !!smoke && veiled(smoke, stats.bait, Math.hypot(track.x - f.pos.x, track.z - f.pos.z));
-      const led = blind ? { ...steer, lock: false } : homing(f, stats, lure ?? { x: track.x + Math.cos(track.heading) * spot.x, y: spot.y, z: track.z - Math.sin(track.heading) * spot.x, vx: c, vz: s }, steer);
+      const blind = !!smoke && veiled(smoke, stats.bait, Math.hypot(marked.x - f.pos.x, marked.z - f.pos.z));
+      const led = blind ? { ...steer, lock: false } : homing(f, stats, lure ?? { x: marked.x + Math.cos(marked.heading) * spot.x, y: spot.y, z: marked.z - Math.sin(marked.heading) * spot.x, vx: c, vz: s }, steer);
       steer = led;
       if (led.lock && !readout.lock) noise('lock', v.set(f.pos.x, f.pos.y, f.pos.z));
       readout.lock = led.lock;
@@ -750,11 +831,11 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     const fuelled = f.phase === 'burn';
     const was = f.leg ?? 0;
     const quiet = f.coast ?? 0;
-    stepFlight(f, legs, steer, STEP, Math.hypot(track.x - f.pos.x, track.z - f.pos.z));
+    stepFlight(f, legs, steer, STEP, Math.hypot(marked.x - f.pos.x, marked.z - f.pos.z));
     if (tape) {
       const { samples } = tape;
       const lit = isFree(f) && hanging;
-      tapeStep(tape, f, { x: track.x, y: def.length * 0.03 + 1.5, z: track.z });
+      tapeStep(tape, f, { x: track.x, y: marked.y + def.length * 0.03 + 1.5, z: track.z });
       if (lit) mark(tape, 'Ignition');
       if (f.phase === 'empty' && fuelled) mark(tape, 'Burnout');
       if (readout.lock && !tape.notes.some((n) => n.text === 'Lock-on')) mark(tape, 'Lock-on');
@@ -763,7 +844,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     if (isFree(f)) {
       telemetry.speed = Math.max(telemetry.speed, f.speed);
       telemetry.flown = f.flown;
-      closest = Math.min(closest, gapTo(track, def, f.pos));
+      closest = Math.min(closest, gapTo(track, def, f.pos, marked.y));
       if (f.pos.y < SKIM.height) skim += Math.hypot(f.pos.x - ax, f.pos.z - az);
     }
     if ((f.leg ?? 0) !== was) separate(f);
@@ -786,7 +867,21 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     }
     const other = guards.sweep({ x: ax, y: ay, z: az }, f.pos, stats.fuze === PROXIMITY ? BURST_GAP : 0);
     if (other) return strikeGuard(other.escort, other.local);
-    if (f.pos.y <= waveHeight(f.pos.x, f.pos.z, time)) splashDown(f);
+    for (const site of sites) {
+      if (site.real || site.gone || Math.hypot(f.pos.x - site.x, f.pos.z - site.z) > def.length + 20 || f.pos.y > site.fort.height + 12) continue;
+      const pose = { x: site.x, y: 0, z: site.z, heading: 0 };
+      const hit = sweepBoxes(toShip({ x: ax, y: ay, z: az }, pose), toShip(f.pos, pose), site.fort.boxes, hitMargin(def.length));
+      if (hit) return strikeMock(site, snapToBoxes(hit, site.fort.boxes));
+    }
+    if (f.pos.y > surface(f.pos.x, f.pos.z)) return;
+    if (dry(f.pos.x, f.pos.z)) {
+      // im Boden dicht neben einem Gebäude: die Druckwelle reicht noch hin
+      const local = toShip(f.pos, { x: track.x, y: 0, z: track.z, heading: 0 });
+      const spot = snapToBoxes(local, ship.boxes);
+      const gap = Math.hypot(spot.x - local.x, spot.y - local.y, spot.z - local.z);
+      if (gap < NEAR) return strike(spot, 0.75 * (1 - gap / NEAR) + 0.1);
+    }
+    splashDown(f);
   };
 
   /** Leere Stufe oder leere Zusätze fallen ab */
@@ -875,7 +970,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     // im Bogen über die Rakete, nie hindurch
     camera.position.add(v.set(0, Math.sin(Math.PI * b) * 2.3, 0).applyQuaternion(quat));
     // knapp über den Wellen nicht untertauchen
-    camera.position.y = Math.max(camera.position.y, waveHeight(camera.position.x, camera.position.z, time) + 0.9);
+    camera.position.y = Math.max(camera.position.y, surface(camera.position.x, camera.position.z) + 0.9);
     camera.quaternion.copy(look).slerp(quat, b);
     if (side) camera.quaternion.premultiply(turned.setFromAxisAngle(UP, side));
     camera.quaternion.multiply(roll.slerp(IDENTITY, 1 - (0.25 + 0.75 * b)));
@@ -916,7 +1011,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     watch.angle += dt * 0.055;
     if (watch.ship && track && def) {
       // dem Schiff langsam nachführen
-      v.set(track.x, Math.min(8, def.length * 0.06), track.z);
+      v.set(track.x, marked.y + Math.min(8, def.length * 0.06), track.z);
       watch.at.lerp(v, 1 - Math.exp(-dt / 1.4));
     }
     camera.position.set(
@@ -924,7 +1019,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       0,
       watch.at.z + Math.cos(watch.angle) * watch.radius
     );
-    camera.position.y = Math.max(watch.lift, waveHeight(camera.position.x, camera.position.z, time) + 2.5);
+    camera.position.y = Math.max(watch.lift, surface(camera.position.x, camera.position.z) + (land ? 5 : 2.5));
     v.copy(watch.at);
     v.y += watch.radius * (camera.aspect < 1 ? -0.12 : 0.1);
     camera.lookAt(v);
@@ -978,6 +1073,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       w.applyMatrix4(camera.projectionMatrix);
       const out = Math.max(Math.abs(w.x), Math.abs(w.y));
       film.sun.set(w.x * 0.5 + 0.5, w.y * 0.5 + 0.5, ahead > 0 ? 0.34 * Math.max(0, Math.min(1, (1.7 - out) / 0.9)) : 0);
+      if (phase === 'recon') return Object.assign(film, { exposure, color: 0, rain: 0, tv: 0.8, torn: 0 });
       const nose = phase === 'fly' ? smooth(Math.max(0, blend * 2 - 1)) : 0;
       return Object.assign(film, { exposure, color, rain: rain > 0.9 ? 1 : 0, tv: nose, torn: nose * Math.max(0, 1 - readout.distance / 45) });
     },
@@ -1010,8 +1106,26 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
         if (!own) scene.add((own = createOwnShip(post.refits)).group);
         own.group.visible = true;
       }
-      const boat = createShip(shipDef.id, post?.dress);
+      land = isLand(shipDef.id) ? shipDef.id : null;
+      let boat: Ship;
+      if (isLand(shipDef.id)) {
+        const { id } = shipDef;
+        const { spots } = SHORES[id];
+        const real = Math.floor(Math.random() * spots.length);
+        coast = createCoast(id, real);
+        scene.add(coast.group);
+        // auf dem Testgelände ohne Attrappen
+        let mocks = 0;
+        sites = spots.flatMap((p, i) => (i === real || !range ? [{ ...p, real: i === real, gone: false, fort: createFort(id, i === real ? 0 : ++mocks % 2 ? 1 : 2) }] : []));
+        for (const p of sites) {
+          p.fort.place(p.x, p.z, 0, time);
+          if (!p.real) scene.add(p.fort.group);
+        }
+        Object.assign(track, { ...spots[real]!, heading: 0, course: 0 });
+        boat = fort = sites.find((p) => p.real)!.fort;
+      } else boat = createShip(shipDef.id, post?.dress);
       ship = boat;
+      Object.assign(marked, { x: track.x, y: land ? levelOf(land) : 0, z: track.z, heading: track.heading, site: sites.findIndex((p) => p.real) });
       scene.add(boat.group);
       sinking = false;
       flak = newFlak(range || (post && !post.armed) ? 'dinghy' : shipDef.id);
@@ -1033,8 +1147,22 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
         boat.hit(leak.set(h.x, h.y, h.z), 0.25, fx);
         for (const i of mission.damage.dead) if (flak.guns[i]) flak.guns[i].dead = true;
       }
-      battle.shoot();
+      if (sites.length < 2) return void battle.shoot();
+      // erst nachsehen, was echt ist
+      drone.begin(sites, marked.y);
+      input.reset();
+      phase = 'recon';
+      frameWatch();
     },
+    get sites() { return sites; },
+    get marked() { return marked.site; },
+    mark(i) {
+      const site = sites[i];
+      if (!site || site.gone) return;
+      Object.assign(marked, { x: site.x, z: site.z, site: i });
+      if (phase === 'recon') battle.shoot();
+    },
+    drone,
     shoot(other) {
       if (!mission || !def || !track || !design || !fire(mission)) return false;
       dropMissile();
@@ -1068,7 +1196,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       const first = mission.left === def.missiles - 1;
       carry = first ? CARRY : CARRY_NEXT;
       swing = { from: first ? 1 : 0.5, time: carry };
-      releaseAt.set(track.x + Math.sin(bearing) * def.distance, LAUNCH_ALTITUDE, track.z + Math.cos(bearing) * def.distance);
+      releaseAt.set(marked.x + Math.sin(bearing) * def.distance, LAUNCH_ALTITUDE, marked.z + Math.cos(bearing) * def.distance);
       carryOn(flight);
       const rocket = createMissile(design);
       missile = rocket;
@@ -1081,6 +1209,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       shake = 0;
       card = false;
       phase = 'fly';
+      useLens();
       frameWatch();
       return true;
     },
@@ -1111,19 +1240,23 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       flak?.guns.forEach((g, i) => boat.aimGun(i, g.aim, g.lift));
       broadside.aim(boat);
       boat.update(time, dt, shipFx);
+      for (const s of sites) if (!s.real) s.fort.update(time, dt, fx);
+      coast?.update(time);
       guards.update(time, dt, shipFx);
       interceptors.update(rest, time);
       deck.update(boat, course.heading, time, dt, !sinking && (mission?.hp ?? 0) > type.hp * 0.45);
       rafts.update(time, dt);
-      env.setWake(course.x, course.z, course.heading, type.length, type.beam, (course.speed / type.speed) * (1 - boat.sunk));
+      if (!land) env.setWake(course.x, course.z, course.heading, type.length, type.beam, (course.speed / type.speed) * (1 - boat.sunk));
       if (carry > 0 && !post) hangJet(rest);
       if (!post) carrier.show(rest, time);
       own?.update(time, dt);
-      if (booster?.update(dt, (at) => waveHeight(at.x, at.z, time))) fx.splash(booster.group.position, 7);
-      falling.update(dt, (x, z) => waveHeight(x, z, time), (at, size) => fx.splash(at, size));
+      if (booster?.update(dt, (at) => surface(at.x, at.z))) fx.splash(booster.group.position, 7);
+      falling.update(dt, surface, (at, size) => (dry(at.x, at.z) ? fx.debris(at, 8, 0.3, 7) : fx.splash(at, size)));
       const { jet } = carrier;
       if (post && phase === 'fly' && wide > 0) env.focusShadow(v.set(0, 5, 0), 26);
       else if (carrier.near && jet) env.focusShadow(jet.group.position, jet.length * 0.75);
+      else if (phase === 'recon') env.focusShadow(v.set(drone.at.x + 10, marked.y, drone.at.z), 125);
+      else if (land) env.focusShadow(v.set(phase === 'fly' ? marked.x : watch.at.x, marked.y, phase === 'fly' ? marked.z : watch.at.z), type.length * 0.62 + 22);
       else env.focusShadow(boat.group.position, type.length * 0.7 + 10);
       shake = Math.max(0, shake - dt * 0.7);
 
@@ -1153,7 +1286,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
           trail.stop();
           trail = null;
         }
-        readout.distance = Math.hypot(pos.x - course.x, pos.y, pos.z - course.z);
+        readout.distance = Math.hypot(pos.x - marked.x, pos.y - marked.y, pos.z - marked.z);
         readout.swim = !!swim;
         readout.fuel = swim ? swim.left / SWIM.reach : Math.max(0, 1 - flight.flown / reach);
         readout.empty = !swim && flight.phase === 'empty';
@@ -1162,13 +1295,17 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
         readout.height = Math.max(0, pos.y);
         readout.hidden = isFree(flight) && carry <= 0 ? hiddenAt(pos.y) : 0;
         flyCamera(dt);
+      } else if (phase === 'recon') {
+        camera.fov = DRONE.fov;
+        camera.updateProjectionMatrix();
+        drone.pose(camera, time);
       } else watchCamera(dt);
 
       camera.updateMatrixWorld();
       env.update(time, dt, camera);
       fx.update(time, dt, camera);
 
-      v.set(course.x, type.length * 0.05, course.z);
+      v.set(marked.x, marked.y + type.length * 0.05, marked.z);
       readout.target.behind = project(v, readout.target);
       const dist = Math.max(1, camera.position.distanceTo(v));
       readout.target.size = ((type.length * 0.5) / dist / Math.tan((camera.fov * Math.PI) / 360)) * height * 0.5;
@@ -1184,8 +1321,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       width = w2;
       height = h2;
       camera.aspect = w2 / h2;
-      // im Hochformat mehr Höhe, damit die Breite nicht zu eng wird
-      camera.fov = camera.aspect < 1 ? 74 : 56;
+      camera.fov = lens();
       camera.updateProjectionMatrix();
       frameWatch();
     },
@@ -1225,6 +1361,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     ear() {
       const { jet, near } = carrier;
       const flying = phase === 'fly' && !!flight;
+      if (phase === 'recon') return { place: 'battle', tier: 0, jet: drone.done ? Infinity : 60, thrust: 0, speed: 0, nose: 0, tense: false };
       return {
         place: 'battle', tier: jetDef.tier,
         jet: jet && near ? camera.position.distanceTo(jet.group.position) : Infinity,
@@ -1237,15 +1374,15 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     get envMap() { return env.envMap; },
     get carry() { return carry; },
     get tempo() { return tempo; },
-    state: () => (phase === 'fly' && flight && track && def ? { flight, track, stats, def, guards: guards.list } : null),
+    state: () => (phase === 'fly' && flight && track && def ? { flight, track, stats, def, guards: guards.list, marked } : null),
     endFlight() {
       if (phase !== 'fly' || !track || !def) return;
       dropMissile();
       carry = 0;
       carrier.hide();
       watch.ship = true;
-      watch.at.set(track.x, 2, track.z);
-      watch.angle = bearing;
+      watch.at.set(track.x, marked.y + 2, track.z);
+      watch.angle = seaward(bearing);
       blast = 0;
       phase = 'impact';
       frameWatch();
@@ -1260,10 +1397,18 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       carry = 0;
       carrier.hide();
       card = false;
+      for (const s of sites) if (!s.real) s.fort.dispose();
+      sites = [];
       if (ship) {
         scene.remove(ship.group);
         ship.dispose();
       }
+      coast?.dispose();
+      coast = null;
+      fort = null;
+      land = null;
+      Object.assign(marked, { x: 0, y: 0, z: 0, heading: 0, site: 0 });
+      if (phase === 'recon') useLens();
       fx.clear();
       env.setWake(0, 0, 0, 1, 1, 0);
       if (own) {

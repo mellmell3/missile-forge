@@ -3,7 +3,7 @@ import type { ShipDef } from './ships.ts';
 
 /** Was aus einer Rakete geworden ist */
 export interface Shot {
-  outcome: 'hit' | 'sunk' | 'miss' | 'shot' | 'abort' | 'guard';
+  outcome: 'hit' | 'sunk' | 'miss' | 'shot' | 'abort' | 'guard' | 'mock';
   zone: Zone | null;
   /** so nah kam sie an die Bordwand, in Metern */
   near: number;

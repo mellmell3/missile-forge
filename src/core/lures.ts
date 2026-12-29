@@ -1,10 +1,10 @@
 /** Täuschkörper der Schiffe: Leuchtfackeln gegen Hitzesucher, Metallstreifen gegen Radarsucher. Reine Rechnung. */
-import type { ShipId } from './ships.ts';
+import type { TargetId } from './ships.ts';
 
 export type Bait = 'flare' | 'chaff';
 export interface Lure { kind: Bait; x: number; y: number; z: number; vx: number; vz: number; left: number }
 /** Salven je anfliegender Rakete; kleine Boote haben nichts davon */
-const LOAD: Partial<Record<ShipId, { salvos: number; kinds: readonly Bait[] }>> = {
+const LOAD: Partial<Record<TargetId, { salvos: number; kinds: readonly Bait[] }>> = {
   patrol: { salvos: 2, kinds: ['flare'] },
   corvette: { salvos: 2, kinds: ['flare', 'chaff'] },
   frigate: { salvos: 3, kinds: ['flare', 'chaff'] },
@@ -19,7 +19,7 @@ const FALL: Record<Bait, number> = { flare: 3.2, chaff: 1.1 };
 
 export interface Lures { salvos: number; kinds: readonly Bait[]; wait: number; side: number; out: Lure[] }
 /** side = auf welcher Seite des Schiffs die Täuschkörper brennen */
-export function newLures(ship: ShipId, side: 1 | -1 = 1): Lures {
+export function newLures(ship: TargetId, side: 1 | -1 = 1): Lures {
   const { salvos = 0, kinds = [] } = LOAD[ship] ?? {};
   return { salvos, kinds, wait: 0, side, out: [] };
 }

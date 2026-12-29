@@ -1,13 +1,15 @@
-import { Box3, DirectionalLight, HemisphereLight, OrthographicCamera, Scene, SRGBColorSpace, WebGLRenderTarget, type Texture, type WebGLRenderer } from 'three';
-import { SHIPS, TRAFFIC, type ShipId } from '../core/ships.ts';
+import { Box3, DirectionalLight, HemisphereLight, OrthographicCamera, Scene, SRGBColorSpace, Vector3, WebGLRenderTarget, type Texture, type WebGLRenderer } from 'three';
+import { isLand, LAND, SHIPS, TRAFFIC, type TargetId } from '../core/ships.ts';
+import { levelOf } from '../core/shore.ts';
+import { createFort } from '../models/land.ts';
 import { createShip } from '../models/ships.ts';
 
 /** Ausschnitt eines Bilds in Metern: linke Kante, Breite, untere Kante, Höhe */
 export interface Frame { x: number; w: number; y: number; h: number }
-export const frames: Partial<Record<ShipId, Frame>> = {};
+export const frames: Partial<Record<TargetId, Frame>> = {};
 
 /** Seitenansichten der Schiffe für die Zielwahl, durchsichtiger Grund */
-export function shipThumbs(renderer: WebGLRenderer, envMap: Texture): Partial<Record<ShipId, string>> {
+export function shipThumbs(renderer: WebGLRenderer, envMap: Texture): Partial<Record<TargetId, string>> {
   const W = 600;
   const H = 180;
   const scene = new Scene();
@@ -25,16 +27,20 @@ export function shipThumbs(renderer: WebGLRenderer, envMap: Texture): Partial<Re
   const image = ctx.createImageData(W, H);
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 1000);
   const box = new Box3();
+  const crop = new Box3();
   const clear = renderer.getClearAlpha();
-  const result: Partial<Record<ShipId, string>> = {};
-  for (const def of [...SHIPS, ...TRAFFIC]) {
-    const ship = createShip(def.id);
+  const result: Partial<Record<TargetId, string>> = {};
+  for (const def of [...SHIPS, ...TRAFFIC, ...LAND]) {
+    const land = isLand(def.id);
+    const ship = isLand(def.id) ? createFort(def.id) : createShip(def.id);
     box.setFromObject(ship.group);
+    // von der Kaimauer nur das Stück vor den Gebäuden
+    if (land) box.intersect(crop.set(new Vector3(-def.length * 0.56, -99, -999), new Vector3(def.length * 0.56, 999, 999)));
     const width = (box.max.x - box.min.x) * 1.03;
     const height = (width * H) / W;
     const mid = (box.max.x + box.min.x) / 2;
     // Unterwasserteil abschneiden, falls das Schiff hoch ist, sonst Wasserlinie unten
-    const low = -def.length * 0.02 - 0.3;
+    const low = isLand(def.id) ? levelOf(def.id) - 0.4 : -def.length * 0.02 - 0.3;
     camera.left = -width / 2;
     camera.right = width / 2;
     const span = Math.max(height, (ship.height - low) * 1.03);

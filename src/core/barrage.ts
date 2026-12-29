@@ -3,10 +3,10 @@
  * wer nach dem Mündungsfeuer wegdreht oder hochzieht, ist daran vorbei. Reine Rechnung.
  */
 import type { Vec3 } from './flight.ts';
-import type { ShipId, ShipPose } from './ships.ts';
+import type { TargetId, ShipPose } from './ships.ts';
 
 /** Türme auf der Mittellinie: Drehpunkt x, Ruhelage (0 = Rohr zum Bug) */
-export const BARRAGE: Partial<Record<ShipId, { from: readonly { x: number; rest: number }[]; every: number; shells: number }>> = {
+export const BARRAGE: Partial<Record<TargetId, { from: readonly { x: number; rest: number }[]; every: number; shells: number }>> = {
   battleship: { from: [{ x: 74, rest: 0 }, { x: 52, rest: 0 }, { x: -66, rest: Math.PI }], every: 4.6, shells: 3 }
 };
 /** so weit und so schnell (rad, rad/s) drehen sie */
@@ -25,7 +25,7 @@ export const WALL = {
 export interface Column { x: number; z: number; /** < 0 = Granate noch unterwegs */ age: number; hit: boolean }
 export interface Barrage { wait: number; turn: number; aims: number[]; out: Column[] }
 export interface BarrageEvents { fire(turret: number, to: readonly Column[]): void; splash(at: Column): void; hit(damage: number): void }
-export const newBarrage = (id: ShipId): Barrage => ({ wait: 1.5, turn: 0, aims: (BARRAGE[id]?.from ?? []).map((t) => t.rest), out: [] });
+export const newBarrage = (id: TargetId): Barrage => ({ wait: 1.5, turn: 0, aims: (BARRAGE[id]?.from ?? []).map((t) => t.rest), out: [] });
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** so hoch steht die Säule jetzt */
@@ -35,7 +35,7 @@ export function wallHeight(age: number): number {
   const fall = Math.max(0, (age - WALL.rise) / (WALL.stay - WALL.rise));
   return WALL.height * (1 - (1 - up) ** 2) * (1 - fall ** 2);
 }
-export function stepBarrage(b: Barrage, id: ShipId, ship: ShipPose, target: { pos: Vec3; vel: Vec3; soft?: number } | null, dt: number, rnd: () => number, on: BarrageEvents, hurry = 1): void {
+export function stepBarrage(b: Barrage, id: TargetId, ship: ShipPose, target: { pos: Vec3; vel: Vec3; soft?: number } | null, dt: number, rnd: () => number, on: BarrageEvents, hurry = 1): void {
   const guns = BARRAGE[id];
   if (!guns) return;
   b.wait -= dt * hurry;

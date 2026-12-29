@@ -2,10 +2,10 @@
 import type { DutyId } from './duties.ts';
 import { DUTIES } from './duties.ts';
 import type { Mission } from './mission.ts';
-import { SHIPS, type ShipId } from './ships.ts';
+import { SHIPS, type TargetId } from './ships.ts';
 
 export interface Service {
-  sunk: Partial<Record<ShipId, number>>;
+  sunk: Partial<Record<TargetId, number>>;
   marks: Partial<Record<DutyId, number>>;
   /** Bestmarken aus Flug und Raumfahrt */
   firsts: readonly string[];

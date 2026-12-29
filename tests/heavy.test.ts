@@ -7,14 +7,14 @@ import { statsOf } from '../src/core/design.ts';
 import { EMCON, newEmcon, radarOf, stepEmcon } from '../src/core/emcon.ts';
 import { GUNS } from '../src/core/flak.ts';
 import { DELAY } from '../src/core/parts.ts';
-import { shipById, SHIPS } from '../src/core/ships.ts';
+import { shipById, TARGETS } from '../src/core/ships.ts';
 import { stepSwim, SWIM } from '../src/core/swim.ts';
 
 const seeded = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 const STEP = 1 / 120;
 
-test('Panzer: nur das Schlachtschiff hat einen, Durchschlag und Sturzflug helfen', () => {
-  for (const s of SHIPS) for (const effect of [undefined, 'pierce', 'cluster', 'hunt', 'pulse'] as const) {
+test('Panzer: nur Schlachtschiff und Bunker haben einen, Durchschlag und Sturzflug helfen', () => {
+  for (const s of TARGETS) for (const effect of [undefined, 'pierce', 'cluster', 'hunt', 'pulse'] as const) {
     if (!ARMOR[s.id]) assert.equal(armorForce(s.id, { x: 0, y: 3 }, 0, { effect }), 1, s.id);
   }
   const side = { x: 0, y: 5 };
@@ -58,7 +58,7 @@ test('Spezialspitzen: Radar aus, Geschütze weg, Strom weg', () => {
   assert.equal(numb.stun, 0);
   // Schiffe ohne Feuerleitradar bieten nichts zum Anfliegen
   assert.equal(radarOf('trawler'), null);
-  for (const s of SHIPS) if (GUNS[s.id] && planOf(s.id).bridge) assert.ok(radarOf(s.id)!.y > 5);
+  for (const s of TARGETS) if (GUNS[s.id] && planOf(s.id).bridge) assert.ok(radarOf(s.id)!.y > 5);
 });
 
 test('Spitzen im Bauplan: Wirkung und Suchkopf stehen in den Werten', () => {

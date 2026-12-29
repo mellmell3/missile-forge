@@ -1,5 +1,6 @@
 /** Nur für Prüfungen: spielt selbst und startet jedes Schiff (window.game in der Konsole). */
 import type { Battle } from '../src/game/battle.ts';
+import type { Post } from '../src/game/post.ts';
 import type { Input } from '../src/game/input.ts';
 import type { Central } from '../src/ui/central.ts';
 import type { Save } from '../src/core/save.ts';
@@ -9,12 +10,12 @@ import { rankOf } from '../src/core/career.ts';
 import { techOf, techOfJet, TECHS, withNeeds } from '../src/core/research.ts';
 import { FLAK_STOP, GUN_TYPES } from '../src/core/flak.ts';
 import { PARTS, partById } from '../src/core/parts.ts';
-import { SHIPS, shipById, type ShipDef, type ShipId } from '../src/core/ships.ts';
+import { isLand, SHIPS, shipById, type ShipDef, type TargetId } from '../src/core/ships.ts';
 import { DUTIES, levelOf, type DutyId } from '../src/core/duties.ts';
 import { waveHeight } from '../src/core/waves.ts';
 import { design } from './design.ts';
 
-interface Game { central: Central; resize?(): void; toCentral(): void; panel: { refresh(): void }; swapBench(bench: 'missiles' | 'rockets' | 'protos'): void; battle: Battle; input: Input; save: Save; renderer: { setAnimationLoop(f: null): void }; draw(now: number, dt: number): void; startMission(def: ShipDef): Promise<void> }
+interface Game { central: Central; resize?(): void; toCentral(): void; panel: { refresh(): void }; swapBench(bench: 'missiles' | 'rockets' | 'protos'): void; battle: Battle; input: Input; save: Save; renderer: { setAnimationLoop(f: null): void }; draw(now: number, dt: number): void; post: Post; startMission(def: ShipDef): Promise<void> }
 
 export function attach(game: Game) {
   const human = game.input.read;
@@ -25,12 +26,12 @@ export function attach(game: Game) {
     const { flight: f, stats, guards } = s;
     const other = guards[pilot.guard];
     const def = other?.def ?? s.def;
-    const t = other ? { ...other.at, speed: s.track.speed } : s.track;
+    const t = other ? { ...other.at, speed: s.track.speed, y: 0 } : { ...s.track, ...s.marked };
     const dist = Math.hypot(f.pos.x - t.x, f.pos.z - t.z);
     const eta = dist / Math.max(60, stats.speed);
     const x = t.x + Math.cos(t.heading) * t.speed * eta + pilot.missX - f.pos.x;
     const z = t.z - Math.sin(t.heading) * t.speed * eta - f.pos.z;
-    const y = waveHeight(t.x, t.z, 0) + def.length * 0.03 + pilot.missY + eta * f.fall * 0.5 - f.pos.y;
+    const y = (t.y || waveHeight(t.x, t.z, 0)) + def.length * 0.03 + pilot.missY + eta * f.fall * 0.5 - f.pos.y;
     const turn = pilot.dodge && dist < 2900 && dist > Math.max(460, f.speed * 2.9) ? pilot.dodge * 0.35 * ((stats.agility * Math.PI) / 180) : 0;
     let yaw = Math.atan2(-x, -z) - f.yaw;
     yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
@@ -61,6 +62,21 @@ export function attach(game: Game) {
       }
       game.draw((clock += 16), 0);
       return t;
+    },
+    /** Bild der Welt von irgendwo; die Zeit steht */
+    look(from: [number, number, number], at: [number, number, number], fov = 50) {
+      const { camera, scene, stage } = game.battle;
+      const { fov: was } = camera;
+      camera.fov = fov;
+      camera.position.set(...from);
+      camera.lookAt(...at);
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      stage.env.update(30, 0, camera);
+      stage.fx.update(30, 0, camera);
+      game.post.render(scene, camera, { ...game.battle.film(), tv: 0, color: 1 }, 1);
+      camera.fov = was;
+      camera.updateProjectionMatrix();
     },
     /** Rakete setzen: «4333» oder «nose-4 charge-1 body-3 engine-3 | fin-3@4.8»; alle Teile gehören dann dazu */
     build(text: string) {
@@ -100,8 +116,8 @@ export function attach(game: Game) {
       return t;
     },
     /** Schiff starten, auch wenn es noch gesperrt ist; best = beste Rakete montieren */
-    go(id: ShipId, best = false) {
-      const i = SHIPS.findIndex((s) => s.id === id);
+    go(id: TargetId, best = false) {
+      const i = SHIPS.findIndex((s) => s.id === (shipById(id).opens ?? id)) + (isLand(id) ? 1 : 0);
       for (const s of SHIPS.slice(0, i)) game.save.sunk[s.id] ??= 1;
       // geschenkte Siege geben keine Beförderung samt Geld
       game.save.rank = Math.max(game.save.rank, rankOf(game.save));

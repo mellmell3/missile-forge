@@ -7,10 +7,11 @@ import type { CreateShip, Emitter, EmitterKind, Fx, Ship } from '../contracts.ts
 import type { Box } from '../core/flight.ts';
 import { shipById, type ShipId } from '../core/ships.ts';
 import { waveHeight } from '../core/waves.ts';
-import { clamp, random, smooth, type Builder } from './ship-build.ts';
+import { clamp, random, smooth } from './ship-build.ts';
 import { createLamps, createShipMaterials, MAX_HITS } from './ship-material.ts';
 import { planHalf, poseHalf, sinkTime, type HalfPlan, type HalfPose } from './ship-sink.ts';
-import type { ShipModel, Turret } from './ship-types.ts';
+import type { ShipModel } from './ship-types.ts';
+import { mountGuns } from './ship-guns.ts';
 import { wreckGeometry } from './ship-wreck.ts';
 import { dinghy, speedboat } from './ship-small.ts';
 import { trawler } from './ship-trawler.ts';
@@ -125,29 +126,15 @@ export const createShip: CreateShip = (id, dress): Ship => {
 
   const owned: BufferGeometry[] = spinGeometry ? [geometry, spinGeometry] : [geometry];
   // Geschütze: im Schiffsraum gebaut (Rost, Brandflecken und Bruch stimmen so), gedreht um ihren Drehpunkt
-  const turrets = (model.guns ?? []).map((def: Turret) => {
-    const make = (part: Builder): Mesh => {
-      part.shade.push(...build.shade);
-      part.bakeShade(hull.ground, model.shade);
-      const g = part.build();
-      owned.push(g);
-      const mesh = new Mesh(g, mats.halves[0].material);
-      mesh.customDepthMaterial = mats.halves[0].depth;
-      mesh.castShadow = mesh.receiveShadow = true;
-      return mesh;
-    };
-    const [base, tilt] = [new Group(), new Group()];
-    const [mount, tube] = [make(def.mount), make(def.tube)];
-    const [ax, az] = [Math.cos(def.rest), -Math.sin(def.rest)];
-    base.position.set(def.x, def.y, def.z);
-    mount.position.copy(base.position).negate();
-    tilt.position.set(ax * def.lead, 0, az * def.lead);
-    tube.position.copy(mount.position).sub(tilt.position);
-    const end = new Vector3(ax * def.length, Math.sin(def.tilt) * def.length, az * def.length);
-    tilt.add(tube);
-    base.add(mount, tilt);
-    halves[0]!.add(base);
-    return { def, base, tilt, end, meshes: [mount, tube], up: Math.sign(ax) || 1 };
+  const turrets = mountGuns(model.guns ?? [], halves[0]!, (part) => {
+    part.shade.push(...build.shade);
+    part.bakeShade(hull.ground, model.shade);
+    const g = part.build();
+    owned.push(g);
+    const mesh = new Mesh(g, mats.halves[0].material);
+    mesh.customDepthMaterial = mats.halves[0].depth;
+    mesh.castShadow = mesh.receiveShadow = true;
+    return mesh;
   });
   const fires: Fire[] = [];
   const blasts: Blast[] = [];
@@ -405,16 +392,8 @@ export const createShip: CreateShip = (id, dress): Ship => {
 
   return {
     group, boxes, height, place, hit, sink, update,
-    aimGun(i, aim, lift) {
-      const t = turrets[i];
-      if (!t) return;
-      t.base.rotation.y = aim - t.def.rest;
-      t.tilt.rotation.z = (lift - t.def.tilt) * t.up;
-    },
-    muzzle(i, out) {
-      const t = turrets[i];
-      return t ? t.tilt.localToWorld(out.copy(t.end)) : out;
-    },
+    aimGun: (i, aim, lift) => turrets[i]?.aim(aim, lift),
+    muzzle: (i, out) => turrets[i]?.muzzle(out) ?? out,
     get sunk() {
       return sunk;
     },
