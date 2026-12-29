@@ -247,12 +247,14 @@ export class Status {
     }
     return { x: 0, w: 0 };
   }
-  clear(): void {
+  /** oberste Zeile gehört den Satelliten, wenn welche da sind */
+  clear(overhead = ''): void {
     this.pane.ctx.clearRect(0, 0, W, H);
     this.pane.jobs = [];
-    this.slots = Array.from({ length: this.rows }, () => null);
+    this.slots = Array.from({ length: this.rows }, (_, i) => (overhead && !i ? -1 : null));
     this.cells.clear();
     this.struck.clear();
+    if (overhead) this.pane.add('overhead', script(overhead, 40, 3, W - 2 * PAD - 60), PAD + 14, HEAD + (this.line - 40) / 2, 'white');
     this.pane.flush();
   }
   private put(slot: number, column: Column, text: string, pen: Pen, time: number): void {
@@ -315,7 +317,7 @@ export class Status {
   /** Kontakt in der Zeile an Höhe v (0 = oben) */
   pick(v: number): number | null {
     const id = this.slots[Math.floor((v * H - HEAD) / this.line)];
-    return id !== undefined && id !== null && !this.struck.has(id) ? id : null;
+    return id !== undefined && id !== null && id >= 0 && !this.struck.has(id) ? id : null;
   }
   /** Höhe der Zeile 0…1 */
   row(id: number): { v: number; h: number } | null {

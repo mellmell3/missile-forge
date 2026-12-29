@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { altitude, arrived, autopilot, circular, cut, drop, dry, EARTH, guide, ignite, massOf, onPad, orbitOf, reserve, spent, STEP, stepAscent, type Ascent, type Vehicle } from '../src/core/ascent.ts';
+import { altitude, arrived, autopilot, circular, cut, drop, dry, EARTH, guide, ignite, massOf, onPad, orbitOf, reserve, spent, STEP, stepAscent, type Ascent, type Orbit, type Vehicle } from '../src/core/ascent.ts';
 import { design, ROCKETS } from '../src/core/blueprint.ts';
 import { insert, partsIn, stagesOf } from '../src/core/design.ts';
 import { PARTS, partById, SHELVES, partsOf } from '../src/core/parts.ts';
 import { figuresOf, needFor, PAD_LATITUDE, payloadOf, rocketMissing, rocketReport, vehicleOf } from '../src/core/rocket.ts';
+import { ageAll, deploy, parseSats, passOf, withSats, type Sat } from '../src/core/satellites.ts';
+import { BASIC_GEAR } from '../src/core/watch.ts';
 
 const near = (a: number, b: number, off: number, text = '') => assert.ok(Math.abs(a - b) <= off, `${text} ${a} statt ${b}`);
 const goal = (text: string) => payloadOf(design(text))!.orbit! * 1000;
@@ -140,4 +142,24 @@ test('Regale: Kampf- und Raumteile sind getrennt', () => {
   }
   assert.equal(SHELVES.flatMap((s) => [...partsOf(s), ...partsOf(s, true)]).length, PARTS.length);
   assert.ok(insert(design(ROCKETS[0]!.text), 'tank-1'));
+});
+
+test('Satelliten: Überflug liegt in der Wache, Ausrüstung wächst, Fehlplatzierte halten halb so lang', () => {
+  const orbit = (peri: number, apo: number): Orbit => ({ peri: peri * 1000, apo: apo * 1000 }) as Orbit;
+  for (const start of [0, 8, 20]) for (const apo of [150, 300, 900]) {
+    const m = passOf({ id: 'sat-2', apo, peri: 145, left: 3 }, start);
+    assert.ok(Number.isInteger(m) && m >= 0 && m < 240, `${start}/${apo}: ${m}`);
+  }
+  const sats: Sat[] = [];
+  assert.equal(deploy(sats, 'sat-2', orbit(290, 310)).left, 8);
+  assert.equal(deploy(sats, 'sat-3', orbit(150, 900)).left, 1);
+  const gear = withSats(BASIC_GEAR, sats);
+  assert.equal(gear.strikes, BASIC_GEAR.strikes + 1);
+  assert.equal(gear.recon, 4);
+  // ein schlechterer Nachfolger ersetzt den guten nicht
+  deploy(sats, 'sat-2', orbit(145, 150));
+  assert.equal(sats.find((s) => s.id === 'sat-2')!.left, 8);
+  assert.deepEqual(ageAll(sats).map((s) => s.id), ['sat-3']);
+  assert.deepEqual(parseSats(JSON.parse(JSON.stringify(sats))), sats);
+  assert.deepEqual(parseSats([{ id: 'sat-9' }, null, { id: 'sat-1', apo: -4, peri: 2, left: 1 }]), []);
 });

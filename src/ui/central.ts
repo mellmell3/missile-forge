@@ -15,7 +15,8 @@ import { createCicRoom, type Station } from '../cic/room.ts';
 import type { Switch } from '../cic/console.ts';
 import { SCOPE } from '../cic/furniture.ts';
 import { tracked } from '../cic/glass.ts';
-import { drawCard, drawChart, drawIntel, drawOrder, headline } from '../cic/papers.ts';
+import { SERVICE } from '../core/satellites.ts';
+import { drawCard, drawChart, drawIntel, drawOrder, headline, passTime } from '../cic/papers.ts';
 import { h, icons, money } from './dom.ts';
 import type { DutyBrief } from './panel.ts';
 import { ring, script, sketch, tick } from './pencil.ts';
@@ -209,7 +210,7 @@ export function createCentral(hooks: Hooks): Central {
     time = heardLines = nextBoard = alarm = 0;
     room.ppi.clear();
     room.plot.clear(watch);
-    room.status.clear();
+    room.status.clear(save.sats.map((x) => `${SERVICE[x.id].code} ${passTime(watch!, x)}`).join('   '));
     room.teletype.clear(headline(watch, level));
     room.light(watch.duty.night);
     captions.replaceChildren();
@@ -239,10 +240,10 @@ export function createCentral(hooks: Hooks): Central {
     const f = fit();
     const b = goal();
     const lack = missing(save.design);
-    drawOrder(room.order, watch, level, f);
+    drawOrder(room.order, watch, level, f, save.sats);
     drawCard(room.card, watch);
-    void drawIntel(room.intel, watch, hooks.pictures());
-    drawChart(room.chart, watch, f.reach);
+    void drawIntel(room.intel, watch, hooks.pictures(), save.sats);
+    drawChart(room.chart, watch, f.reach, save.sats);
     const step = (d: number) => () => {
       level += d;
       fresh();

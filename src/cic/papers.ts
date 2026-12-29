@@ -2,6 +2,7 @@
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import { ATTACK, clock, OWN_CALL, OWN_SHIP, POINT_DEFENSE, REACH, ZONE, type Watch } from '../core/watch.ts';
 import { DUTIES } from '../core/duties.ts';
+import { passOf, SERVICE, type Sat } from '../core/satellites.ts';
 import { SHIPS, shipById, type ShipId } from '../core/ships.ts';
 import { feet, knots, range, skunk } from '../core/units.ts';
 import { ring, script, stroke, tick, trace, wax, type Ink, type Rgb } from '../ui/pencil.ts';
@@ -117,10 +118,15 @@ export class Sheet {
   }
 }
 
+/** Uhrzeit des Überflugs */
+export const passTime = (w: Watch, s: Sat): string => {
+  const m = w.duty.start * 60 + passOf(s, w.duty.start);
+  return `${String(Math.floor(m / 60) % 24).padStart(2, '0')}${String(m % 60).padStart(2, '0')}`;
+};
 export interface Fit { reach: number; far: boolean; hits: number; strong: boolean; ready: boolean }
 
 /** Schlachtbefehl, unterschrieben vom Kommandanten */
-export function drawOrder(s: Sheet, w: Watch, level: number, fit: Fit): void {
+export function drawOrder(s: Sheet, w: Watch, level: number, fit: Fit, sats: readonly Sat[] = []): void {
   const d = w.duty;
   s.paper('#ddd1b2', 3 + level);
   const x = 78;
@@ -143,7 +149,7 @@ export function drawOrder(s: Sheet, w: Watch, level: number, fit: Fit): void {
   part('1. SITUATION', d.brief[0]!);
   part('2. MISSION', d.brief[1]!);
   part('3. RULES OF ENGAGEMENT', d.roe);
-  part('4. ORDNANCE', `${d.missiles} missiles, ${d.chaff} chaff${d.strikes ? `, ${d.strikes} air strike${d.strikes > 1 ? 's' : ''}` : ''}.`);
+  part('4. ORDNANCE', `${d.missiles} missiles, ${d.chaff} chaff${w.strikes ? `, ${w.strikes} air strike${w.strikes > 1 ? 's' : ''}` : ''}.${sats.length ? ` Overhead: ${sats.map((x) => `${SERVICE[x.id].code} ${passTime(w, x)}`).join(', ')}.` : ''}`);
   s.type('5. MISSILE MUST', x, y, 31, INK, true);
   y += 54;
   const check = (ok: boolean, text: string, own: string) => {
@@ -189,8 +195,9 @@ export function drawCard(s: Sheet, w: Watch): void {
 }
 
 /** Feindbilder: unscharfe Schwarzweissfotos aus der Luft mit Werten */
-export async function drawIntel(s: Sheet, w: Watch, pictures: Partial<Record<ShipId, string>>): Promise<void> {
-  const types = SHIPS.filter((d) => w.waiting.some((c) => c.ship === d.id && c.side === 'hostile')).slice(-3);
+export async function drawIntel(s: Sheet, w: Watch, pictures: Partial<Record<ShipId, string>>, sats: readonly Sat[] = []): Promise<void> {
+  const eye = sats.find((x) => x.id === 'sat-2');
+  const types = SHIPS.filter((d) => w.waiting.some((c) => c.ship === d.id && c.side === 'hostile')).slice(eye ? -2 : -3);
   const images = await Promise.all(types.map((d) => new Promise<HTMLImageElement | null>((done) => {
     const src = pictures[d.id];
     if (!src) return done(null);
@@ -236,11 +243,60 @@ export async function drawIntel(s: Sheet, w: Watch, pictures: Partial<Record<Shi
     s.type(`${d.name.toUpperCase()}  ${Math.round(feet(d.length))} FT  ${knots(d.speed)} KT`, 60, y + ph + 50, 31, INK, true);
     s.type(`GUNS FROM ${range(at)} YD${POINT_DEFENSE[d.id] ? ' - SHOOTS MISSILES DOWN' : ''}`, 60, y + ph + 92, 26);
   });
+  if (eye) {
+    const y = 168 + types.length * 372;
+    drawWeather(s, 60, y, s.w - 120, 262, w.duty.start * 31 + eye.apo);
+    s.type(`WEATHER FROM ORBIT  ${passTime(w, eye)}`, 60, y + 312, 31, INK, true);
+  }
   s.done();
 }
 
+/** Fernsehbild eines Wettersatelliten: Wolkenwirbel in Zeilen, Messkreuze */
+function drawWeather(s: Sheet, x: number, y: number, w: number, h: number, seed: number): void {
+  const { c } = s;
+  c.fillStyle = '#efece0';
+  c.fillRect(x - 8, y - 8, w + 16, h + 16);
+  const [cols, rows] = [226, 66];
+  const small = document.createElement('canvas');
+  small.width = cols;
+  small.height = rows;
+  const g = small.getContext('2d')!;
+  const px = g.createImageData(cols, rows);
+  const lattice = (i: number, j: number) => { const n = Math.sin(i * 127.1 + j * 311.7 + seed) * 43758.5; return n - Math.floor(n); };
+  const noise = (u: number, v: number) => {
+    const [i, j] = [Math.floor(u), Math.floor(v)];
+    const [a, b] = [u - i, v - j].map((t) => t * t * (3 - 2 * t)) as [number, number];
+    return (lattice(i, j) * (1 - a) + lattice(i + 1, j) * a) * (1 - b) + (lattice(i, j + 1) * (1 - a) + lattice(i + 1, j + 1) * a) * b;
+  };
+  const eye = [cols * (0.42 + 0.24 * lattice(3, 4)), rows * 0.5] as const;
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    const [dx, dy] = [(i - eye[0]) / 34, (j - eye[1]) / 27];
+    const r = Math.hypot(dx, dy);
+    const swirl = Math.atan2(dy, dx) + Math.log(r + 0.16) * 2.5;
+    const arms = Math.max(0, Math.cos(swirl * 2) * 0.5 + 0.5) * Math.exp(-r * 0.75) * 1.25;
+    const rag = noise(i / 13, j / 9) * 0.6 + noise(i / 5 + 9, j / 4) * 0.4;
+    const cloud = Math.min(1, Math.max(0, (arms + rag * 0.95 - 0.52) * 2.1)) * (r < 0.16 ? 0.25 : 1);
+    const edge = 1 - 0.35 * ((i / cols - 0.5) ** 2 + (j / rows - 0.5) ** 2) * 4;
+    const tone = (46 + 176 * cloud) * edge * (j % 2 ? 0.93 : 1) + 16 * (lattice(i + 50, j) - 0.5);
+    px.data.set([tone, tone, tone * 0.97, 255], (j * cols + i) * 4);
+  }
+  g.putImageData(px, 0, 0);
+  c.drawImage(small, x, y, w, h);
+  c.strokeStyle = 'rgb(16 16 16 / 0.85)';
+  c.lineWidth = 3;
+  for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) {
+    const [u, v] = [x + (w * (i + 0.5)) / 5, y + (h * (j + 0.5)) / 3];
+    c.beginPath();
+    c.moveTo(u - 9, v);
+    c.lineTo(u + 9, v);
+    c.moveTo(u, v - 9);
+    c.lineTo(u, v + 9);
+    c.stroke();
+  }
+}
+
 /** Seekarte mit Fahrstrasse, Sperrzone, Hafen und Reichweite */
-export function drawChart(s: Sheet, w: Watch, reach: number): void {
+export function drawChart(s: Sheet, w: Watch, reach: number, sats: readonly Sat[] = []): void {
   const { c } = s;
   s.paper('#cfccb8', 33, false);
   const k = s.w / (REACH * 2.15);
@@ -291,6 +347,19 @@ export function drawChart(s: Sheet, w: Watch, reach: number): void {
   s.type('SHIPPING LANE', lx - 110, ly - 320 * k - 22, 28);
   const [hx, hy] = at(w.harbour);
   s.type('PORT STERLING', Math.min(s.w - 260, Math.max(20, hx - 110)), hy + 92, 28, INK, true);
+  // Überflüge der Satelliten: Bleistiftstrich quer über die Karte
+  sats.forEach((x, i) => {
+    const [ax, ay, bx, by] = [s.w * (0.1 + 0.16 * i), s.h * 0.72, s.w * (0.62 + 0.13 * i), s.h * 0.06];
+    const turn = Math.atan2(by - ay, bx - ax);
+    const long = Math.hypot(bx - ax, by - ay);
+    c.save();
+    c.translate(ax, ay);
+    c.rotate(turn);
+    s.hand(stroke(long, 0, 5 + i, 4), 0, 0, BLUE);
+    for (let t = 1; t < 6; t++) s.hand(stroke(0.1, 20, t, 2), (long * t) / 6, -10, BLUE);
+    s.hand(script(`${SERVICE[x.id].code} ${passTime(w, x)}`, 28, 12 + i), long * 0.6, -46, BLUE);
+    c.restore();
+  });
   // eigene Lage
   s.hand(ring(ZONE * k, 3, 5, 1.02), ox, oy, RED);
   s.type('RESTRICTED', ox - 88, oy - ZONE * k + 40, 26, 'rgb(150 40 28)');

@@ -45,6 +45,11 @@ export function ageAll(sats: Sat[]): Sat[] {
   sats.splice(0, sats.length, ...sats.filter((s) => s.left > 0));
   return gone;
 }
+/** Überflug: Minuten nach Wachbeginn. Je höher die Bahn, desto länger der Umlauf. */
+export function passOf(s: Sat, start: number): number {
+  const period = (2 * Math.PI * Math.sqrt((6371 + (s.apo + s.peri) / 2) ** 3 / 398600)) / 60;
+  return Math.round(12 + ((start * 60 + s.apo * 7 + s.peri * 3) % Math.min(200, period)));
+}
 /** Ausrüstung samt Satelliten */
 export function withSats(gear: Gear, sats: readonly Sat[]): Gear {
   const out = { ...gear };

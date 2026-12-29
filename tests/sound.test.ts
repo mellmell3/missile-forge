@@ -58,3 +58,12 @@ test('weiter weg ist leiser und dumpfer', () => {
   for (let i = 1; i < list.length; i++) assert.ok(list[i]!.gain <= list[i - 1]!.gain && list[i]!.cut <= list[i - 1]!.cut);
   assert.ok(list[3]!.gain < 0.4);
 });
+
+test('Raketenstart: am Boden laut, im All fast still, ohne Schub kein Triebwerk', () => {
+  const low = levels({ ...calm, place: 'launch', thrust: 1, height: 200, speed: 60 });
+  const high = levels({ ...calm, place: 'launch', thrust: 1, height: 200_000, speed: 0 });
+  const coast = levels({ ...calm, place: 'launch', height: 200_000 });
+  assert.ok(low.engine.gain > 2 * high.engine.gain && high.engine.gain > 0 && coast.engine.gain === 0);
+  assert.ok(low.sea.gain > 0 && high.sea.gain === 0 && high.wind.gain === 0 && low.wind.gain > 0);
+  for (const name of LOOPS) assert.ok(low[name].gain >= 0 && low[name].gain < 0.5, name);
+});

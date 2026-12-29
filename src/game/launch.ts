@@ -744,8 +744,8 @@ export function createLauncher(renderer: WebGLRenderer, battle: Battle): Launche
       } else if (flying && !a.end) {
         const h = altitude(a);
         const rest = !a.burning;
-        const lazy = calm > 0 || a.t < 24 ? 1 : rest ? (phase === 'climb' && h > 90_000 ? 6 : 1) : 3;
-        const rate = phase === 'freed' ? 1 : pace === 'auto' ? lazy : a.burning ? Math.min(4, pace) : pace;
+        const lazy = calm > 0 || a.t < 24 ? 1 : rest ? (phase === 'climb' && h > 90_000 ? 6 : 1) : h > 130_000 ? 5 : 3;
+        const rate = phase === 'freed' ? 1 : pace === 'auto' ? lazy : a.burning ? Math.min(5, pace) : pace;
         readout.rate = rate;
         const span = dt * rate;
         const n = Math.max(1, Math.ceil(span / STEP));
