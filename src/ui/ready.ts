@@ -5,6 +5,7 @@ import { GUNS } from '../core/flak.ts';
 import { DAILY, parseOrder, reward, wording, type Order } from '../core/orders.ts';
 import { DEEPS, isDeep } from '../core/sonar.ts';
 import { isPlane, PLANES } from '../core/planes.ts';
+import { REGIONS } from '../core/regions.ts';
 import { racked } from '../core/sam.ts';
 import { isUnlocked, swapOrder, TROPHIES, type Save, type Trophy } from '../core/save.ts';
 import { isLand, LAND, shipById, SHIPS, type TargetId } from '../core/ships.ts';
@@ -93,7 +94,7 @@ export function createReady(hooks: Hooks): ReadyRoom {
     const at = RANKS[save.rank]!;
     const next = RANKS[save.rank + 1];
     const now = merit(save);
-    const sunk = SHIPS.reduce((n, s) => n + (save.sunk[s.id] ?? 0), 0);
+    const sunk = SHIPS.reduce((n, s) => n + (save.sunk[s.id] ?? 0), 0) + REGIONS.reduce((n, r) => n + (save.flags[r.id] ?? 0), 0);
     const line = (name: string, value: string) => h('li', null, h('span', null, name), h('b', null, value));
     record.replaceChildren(
       h('header', null, sleeve(at), h('div', null, h('small', null, 'Service record'), h('h2', null, at.name),

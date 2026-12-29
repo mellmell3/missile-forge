@@ -23,6 +23,8 @@ export interface Film {
   torn?: number;
   /** Wärmebild: Himmel und Meer sind kalt, 0…1 */
   heat?: number;
+  /** Schnee (positiv) oder Asche (negativ), −1…1 */
+  flakes?: number;
 }
 export interface Post {
   render(scene: Scene, camera: Camera, film: Film, time: number): void;
@@ -104,6 +106,7 @@ uniform float uTime;
 uniform vec4 uFilm;   // Glühen, Rand, Korn, Sättigung
 uniform vec4 uMore;   // Strahlen, Regen, Fernsehbild, abgerissen
 uniform float uCold;
+uniform float uFlakes;
 varying vec2 vUv;
 float hash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -120,6 +123,16 @@ float drops(vec2 uv, float size, float speed, float slant) {
   float on = step(0.72, hash(cell + 1.7));
   float x = (hash(cell) - 0.5) * 0.7;
   return on * smoothstep(0.075, 0.0, abs(f.x - x)) * smoothstep(0.0, 0.25, f.y) * smoothstep(0.95, 0.35, f.y);
+}
+// Flocken: treiben langsam, taumeln, jede Schicht mit eigener Grösse
+float drift(vec2 uv, float size, float speed, float slant) {
+  uv *= vec2(size * uSize.x / uSize.y, size);
+  uv += vec2(uTime * slant, uTime * speed);
+  vec2 cell = floor(uv);
+  vec2 f = fract(uv) - 0.5;
+  float seed = hash(cell);
+  vec2 at = (vec2(hash(cell + 3.1), hash(cell + 7.7)) - 0.5) * 0.6 + 0.12 * vec2(sin(uTime * (1.0 + seed) + seed * 40.0), 0.0);
+  return step(0.55, hash(cell + 11.3)) * smoothstep(0.10 + 0.06 * seed, 0.02, length((f - at) * vec2(1.0, 1.0 + 0.5 * seed)));
 }
 void main() {
   vec2 uv = vUv;
@@ -143,6 +156,12 @@ void main() {
     float d = drops(uv, 46.0, 8.0, 0.10) * 0.34 + drops(uv + 0.37, 84.0, 13.0, 0.12) * 0.3 + drops(uv + 0.71, 140.0, 19.0, 0.14) * 0.26;
     float l = dot(texture2D(uGlow, uv).rgb + col * 0.7, vec3(0.3333));
     col += d * uMore.y * (0.05 + 0.5 * l);
+  }
+  if (uFlakes != 0.0) {
+    float d = drift(uv, 13.0, 1.5, 0.9) * 0.5 + drift(uv + 0.31, 25.0, 1.9, 1.3) * 0.42 + drift(uv + 0.67, 46.0, 2.4, 2.1) * 0.34;
+    float l = dot(texture2D(uGlow, uv).rgb + col * 0.6, vec3(0.3333));
+    // Schnee nimmt das Licht an, Asche schluckt es
+    col = uFlakes > 0.0 ? col + d * uFlakes * (0.06 + 0.75 * l) : col * (1.0 - 0.55 * d * -uFlakes);
   }
   // Wärmebild: Himmel und Meer dunkel, heiss bleibt nur, was viel heller ist
   col *= 1.0 - 0.72 * uCold;
@@ -191,7 +210,7 @@ export function createPost(renderer: WebGLRenderer): Post {
   const shine = pass(RAYS, { uFrom: { value: null }, uSun: { value: new Vector2() } });
   const finish = pass(FINISH, {
     uScene: { value: picture.texture }, uGlow: { value: wide[0]!.texture }, uRays: { value: rays.texture }, uSize: { value: new Vector2(1, 1) },
-    uTime: { value: 0 }, uFilm: { value: new Vector4() }, uMore: { value: new Vector4() }, uCold: { value: 0 }
+    uTime: { value: 0 }, uFilm: { value: new Vector4() }, uMore: { value: new Vector4() }, uCold: { value: 0 }, uFlakes: { value: 0 }
   }, true);
   const size = new Vector2();
 
@@ -244,6 +263,7 @@ export function createPost(renderer: WebGLRenderer): Post {
       (finish.uniforms.uFilm!.value as Vector4).set(film.bloom, film.edge, film.grain, film.color);
       (finish.uniforms.uMore!.value as Vector4).set(sun ? sun.z : 0, film.rain ?? 0, film.tv ?? 0, film.torn ?? 0);
       finish.uniforms.uCold!.value = film.heat ?? 0;
+      finish.uniforms.uFlakes!.value = film.flakes ?? 0;
       finish.uniforms.uTime!.value = time % 1000;
       const before = renderer.toneMappingExposure;
       renderer.toneMappingExposure = film.exposure;

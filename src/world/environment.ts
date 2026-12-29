@@ -1,8 +1,9 @@
 /** Himmel, Meer, Licht und Dunst; setMood() wechselt Tageszeit und Wetter. */
 import { Color, DirectionalLight, FogExp2, HemisphereLight, Vector3 } from 'three';
 import type { CreateEnvironment } from '../contracts.ts';
+import type { RegionId } from '../core/regions.ts';
 import { createOcean, createTiles } from './ocean.ts';
-import { apply, moodUniforms, WEATHER, type Mood } from './moods.ts';
+import { apply, moodUniforms, WEATHER, weatherOf, type Mood, type Weather } from './moods.ts';
 import { Baker, createSky, sunAt } from './sky.ts';
 
 const SHADOW_SIZE = 1024;
@@ -33,19 +34,20 @@ export const createEnvironment: CreateEnvironment = (renderer, scene) => {
   const eye = new Vector3();
   let focus = -1;
 
-  let now: Mood | null = null;
+  let now = '';
+  let weather: Weather = WEATHER.dusk;
 
   const environment = {
     get envMap() { return sky.envMap; },
     sunDirection,
     fogColor,
 
-    get weather() { return WEATHER[now ?? 'dusk']; },
+    get weather() { return weather; },
 
-    setMood(next: Mood) {
-      if (next === now) return;
-      now = next;
-      const w = WEATHER[next];
+    setMood(next: Mood, region: RegionId = 'home') {
+      if (`${next} ${region}` === now) return;
+      now = `${next} ${region}`;
+      const w = (weather = weatherOf(next, region));
       apply(mood, w);
       sunAt(w.height, sunDirection);
       right.crossVectors(new Vector3(0, 1, 0), sunDirection).normalize();

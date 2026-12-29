@@ -12,7 +12,7 @@ import {
 import { dropOf, LOW, RUN_IDS, runFor, RUNS, SALVOS, salvoFor } from '../core/attack.ts';
 import { JETS, tooMuch, type JetDef } from '../core/jets.ts';
 import { affordable, jetsOf, knows, techOf, techOfMetal } from '../core/research.ts';
-import { buySite, isUnlocked, keep, type Bill, type Save } from '../core/save.ts';
+import { aimOf, buySite, isUnlocked, keep, takeAim, type Bill, type Save } from '../core/save.ts';
 import { DAILY, parseOrder, reward, RULES, type Order } from '../core/orders.ts';
 import { reachOf } from '../core/watch.ts';
 import { SITES, siteById, spinOf } from '../core/sites.ts';
@@ -60,6 +60,8 @@ interface Hooks {
   build(): void;
   /** Befehle, Personalakte, Erkennungsbuch */
   ready(): void;
+  /** Seekarte */
+  chart(): void;
   workshop: Workshop;
   canvas: HTMLElement;
   touch: boolean;
@@ -104,7 +106,7 @@ export function createPanel(hooks: Hooks): Panel {
   let page: 'tune' | 'paint' = 'tune';
   let thumbs: Partial<Record<PartId, string>> = {};
   let ships: Partial<Record<TargetId, string>> = {};
-  let target: ShipDef = shipById(save.target);
+  let target: ShipDef = aimOf(save);
   /** Stufe unter dem Zeiger */
   let peek: number | null = null;
   let popup: 'report' | 'plans' | null = null;
@@ -769,21 +771,19 @@ export function createPanel(hooks: Hooks): Panel {
     const ship = target;
     const land = isLand(ship.id);
     const list: readonly ShipDef[] = land ? LAND : SHIPS;
-    const at = list.indexOf(ship);
-    const open = proto || isUnlocked(save, ship.id);
+    const at = list.findIndex((s) => s.id === ship.id);
+    const open = proto || !!ship.flag || isUnlocked(save, ship.id);
     const { range: far, ...force } = statsOf(builder.shown);
     const hits = hitsFor(ship.hp, punch(force, ship));
     const enough = hits <= ship.missiles;
     // Land und See sind zwei Reihen; beim Wechsel zum schwersten Ziel, das schon offen ist
     const last = (of: readonly ShipDef[]) => of.filter((s) => proto || isUnlocked(save, s.id)).at(-1) ?? of[0]!;
     const realm = h('span.realm', { role: 'group', 'aria-label': 'Targets' }, ...([['At sea', SHIPS, false], ['Ashore', LAND, true]] as const).map(([label, of, on]) =>
-      h('button', { type: 'button', 'aria-pressed': String(on === land), onclick: on === land ? () => {} : () => take(last(of))() }, label)));
+      h('button', { type: 'button', 'aria-pressed': String(on === land), onclick: on === land && !ship.flag ? () => {} : () => take(last(of))() }, label)),
+      !proto && h('button.tochart', { type: 'button', title: 'Sea chart (N)', onclick: () => hooks.chart() }, 'Chart'));
     const take = (next: ShipDef) => () => {
       target = next;
-      if (!proto && isUnlocked(save, next.id)) {
-        save.target = next.id;
-        hooks.changed();
-      }
+      if (!proto && takeAim(save, next)) hooks.changed();
       drawGoal();
     };
     // Angriffsplan: Anflug und Salve
@@ -805,12 +805,12 @@ export function createPanel(hooks: Hooks): Panel {
       h('button.step', { type: 'button', 'aria-label': land ? 'Previous target' : 'Smaller ship', disabled: at === 0, onclick: take(list[at - 1] ?? ship) }, icons.left()),
       h('div.ship', { 'data-locked': open ? undefined : '' },
         ships[ship.id] ? h('img', { src: ships[ship.id], alt: '' }) : h('span.blank'),
-        h('strong', null, ship.name, ARMOR[ship.id] ? h('em', { title: land ? 'Thick concrete: pierce it or dive at the roof' : 'Pierce the belt or dive at the deck' }, 'armored') : null),
+        h('strong', null, ship.name, ship.flag ? h('em', { title: 'Flagship: more armor, more escorts' }, 'flagship') : ARMOR[ship.id] ? h('em', { title: land ? 'Thick concrete: pierce it or dive at the roof' : 'Pierce the belt or dive at the deck' }, 'armored') : null),
         open
           ? h('small', null, h('span', { class: enough && !(land && force.effect === 'torpedo') ? '' : 'far' }, land && force.effect === 'torpedo' ? 'Torpedoes stop at the beach' : !Number.isFinite(hits) ? 'No explosives' : enough ? `${hits} hit${hits > 1 ? 's' : ''} to ${land ? 'destroy' : 'sink'}` : `${hits} hits, only ${ship.missiles} missiles`),
             ' · ', h('span', { class: far < drop ? 'far' : '' }, `${range(drop)} yd`))
           : h('small', null, icons.lock(), `First: ${ship.opens ? shipById(ship.opens).name : SHIPS[at - 1]!.name}`),
-        h('span.pips', null, ...list.map((s) => h('i', { 'data-now': s === ship ? '' : undefined, 'data-done': save.sunk[s.id] ? '' : undefined })))),
+        h('span.pips', null, ...list.map((s) => h('i', { 'data-now': s === ship && !ship.flag ? '' : undefined, 'data-done': save.sunk[s.id] ? '' : undefined })))),
       h('button.step', { type: 'button', 'aria-label': land ? 'Next target' : 'Larger ship', disabled: at === list.length - 1, onclick: take(list[at + 1] ?? ship) }, icons.right()),
       ...(attack ? [attack] : []),
       ...(proto ? [] : [memo((o) => (o.kind === 'ship' && o.ship === ship.id ? RULES[o.rule].short(o.n) : null))]));
@@ -874,7 +874,7 @@ export function createPanel(hooks: Hooks): Panel {
     refresh() {
       popup = null;
       builder.clear();
-      target = shipById(save.target);
+      target = aimOf(save);
       place = SITES.findIndex((x) => x.id === save.site);
       draw();
     },

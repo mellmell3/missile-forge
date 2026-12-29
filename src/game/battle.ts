@@ -3,7 +3,9 @@ import type { Emitter, Environment, Fx, Missile, Ship } from '../contracts.ts';
 import { BOOST_TIME, DROP_TIME, RAMP, STEP, direction, hitMargin, isFree, launch, launchFromRamp, snapToBoxes, stepFlight, sweepBoxes, toShip, type Flight } from '../core/flight.ts';
 import { JETS, type JetDef } from '../core/jets.ts';
 import { HULL, hiddenAt, newFlak, resetFlak, stepFlak, type Flak, type FlakEvents } from '../core/flak.ts';
-import { guardPay } from '../core/escort.ts';
+import { FLAGSHIP } from '../core/dress.ts';
+import { guardPay, GUARDS } from '../core/escort.ts';
+import { regionById, type Region, type RegionId } from '../core/regions.ts';
 import { newBattery, refill, stepBattery, type Battery, type Sam } from '../core/sam.ts';
 import { newEmcon, radarOf, stepEmcon, type Emcon } from '../core/emcon.ts';
 import { newSmoke, SMOKE, stepSmoke, veiled, type Float, type Smoke } from '../core/smoke.ts';
@@ -32,6 +34,7 @@ import { thermal } from '../models/ship-material.ts';
 import { createCoast, type Coast } from '../models/shore.ts';
 import { createEnvironment } from '../world/environment.ts';
 import type { Mood } from '../world/moods.ts';
+import { createScenery, type Scenery } from '../world/scenery.ts';
 import type { Film } from './post.ts';
 import { createFx, type LitFx } from '../world/fx.ts';
 import { createCarrier } from './carrier.ts';
@@ -51,6 +54,8 @@ export type Phase = 'idle' | 'recon' | 'fly' | 'impact';
 export type Outcome = 'hit' | 'sunk' | 'miss' | 'shot' | 'abort' | 'guard' | 'mock' | 'jet';
 /** Platz an Land, auf dem etwas steht */
 export interface Site { x: number; z: number; real: boolean; gone: boolean }
+/** Angriffsplan; region = Seegebiet mit seinem Wetter, seinen Inseln und Regeln (fehlt: offene See wie bisher) */
+export interface Plan { run: RunId; salvo: Salvo; region?: RegionId }
 /** Schuss vom eigenen Schiff auf einen Kontakt der Zentrale; es liegt vor der Basis bei 0/0 */
 export interface Post {
   x: number; z: number; heading: number; speed: number;
@@ -111,14 +116,14 @@ export interface Battle {
   scene: Scene;
   camera: PerspectiveCamera;
   /** Meer, Himmel und Rauch, auch für den Startplatz; light stellt Tageszeit und Wetter ein */
-  readonly stage: { scene: Scene; env: Environment; fx: LitFx; light(mood: Mood): void };
+  readonly stage: { scene: Scene; env: Environment; fx: LitFx; light(mood: Mood, region?: RegionId): void };
   readonly phase: Phase;
   readonly mission: Mission | null;
   readonly readout: Readout;
   /** Trägerflugzeug bereitstellen, am besten schon in der Werkstatt */
   prepare(jet: JetDef): void;
   /** range = Testgelände: ein altes Schiff, das stillliegt und sich nicht wehrt; der Flugschreiber läuft */
-  begin(def: ShipDef, design: Design, jet: JetDef, post?: Post, mood?: Mood, range?: boolean, attack?: { run: RunId; salvo: Salvo }): void;
+  begin(def: ShipDef, design: Design, jet: JetDef, post?: Post, mood?: Mood, range?: boolean, attack?: Plan): void;
   /** Flugschreiber des Testflugs, sonst null */
   readonly tape: Tape | null;
   /** Einstellungen der Filmstufe für dieses Bild */
@@ -190,7 +195,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   const camera = new PerspectiveCamera(58, 1, 0.3, 14000);
   const env: Environment = createEnvironment(renderer, scene);
   const fx = createFx(scene);
-  let mood: Mood | null = null;
+  let mood = '';
   const carrier = createCarrier(scene);
   const falling = createFalling(scene);
   const guards = createGuards(scene);
@@ -198,7 +203,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   const deck = createFlightDeck(scene, fx);
   const rafts = createRafts(scene);
 
-  const film = { exposure: 1, color: 1, bloom: 0.22, edge: 0.42, grain: 0.7, sun: new Vector3(), rain: 0, tv: 0, torn: 0, heat: 0 };
+  const film = { exposure: 1, color: 1, bloom: 0.22, edge: 0.42, grain: 0.7, sun: new Vector3(), rain: 0, tv: 0, torn: 0, heat: 0, flakes: 0 };
 
   let width = 1;
   let height = 1;
@@ -221,6 +226,11 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   const marked = { x: 0, y: 0, z: 0, heading: 0, site: 0 };
   let land: LandId | null = null;
   let coast: Coast | null = null;
+  /** Seegebiet und was dort am Horizont liegt */
+  let region: Region | null = null;
+  let scenery: Scenery | null = null;
+  /** schon gebaute Gebiete */
+  const views = new Map<RegionId, Scenery | null>();
   let fort: Fort | null = null;
   let sites: (Site & { fort: Fort })[] = [];
   const drone = createDrone();
@@ -308,8 +318,10 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   const telemetry: Telemetry = { speed: 0, flown: 0, stages: 0, boosts: 0, hit: false, damage: 0, sunk: false, homing: false };
 
   /** was dort oben liegt: Wellen oder Boden */
-  const surface = (x: number, z: number): number => (land ? Math.max(waveHeight(x, z, time), groundAt(land, x, z)) : waveHeight(x, z, time));
-  const dry = (x: number, z: number): boolean => !!land && groundAt(land, x, z) > waveHeight(x, z, time) + 0.1;
+  /** Boden der Küste oder einer Insel am Horizont; −Infinity = offenes Meer */
+  const ground = (x: number, z: number): number => (land ? groundAt(land, x, z) : scenery ? scenery.height(x, z) : -Infinity);
+  const surface = (x: number, z: number): number => Math.max(waveHeight(x, z, time), ground(x, z));
+  const dry = (x: number, z: number): boolean => ground(x, z) > waveHeight(x, z, time) + 0.1;
   /** an Land steht die Kamera immer auf der Seeseite, sonst schaut sie in den Hang */
   const seaward = (angle: number): number => (land ? Math.max(-0.95, Math.min(0.95, Math.atan2(Math.sin(angle), Math.cos(angle)))) : angle);
   const heard = new Vector3();
@@ -776,7 +788,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       target = seen;
       seen.soft = jet ? jetDef.soft : stats.soft;
       // ohne Brücke oder Radar fehlt die Feuerleitung
-      seen.jam = Math.max((!jet && stats.jam) || 0, mission?.damage.blind || dark ? 0.8 : 0);
+      seen.jam = Math.max((!jet && stats.jam) || 0, mission?.damage.blind || dark ? 0.8 : 0, region?.blur ?? 0);
       seen.sneak = (jet ? jetDef.sneak : stats.sneak) ?? 0;
       const f = flight!;
       seen.low = seen.hidden = hiddenAt(f.pos.y - marked.y);
@@ -1172,10 +1184,10 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
     return behind;
   };
 
-  const light = (wanted: Mood) => {
-    if (wanted === mood) return;
-    mood = wanted;
-    env.setMood(wanted);
+  const light = (wanted: Mood, where: RegionId = 'home') => {
+    if (`${wanted} ${where}` === mood) return;
+    mood = `${wanted} ${where}`;
+    env.setMood(wanted, where);
     const { sun, power, sky, ground, fill } = env.weather;
     // Rauch hat die Farbe des Lichts; Faktoren so, dass der Abend bleibt, wie er war
     fx.setLight(env.sunDirection, shade.setRGB(...sun).multiplyScalar(power * 0.58), ambient.setRGB(...sky).multiplyScalar(fill * 0.72), floor.setRGB(...ground).multiplyScalar(fill * 0.48));
@@ -1185,6 +1197,9 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
   const load = (parts: Design) => {
     design = parts;
     legs = legsOf(design);
+    // warmes oder kaltes Wasser, Asche in der Luft: der Suchkopf sieht anders weit
+    const sight = { flare: region?.heat ?? 1, chaff: region?.radar ?? 1 };
+    for (const l of legs) if (l.bait && l.lock) l.lock *= sight[l.bait];
     stats = legs[0]!;
     reach = legs.reduce((n, l) => n + l.range, 0);
   };
@@ -1210,16 +1225,17 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       const out = Math.max(Math.abs(w.x), Math.abs(w.y));
       film.sun.set(w.x * 0.5 + 0.5, w.y * 0.5 + 0.5, ahead > 0 ? 0.34 * Math.max(0, Math.min(1, (1.7 - out) / 0.9)) : 0);
       thermal.value.set(0, 1);
-      if (phase === 'recon') return Object.assign(film, { exposure, color: 0, rain: 0, tv: 0.8, torn: 0, heat: 0 });
+      if (phase === 'recon') return Object.assign(film, { exposure, color: 0, rain: 0, tv: 0.8, torn: 0, heat: 0, flakes: 0 });
       const nose = phase === 'fly' ? smooth(Math.max(0, blend * 2 - 1)) : 0;
       // Wärmesucher sehen Maschinen, nicht Farben: Eine Attrappe aus Sperrholz bleibt dunkel
       const heat = stats.bait === 'flare' ? nose : 0;
       thermal.value.set(heat, 1 / exposure);
-      return Object.assign(film, { exposure, color, heat, rain: rain > 0.9 ? 1 : 0, tv: nose, torn: nose * Math.max(0, 1 - readout.distance / 45) });
+      return Object.assign(film, { exposure, color, heat, flakes: env.weather.flakes ?? 0, rain: rain > 0.9 ? 1 : 0, tv: nose, torn: nose * Math.max(0, 1 - readout.distance / 45) });
     },
     begin(shipDef, parts, next, from, wanted = 'dusk', range = false, attack = { run: 'level', salvo: 1 }) {
       battle.leave();
-      light(wanted);
+      region = !post && !range && attack.region ? regionById(attack.region) : null;
+      light(wanted, region?.id);
       post = from ?? null;
       jetDef = next;
       if (!post) carrier.prepare(next);
@@ -1265,7 +1281,17 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
         }
         Object.assign(track, { ...spots[real]!, heading: 0, course: 0 });
         boat = fort = sites.find((p) => p.real)!.fort;
-      } else boat = createShip(shipDef.id, post?.dress);
+      } else {
+        boat = createShip(shipDef.id, post?.dress ?? (shipDef.flag ? FLAGSHIP : undefined));
+        if (region) {
+          if (!views.has(region.id)) views.set(region.id, createScenery(region.id));
+          scenery = views.get(region.id)!;
+        }
+        if (scenery) {
+          scenery.look(env.weather);
+          scene.add(scenery.group);
+        }
+      }
       ship = boat;
       Object.assign(marked, { x: track.x, y: land ? levelOf(land) : 0, z: track.z, heading: track.heading, site: sites.findIndex((p) => p.real) });
       scene.add(boat.group);
@@ -1280,7 +1306,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       bearing = post ? Math.atan2(-post.x, -post.z) : (Math.random() - 0.5) * 0.5;
       boat.place(track.x, track.z, track.heading, time);
       if (!post && !range) {
-        guards.begin(shipDef.id, track, bearing, flak.body);
+        guards.begin(shipDef.guards ?? GUARDS[shipDef.id] ?? [], track, bearing, flak.body);
         deck.begin(shipDef.id);
       }
       leak.set(0, 0, 0);
@@ -1342,6 +1368,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       readout.sam = null;
       torn.x = torn.y = readout.torn = 0;
       if (post && own) return shootFromDeck(design, own, track);
+      scenery?.place(track.x, track.z, track.heading);
       const drop = dropOf(run, def, marked.y);
       flight = launch(drop.distance, bearing, jetDef.speed);
       carry = first ? CARRY : CARRY_NEXT;
@@ -1407,6 +1434,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       boat.update(time, dt, shipFx);
       for (const s of sites) if (!s.real) s.fort.update(time, dt, fx);
       coast?.update(time);
+      scenery?.update(time);
       guards.update(time, dt, shipFx);
       interceptors.update(rest, time);
       deck.update(boat, course.heading, time, dt, !sinking && (mission?.hp ?? 0) > type.hp * 0.45);
@@ -1585,6 +1613,8 @@ export function createBattle(renderer: WebGLRenderer, input: Input): Battle {
       }
       coast?.dispose();
       coast = null;
+      scenery?.group.removeFromParent();
+      scenery = null;
       fort = null;
       land = null;
       Object.assign(marked, { x: 0, y: 0, z: 0, heading: 0, site: 0 });

@@ -13,20 +13,23 @@ import { withRefit } from './core/refit.ts';
 import { deploy, isSat, launchScience, newSpaceFirsts, withSats } from './core/satellites.ts';
 import { jetThumb } from './game/jet-thumbs.ts';
 import { createRefit } from './ui/refit.ts';
+import { createChart } from './ui/chart.ts';
 import { createReady } from './ui/ready.ts';
 import { createRecon } from './ui/recon.ts';
 import { createResearch } from './ui/research.ts';
 import { carriedText, newsLines } from './ui/honors.ts';
-import { bookShift, carryOut, countKill, grantFree, honors, postOrders, type Honors, isUnlocked, loadSave, newSave, orderFor, placeOrder, shiftScience, storeSave, testbed } from './core/save.ts';
+import { aimOf, bookShift, carryOut, countKill, grantFree, honors, postOrders, type Honors, isUnlocked, loadSave, newSave, orderFor, placeOrder, shiftScience, storeSave, takeAim, testbed } from './core/save.ts';
 import { award, bonuses, isOver, payout, streakOver, type Mission } from './core/mission.ts';
 import { dayOf, meets, meetsSpace, meetsWatch, type Order } from './core/orders.ts';
 import { DUTIES, levelOf, type DutyId } from './core/duties.ts';
 import { defended } from './core/sam.ts';
-import { isLand, LAND, SHIPS, shipById, type ShipDef, type TargetId } from './core/ships.ts';
+import { isLand, LAND, SHIPS, shipById, type ShipDef } from './core/ships.ts';
 import { domain, fireAt, settle, title, type Contact } from './core/watch.ts';
 import { createBattle, type Outcome } from './game/battle.ts';
 import type { Escort } from './game/guards.ts';
 import { salvoFor } from './core/attack.ts';
+import { bank, newPatrol, PATROL, patrolOpen, waveShip, type Patrol } from './core/patrol.ts';
+import { flagOpen, regionOf, type RegionId } from './core/regions.ts';
 import { allowTilt, createInput } from './game/input.ts';
 import { createLauncher } from './game/launch.ts';
 import { createPost, type Film } from './game/post.ts';
@@ -142,10 +145,11 @@ const yard = (own: Bench) => createPanel({
     clearTimeout(preparing);
     preparing = window.setTimeout(() => battle.prepare(carrier()), 60);
   },
-  start: () => void (own === 'rockets' ? startLaunch() : startMission(shipById(save.target))),
+  start: () => void (own === 'rockets' ? startLaunch() : startMission(aimOf(save))),
   central: () => toCentral(),
   research: (id) => research.show(id),
   ready: () => ready.show(),
+  chart: () => chart.show(),
   carrier,
   duty: () => (planning && own === 'missiles' ? central.brief() : null),
   leaveDuty: () => {
@@ -236,11 +240,29 @@ function pursue(o: Order): void {
   ready.hide();
   if (o.kind === 'watch') return toCentral(o.duty);
   if (o.kind === 'space') return swapBench('rockets');
-  save.target = o.ship;
+  takeAim(save, { id: o.ship });
   persist();
   if (bench !== 'missiles') swapBench('missiles');
   panel.refresh();
 }
+/** Seekarte: Gebiete, Ziele, Flaggschiffe */
+const chart = createChart({
+  save,
+  picture: (id) => (pictures[id] ? { src: pictures[id] } : null),
+  patrol: () => {
+    if (bench !== 'missiles') swapBench('missiles');
+    chart.hide();
+    void startPatrol();
+  },
+  take: (ship) => {
+    if (!takeAim(save, ship)) return;
+    persist();
+    if (bench !== 'missiles') swapBench('missiles');
+    chart.hide();
+  },
+  closed: () => panel.refresh(),
+  heard: (kind) => sound.tap(kind)
+});
 /** Werft: Umbauten am eigenen Schiff */
 const refit = createRefit({
   save,
@@ -300,7 +322,7 @@ const lookout = createLookout(renderer, battle.stage, () => battle.phase === 'id
 const recon = createRecon(battle, { heard: (kind) => sound.tap(kind), chosen: () => { if (battle.phase === 'fly') hud.begin(battle.mission!, hint()); } });
 const launcher = createLauncher(renderer, battle);
 const launchHud = createLaunchHud(launcher, { quit: () => launcher.stop() });
-ui.append(panel.root, recon.root, hud.root, launchHud.root, central.root, research.root, refit.root, ready.root);
+ui.append(panel.root, recon.root, hud.root, launchHud.root, central.root, research.root, refit.root, ready.root, chart.root);
 panel.refresh();
 battle.onNoise = (kind, distance, pan, power) => sound.noise(kind, distance, pan, power);
 document.addEventListener('click', (e) => {
@@ -367,21 +389,76 @@ function enterBattle(): void {
 }
 
 /** Übungsziele: jedes bei anderem Wetter */
-const moodOf = (id: TargetId): Mood => (isLand(id) ? ({ station: 'dawn', bunker: 'day', base: 'dusk' } as const)[id] : (['dusk', 'dawn', 'day', 'storm', 'night'] as const)[SHIPS.findIndex((s) => s.id === id) % 5]!);
+const FLAG_MOOD: Record<RegionId, Mood> = { home: 'dawn', ocean: 'storm', ice: 'night', reef: 'dusk', ash: 'dusk' };
+const moodOf = ({ id, flag }: ShipDef): Mood => (flag ? FLAG_MOOD[flag] : isLand(id) ? ({ station: 'dawn', bunker: 'day', base: 'dusk' } as const)[id] : (['dusk', 'dawn', 'day', 'storm', 'night'] as const)[SHIPS.findIndex((s) => s.id === id) % 5]!);
 async function startMission(def: ShipDef): Promise<void> {
-  if (!isUnlocked(save, def.id) || missing(save.design) || tooMuch(carrier(), save.design)) return;
+  if (!(def.flag ? flagOpen(def.flag, save.sunk) : isUnlocked(save, def.id)) || missing(save.design) || tooMuch(carrier(), save.design)) return;
   // iOS vergisst die Erlaubnis beim Schliessen, darum bei jedem Start fragen
   input.mode = save.steering === 'tilt' && (await allowTilt()) ? 'tilt' : 'finger';
   enterBattle();
   contact = null;
   lookout.clear();
   flying = save.design;
-  battle.begin(def, save.design, carrier(), undefined, moodOf(def.id), false, { run: save.run, salvo: save.salvo });
+  battle.begin(def, save.design, carrier(), undefined, moodOf(def), false, { run: save.run, salvo: save.salvo, region: regionOf(def).id });
   recon.begin();
   if (battle.phase !== 'recon') return hud.begin(battle.mission!, hint());
   hud.begin(battle.mission!, '');
   // noch fliegt keine Rakete: Anzeigen weg
   delete hud.root.dataset.flying;
+}
+
+/** Endlosfahrt; null = gewöhnlicher Einsatz */
+let patrol: Patrol | null = null;
+/** diese Welle ist schon abgerechnet */
+let banked: Mission | null = null;
+async function startPatrol(): Promise<void> {
+  if (!patrolOpen(save.sunk)) return;
+  if (missing(save.design)) return panel.note(missing(save.design)!);
+  if (tooMuch(carrier(), save.design)) return panel.note('This missile does not fit the aircraft');
+  input.mode = save.steering === 'tilt' && (await allowTilt()) ? 'tilt' : 'finger';
+  flying = save.design;
+  gain = 0;
+  patrol = newPatrol();
+  nextWave();
+}
+function nextWave(): void {
+  if (!patrol) return;
+  const def = waveShip(patrol, save.sunk);
+  const [points, wave] = [gain, patrol.wave];
+  enterBattle();
+  gain = points;
+  contact = null;
+  lookout.clear();
+  battle.begin(def, flying, carrier(), undefined, (['day', 'dusk', 'storm', 'night', 'dawn'] as const)[wave % 5]!, false, { run: save.run, salvo: save.salvo, region: regionOf(def).id });
+  hud.begin(battle.mission!, wave ? `Resupplied: ${def.missiles} missiles` : `${def.missiles} missiles. Make them count`);
+}
+/** Welle verbuchen, genau einmal; Coins sind sofort sicher */
+function bankWave(): void {
+  const { mission } = battle;
+  if (!patrol || !mission || banked === mission) return;
+  banked = mission;
+  save.coins += bank(patrol, mission);
+  if (mission.hp <= 0) {
+    countKill(save, mission.ship.id);
+    save.science += PATROL.science;
+    gain += PATROL.science;
+  }
+  persist();
+}
+function endPatrol(): void {
+  bankWave();
+  const run = patrol!;
+  if (!run.earned && !run.sunk.length) return toWorkshop();
+  cancel();
+  paused = false;
+  battle.endFlight();
+  battle.makeRoom();
+  cardAt = performance.now();
+  const best = save.patrol ?? 0;
+  save.patrol = Math.max(best, run.sunk.length);
+  persist();
+  if (run.earned) later(100, () => sound.tap('coins'));
+  hud.patrol(run, best, gain, () => void startPatrol(), toWorkshop);
 }
 
 async function startTest(design: Design, ship: ShipDef): Promise<void> {
@@ -498,6 +575,7 @@ function toWorkshop(): void {
   // nach einem Testflug steht die Werkbank da wie vorher
   const tested = !!trial;
   trial = null;
+  patrol = null;
   // ein schneller zweiter Tipp soll nicht den Knopf darunter treffen
   panel.root.inert = true;
   setTimeout(() => (panel.root.inert = false), 350);
@@ -509,9 +587,9 @@ function toWorkshop(): void {
 
 /** Coins und Fortschritt genau einmal gutschreiben, sobald der Einsatz entschieden ist */
 function book(mission: Mission): void {
-  if (booked || trial) return;
+  if (booked || trial || patrol) return;
   booked = true;
-  const { id } = mission.ship;
+  const { id, flag } = mission.ship;
   for (const e of bonuses(mission, save.streak)) award(mission, e.label, e.coins);
   const row = streakOver(mission.shots, save.streak);
   save.streak = row.now;
@@ -521,10 +599,14 @@ function book(mission: Mission): void {
     gain += c.science;
   }
   save.coins += payout(mission).total;
-  const points = sortieScience(id, save.sunk[id] ?? 0, 1 - mission.hp / mission.ship.hp, mission.issued - mission.left);
+  const points = sortieScience(id, (flag ? save.flags[flag] : save.sunk[id]) ?? 0, 1 - mission.hp / mission.ship.hp, mission.issued - mission.left);
   save.science += points;
   gain += points;
-  if (mission.hp <= 0) {
+  if (mission.hp <= 0 && flag) {
+    if (!save.flags[flag]) news = `Area clear: ${regionOf(mission.ship).name}`;
+    save.flags[flag] = (save.flags[flag] ?? 0) + 1;
+    countKill(save, id);
+  } else if (mission.hp <= 0) {
     const place = SHIPS.findIndex((s) => s.id === id);
     const next = place < 0 ? undefined : SHIPS[place + 1];
     const fresh = [next, LAND.find((s) => s.opens === id)].flatMap((s) => (s && !isUnlocked(save, s.id) ? [s.name] : []));
@@ -532,6 +614,9 @@ function book(mission: Mission): void {
     save.sunk[id] = (save.sunk[id] ?? 0) + 1;
     countKill(save, id);
     if (next && !save.sunk[next.id]) save.target = next.id;
+    // letztes Schiff im Gebiet: das Flaggschiff läuft aus
+    const area = regionOf(mission.ship);
+    if (save.sunk[id] === 1 && !isLand(id) && flagOpen(area.id, save.sunk)) news = [news, `Flagship on the chart: ${area.boss.name}`].filter(Boolean).join('. ');
   }
   up = honors(save, mission);
   persist();
@@ -553,6 +638,7 @@ function finish(): void {
     if (performance.now() - cardAt > 400) toWorkshop();
     return;
   }
+  if (patrol) return endPatrol();
   if (trial) {
     const { design, ship } = trial;
     const { tape } = battle;
@@ -612,14 +698,18 @@ battle.onImpact = (outcome, damage, zone, guard) => {
   // sinkt das Schiff am Wassereinbruch, kommt die Meldung ein zweites Mal
   timers.forEach(clearTimeout);
   timers = [];
-  hud.impact(outcome, damage, mission, zone, guard, trial || contact ? 0 : streakOver(mission.shots, save.streak).now);
+  hud.impact(outcome, damage, mission, zone, guard, trial || contact || patrol ? 0 : streakOver(mission.shots, save.streak).now);
   if (trial) return void later(outcome === 'sunk' ? 3800 : 2200, finish);
   tallyShot(outcome, guard);
   if (contact) {
     later(900, () => hud.offerBack(backToRadar, mission));
     return void later(outcome === 'sunk' ? 6500 : 4500, backToRadar);
   }
-  if (isOver(mission)) {
+  if (patrol && isOver(mission)) {
+    // sinkt es, kommt die nächste Welle von selbst
+    if (mission.hp <= 0) bankWave();
+    later(mission.hp <= 0 ? 3400 : 2400, mission.hp <= 0 ? nextWave : endPatrol);
+  } else if (isOver(mission)) {
     book(mission);
     later(outcome === 'sunk' ? 3800 : 2200, finish);
   } else {
@@ -652,6 +742,11 @@ window.addEventListener('keydown', (e) => {
     if (!e.metaKey && !e.ctrlKey && !e.altKey && ready.key(codeOf(e))) e.preventDefault();
     return;
   }
+  if (chart.open) {
+    if (!e.metaKey && !e.ctrlKey && !e.altKey && chart.key(codeOf(e))) e.preventDefault();
+    return;
+  }
+  if (screen === 'workshop' && e.key.toLowerCase() === 'n' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) return chart.show();
   if (screen === 'workshop' && e.key.toLowerCase() === 'o' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) return ready.show();
   if (screen === 'workshop' && e.key.toLowerCase() === 'r' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) return research.show();
   if (screen === 'workshop' && e.code === 'KeyB' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -749,6 +844,7 @@ function resize(): void {
   launcher.resize(w, h);
   hud.resize();
   if (screen === 'central') central.resize();
+  chart.resize();
   if (screen === 'workshop') {
     const free = panel.free();
     workshop.resize(w, h, free);
@@ -846,6 +942,6 @@ setTimeout(() => loading.remove(), 700);
 
 if (import.meta.env.DEV) {
   const { attach } = await import('../dev/pilot.ts');
-  const game = { save, research, refit, ready, launcher, launchHud, battle, central, shootAt, toCentral, workshop, panel, hud, input, renderer, sound, startMission, startLaunch, startTest, swapBench, toWorkshop, finish, draw, post };
+  const game = { save, research, refit, ready, chart, launcher, launchHud, battle, central, shootAt, toCentral, workshop, panel, hud, input, renderer, sound, startMission, startPatrol, startLaunch, startTest, swapBench, toWorkshop, finish, draw, post };
   Object.assign(window, { game: Object.assign(game, attach(game)) });
 }

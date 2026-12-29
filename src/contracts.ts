@@ -10,6 +10,7 @@ import type { PartId, SectionId, Trim } from './core/parts.ts';
 import type { JetTier } from './core/jets.ts';
 import type { Dress } from './core/dress.ts';
 import type { ShipId } from './core/ships.ts';
+import type { RegionId } from './core/regions.ts';
 import type { Mood, Weather } from './world/moods.ts';
 
 /** src/world/environment.ts → createEnvironment(renderer, scene) */
@@ -19,7 +20,7 @@ export interface Environment {
   sunDirection: Vector3;
   fogColor: Color;
   /** Tageszeit und Wetter wechseln (rechnet den Himmel neu, nur bei Änderung) */
-  setMood(mood: Mood): void;
+  setMood(mood: Mood, region?: RegionId): void;
   readonly weather: Weather;
   /** Schattenbereich der Sonne um das Ziel legen */
   focusShadow(center: Vector3, radius: number): void;

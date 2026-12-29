@@ -14,7 +14,8 @@ import { earned, FIRSTS, implied, knows, paidFor, techOf, techOfMetal, watchScie
 import { ageAll, parseSats, SPACE_FIRSTS, type Sat } from './satellites.ts';
 import { nextCost, parseRefits, type RefitId, type Refits } from './refit.ts';
 import { isSite, SITES, siteById, type SiteId } from './sites.ts';
-import { findShip, LAND, shipById, SHIPS, TARGETS, type LandId, type TargetId } from './ships.ts';
+import { flagOpen, flagship, isRegion, REGIONS, type RegionId } from './regions.ts';
+import { findShip, LAND, shipById, SHIPS, TARGETS, type LandId, type ShipDef, type TargetId } from './ships.ts';
 
 export type Steering = 'finger' | 'tilt';
 export interface Save extends Progress {
@@ -52,6 +53,12 @@ export interface Save extends Progress {
   refits: Refits;
   sunk: Partial<Record<TargetId, number>>;
   target: TargetId;
+  /** statt des Ziels ist das Flaggschiff dieses Seegebiets gewählt */
+  flag?: RegionId;
+  /** versenkte Flaggschiffe je Seegebiet; sie zählen nicht als gewöhnliche Schiffe und schalten nichts frei */
+  flags: Partial<Record<RegionId, number>>;
+  /** meiste Schiffe in einer Endlosfahrt */
+  patrol?: number;
   /** Bestmarken, die schon Punkte brachten */
   firsts: string[];
   /** beste Note je bestandener Wache, nach ihrem Namen */
@@ -94,7 +101,7 @@ export const FIRST_ROCKET: Design = planOf(ROCKETS[0]!.text);
 export const newSave = (): Save => ({
   version: 1, coins: 0, owned: PARTS.filter((p) => p.price === 0 && !p.space).map((p) => p.id),
   metals: [], design: STARTER, sam: '', fish: '', craft: 'Trainer', crafts: [], proto: STARTER, protoName: 'Prototype', rocket: FIRST_ROCKET, rocketName: ROCKETS[0]!.name, rockets: [], kits: [], rocketKits: [], sats: [], sites: ['cape'], site: 'cape', refits: {}, sunk: {}, target: 'dinghy', science: 0, tech: [], firsts: [], marks: {},
-  orders: [], orderNo: 0, daily: { day: '', id: '', done: false }, ordersDone: 0, dailies: 0, streak: 0, best: 0, ribbons: [], rank: 0, kills: {}, steering: 'finger', sound: true, run: 'level', salvo: 1
+  orders: [], orderNo: 0, daily: { day: '', id: '', done: false }, ordersDone: 0, dailies: 0, streak: 0, best: 0, ribbons: [], rank: 0, kills: {}, flags: {}, steering: 'finger', sound: true, run: 'level', salvo: 1
 });
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -161,6 +168,13 @@ export function parseSave(text: string | null): Save {
   }
   const target = findShip(String(raw.target));
   if (target && isUnlocked(save, target.id)) save.target = target.id;
+  const flags = (raw.flags ?? {}) as Record<string, unknown>;
+  for (const { id } of REGIONS) {
+    const n = count(flags[id]);
+    if (n) save.flags[id] = n;
+  }
+  if (count(raw.patrol)) save.patrol = count(raw.patrol);
+  if (isRegion(raw.flag) && flagOpen(raw.flag, save.sunk)) save.flag = raw.flag;
   const passed = (g: unknown): g is number => typeof g === 'number' && g >= PASS && g <= 6;
   if (raw.marks && typeof raw.marks === 'object') {
     for (const { id } of DUTIES) {
@@ -311,6 +325,19 @@ export function isUnlocked(save: Save, id: TargetId): boolean {
   if (opens) return (save.sunk[opens] ?? 0) > 0;
   const i = SHIPS.findIndex((s) => s.id === id);
   return i === 0 || (i > 0 && (save.sunk[SHIPS[i - 1]!.id] ?? 0) > 0);
+}
+
+/** das gewählte Ziel, auch ein Flaggschiff */
+export const aimOf = (save: Pick<Save, 'target' | 'flag'>): ShipDef => (save.flag ? flagship(save.flag) : shipById(save.target));
+/** Ziel wählen; was noch nicht offen ist, ändert nichts */
+export function takeAim(save: Save, ship: Pick<ShipDef, 'id' | 'flag'>): boolean {
+  if (ship.flag ? !flagOpen(ship.flag, save.sunk) : !isUnlocked(save, ship.id)) return false;
+  if (ship.flag) save.flag = ship.flag;
+  else {
+    save.target = ship.id;
+    delete save.flag;
+  }
+  return true;
 }
 
 /** Teile ohne Preis kommen mit ihrem Projekt */

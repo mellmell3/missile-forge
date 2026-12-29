@@ -2,10 +2,10 @@
 import { Vector3, type Scene } from 'three';
 import type { Fx, Ship } from '../contracts.ts';
 import { newDamage, record, type Blow, type Damage, type ZoneHit } from '../core/damage.ts';
-import { GUARDS, SILENT, type Guard } from '../core/escort.ts';
+import { SILENT, type Guard } from '../core/escort.ts';
 import { newFlak, resetFlak, stepFlak, type Body, type Flak, type FlakEvents } from '../core/flak.ts';
 import { hitMargin, snapToBoxes, sweepBoxes, toShip } from '../core/flight.ts';
-import { shipById, type ShipDef, type TargetId, type ShipPose } from '../core/ships.ts';
+import { shipById, type ShipDef, type ShipPose } from '../core/ships.ts';
 import { createShip } from '../models/ships.ts';
 
 export interface Escort {
@@ -23,7 +23,7 @@ type Target = Parameters<typeof stepFlak>[2];
 export interface Guards {
   readonly list: readonly Escort[];
   /** toward = Peilung vom Ziel zum Schützen */
-  begin(id: TargetId, main: ShipPose, toward: number, body: Body): void;
+  begin(crew: readonly Guard[], main: ShipPose, toward: number, body: Body): void;
   /** neue Rakete */
   reset(): void;
   step(main: ShipPose, target: Target, dt: number, on: (ship: Ship, flak: Flak) => FlakEvents): void;
@@ -48,10 +48,10 @@ export function createGuards(scene: Scene): Guards {
   };
   return {
     get list() { return list; },
-    begin(id, main, toward, body) {
+    begin(crew, main, toward, body) {
       form = main.heading;
       near = Math.sin(toward) * Math.sin(main.heading) + Math.cos(toward) * Math.cos(main.heading) >= 0 ? 1 : -1;
-      list = (GUARDS[id] ?? []).map((g: Guard): Escort => {
+      list = crew.map((g: Guard): Escort => {
         const def = shipById(g.id);
         const e: Escort = { def, ship: createShip(g.id), flak: newFlak(g.id, body), damage: newDamage(), at: { x: 0, z: 0, heading: 0 }, ahead: g.ahead, side: g.side, lost: 0, quiet: false, sunk: false };
         place(e, main);

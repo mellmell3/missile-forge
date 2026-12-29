@@ -1,5 +1,6 @@
 /** Tageszeit und Wetter: alle Farben für Himmel, Meer und Licht an einem Ort. Wenig Farbe, viel Grau: Nordsee im Kalten Krieg. */
 import { Color, Vector4 } from 'three';
+import type { RegionId } from '../core/regions.ts';
 
 export type Mood = 'dawn' | 'day' | 'dusk' | 'night' | 'storm';
 type Rgb = [number, number, number];
@@ -26,6 +27,8 @@ export interface Weather {
   fog: Rgb; haze: number;
   /** Belichtung und Sättigung der Filmstufe */
   exposure: number; color: number;
+  /** Farbe des Wasserkörpers mal so viel; Flocken in der Luft: Schnee positiv, Asche negativ, −1…1 */
+  tint?: Rgb; flakes?: number;
 }
 
 const dusk: Weather = {
@@ -86,6 +89,36 @@ export const WEATHER: Record<Mood, Weather> = {
   }
 };
 
+const COLORS = ['base', 'wide', 'core', 'high', 'clear', 'glow', 'heart', 'shade', 'thin', 'lit', 'front', 'fog', 'foam', 'gold', 'sky'] as const;
+/** alle Farben zu diesem Ton hin; die Helligkeit bleibt, k mal so hell */
+const wash = (w: Weather, tone: Rgb, t: number, k = 1): Weather => {
+  const out = { ...w };
+  for (const name of COLORS) {
+    const c = w[name];
+    const l = c[0] * 0.3 + c[1] * 0.55 + c[2] * 0.15;
+    out[name] = c.map((v, i) => (v * (1 - t) + l * tone[i]! * t) * k) as Rgb;
+  }
+  return out;
+};
+/** Das Seegebiet färbt jede Tageszeit nur leicht: gleiches Licht, andere Luft */
+const LOOKS: Record<RegionId, (w: Weather) => Weather> = {
+  home: (w) => w,
+  ocean: (w) => ({ ...w, wind: w.wind * 1.18, haze: w.haze * 1.1 }),
+  ice: (w) => {
+    const c = wash(w, [0.9, 1.02, 1.13], 0.62, 1.08);
+    return { ...c, haze: w.haze * 1.35, wind: w.wind * 0.72, edge: w.edge * 0.8, color: w.color * 0.86, tint: [0.8, 1.02, 1.12], flakes: 0.55 };
+  },
+  reef: (w) => {
+    const c = wash(w, [1.0, 1.0, 0.98], 0.25, 1.06);
+    return { ...c, haze: w.haze * 0.7, wind: w.wind * 0.78, edge: w.edge * 0.62, dense: w.dense - 0.05, power: w.power * 1.15, height: w.height * 1.25, color: Math.min(1, w.color * 1.08), tint: [0.84, 1.14, 1.1] };
+  },
+  ash: (w) => {
+    const c = wash(w, [1.12, 0.97, 0.82], 0.7, 0.86);
+    return { ...c, haze: w.haze * 1.15, edge: w.edge * 1.25, dense: w.dense + 0.02, rain: Math.min(w.rain, 0.6), color: w.color * 0.9, power: w.power * 0.85, tint: [1.1, 0.95, 0.82], flakes: -0.7 };
+  }
+};
+export const weatherOf = (mood: Mood, region: RegionId = 'home'): Weather => LOOKS[region](WEATHER[mood]);
+
 /** Diese Werte teilen sich Himmel und Meer; apply() ändert sie für alle zugleich */
 export function moodUniforms() {
   const color = () => ({ value: new Color() });
@@ -96,7 +129,7 @@ export function moodUniforms() {
     uClouds: { value: new Vector4() },
     /** Sterne, Mond, Wasserhelligkeit, Wind */
     uNight: { value: new Vector4() },
-    uGlitter: color(), uWhite: color(), uGold: color()
+    uGlitter: color(), uWhite: color(), uGold: color(), uTint: { value: new Color(1, 1, 1) }
   };
 }
 export type MoodUniforms = ReturnType<typeof moodUniforms>;
@@ -106,7 +139,7 @@ export function apply(u: MoodUniforms, w: Weather): void {
   set(u.uGlow, w.glow); set(u.uHeart, w.heart); set(u.uShade, w.shade); set(u.uThin, w.thin); set(u.uLit, w.lit); set(u.uFront, w.front);
   u.uClouds.value.set(w.edge, w.dense, w.slope, w.rain);
   u.uNight.value.set(w.stars, w.disk, w.water, w.wind);
-  set(u.uGlitter, w.glitter); set(u.uWhite, w.foam); set(u.uGold, w.gold);
+  set(u.uGlitter, w.glitter); set(u.uWhite, w.foam); set(u.uGold, w.gold); set(u.uTint, w.tint ?? [1, 1, 1]);
 }
 
 /** Wachbeginn → Stimmung */

@@ -47,7 +47,7 @@ const PARTS = {
     // gleich am Anfang: nur Heide im Bild
     await p.keyboard.press('Space');
     await p.evaluate('game.draw(1, 0)');
-    assert.match(await p.textContent('.recon .note'), /heath/);
+    assert.match(await p.textContent('.recon .note'), /Nothing on this one/);
     for (const site of s.sites) {
       // mit A und D über den Platz lenken
       for (let i = 0; i < 60; i++) {

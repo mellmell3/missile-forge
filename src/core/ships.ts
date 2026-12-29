@@ -1,6 +1,9 @@
 /** Die Ziele, vom kleinsten zum grössten; dazu Ziele an Land und Schiffe, die nur auf dem Radar vorkommen. */
 export type ShipId = 'dinghy' | 'speedboat' | 'trawler' | 'patrol' | 'corvette' | 'frigate' | 'cruiser' | 'carrier' | 'battleship' | 'freighter' | 'raft';
 
+import type { Guard } from './escort.ts';
+import type { RegionId } from './regions.ts';
+
 /** Ziele an Land: stehen still, sinken nicht */
 export type LandId = 'station' | 'bunker' | 'base';
 export type TargetId = ShipId | LandId;
@@ -22,6 +25,9 @@ export interface ShipDef {
   missiles: number;
   /** Ziel an Land: dieses Schiff muss vorher versenkt sein */
   opens?: ShipId;
+  /** Flaggschiff dieses Seegebiets, mit eigenen Begleitern statt der üblichen */
+  flag?: RegionId;
+  guards?: readonly Guard[];
 }
 
 export interface HullDef extends ShipDef { id: ShipId }

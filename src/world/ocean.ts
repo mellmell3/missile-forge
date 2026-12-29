@@ -196,7 +196,7 @@ uniform vec3 uCam;
 uniform float uTime;
 uniform float uFogDensity;
 uniform samplerCube uSky;
-uniform vec3 uGlitter, uWhite, uGold, uShade;
+uniform vec3 uGlitter, uWhite, uGold, uShade, uTint;
 uniform vec4 uNight, uClouds;
 uniform sampler2D uRipples;
 uniform sampler2D uFoam;
@@ -421,7 +421,7 @@ void main() {
   float crestLight = clamp(0.42 + 0.33 * height, 0.0, 1.4);
   vec3 body = vec3(0.0265, 0.0355, 0.0405) + vec3(0.0150, 0.0245, 0.0260) * crestLight * crestLight * (0.45 + 1.1 * through);
   body += vec3(0.030, 0.060, 0.062) * wake.bubbles * strength;
-  body *= uNight.z;
+  body *= uNight.z * uTint;
   // mit dem Licht im Rücken leuchten einem die Wellenflanken entgegen
   float lit = clamp(0.5 + 0.5 * dot(V.xz, SUN_AZ), 0.0, 1.0);
   body *= 1.0 + 0.55 * lit * lit;

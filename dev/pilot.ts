@@ -3,9 +3,10 @@ import type { Battle } from '../src/game/battle.ts';
 import type { Post } from '../src/game/post.ts';
 import type { Input } from '../src/game/input.ts';
 import type { Central } from '../src/ui/central.ts';
-import type { Save } from '../src/core/save.ts';
+import { takeAim, type Save } from '../src/core/save.ts';
 import { partsIn, statsOf, type Design } from '../src/core/design.ts';
 import { jetNeeded } from '../src/core/jets.ts';
+import { flagship, regionById, type RegionId } from '../src/core/regions.ts';
 import { rankOf } from '../src/core/career.ts';
 import { techOf, techOfJet, TECHS, withNeeds } from '../src/core/research.ts';
 import { FLAK_STOP, GUN_TYPES } from '../src/core/flak.ts';
@@ -128,6 +129,12 @@ export function attach(game: Game) {
         game.panel.refresh();
       }
       void game.startMission(shipById(id));
+    },
+    /** Flaggschiff eines Seegebiets angreifen */
+    boss(id: RegionId) {
+      for (const t of regionById(id).targets) game.save.sunk[t] ??= 1;
+      takeAim(game.save, flagship(id));
+      void game.startMission(flagship(id));
     }
   };
 }

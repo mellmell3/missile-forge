@@ -14,6 +14,8 @@ export interface Dress {
   masts: boolean;
 }
 const PLAIN: Dress = { flag: 'merchant', gun: null, nets: false, masts: false };
+/** Flaggschiff: grosse Kriegsflagge */
+export const FLAGSHIP: Dress = { ...PLAIN, flag: 'orange' };
 const SMALL: ReadonlySet<string> = new Set(['dinghy', 'speedboat', 'trawler']);
 
 export function dressOf(c: Pick<Contact, 'side' | 'act' | 'ship'>): Dress {

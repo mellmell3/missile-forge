@@ -13,6 +13,7 @@ import { feet, knots, range as far, yards } from '../core/units.ts';
 import { summary, type Tape } from '../core/recorder.ts';
 import { strip } from './strip.ts';
 import { coins, h, icons, money } from './dom.ts';
+import type { Patrol } from '../core/patrol.ts';
 import { carriedRow } from './honors.ts';
 
 /** Rakete, die man als Nächstes nehmen kann; now = die vom letzten Schuss */
@@ -33,6 +34,8 @@ export interface Hud {
   /** science = Forschungspunkte samt Bestmarken, news = was neu frei ist */
   result(mission: Mission, gain: { science: number; firsts: readonly First[]; news: readonly HTMLElement[] }, again: { label: string; go: () => void }, workshop: () => void): void;
   /** Testflug: Streifen des Flugschreibers, before = der vorige */
+  /** Endlosfahrt vorbei; best = bisher meiste Schiffe */
+  patrol(p: Patrol, best: number, science: number, again: () => void, workshop: () => void): void;
   report(mission: Mission, tape: Tape, before: Tape | null, again: () => void, workshop: () => void): void;
   /** Übungsschiessen: nächster Handgriff */
   coach(text: string): void;
@@ -101,7 +104,7 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
   const safe = { t: 0, r: 0, b: 0, l: 0 };
 
   /** air = Raketen, die gerade fliegen */
-  const drawAmmo = (left: number, all: number, air = 0) => ammo.replaceChildren(...Array.from({ length: all }, (_, i) => {
+  const drawAmmo = (left: number, all: number, air = 0) => ammo.replaceChildren(...all > 14 ? [icons.missile(), String(left)] : Array.from({ length: all }, (_, i) => {
     const icon = icons.missile();
     if (i >= left + air) icon.dataset.used = '';
     else if (i >= left) icon.dataset.air = '';
@@ -380,6 +383,23 @@ export function createHud(hooks: { camera(): void; quit(): void; /** Seitenansic
         h('p.sum', null, money(pay.total), science > 0 && h('span.gain', { title: 'Research points' }, `+${science}`, icons.flask())),
         ...news,
         h('div.row', null, h('button.quiet', { type: 'button', onclick: workshop }, 'Workshop'), primary(again.label, again.go)));
+    },
+    patrol({ sunk, earned }, best, science, again, workshop) {
+      delete root.dataset.flying;
+      root.removeAttribute('data-nose');
+      hint.hidden = ring.hidden = true;
+      banner.className = 'banner';
+      // lange Fahrten: die letzten fünf einzeln, alle davor zusammen
+      const early = sunk.length > 6 ? sunk.slice(0, -5) : [];
+      sheet.className = 'sheet on card';
+      sheet.replaceChildren(
+        h('h2', null, sunk.length ? `${sunk.length} ship${sunk.length > 1 ? 's' : ''} sunk` : 'Out of missiles'),
+        h('ul', null,
+          early.length > 0 ? h('li', null, h('span', null, `First ${early.length}`), h('b', null, `+${money(early.reduce((n, s) => n + s.coins, 0))}`)) : '',
+          ...sunk.slice(early.length).map((s, i) => h('li', null, h('span', null, `${early.length + i + 1}. ${s.name}`), h('b', null, `+${money(s.coins)}`)))),
+        h('p.sum', null, money(earned), science > 0 && h('span.gain', { title: 'Research points' }, `+${science}`, icons.flask())),
+        h('p.news', null, sunk.length > best ? 'Longest patrol yet' : `Longest patrol: ${best}`),
+        h('div.row', null, h('button.quiet', { type: 'button', onclick: workshop }, 'Workshop'), primary('Go again', again)));
     },
     report(mission, tape, before, again, workshop) {
       const { ship, hp, damage } = mission;

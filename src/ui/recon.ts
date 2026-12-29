@@ -68,7 +68,7 @@ export function createRecon(battle: Battle, hooks: { heard(kind: 'click' | 'type
       void flash.offsetWidth;
       flash.classList.add('on');
       const { site, off } = got;
-      note.textContent = site === null ? 'Nothing but heath' : off < 26 ? `Site ${NAMES[site]} on film` : `Site ${NAMES[site]} on film, off center`;
+      note.textContent = site === null ? 'Nothing on this one' : off < 26 ? `Site ${NAMES[site]} on film` : `Site ${NAMES[site]} on film, off center`;
       if (site === null || off >= (prints[site]?.off ?? Infinity)) return;
       // Ausschnitt 4:3 aus der Mitte
       const [w, ht] = [480, 360];

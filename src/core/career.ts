@@ -2,10 +2,13 @@
 import type { DutyId } from './duties.ts';
 import { DUTIES } from './duties.ts';
 import { spent, type Mission } from './mission.ts';
+import { REGIONS, type RegionId } from './regions.ts';
 import { SHIPS, type TargetId } from './ships.ts';
 
 export interface Service {
   sunk: Partial<Record<TargetId, number>>;
+  /** versenkte Flaggschiffe je Seegebiet */
+  flags?: Partial<Record<RegionId, number>>;
   marks: Partial<Record<DutyId, number>>;
   /** Bestmarken aus Flug und Raumfahrt */
   firsts: readonly string[];
@@ -36,7 +39,9 @@ export function merit(s: Service): number {
     return n + (k ? (i + 1) * (2 + Math.log2(k)) : 0);
   }, 0);
   const watches = DUTIES.reduce((n, d) => n + (s.marks[d.id] ? 3 + (s.marks[d.id]! - 4) * 2 : 0), 0);
-  return Math.floor(ships + watches + s.ordersDone * 3 + s.dailies * 2 + s.firsts.length * 1.5);
+  // ein Flaggschiff zählt nur beim ersten Mal
+  const flags = REGIONS.reduce((n, r, i) => n + (s.flags?.[r.id] ? 5 + i * 3 : 0), 0);
+  return Math.floor(ships + flags + watches + s.ordersDone * 3 + s.dailies * 2 + s.firsts.length * 1.5);
 }
 export const rankOf = (s: Service): number => RANKS.findLastIndex((r) => merit(s) >= r.at);
 
@@ -51,7 +56,7 @@ export interface Ribbon {
   bars: readonly (readonly [Tone, number])[];
   test(s: Service, m?: Mission): boolean;
 }
-const sinks = (s: Service): number => SHIPS.reduce((n, { id }) => n + (s.sunk[id] ?? 0), 0);
+const sinks = (s: Service): number => SHIPS.reduce((n, { id }) => n + (s.sunk[id] ?? 0), 0) + REGIONS.reduce((n, r) => n + (s.flags?.[r.id] ?? 0), 0);
 const passed = (s: Service): number => DUTIES.filter((d) => s.marks[d.id]).length;
 export const RIBBONS: readonly Ribbon[] = [
   { id: 'capital', name: 'Capital Ship', about: 'Sink a carrier.', bars: [['navy', 5], ['gold', 2], ['red', 3], ['gold', 1]], test: (s) => !!s.sunk.carrier },
