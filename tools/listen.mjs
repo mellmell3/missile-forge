@@ -4,7 +4,7 @@
  */
 import { chromium } from 'playwright-core';
 const [id = 'frigate', parts = '4322', dodge = '0.6'] = process.argv.slice(2);
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const stop = setTimeout(() => { console.log('Zeit um'); void b.close(); }, 28000);
 try {
   const p = await b.newPage({ viewport: { width: 1000, height: 625 } });

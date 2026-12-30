@@ -2,7 +2,7 @@
 import { chromium } from 'playwright-core';
 const [code, size, prefix, ship = 'patrol'] = process.argv.slice(2);
 const [width, height] = size.split('x').map(Number);
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const stop = setTimeout(() => { console.log('Zeit um'); void b.close(); }, 27000);
 try {
   const p = await b.newPage({ viewport: { width, height } });

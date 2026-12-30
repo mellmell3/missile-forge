@@ -7,7 +7,7 @@ const [id, size, prefix, ...flags] = process.argv.slice(2);
 const has = (f) => flags.includes(f);
 const hp = has('--hp') ? Number(flags[flags.indexOf('--hp') + 1]) : 0;
 const [width, height] = size.split('x').map(Number);
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const stop = setTimeout(() => { console.log('Zeit um'); void b.close(); }, 60000);
 try {
   const p = await b.newPage({ viewport: { width, height }, hasTouch: has('--touch'), isMobile: has('--touch') });

@@ -1,7 +1,7 @@
 /** Seekarte, Seegebiete, Flaggschiffe, Endlosfahrt: TEIL=karte,schmal,breit,flagge,wellen,schluss,ruhe,speicher,insel node tools/check-chart.mjs */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
-import { frist, ruhe } from './warten.mjs';
+import { frist, ruhe, samen } from './warten.mjs';
 const only = process.env.TEIL?.split(',');
 const errors = [];
 const LONG = 'nose-7 body-1 body-4 body-4 engine-4 | fin-2@4.6';
@@ -126,6 +126,7 @@ const PARTS = {
     const seen = [];
     for (let i = 0; i < 3; i++) {
       seen.push(await p.evaluate("[game.battle.mission.ship.name, game.battle.mission.left, document.querySelectorAll('.ammo > *').length].join(' ')"));
+      await samen(p, 5);
       await shot(p);
       assert.equal(await p.evaluate('game.battle.mission.hp'), 0, `Welle ${i + 1}`);
       await p.waitForFunction(`game.battle.mission?.ship.name.startsWith('Wave ${i + 2}') && game.battle.phase === 'fly'`, null, { timeout: frist(9000) });

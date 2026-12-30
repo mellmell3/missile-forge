@@ -6,7 +6,7 @@ const url = process.argv[2] ?? process.env.MF ?? 'http://localhost:5183/';
 const errors = [];
 const FREE = ['nose-1', 'body-1', 'fin-1', 'engine-1'];
 const open = async (options, save) => {
-  const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
   const p = await (await b.newContext(options)).newPage();
   p.setDefaultTimeout(frist(6000));
   p.on('pageerror', (e) => errors.push(e.stack));

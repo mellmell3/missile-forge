@@ -1,4 +1,4 @@
-/** Ready Room: Befehle, Akte, Erkennungsbuch, Abrechnung, Übungsschiessen. TEIL=brett|karte|wache|ueben|groessen node --import ./tools/ohne-server.mjs tools/check-ready.mjs */
+/** Ready Room: Befehle, Akte, Erkennungsbuch, Abrechnung, Übungsschiessen. TEIL=brett|karte|wache|ueben|groessen|gross node --import ./tools/ohne-server.mjs tools/check-ready.mjs */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { frist, ruhe } from './warten.mjs';
@@ -137,17 +137,20 @@ const parts = {
     await p.waitForSelector('.sheet.tape.on', { timeout: frist(14000) });
     assert.deepEqual((await saved(p) ?? {}).sunk ?? {}, {});
   },
-  async groessen() {
-    for (const [w, h] of [[1024, 700], [1280, 720], [1440, 900], [1920, 1080]]) {
-      const p = await open({ target: 'frigate', orders: ['ship:frigate:light:1150', 'ship:corvette:clean:0', 'watch:quarters:5'], daily: { day, id: 'ship:frigate:few:3', done: false } }, { width: w, height: h });
-      await tidy(p, `Werkstatt ${w}`);
-      await p.keyboard.press('o');
-      await tidy(p, `Ready Room ${w}`);
-      if (process.env.BILD) await p.screenshot({ path: `${process.env.BILD}-${w}.png` });
-      await p.context().close();
-    }
-  }
+  groessen: () => sizes([1024, 700], [1280, 720]),
+  gross: () => sizes([1440, 900], [1920, 1080])
 };
+/** Werkstatt und Ready Room passen auf jede Grösse */
+async function sizes(...list) {
+  for (const [w, h] of list) {
+    const p = await open({ target: 'frigate', orders: ['ship:frigate:light:1150', 'ship:corvette:clean:0', 'watch:quarters:5'], daily: { day, id: 'ship:frigate:few:3', done: false } }, { width: w, height: h });
+    await tidy(p, `Werkstatt ${w}`);
+    await p.keyboard.press('o');
+    await tidy(p, `Ready Room ${w}`);
+    if (process.env.BILD) await p.screenshot({ path: `${process.env.BILD}-${w}.png` });
+    await p.context().close();
+  }
+}
 try {
   const at = Date.now();
   await parts[part]();

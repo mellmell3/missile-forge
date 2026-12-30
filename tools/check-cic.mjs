@@ -9,7 +9,7 @@ const args = process.argv.slice(2);
 const size = args.find((a) => /^\d+x\d+$/.test(a)) ?? '1440x900';
 const parts = args.filter((a) => a !== size);
 const [width, height] = size.split('x').map(Number);
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const stop = setTimeout(() => { console.log('Zeit um'); process.exitCode = 1; void b.close(); }, 27000);
 const errors = [];
 const open = async () => {

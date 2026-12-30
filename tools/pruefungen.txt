@@ -43,7 +43,8 @@ auf-0-1 0-1 tools/check-ascent.mjs
 auf-2-2 2-2 tools/check-ascent.mjs
 cic6 - tools/check-cic.mjs luft konvoi
 cic2 - tools/check-cic.mjs tasten hand
-*flak - tools/check-flak.mjs
+*flak1 abschuss,pause tools/check-flak.mjs
+*flak2 sinken,speicher tools/check-flak.mjs
 *bau-stufen stufen tools/check-bau.mjs
 land3 speicher,groessen tools/check-land.mjs
 *cic3 - tools/check-cic.mjs auto spaet
@@ -69,6 +70,7 @@ bau-test test tools/check-bau.mjs
 fail2 blind,einsatz tools/check-fails.mjs
 rack3 streben tools/check-racks.mjs
 ready-groessen groessen tools/check-ready.mjs
+ready-gross gross tools/check-ready.mjs
 *base1 start tools/check-base.mjs
 rest1 weltraum,wellenpause tools/check-rest.mjs
 salvo6 geleit,land tools/check-salvo.mjs

@@ -47,7 +47,7 @@ Ganze Runde nur vor einem neuen Stand, im Hintergrund: `node tools/runde.mjs gan
 
 Echter Bau: `npx vite build`, dann `TEIL=finger node tools/check-build.mjs`, ebenso `TEIL=forschen` und `TEIL=tasten`.
 
-Der unsichtbare Chrome beendet sich auf dem Mac nach 30 Sekunden selbst. Eine Prüfung soll darum allein unter 15 Sekunden bleiben, sonst reicht es unter Last nicht: teilen, nicht länger warten (die Runde nennt am Schluss alles über 22 s). Fristen für einzelnes Warten als `frist(ms)`: Eine Runde verdoppelt sie, weil vier Prüfungen gleichzeitig laufen. Immer `--mute-audio`.
+Der unsichtbare Chrome beendet sich auf dem Mac nach 30 Sekunden selbst. Eine Prüfung soll darum allein unter 15 Sekunden bleiben, sonst reicht es unter Last nicht: teilen, nicht länger warten (die Runde nennt am Schluss alles über 22 s). Fristen für einzelnes Warten als `frist(ms)`: Eine Runde verdoppelt sie, weil drei Prüfungen gleichzeitig laufen. Immer `--mute-audio`.
 
 Im Testbau startet das Spiel an der Werkbank. `?base&test` und `?base&career` starten auf der Basis.
 

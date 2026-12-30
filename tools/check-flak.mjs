@@ -1,10 +1,10 @@
-/** Sonderfälle von Flak und Ton (Testserver auf 5183): node tools/check-flak.mjs */
+/** Sonderfälle von Flak und Ton: TEIL=abschuss,pause,sinken,speicher tools/ohne tools/check-flak.mjs */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { frist, ruhe } from './warten.mjs';
 const errors = [];
 const open = async () => {
-  const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
   const p = await b.newPage({ viewport: { width: 1000, height: 625 } });
   p.on('pageerror', (e) => errors.push(e.stack));
   p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -95,19 +95,28 @@ async function sinkUnderFire() {
   assert.ok(await p.evaluate('game.sound.state().voices') > 0, 'Sinken ist zu hören');
   await p.evaluate('game.toWorkshop()');
   await p.waitForFunction('game.sound.state().voices === 0', null, { timeout: frist(1500) });
+  await close();
+  return 'Sinken unter Feuer';
+}
+
+async function memoryHolds() {
+  const { p, close } = await open();
+  await parts(p); await guns(p, 0, 1);
   const memory = [];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 6; i++) {
     await p.evaluate("game.toWorkshop(); game.go('frigate')");
     await run(p, 'game.battle.readout.distance < 2500');
     memory.push(await p.evaluate('game.renderer.info.memory.geometries'));
   }
-  assert.ok(memory[3] <= memory[1], `Speicher wächst: ${memory}`);
+  // Zug um Zug wechselt der Wert; ab dem vierten Anflug ist alles einmal geladen
+  assert.ok(memory[5] <= memory[3], `Speicher wächst: ${memory}`);
   await close();
-  return `Sinken unter Feuer, Speicher ${memory}`;
+  return `Speicher ${memory}`;
 }
 
 const stop = setTimeout(() => { console.log('Zeit um'); process.exit(1); }, 28000);
-const done = await Promise.allSettled([shotDown(), quitAndPause(), sinkUnderFire()]);
+const PARTS = { abschuss: shotDown, pause: quitAndPause, sinken: sinkUnderFire, speicher: memoryHolds };
+const done = await Promise.allSettled((process.env.TEIL ?? Object.keys(PARTS).join()).split(',').map((n) => PARTS[n]()));
 clearTimeout(stop);
 for (const d of done) console.log(d.status === 'fulfilled' ? `ok: ${d.value}` : `FEHLER ${d.reason.stack}`);
 console.log(errors.length ? `Seitenfehler:\n${errors.join('\n')}` : 'keine Seitenfehler');

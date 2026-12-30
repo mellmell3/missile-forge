@@ -3,7 +3,7 @@
  *   node tools/runde.mjs kern          vor jedem Commit: Typen, Klassennamen, Kerntests und ein Querschnitt im Browser (unter 3 Minuten)
  *   node tools/runde.mjs ganz          vor einem neuen Stand: alles
  *   node tools/runde.mjs mis-.* tag1   einzelne, nach Namen oder Muster
- * LAEUFER=4 gleichzeitig. Baut vorher den Testbau (ORDNER gesetzt: nimmt diesen, ohne zu bauen). Protokolle: .shots/log/r-<name>.txt, zweiter Anlauf r-<name>-allein.txt
+ * LAEUFER=3 gleichzeitig (vier sättigen den Rechner: gleich schnell fertig, aber jede einzelne gerät an die Grenze). Baut vorher den Testbau (ORDNER gesetzt: nimmt diesen, ohne zu bauen). Protokolle: .shots/log/r-<name>.txt, zweiter Anlauf r-<name>-allein.txt
  * Was rot ist, läuft am Schluss einmal allein: Ist es dann grün, war der Rechner zu beschäftigt, und es steht als «wackelt» da.
  */
 import { spawn } from 'node:child_process';
@@ -53,7 +53,7 @@ if (!existsSync(STANDS) && picked.some((j) => j.name.startsWith('auf-'))) {
 }
 const queue = [...picked];
 const again = [];
-await Promise.all(Array.from({ length: +(process.env.LAEUFER ?? 4) }, async () => {
+await Promise.all(Array.from({ length: +(process.env.LAEUFER ?? 3) }, async () => {
   for (let j = queue.shift(); j; j = queue.shift()) {
     const { code, why } = await run(j);
     if (code) again.push({ ...j, why });
