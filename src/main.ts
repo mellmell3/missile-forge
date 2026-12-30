@@ -60,6 +60,7 @@ import { createHangar, type Hangar } from './models/hangar.ts';
 import { createWorkshop } from './models/workshop.ts';
 import { createSound } from './sound/sound.ts';
 import { createLoudness, type VolumeHooks } from './ui/volume.ts';
+import { createRate } from './ui/rate.ts';
 import { createCentral } from './ui/central.ts';
 import type { Desk } from './ui/builder.ts';
 import { coins, h } from './ui/dom.ts';
@@ -123,6 +124,7 @@ input.mode = save.steering;
 const workshop = createWorkshop(renderer);
 const sound = createSound(save.sound, save.volume);
 const loudness = createLoudness();
+const rate = createRate();
 const volume: VolumeHooks = { state: () => ({ on: save.sound, volume: save.volume }), toggle: () => toggleSound(), set: (v) => setVolume(v) };
 /** Strichliste auf dem Rumpf: ein Schiff je versenktes, das grösste zuletzt */
 const LAST = SHIPS.at(-1)!.length;
@@ -484,7 +486,7 @@ const homingHud = createHomingHud(homing.readout, { skip: () => homing.skip(), i
 ui.append(baseSheet.root, panel.root, hangarSheet.root, recon.root, hud.root, launchHud.root, moonHud.root, snatchHud.root, homingHud.root, central.root, research.root, refit.root, ready.root, chart.root, projector.root);
 const photo = createPhoto();
 const photoBar = createPhotoBar(photo, { shoot: () => (app.snap = true), back: () => togglePhoto() });
-ui.append(photoBar.root, loudness.root);
+ui.append(photoBar.root, loudness.root, rate.root);
 let shots = 0;
 /** Schärfe des Bildes vor dem Fotografieren */
 let sharp = 0;
@@ -931,7 +933,7 @@ battle.onImpact = (outcome, damage, zone, guard) => {
 };
 createKeys({
   app, save, canvas, battle, launcher, launchHud, moonshot, homing, snatch, snatchHud, central, recon, research, projector,
-  refit, ready, chart, hangarSheet, baseSheet, photo, photoBar, loudness, hud, setVolume, toggleSound, togglePhoto, toHangar,
+  refit, ready, chart, hangarSheet, baseSheet, photo, photoBar, loudness, rate, hud, setVolume, toggleSound, togglePhoto, toHangar,
   toWorkshop, finish, room: () => ({ bench, planning, contact, hall }), build: now
 });
 /** hält den Flug an, bis man «Resume» drückt */
@@ -964,6 +966,7 @@ canvas.addEventListener('webglcontextrestored', () => {
 const START_RATIO = Math.min(devicePixelRatio, 2);
 const pace = createPace(START_RATIO);
 let ratio = START_RATIO;
+let lean = 0;
 let paced = '';
 function resize(): void {
   const w = innerWidth;
@@ -989,14 +992,26 @@ function resize(): void {
   }
 }
 window.addEventListener('resize', resize);
-const adapt = (dt: number) => {
-  if (!pace.frame(dt)) return;
-  ratio = pace.ratio;
+/** Auflösung und Aufwand, die der Schirm gerade verträgt */
+const follow = (to: { ratio: number; lean: number } = pace) => {
+  if (lean !== to.lean) {
+    lean = to.lean;
+    post.setLean(lean);
+    battle.stage.env.setLean(lean);
+  }
+  if (ratio === to.ratio) return;
+  ratio = to.ratio;
   resize();
+};
+/** Messungen und Bilder im Prüfbau halten die Stufe selbst fest */
+const steady = import.meta.env.DEV && location.search.includes('steady');
+const adapt = (dt: number) => {
+  if (!steady && pace.frame(dt)) follow();
 };
 let last = 0;
 function frame(now: number): void {
   const dt = Math.min(0.1, (now - last) / 1000);
+  rate.frame((now - last) / 1000, canvas.width, canvas.height, lean);
   last = now;
   draw(now, dt);
 }
@@ -1011,10 +1026,7 @@ function draw(now: number, dt: number): void {
   // der neue Schirm bekommt die Auflösung, die er schon einmal flüssig geschafft hat
   if (app.screen !== paced && !photo.active) {
     pace.enter((paced = app.screen));
-    if (ratio !== pace.ratio) {
-      ratio = pace.ratio;
-      resize();
-    }
+    if (!steady) follow();
   }
   const still = app.paused || photo.active;
   if (sound.held !== still) sound.held = still;
@@ -1128,6 +1140,6 @@ loading.classList.add('gone');
 setTimeout(() => loading.remove(), 700);
 if (import.meta.env.DEV) {
   const { attach } = await import('../dev/pilot.ts');
-  const game = { base, baseSheet, toBase, toBench, enterDoor, get screen() { return app.screen; }, get bench() { return bench; }, photo, snatch, homing, homingHud, bringHome, toFilm, moonshot, toMoon, reel, projector, get hall() { return hall; }, toHangar, save, research, refit, ready, chart, launcher, launchHud, battle, central, shootAt, toCentral, workshop, panel, hud, input, renderer, sound, startMission, startPatrol, startLaunch, startTest, swapBench, toWorkshop, finish, draw, post };
+  const game = { follow, adapt, base, baseSheet, toBase, toBench, enterDoor, get screen() { return app.screen; }, get bench() { return bench; }, photo, snatch, homing, homingHud, bringHome, toFilm, moonshot, toMoon, reel, projector, get hall() { return hall; }, toHangar, save, research, refit, ready, chart, launcher, launchHud, battle, central, shootAt, toCentral, workshop, panel, hud, input, renderer, sound, startMission, startPatrol, startLaunch, startTest, swapBench, toWorkshop, finish, draw, post };
   Object.assign(window, { game: Object.assign(game, attach(game)) });
 }

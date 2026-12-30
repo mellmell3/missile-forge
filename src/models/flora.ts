@@ -18,8 +18,8 @@ function build(s: Shape): BufferGeometry {
 }
 
 /** Laubballen: verbeulte Kugel, unten und innen dunkel */
-function clump(s: Shape, rnd: () => number, cx: number, cy: number, cz: number, r: number, flat: number, low: number, high: number, tone: number): void {
-  const ball = new IcosahedronGeometry(1, 1);
+function clump(s: Shape, rnd: () => number, cx: number, cy: number, cz: number, r: number, flat: number, low: number, high: number, tone: number, round = 1): void {
+  const ball = new IcosahedronGeometry(1, round);
   const p = ball.getAttribute('position');
   const bumps = Array.from({ length: 7 }, () => new Vector3(rnd() - 0.5, rnd() - 0.4, rnd() - 0.5).normalize());
   const at = (i: number): Vector3 => {
@@ -57,8 +57,8 @@ function trunk(s: Shape, h: number, r: number): void {
     }
   }
 }
-/** fine = viele kleine Ballen, für Bäume, an denen man nah vorbeikommt */
-export function broad(seed: number, fine = false): BufferGeometry {
+/** fine = viele kleine Ballen, für Bäume, an denen man nah vorbeikommt; far = grobe Ballen, für den Blick von weit oben */
+export function broad(seed: number, fine = false, far = false): BufferGeometry {
   const s: Shape = { pos: [], nor: [], col: [] };
   const rnd = random(seed);
   trunk(s, 2.6, 0.3);
@@ -68,7 +68,7 @@ export function broad(seed: number, fine = false): BufferGeometry {
     const a = i * 2.4 + rnd() * 0.6;
     const y = mix(2.7, 6.5, i / (n - 1)) + rnd() * 0.5;
     const out = 2.2 * Math.sin(Math.PI * mix(0.32, 0.94, i / (n - 1))) * (0.8 + rnd() * 0.35);
-    clump(s, rnd, Math.cos(a) * out, y, Math.sin(a) * out, (1.15 + rnd() * 0.6) * (fine ? 0.72 : 1), 0.85, 1.6, 7.4, 0.85 + rnd() * 0.3);
+    clump(s, rnd, Math.cos(a) * out, y, Math.sin(a) * out, (1.15 + rnd() * 0.6) * (fine ? 0.72 : far ? 1.12 : 1), 0.85, 1.6, 7.4, 0.85 + rnd() * 0.3, far ? 0 : 1);
   }
   return build(s);
 }
@@ -102,11 +102,11 @@ export function pine(seed: number): BufferGeometry {
   }
   return build(s);
 }
-export function shrub(seed: number, fine = false): BufferGeometry {
+export function shrub(seed: number, fine = false, far = false): BufferGeometry {
   const s: Shape = { pos: [], nor: [], col: [] };
   const rnd = random(seed);
   const n = fine ? 6 : 3;
-  for (let i = 0; i < n; i++) clump(s, rnd, (rnd() - 0.5) * 2.2, 0.4 + rnd() * 0.5, (rnd() - 0.5) * 2.2, (0.9 + rnd() * 0.5) * (fine ? 0.66 : 1), 0.8, -0.3, 1.9, 0.85 + rnd() * 0.25);
+  for (let i = 0; i < n; i++) clump(s, rnd, (rnd() - 0.5) * 2.2, 0.4 + rnd() * 0.5, (rnd() - 0.5) * 2.2, (0.9 + rnd() * 0.5) * (fine ? 0.66 : far ? 1.12 : 1), 0.8, -0.3, 1.9, 0.85 + rnd() * 0.25, far ? 0 : 1);
   return build(s);
 }
 

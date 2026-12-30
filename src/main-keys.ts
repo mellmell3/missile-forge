@@ -19,6 +19,7 @@ import type { createHud } from './ui/hud.ts';
 import type { createLaunchHud } from './ui/launch.ts';
 import type { Bench } from './ui/panel.ts';
 import type { createPhotoBar } from './ui/photo.ts';
+import type { createRate } from './ui/rate.ts';
 import type { createReady } from './ui/ready.ts';
 import type { createRecon } from './ui/recon.ts';
 import type { createRefit } from './ui/refit.ts';
@@ -29,7 +30,7 @@ import type { createLoudness } from './ui/volume.ts';
 /** Tasten, Maus und Finger ausserhalb des Lenkens */
 export function createKeys({
   app, save, canvas, battle, launcher, launchHud, moonshot, homing, snatch, snatchHud, central, recon, research, projector,
-  refit, ready, chart, hangarSheet, baseSheet, photo, photoBar, loudness, hud, setVolume, toggleSound, togglePhoto, toHangar,
+  refit, ready, chart, hangarSheet, baseSheet, photo, photoBar, loudness, rate, hud, setVolume, toggleSound, togglePhoto, toHangar,
   toWorkshop, finish, room, build
 }: {
   app: App; save: Save; canvas: HTMLCanvasElement; battle: ReturnType<typeof createBattle>; launcher: ReturnType<typeof createLauncher>;
@@ -38,7 +39,7 @@ export function createKeys({
   recon: ReturnType<typeof createRecon>; research: ReturnType<typeof createResearch>; projector: ReturnType<typeof createProjector>;
   refit: ReturnType<typeof createRefit>; ready: ReturnType<typeof createReady>; chart: ReturnType<typeof createChart>; hangarSheet: ReturnType<typeof createHangarSheet>;
   baseSheet: ReturnType<typeof createBaseSheet>; photo: ReturnType<typeof createPhoto>; photoBar: ReturnType<typeof createPhotoBar>;
-  loudness: ReturnType<typeof createLoudness>; hud: ReturnType<typeof createHud>;
+  loudness: ReturnType<typeof createLoudness>; rate: ReturnType<typeof createRate>; hud: ReturnType<typeof createHud>;
   setVolume(v: number): void; toggleSound(): void; togglePhoto(): void; toHangar(): void; toWorkshop(): void; finish(): void;
   /** Werkbank, Dienst, Ziel aus der Zentrale und Halle in diesem Augenblick */
   room(): { bench: Bench; planning: boolean; contact: Contact | null; hall: Hangar | null };
@@ -54,6 +55,7 @@ export function createKeys({
       loudness.show(save.sound, save.volume);
       return e.preventDefault();
     }
+    if (e.key === '0' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) return rate.toggle();
     if (research.open) {
       if (!e.metaKey && !e.ctrlKey && !e.altKey && research.key(e)) e.preventDefault();
       return;

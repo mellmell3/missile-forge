@@ -33,9 +33,16 @@ export interface Film {
 export interface Post {
   render(scene: Scene, camera: Camera, film: Film, time: number): void;
   resize(): void;
+  /** 0 = volles Bild; 1 und 2 sparen Kantenglättung und Leuchtstufen */
+  setLean(lean: number): void;
 }
 
 const LEVELS = 6;
+/** Kantenglättung und Leuchtstufen je Sparstufe */
+const THRIFT = [[4, LEVELS], [2, 5], [0, 4]] as const;
+const SPREAD = 0.92;
+/** wie hell das Leuchten mit so vielen Stufen zusammen wird */
+const glowOf = (levels: number): number => (1 - SPREAD ** levels) / (1 - SPREAD);
 const VERTEX = /* glsl */ `
 varying vec2 vUv;
 void main() {
@@ -252,6 +259,7 @@ export function createPost(renderer: WebGLRenderer): Post {
     uTime: { value: 0 }, uFilm: { value: new Vector4() }, uMore: { value: new Vector4() }, uCold: { value: 0 }, uEye: { value: new Vector2() }, uFlakes: { value: 0 }, uSharp: { value: new Vector2() }
   }, true);
   const size = new Vector2();
+  let levels: number = LEVELS;
 
   const draw = (material: ShaderMaterial, to: WebGLRenderTarget | null) => {
     quad.material = material;
@@ -272,24 +280,32 @@ export function createPost(renderer: WebGLRenderer): Post {
         if (i === 1) rays.setSize(w, h);
       });
     },
+    setLean(lean) {
+      const [samples, steps] = THRIFT[lean] ?? THRIFT[0];
+      levels = steps;
+      if (picture.samples === samples) return;
+      picture.samples = samples;
+      // der Speicher wird beim nächsten Bild mit der neuen Glättung angelegt
+      picture.dispose();
+    },
     render(scene, camera, film, time) {
       renderer.setRenderTarget(picture);
       renderer.render(scene, camera);
       const auto = renderer.shadowMap.autoUpdate;
       renderer.shadowMap.autoUpdate = false;
       let from = picture;
-      for (const [i, to] of small.entries()) {
+      for (const [i, to] of small.slice(0, levels).entries()) {
         down.uniforms.uFrom!.value = from.texture;
         (down.uniforms.uTexel!.value as Vector2).set(1 / from.width, 1 / from.height);
         down.uniforms.uFirst!.value = i === 0 ? 1 : 0;
         draw(down, to);
         from = to;
       }
-      for (let i = LEVELS - 2; i >= 0; i--) {
+      for (let i = levels - 2; i >= 0; i--) {
         up.uniforms.uFrom!.value = from.texture;
         up.uniforms.uBase!.value = small[i]!.texture;
         (up.uniforms.uTexel!.value as Vector2).set(1 / from.width, 1 / from.height);
-        up.uniforms.uMix!.value = 0.92;
+        up.uniforms.uMix!.value = SPREAD;
         draw(up, wide[i]!);
         from = wide[i]!;
       }
@@ -299,7 +315,7 @@ export function createPost(renderer: WebGLRenderer): Post {
         (shine.uniforms.uSun!.value as Vector2).set(sun.x, sun.y);
         draw(shine, rays);
       }
-      (finish.uniforms.uFilm!.value as Vector4).set(film.bloom, film.edge, film.grain, film.color);
+      (finish.uniforms.uFilm!.value as Vector4).set(film.bloom * (glowOf(LEVELS) / glowOf(levels)), film.edge, film.grain, film.color);
       (finish.uniforms.uMore!.value as Vector4).set(sun ? sun.z : 0, film.rain ?? 0, film.tv ?? 0, film.torn ?? 0);
       finish.uniforms.uCold!.value = film.heat ?? 0;
       (finish.uniforms.uEye!.value as Vector2).set(film.eye ?? 0, film.gain ?? 3);

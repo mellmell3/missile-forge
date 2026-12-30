@@ -1,0 +1,4 @@
+.framerate { position: absolute; left: 50%; top: 76px; z-index: 9; display: flex; align-items: baseline; gap: 12px; padding: 4px 10px 2px; transform: translateX(-50%); background: rgb(12 16 19 / 0.88); border-radius: 3px; color: var(--text); font: 400 14px/1.2 var(--label); white-space: nowrap; pointer-events: none; }
+.framerate[hidden] { display: none; }
+.framerate b { min-width: 52px; font-size: 17px; font-weight: 400; }
+.framerate span { opacity: 0.72; }

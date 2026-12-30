@@ -17,6 +17,7 @@ import { createOwnShip, type OwnShip } from './own-ship.ts';
 import { createGround, G, heightAt, PAD_X, RUN } from './base-ground.ts';
 import { early, late } from './base-era.ts';
 import { createForest } from './base-trees.ts';
+import { thinOut } from './thin.ts';
 import { Builder, mix, random, type V3 } from './ship-build.ts';
 import { bollards, crane, lattice, louvre, radarBar, rail, tender, STEEL, vent, whip } from './ship-kit.ts';
 import { createLamps, createShipMaterials, type Lamp } from './ship-material.ts';
@@ -50,6 +51,8 @@ export interface Base {
   dispose(): void;
 }
 
+/** Weite in m, die von hier oben höchstens ein Bildpunkt ist */
+const FAR = 0.16;
 const CONCRETE = { rough: 0.92, wear: 0.9, panel: 0.35, rust: 0.05 } as const;
 const PAINTED = { rough: 0.6, metal: 0.1, wear: 0.75, rust: 0.3 } as const;
 const SHEET = { rough: 0.55, metal: 0.25, wear: 0.9, panel: 0.9, rust: 0.3 } as const;
@@ -538,6 +541,10 @@ export function createBase(): Base {
     camera.updateMatrixWorld();
   }
 
+  /** vereinfachte Netze von Schiff und Flugzeugen: alte freigeben, neue merken */
+  const shipShapes: BufferGeometry[] = [];
+  const jetShapes: BufferGeometry[] = [];
+  const coarse = (kept: BufferGeometry[], next: BufferGeometry[]) => { for (const g of kept.splice(0, Infinity, ...next)) g.dispose(); };
   const base: Base = {
     group,
     camera,
@@ -557,6 +564,7 @@ export function createBase(): Base {
         }
         fitted = key;
         ship = createOwnShip(refits);
+        coarse(shipShapes, thinOut(ship.group, FAR));
         ship.group.position.set(-215, 0, -84);
         ship.aim(0);
         group.add(ship.group);
@@ -569,6 +577,8 @@ export function createBase(): Base {
         jet.dispose();
       }
       jet = createJet(tier, look);
+      const shapes = new Map<BufferGeometry, BufferGeometry>();
+      thinOut(jet.group, FAR, shapes);
       jet.setThrottle(0, 0);
       jet.group.position.set(-114, G + 2.1, 116);
       jet.group.rotation.y = 2.2;
@@ -577,11 +587,13 @@ export function createBase(): Base {
       for (const [x, z, turn] of [[-166, 113, 1.75], [-140, 113, 1.8], [-88, 113, 1.72], [-64, 113, 1.85]] as const) {
         const more = createJet(tier, look);
         more.setThrottle(0, 0);
+        thinOut(more.group, FAR, shapes);
         more.group.position.set(x, G + 2.1, z);
         more.group.rotation.y = turn;
         wing.add(more.group);
         parkedJets.push(more);
       }
+      coarse(jetShapes, [...shapes.values()]);
     },
     pick(x, y, width, height) {
       v.set((x / width) * 2 - 1, 1 - (y / height) * 2, 0.5).unproject(camera);
@@ -683,6 +695,8 @@ export function createBase(): Base {
       boat.dispose();
       jet?.dispose();
       for (const j of parkedJets) j.dispose();
+      coarse(shipShapes, []);
+      coarse(jetShapes, []);
       mats.dispose();
     }
   };

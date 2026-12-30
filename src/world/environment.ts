@@ -36,6 +36,8 @@ export const createEnvironment: CreateEnvironment = (renderer, scene) => {
   const eye = new Vector3();
   let focus = -1;
   let size = SHADOW_SIZE;
+  /** Teiler für schwache Rechner */
+  let share = 1;
 
   let now = '';
   let weather: Weather = WEATHER.dusk;
@@ -73,7 +75,7 @@ export const createEnvironment: CreateEnvironment = (renderer, scene) => {
       const camera = sun.shadow.camera;
       if (radius !== focus) {
         focus = radius;
-        const wanted = radius > 300 ? WIDE_SIZE : SHADOW_SIZE;
+        const wanted = (radius > 300 ? WIDE_SIZE : SHADOW_SIZE) / share;
         if (wanted !== size) {
           size = wanted;
           sun.shadow.mapSize.set(size, size);
@@ -103,6 +105,11 @@ export const createEnvironment: CreateEnvironment = (renderer, scene) => {
       sun.target.updateMatrixWorld();
     },
 
+    setLean(lean: number) {
+      share = lean ? 2 : 1;
+      // die nächste Ausrichtung baut die Karte neu
+      focus = -1;
+    },
     setFine: ocean.setFine,
     setWake: ocean.setWake,
     addFoam: ocean.addFoam,

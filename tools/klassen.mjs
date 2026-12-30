@@ -13,7 +13,7 @@ const AREAS = {
   bench: ['workshop', 'tunnel', 'stand', 'firing', 'panel', 'panel-*', 'builder', 'pencil'],
   flight: ['launch', 'homing', 'moon', 'snatch'],
   cic: ['cic', 'central', 'bridge', 'strip', 'cic/*'],
-  base: ['base'], chart: ['chart'], ready: ['ready'], refit: ['refit'], lab: ['research'], hangar: ['hangar'], photo: ['photo'], recon: ['recon'], film: ['film'], volume: ['volume']
+  base: ['base'], chart: ['chart'], ready: ['ready'], refit: ['refit'], lab: ['research'], hangar: ['hangar'], photo: ['photo'], recon: ['recon'], film: ['film'], volume: ['volume', 'rate']
 };
 const files = [...readdirSync('src/ui'), ...readdirSync('src/cic').map((f) => `cic/${f}`)].filter((f) => /\.(css|ts)$/.test(f));
 const areaOf = (file) => {

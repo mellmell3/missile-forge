@@ -10,11 +10,11 @@ export function createForest(tile: DataTexture, free: (x: number, z: number, roo
   const rnd = random(2024);
   const material = leafMaterial(tile);
   const kinds = [
-    { shape: broad(1), tint: [0x3f4a27, 0x4c552c, 0x384324, 0x565830], list: [] as Matrix4[], room: 3 },
-    { shape: broad(7), tint: [0x3b4726, 0x474f29, 0x5a5a35], list: [] as Matrix4[], room: 3 },
+    { shape: broad(1, false, true), tint: [0x3f4a27, 0x4c552c, 0x384324, 0x565830], list: [] as Matrix4[], room: 3 },
+    { shape: broad(7, false, true), tint: [0x3b4726, 0x474f29, 0x5a5a35], list: [] as Matrix4[], room: 3 },
     { shape: pine(3), tint: [0x2f4028, 0x38492c, 0x2a3a27], list: [] as Matrix4[], room: 2.4 },
     { shape: pine(9), tint: [0x33452b, 0x2c3d28], list: [] as Matrix4[], room: 2.4 },
-    { shape: shrub(5), tint: [0x3f482a, 0x4f5230, 0x323c25], list: [] as Matrix4[], room: 1 }
+    { shape: shrub(5, false, true), tint: [0x3f482a, 0x4f5230, 0x323c25], list: [] as Matrix4[], room: 1 }
   ];
   const q = new Quaternion();
   const up = new Vector3(0, 1, 0);

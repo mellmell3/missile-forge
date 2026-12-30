@@ -628,7 +628,7 @@ export function createGround(): Ground {
 
   const pos: number[] = [];
   const info: number[] = [];
-  const geometry = grid(300, 250, (x, z) => {
+  const geometry = grid(230, 190, (x, z) => {
     const { inland } = shore(x, z);
     const wild = Math.max(smooth(440, 700, Math.abs(x)), smooth(236, 420, z));
     const bump = noise(x / 34 + 9, z / 34) * 0.7 + noise(x / 11, z / 11 + 2) * 0.3;
