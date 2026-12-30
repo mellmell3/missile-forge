@@ -2,11 +2,12 @@
  * Küstenbatterie: Lastwagen mit unserem Startgerät auf einer Landzunge, dahinter Hügel, davor die See.
  * Gleiche Schnittstelle wie das eigene Schiff; Ursprung unter der Rakete auf Meereshöhe, -Z zeigt aufs Meer. Erfundene Anlage.
  */
-import { BufferAttribute, BufferGeometry, Color, DodecahedronGeometry, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PointLight, Quaternion, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PointLight, Quaternion, Vector3 } from 'three';
 import { hills } from '../core/shore.ts';
 import { genset, hut, net, pit, ruts, truck } from './land.ts';
 import { createRig, type OwnShip } from './own-ship.ts';
-import { blend, createSoil, EARTH, HEATH, ROCK, SAND, spruce, STRAW } from './shore.ts';
+import { boulder, grainTile, leafMaterial, pine, shrub, stoneMaterial } from './flora.ts';
+import { blend, createSoil, EARTH, HEATH, ROCK, SAND, STRAW } from './shore.ts';
 import { Builder, mix, random, smooth, type Paint, type V3 } from './ship-build.ts';
 import { lattice, louvre, rail, STEEL, whip } from './ship-kit.ts';
 import { createLamps, createShipMaterials } from './ship-material.ts';
@@ -173,8 +174,10 @@ export function createShoreBattery(): OwnShip {
   const owned: { dispose(): void }[] = [soil, material, land.geometry];
   const rnd = random(97);
   const [m4, at, turn, size, up, tone] = [new Matrix4(), new Vector3(), new Quaternion(), new Vector3(), new Vector3(0, 1, 0), new Color()];
-  const strew = (shape: BufferGeometry, count: number, hex: number, big: number, wide: number, fits: (inland: number, y: number, far: number) => boolean, look: (s: number) => void) => {
-    const stuff = new MeshStandardMaterial({ color: hex, roughness: 1, flatShading: true });
+  const tile = grainTile();
+  const [leaf, stone] = [leafMaterial(tile), stoneMaterial(tile)];
+  owned.push(leaf, stone);
+  const strew = (shape: BufferGeometry, stuff: MeshStandardMaterial, tints: readonly number[], count: number, big: number, wide: number, fits: (inland: number, y: number, far: number) => boolean, look: (s: number) => void) => {
     const mesh = new InstancedMesh(shape, stuff, count);
     let k = 0;
     for (let i = 0; i < count * 12 && k < count; i++) {
@@ -185,16 +188,16 @@ export function createShoreBattery(): OwnShip {
       const s = big * (0.6 + 0.8 * rnd());
       look(s);
       mesh.setMatrixAt(k, m4.compose(at.set(x, y - 0.15 * s, z), turn.setFromAxisAngle(up, rnd() * 6.28), size));
-      mesh.setColorAt(k++, tone.setHSL(0, 0, 0.62 + 0.38 * rnd()));
+      mesh.setColorAt(k++, tone.setHex(tints[Math.floor(rnd() * tints.length)]!).multiplyScalar(0.8 + 0.5 * rnd()));
     }
     mesh.count = k;
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
-    owned.push(shape, stuff, mesh);
+    owned.push(shape, mesh);
   };
-  strew(spruce(), 420, 0x46533a, 8, 520, (inland, y) => inland > 95 && y < 95, (s) => size.set(s * 0.42, s, s * 0.42));
-  strew(new IcosahedronGeometry(1, 0).scale(1, 0.62, 1), 420, 0x5c6140, 1.2, 230, (inland) => inland > 24, (s) => size.set(s * (0.8 + rnd() * 0.7), s, s));
-  strew(new DodecahedronGeometry(1, 0), 240, 0x6b675e, 1.4, 260, (inland) => inland < 26 || rnd() < 0.1, (s) => size.set(s * (0.7 + rnd() * 0.9), s * (0.45 + rnd() * 0.5), s));
+  for (const seed of [3, 9]) strew(pine(seed), leaf, [0x2b3622, 0x333d26, 0x263120, 0x2e3a25], 210, 0.9, 520, (inland, y) => inland > 95 && y < 95, (s) => size.set(s, s * (0.9 + rnd() * 0.25), s));
+  for (const seed of [5, 6]) strew(shrub(seed, true), leaf, [0x323a21, 0x3f4226, 0x28301d], 210, 0.85, 230, (inland) => inland > 24, (s) => size.set(s * (0.8 + rnd() * 0.7), s, s));
+  for (const seed of [21, 34]) strew(boulder(seed), stone, [0x837d70, 0x756f64, 0x8f897b], 120, 1.4, 260, (inland) => inland < 26 || rnd() < 0.1, (s) => size.set(s * (0.7 + rnd() * 0.9), s * (0.5 + rnd() * 0.5), s));
   return {
     group,
     aim: (yaw, side = 1) => rig.aim(yaw, side < 0 ? -1 : 1),
