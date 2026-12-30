@@ -500,6 +500,15 @@ export class Builder {
     }
   }
 
+  /** nimmt das Netz eines anderen Baukastens auf */
+  merge(o: Builder): void {
+    const base = this.pos.length / 3;
+    const add = (to: number[], from: readonly number[], shift = 0): void => { for (const v of from) to.push(v + shift); };
+    add(this.pos, o.pos); add(this.nor, o.nor); add(this.uv, o.uv); add(this.col, o.col); add(this.surf, o.surf);
+    add(this.extra, o.extra); add(this.kind, o.kind); add(this.cut, o.cut);
+    add(this.solid, o.solid, base); add(this.thin, o.thin, base);
+  }
+
   /** Feste Verschattung nach Ort (für das Innere der Bruchstelle) */
   shadeBy(f: (x: number, y: number, z: number) => number): void {
     for (let i = 0; i < this.pos.length / 3; i++) {

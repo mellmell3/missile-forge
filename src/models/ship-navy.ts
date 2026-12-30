@@ -1,9 +1,10 @@
-/** Patrouillenboot (48 m), Korvette (92 m) und Fregatte (142 m). Erfundene Entwürfe ohne Kennungen. */
-import { Builder, mix, smooth, type P2, type V3 } from './ship-build.ts';
+/** U-Boot-Jäger von 1948 (48 m), Geleitschiff von 1956 (92 m) und Raketenzerstörer von 1964 (142 m), nach sowjetischen Vorbildern. */
+import { Builder, mix, smooth, type P2 } from './ship-build.ts';
+import { aaTwin, cowl, depthRack, eggGun, fixedGun, launcherArm, lights, locker, netAerial, parapet, peelGroup, shieldGun, stack, torpedoTubes, tripod, tub, twinTurret } from './ship-gear.ts';
 import { Hull, taper, tuck } from './ship-hull.ts';
 import {
-  anchors, array, bollards, breakwater, crane, deckNets, door, floodlight, gun, hatchField, house, hullRail, lattice, louvre, onSide,
-  pointGun, portholes, radarBar, radome, raft, rail, ring, staff, stairs, STEEL, stepWall, strake, tender, tubes, vent, whip, winch, yard, type HouseSpec
+  anchors, bollards, breakwater, davit, deckNets, director, door, floodlight, house, hullRail, lattice, louvre, onSide, portholes, radarBar, raft, rail,
+  staff, stairs, STEEL, stepWall, strake, tender, vent, whaler, whip, winch, yard, type HouseSpec
 } from './ship-kit.ts';
 import { GREEN, RED, WARM, WHITE, type ShipModel } from './ship-types.ts';
 
@@ -16,468 +17,462 @@ const range = (from: number, to: number, count: number): number[] => Array.from(
 /** Tür auf der schrägen Seitenwand */
 const sideDoor = (b: Builder, h: HouseSpec, x: number, color: number): void => b.at(onSide(h, x, h.y0), () => door(b, 0, 0, 0, 0, color));
 const sideVent = (b: Builder, h: HouseSpec, x: number, y: number, w: number, tall: number): void => b.at(onSide(h, x, y), () => louvre(b, 0, 0, 0, 0, w, tall));
+/** rostbraunes Deck, wie es die Vorbilder hatten */
+const DECK = 0x4e3a34;
+const grille = (y0: number, w: number, margin: number) => ({ y0, y1: y0 + 0.85, w, gap: 0.14, margin });
 
 export function patrol(): ShipModel {
   const b = new Builder(21);
-  const sheer = (s: number): number => 2.75 + 1.05 * smooth(0.29, 0.355, s) + 1.75 * Math.max(0, (s - 0.36) / 0.64) ** 1.9;
-  const main = (s: number): number => 3.68 + 1.2 * Math.max(0, (s - 0.36) / 0.64) ** 1.9;
-  const chine = (s: number): number => 0.2 + 1.9 * smooth(0.45, 1, s) ** 1.5;
-  const wide = (s: number): number => 4.25 * taper(0.5, 2.15)(s) * tuck(0.93, 0.2)(s);
+  const sheer = (s: number): number => 2.3 + 2.5 * Math.max(0, (s - 0.3) / 0.7) ** 2.1;
+  const deck = (s: number): number => sheer(s) - 0.12 - 0.5 * smooth(0.87, 0.91, s);
+  const wide = (s: number): number => 4.25 * taper(0.4, 2.0)(s) * tuck(0.78, 0.26)(s);
   const hull = new Hull({
-    length: 48, stations: 66,
+    length: 48, stations: 70,
     nodes: [
-      { y: (s) => -2.3 + 0.9 * smooth(0.3, 0, s) + 1.7 * smooth(0.75, 1, s) ** 1.6, w: () => 0.06 },
-      { y: chine, w: (s) => 3.75 * taper(0.42, 1.75)(s) * tuck(0.94, 0.2)(s), rows: 8, crease: true, curve: bilge(0.9) },
-      { y: (s) => mix(chine(s), sheer(s), 0.62), w: wide, rows: 6, crease: true, curve: (t, s) => t ** (0.8 + 0.7 * smooth(0.5, 1, s)) },
-      { y: sheer, w: (s) => wide(s) * (1 - 0.018 * smooth(1, 0.9, s)), rows: 3 }
+      { y: (s) => -2.3 + 1.1 * smooth(0.3, 0, s) + 1.3 * smooth(0.86, 1, s) ** 1.5, w: () => 0.07 },
+      { y: () => 0, w: (s) => 3.75 * taper(0.34, 1.6)(s) * tuck(0.68, 0.28)(s), rows: 9, curve: bilge(1.5) },
+      { y: (s) => 0.62 * sheer(s), w: (s) => wide(s) * mix(0.985, 0.9, smooth(0.6, 1, s)), rows: 6, curve: (t, s) => t ** (0.8 + 0.6 * smooth(0.5, 1, s)) },
+      { y: sheer, w: wide, rows: 4, curve: (t, s) => t ** (1 + 0.5 * smooth(0.6, 1, s)) }
     ],
-    stem: (y) => -5.2 * (1 - Math.min(1, Math.max(-0.35, y / 5.5))) ** 1.15,
-    stern: (y) => -0.12 * y,
-    decks: [
-      { s0: 0, s1: 0.33, y: () => 1.95, hole: 1.65, cells: 6, edge: 0.12 },
-      { s0: 0.33, s1: 1, y: main, cells: 10, edge: 0.1 }
-    ],
-    gate: { half: 1.65, y: -0.35 }
+    stem: (y) => (y > 0 ? -2.6 * (1 - y / 4.8) ** 1.25 : -2.6 + y * 0.9),
+    stern: (y) => 0.35 * smooth(0, 2.3, y) - 0.35,
+    decks: [{ s0: 0, s1: 1, y: deck, cells: 14, edge: 0.05, paint: () => b.paint(DECK, { rough: 0.9, wear: 1, rust: 0.12, kind: 0 }) }]
   });
-  const grey = 0x78838a;
-  const deckPaint = (): unknown => b.paint(0x3d4548, { rough: 0.88, wear: 0.9, rust: 0.12, kind: 0 });
-  const wall = (): void => { b.paint(0x828d94, { rough: 0.5, wear: 0.7, panel: 0.6, rust: 0.16 }); };
+  const grey = 0x7d8a92;
+  const steel = 0x73808a;
+  const at = (x: number): number => deck(hull.station(x, 3));
+  const deckPaint = (): unknown => b.paint(DECK, { rough: 0.9, wear: 0.9, rust: 0.12, kind: 0 });
+  const wall = (): void => { b.paint(0x87949b, { rough: 0.5, wear: 0.75, panel: 0.45, rust: 0.2 }); };
   hull.build(b, {
-    side: () => b.paint(grey, { rough: 0.46, wear: 0.8, panel: 0.9, rust: 0.26, kind: 1 }),
-    inner: () => b.paint(0x727c82, { rough: 0.6, wear: 0.8, panel: 0.4, rust: 0.25 }), deck: deckPaint
+    side: () => b.paint(grey, { rough: 0.46, wear: 0.85, panel: 0.9, rust: 0.3, kind: 1 }),
+    inner: () => b.paint(0x7d8a92, { rough: 0.6, wear: 0.8, panel: 0.4, rust: 0.25 }), deck: deckPaint
   });
   b.paint(0x2c3134, { rough: 0.8, wear: 0.7 });
-  strake(b, hull, (s) => mix(chine(s), sheer(s), 0.62) - 0.02, 0.085, 0.004, 0.8, 48);
+  strake(b, hull, (s) => sheer(s) - 0.12, 0.05, 0.004, 0.97, 56);
 
-  // Stufe und Heckrampe
-  b.paint(0x727c82, { rough: 0.6, wear: 0.8, panel: 0.4, rust: 0.25 });
-  stepWall(b, hull, 0.33, 1.95, main(0.33), -1, 0.1);
-  const [rx0, rx1] = [hull.x(0, 0), hull.x(0.33, 2)];
-  const slope = (x: number): number => mix(-0.75, 1.95, smooth(0, 1, (x - rx0) / (rx1 - 2.2 - rx0)));
-  const rampX = range(rx0, rx1, 13);
-  b.paint(0x33393c, { rough: 0.7, wear: 1, rust: 0.4 });
-  b.surface([rampX.map((x): V3 => [x, slope(x), 1.65]), rampX.map((x): V3 => [x, slope(x), 0]), rampX.map((x): V3 => [x, slope(x), -1.65])], { uv: (p) => [p[0], p[2]] });
-  b.paint(0x6a7479, { rough: 0.6, wear: 0.9, rust: 0.35 });
+  // ── Deckshaus, Brücke, offener Fahrstand darüber ──
+  const h1: HouseSpec = { x0: -9.5, x1: 9.6, y0: 2.1, y1: 4.9, w: 2.45, side: 0.06, front: 0.12, back: 0.06, cutFront: [1.5, 1.35], cutBack: [0.5, 0.5], hit: true, rows: 3 };
+  house(b, { ...h1, roof: deckPaint }, wall);
+  lights(b, h1, 3.85, [-8.2, -5.4, -2.6, -0.8, 1.0, 5.2, 7.0], 0.17, 0.4);
+  const h2: HouseSpec = { x0: 1.6, x1: 8.4, y0: 5.0, y1: 7.3, w: 2.15, side: 0.05, front: 0.1, back: 0.05, cutFront: [1.7, 1.45], cutBack: [0.4, 0.4], hit: true, lip: 0.1 };
+  const wins = grille(1.05, 0.62, 0.12);
+  house(b, { ...h2, roof: deckPaint, win: { front: { ...wins, margin: 0.05 }, corner: { ...wins, margin: 0.07 }, side: { ...wins, w: 0.6, gap: 0.3, margin: 2.2, lit: 0.2 } } }, wall);
+  const open: P2[] = [[1.8, 2.15], [6.7, 2.15], [8.4, 0.75], [8.4, -0.75], [6.7, -2.15], [1.8, -2.15]];
+  parapet(b, open, 7.36, 8.42, wall);
+  b.addShade([1.8, 7.36, -2.1], [8.2, 8.2, 2.1]);
+  // Windschutz, Kompass, Entfernungsmesser
+  b.paint(0x46545e, { rough: 0.1, metal: 0.8, wear: 0.2 });
+  b.both(() => b.quad([6.7, 8.42, 2.13], [8.38, 8.42, 0.75], [8.18, 8.86, 0.72], [6.6, 8.86, 2.02]));
+  b.quad([8.38, 8.42, 0.75], [8.38, 8.42, -0.75], [8.18, 8.86, -0.72], [8.18, 8.86, 0.72]);
+  b.paint(0x50585c, STEEL).cyl([6.4, 7.4, 0], [6.4, 8.35, 0], 0.16, 0.13, 12);
+  b.paint(0x8a6a2e, { rough: 0.35, metal: 0.7 }).ball([6.4, 8.42, 0], 0.19, 0.16, 0.19, 14, 8);
+  director(b, 3.3, 7.4, 0, 0.5, 1.15, steel);
   b.both(() => {
-    b.surface([[...rampX].reverse().map((x): V3 => [x, slope(x), 1.65]), [...rampX].reverse().map((x): V3 => [x, 1.96, 1.65])]);
-    for (const z of [0.55, 1.1]) b.cyl([rx0 + 0.3, slope(rx0 + 0.3) + 0.06, z], [rx0 + 8, slope(rx0 + 8) + 0.1, z], 0.06, 0.06, 6);
+    // Brückennock auf Stützen, Suchscheinwerfer
+    b.paint(steel, { rough: 0.55, wear: 0.8, rust: 0.25 }).prism([[3.4, 3.5], [5.6, 3.5], [6.0, 2.1], [3.0, 2.1]], 4.98, 5.08, { bottom: true });
+    b.prism([[3.4, 3.52], [5.6, 3.52], [5.6, 3.44], [3.4, 3.44]], 5.08, 6.05);
+    b.cyl([4.5, 2.6, 3.2], [4.5, 5.0, 3.35], 0.07, 0.07, 8);
+    b.paint(0x50585c, STEEL).cyl([4.6, 5.08, 3.0], [4.6, 6.1, 3.0], 0.07, 0.07, 8);
+    b.cyl([4.45, 6.3, 3.0], [4.85, 6.3, 3.0], 0.27, 0.3, 18);
+    b.glass(0.15).cyl([4.8, 6.3, 3.0], [4.87, 6.3, 3.0], 0.26, 0.26, 18, 2);
+    sideDoor(b, h1, -6.8, 0x75828a);
+    sideDoor(b, h1, 3.1, 0x75828a);
+    rail(b, [[-9.3, 5.0, 2.3], [1.4, 5.0, 2.3]], { step: 1.5 });
+    raft(b, -8.3, 5.0, 1.75, 0, 0.85);
+    vent(b, -0.2, 5.0, 1.75, 0.2, 0.7, steel);
+    cowl(b, 0.6, 5.0, 1.55, 0.22, 1.5, 0.15, steel);
+    // Boote in Davits
+    whaler(b, -4.0, 5.35, 2.7, 4.9, 0, 0x8f999d);
+    for (const x of [-6.0, -2.0]) davit(b, x, 5.0, 2.15, 2.5, 0.75);
   });
-  tender(b, -17.2, 1.55, 0, 7.4, 0);
+  rail(b, [[-9.4, 5.0, 2.2], [-9.4, 5.0, -2.2]], { step: 1.1 });
+  door(b, -9.5, 2.15, 0.9, -Math.PI / 2, 0x75828a);
+  stairs(b, -11.6, 2.2, -1.4, 5.0, 2.0, 0.65);
 
-  // Aufbauten
-  const h1: HouseSpec = { x0: -8, x1: 10.8, y0: 3.62, y1: 6.2, w: 3.3, side: 0.22, front: 1.1, back: 0.1, cutFront: [1.7, 1.3], cutBack: [0.4, 0.4], hit: true };
-  house(b, { ...h1, roof: deckPaint, win: { side: { y0: 1.35, y1: 1.85, w: 0.5, gap: 1.6, margin: 3.2, lit: 0.45 } } }, wall);
-  const h2: HouseSpec = { x0: -0.6, x1: 8.6, y0: 6.3, y1: 9.0, w: 2.75, side: -0.12, front: -0.42, back: 0.15, cutFront: [1.3, 1.25], cutBack: [0.5, 0.5], hit: true, lip: 0.22 };
-  house(b, {
-    ...h2, roof: deckPaint,
-    win: {
-      front: { y0: 1.15, y1: 2.15, w: 0.86, gap: 0.12, margin: 0.06 }, corner: { y0: 1.15, y1: 2.15, w: 0.78, gap: 0.1, margin: 0.05 },
-      side: { y0: 1.15, y1: 2.08, w: 0.95, gap: 0.14, margin: 0.2, lit: 0.12 }, back: { y0: 1.25, y1: 1.95, w: 0.8, gap: 0.4, margin: 0.4 }
-    }
-  }, wall);
-  const h3: HouseSpec = { x0: -7.0, x1: -1.0, y0: 6.3, y1: 7.7, w: 1.9, side: 0.1, back: 0.25, front: 0.1, cutBack: [0.5, 0.5], hit: true };
-  house(b, { ...h3, roof: deckPaint }, wall);
-  b.both(() => {
-    sideDoor(b, h1, -6.2, 0x727d83);
-    sideDoor(b, h1, 4.6, 0x727d83);
-    sideVent(b, h1, -3.4, 4.6, 1.5, 1.0);
-    sideVent(b, h1, -1.4, 4.6, 1.5, 1.0);
-    b.at({ x: 0.6, y: 6.3, z: 2.75 }, () => door(b, 0, 0, 0, 0, 0x727d83));
-    // Schornsteine
-    b.paint(0x687278, { rough: 0.55, wear: 0.8, panel: 0.3, rust: 0.25 }).soft(-4.8, 7.7, 0.95, 2.6, 1.7, 1.15, 0.22, 3, (p) => [p[0] - (p[1] - 7.7) * 0.22, p[1], p[2]]);
-    b.paint(0x121415, { rough: 0.95, wear: 1 }).soft(-5.2, 9.2, 0.95, 2.4, 0.35, 1.05, 0.12, 2);
-    b.cyl([-4.8, 9.4, 0.95], [-5.1, 9.95, 0.95], 0.26, 0.26, 14);
-    b.cyl([-5.6, 9.4, 0.95], [-5.9, 9.95, 0.95], 0.26, 0.26, 14);
-    b.addShade([-6.3, 7.7, 0.35], [-3.6, 9.4, 1.55]);
-    // Brückennock
-    b.paint(0x78838a, { rough: 0.55, wear: 0.7, rust: 0.2 }).soft(5.2, 6.35, 3.15, 2.4, 1.05, 0.9, 0.08, 1);
-    raft(b, -6.6, 6.3, 2.55, 0, 0.95);
-    raft(b, -4.9, 6.3, 2.55, 0, 0.95);
-    rail(b, [[-7.7, 6.3, 3.0], [3.8, 6.3, 3.0]], { step: 1.6 });
-    rail(b, [[6.6, 6.3, 3.0], [8.2, 6.3, 2.85], [9.3, 6.3, 1.9], [9.3, 6.3, 0]], { step: 1.4 });
-  });
-  rail(b, [[-7.75, 6.3, 3.0], [-7.75, 6.3, -3.0]], { step: 1.5 });
-  door(b, -8.02, 3.68, 1.2, -Math.PI / 2, 0x727d83);
-  stairs(b, -10.2, 1.95, -2.6, 3.68, 2.0, 0.7);
-
-  // Mast mit Radar auf der Brücke
-  lattice(b, 1.1, 9.1, 13.4, 0.95, 0.42, 0x727d83, 4);
+  // ── Dreibeinmast hinter der Brücke, Schornstein ──
+  tripod(b, 1.0, 5.0, 16.4, 1.9, 1.05, 0.17, steel);
   b.whole(() => {
-    b.paint(0x7d868a, STEEL).soft(1.1, 13.35, 0, 1.6, 0.14, 1.7, 0.05, 1);
-    b.cyl([1.1, 13.4, 0], [1.1, 16.6, 0], 0.09, 0.05, 10);
-    yard(b, 1.1, 14.6, 1.7);
-    yard(b, 1.1, 11.6, 1.9, 0.07);
-    b.paint(0x596164, STEEL).box(1.9, 11.0, 0, 1.1, 0.1, 0.8, { bottom: true });
-    radome(b, 1.0, 15.9, 0, 0.3);
-    whip(b, -0.3, 9.1, 2.3, 5.2, -0.6);
-    whip(b, -0.3, 9.1, -2.3, 5.2, -0.6);
-    whip(b, 7.2, 9.1, 2.2, 3.4, 0.3);
-  });
-  radome(b, 3.8, 9.1, -1.3, 0.62);
-  floodlight(b, 7.6, 9.1, 1.1, Math.PI / 2, 0.7);
-  b.paint(0x50585c, STEEL).cyl([5.6, 9.1, 1.2], [5.6, 9.8, 1.2], 0.09, 0.09, 8);
-  b.soft(5.6, 9.75, 1.2, 0.5, 0.45, 0.6, 0.1, 2);
+    b.paint(steel, STEEL).cyl([0.8, 11.3, 0], [0.8, 11.42, 0], 0.85, 0.85, 20);
+    b.cyl([0.75, 13.9, 0], [0.75, 14.0, 0], 0.55, 0.55, 18);
+    yard(b, 0.8, 12.6, 2.5, 0.07);
+    yard(b, 0.75, 15.2, 1.3, 0.05);
+    whip(b, 2.2, 7.4, 1.9, 5.4, -0.7);
+    whip(b, 2.2, 7.4, -1.9, 5.4, -0.7);
+  }, 1);
+  b.fine(() => { for (const z of [-2.2, -1.4, 1.4, 2.2]) b.paint(0x2a2b2a, { rough: 0.8 }).cyl([0.8, 12.6, z], [-9.0, 5.8, z * 0.8], 0.014, 0.014, 4, 0); });
+  stack(b, { x: -3.6, y0: 5.0, y1: 8.8, l: 3.3, w: 1.75, lean: 0.55, color: grey, cap: 0.2 });
 
-  // Vordeck
-  const guns = [gun(b, { x: 15.4, y: main(0.82) - 0.03, z: 0, s: 0.72 }, 0x7a858b, 5.0, 0.06)];
-  breakwater(b, 18.2, main(0.88), 1.9, 0.55, 0x727c82);
-  winch(b, 20.4, main(0.925) - 0.02, 0, 1.2, 0.28, 0x6f777a);
+  // ── Waffen: 85 mm vorn, Zwillings-Flak achtern, Wasserbomben ──
+  const guns = [shieldGun(b, { x: 15.0, y: at(15) - 0.03, z: 0, s: 0.84 }, 0x7f8c93, 5.6)];
+  tub(b, -7.6, 5.05, 0, 1.35, 0.95, steel);
+  fixedGun(b, () => aaTwin({ x: -7.6, y: 5.05, z: 0, ry: Math.PI }, 0x7f8c93));
+  b.paint(steel, { rough: 0.55, wear: 0.8, panel: 0.3, rust: 0.25 }).cyl([-14.2, 2.1, 0], [-14.2, 3.2, 0], 1.0, 1.35, 24, 0);
+  tub(b, -14.2, 3.2, 0, 1.45, 0.95, steel);
+  fixedGun(b, () => aaTwin({ x: -14.2, y: 3.2, z: 0, ry: Math.PI }, 0x7f8c93));
   b.both(() => {
-    bollards(b, 19.2, main(0.9) - 0.01, 1.35, 0.8);
-    bollards(b, 11.9, main(0.75), 3.1, 0.8);
-    bollards(b, -10.4, 1.95, 3.5, 0.8);
-    bollards(b, -22.4, 1.95, 3.1, 0.8);
-    vent(b, 12.6, main(0.76), 1.9, 0.2, 0.75, 0x78838a);
-    b.paint(0x687278, { rough: 0.6, wear: 0.8, rust: 0.3 }).soft(-13.5, 1.95, 3.1, 1.6, 0.75, 0.8, 0.06, 1);
-    b.soft(-16, 1.95, 3.15, 1.2, 0.6, 0.7, 0.06, 1);
+    depthRack(b, -21.2, at(-21), 1.55, 4.0);
+    // Wurfgeräte und Reserve
+    for (const x of [-11.4, -17.2]) {
+      b.paint(0x5b6467, STEEL).cyl([x, 2.15, 2.5], [x, 2.95, 2.95], 0.16, 0.16, 12);
+      b.paint(0x4c5a48, { rough: 0.55, wear: 0.9, rust: 0.35 }).cyl([x - 0.36, 3.12, 3.05], [x + 0.36, 3.12, 3.05], 0.23, 0.23, 14);
+      for (const k of [0, 0.5]) b.cyl([x + 1 + k, 2.15, 2.6], [x + 1 + k, 2.9, 2.6], 0.23, 0.23, 14);
+    }
+    b.paint(0x8c979b, { rough: 0.5, wear: 0.8, rust: 0.3 }).cyl([-23.3, 2.35, 0.5], [-22.2, 2.35, 0.5], 0.24, 0.24, 16);
+    bollards(b, 20.0, at(20), 1.0, 0.75);
+    bollards(b, 10.8, at(10.8), 3.2, 0.75);
+    bollards(b, -12.6, at(-12.6), 3.35, 0.75);
+    bollards(b, -19.2, at(-19), 2.9, 0.75);
+    vent(b, 12.0, at(12), 1.6, 0.2, 0.7, steel);
+    locker(b, 11.3, at(11.3), 1.0, 1.0, 0.75, 0.7, steel);
+    locker(b, -16.0, 2.18, 1.1, 1.1, 0.7, 0.7, steel);
   });
-  hatchField(b, 12.2, main(0.755) - 0.02, 0, 1, 1, 1.0, 0.25, 0x6a7479);
-  hullRail(b, hull, 0.36, 0.8, { in: 0.1 });
-  hullRail(b, hull, 0.01, 0.28, { in: 0.05, h: 0.85, step: 1.7 });
-  crane(b, -9.5, 1.95, 3.0, 7.5, 0x747f86);
-  anchors(b, hull, 18.2, 3.5, 0.62);
-  portholes(b, hull, 2.75, range(-5, 12.5, 9), 0.16, 0.45);
+  breakwater(b, 17.9, at(17.9), 1.75, 0.5, steel);
+  winch(b, 19.4, at(19.4), 0, 1.0, 0.24, 0x6f777a);
+  hullRail(b, hull, 0.03, 0.86, { in: 0.1, step: 1.7 });
+  anchors(b, hull, 19.2, 3.1, 0.55);
+  portholes(b, hull, 1.35, [...range(-15, -10, 3), ...range(3, 14, 5)], 0.15, 0.35);
+  staff(b, 22.9, at(22.9), 1.6);
+  staff(b, -23.2, at(-23), 2.2);
 
-  staff(b, 22.7, main(0.97) - 0.05, 1.7);
   hull.boxes(b, [0, 0.33, 0.6, 0.8, 0.92, 1]);
-  b.addHit([0.2, 9, -0.9], [2, 15, 0.9]);
-  b.addHit([13.8, 4, -1.2], [17, 6, 1.2]);
+  b.addHit([-0.2, 9, -0.7], [1.6, 15.5, 0.7]);
+  b.addHit([13.6, 3, -1.1], [16.3, 5.2, 1.1]);
   const spin = new Builder(5);
-  radarBar(spin, 2.5);
+  radarBar(spin, 1.9);
   return {
-    build: b, hull, guns, floor: 2.1, skin: grey, shade: 0.7,
-    look: { bottom: 0x4b231c, bootTop: 0.5, frame: 0.9, tear: 0.9 },
+    build: b, hull, guns, floor: 2.0, skin: grey, shade: 0.7,
+    look: { bottom: 0x4b231c, bootTop: 0.45, frame: 0.9, tear: 1.1 },
     lamps: [
-      { x: 1.1, y: 16.7, z: 0, color: WHITE, size: 1.6 }, { x: 5.2, y: 7.55, z: 3.65, color: GREEN, size: 1.0 }, { x: 5.2, y: 7.55, z: -3.65, color: RED, size: 1.0 },
-      { x: -8.15, y: 5.9, z: 2.0, color: WARM, size: 1.3 }, { x: -8.15, y: 5.9, z: -2.0, color: WARM, size: 1.3 }, { x: 22.6, y: main(0.97) + 1.74, z: 0, color: WHITE, size: 0.9 }
+      { x: 0.72, y: 16.5, z: 0, color: WHITE, size: 1.6 }, { x: 5.0, y: 6.3, z: 3.6, color: GREEN, size: 1.0 }, { x: 5.0, y: 6.3, z: -3.6, color: RED, size: 1.0 },
+      { x: -9.65, y: 4.5, z: 1.5, color: WARM, size: 1.3 }, { x: -9.65, y: 4.5, z: -1.5, color: WARM, size: 1.3 }, { x: 22.8, y: at(22.9) + 1.68, z: 0, color: WHITE, size: 0.9 }
     ],
-    spin: { build: spin, x: 2.05, y: 11.5, z: 0, speed: 2.1 },
-    trim: { angle: 0.012, pivot: -8, lift: 0 }
+    spin: { build: spin, x: 0.75, y: 14.4, z: 0, speed: 1.6 },
+    trim: { angle: 0.008, pivot: -8, lift: 0 }
   };
 }
 
 export function corvette(): ShipModel {
   const b = new Builder(22);
-  const sheer = (s: number): number => 4.7 + 0.5 * smooth(0.55, 0.8, s) + 2.0 * Math.max(0, (s - 0.6) / 0.4) ** 1.9;
-  const deck = (s: number): number => sheer(s) - 0.75 * smooth(0.84, 0.9, s);
-  const wide = (s: number): number => 6.25 * taper(0.44, 2.1)(s) * tuck(0.9, 0.22)(s);
-  const knuckle = (s: number): number => mix(2.5, sheer(s) - 1.15, smooth(0.35, 1, s));
+  const step = 0.385;
+  const sheer = (s: number): number => 3.25 + 2.15 * smooth(step - 0.012, step + 0.012, s) + 2.3 * Math.max(0, (s - 0.5) / 0.5) ** 2;
+  const fore = (s: number): number => 5.28 + 2.3 * Math.max(0, (s - 0.5) / 0.5) ** 2 - 0.65 * smooth(0.89, 0.93, s);
+  const wide = (s: number): number => 6.25 * taper(0.42, 1.95)(s) * tuck(0.72, 0.28)(s);
   const hull = new Hull({
-    length: 92, stations: 80,
+    length: 92, stations: 92,
     nodes: [
-      { y: (s) => -3.8 + 1.9 * smooth(0.3, 0, s) + 1.6 * smooth(0.84, 1, s) ** 1.5, w: () => 0.1 },
-      { y: () => 0, w: (s) => 5.5 * taper(0.4, 1.7)(s) * tuck(0.84, 0.24)(s), rows: 8, curve: bilge(1.9) },
-      { y: knuckle, w: wide, rows: 7, crease: true, curve: (t, s) => t ** (0.95 + 0.35 * smooth(0.5, 1, s)) },
-      { y: sheer, w: (s) => wide(s) - 0.36 * smooth(1, 0.8, s), rows: 3 }
+      { y: (s) => -3.6 + 1.9 * smooth(0.3, 0, s) + 1.7 * smooth(0.88, 1, s) ** 1.5, w: () => 0.1 },
+      { y: () => 0, w: (s) => 5.55 * taper(0.36, 1.6)(s) * tuck(0.62, 0.3)(s), rows: 9, curve: bilge(1.9) },
+      { y: (s) => 0.62 * sheer(s), w: (s) => wide(s) * mix(0.985, 0.86, smooth(0.6, 1, s)), rows: 7, curve: (t, s) => t ** (0.8 + 0.6 * smooth(0.5, 1, s)) },
+      { y: sheer, w: wide, rows: 5, curve: (t, s) => t ** (1 + 0.6 * smooth(0.6, 1, s)) }
     ],
-    stem: (y) => (y > 0 ? -7.6 * (1 - y / 7.25) : -7.6 + y * 0.6),
-    stern: (y) => -0.22 * y,
-    decks: [{ s0: 0, s1: 1, y: deck, cells: 14, edge: 0.03, paint: () => b.paint(0x31383b, { rough: 0.88, wear: 1, rust: 0.08, kind: 3 }) }]
+    stem: (y) => (y > 0 ? -5.4 * (1 - Math.min(1, y / 7.7)) ** 1.3 : -5.4 + y * 0.9),
+    stern: (y) => 0.6 * smooth(0, 3.2, y) - 0.6,
+    decks: [
+      { s0: 0, s1: step, y: () => 3.12, cells: 12, edge: 0.05 },
+      { s0: step, s1: 1, y: fore, cells: 14, edge: 0.05 }
+    ]
   });
-  const grey = 0x66727a;
-  const deckPaint = (): unknown => b.paint(0x31383b, { rough: 0.88, wear: 1, rust: 0.08 });
-  const wall = (): void => { b.paint(0x6e7a81, { rough: 0.46, wear: 0.65, panel: 0.75, rust: 0.1 }); };
+  const grey = 0x6f7d86;
+  const steel = 0x687680;
+  const at = (x: number): number => (hull.station(x, 4) < step ? 3.12 : fore(hull.station(x, 6)));
+  const deckPaint = (): unknown => b.paint(DECK, { rough: 0.9, wear: 0.95, rust: 0.12, kind: 0 });
+  const wall = (): void => { b.paint(0x7a8790, { rough: 0.48, wear: 0.7, panel: 0.55, rust: 0.16 }); };
   hull.build(b, {
-    side: () => b.paint(grey, { rough: 0.44, wear: 0.75, panel: 1, rust: 0.18, kind: 1 }),
-    inner: () => b.paint(0x66727a, { rough: 0.6, wear: 0.8, panel: 0.4, rust: 0.15 }), deck: deckPaint
+    side: () => b.paint(grey, { rough: 0.44, wear: 0.8, panel: 1, rust: 0.24, kind: 1 }),
+    inner: () => b.paint(grey, { rough: 0.6, wear: 0.8, panel: 0.4, rust: 0.2 }), deck: deckPaint
   });
+  b.paint(grey, { rough: 0.5, wear: 0.8, panel: 0.5, rust: 0.25 });
+  stepWall(b, hull, step, 3.12, fore(step), -1, 0.05);
+  const xs = hull.x(step, 4);
+  b.both(() => door(b, xs - 0.02, 3.14, 2.4, -Math.PI / 2, steel));
+  door(b, xs - 0.02, 3.14, 0, -Math.PI / 2, steel);
+  b.paint(0x2c3134, { rough: 0.8, wear: 0.7 });
+  strake(b, hull, (s) => sheer(s) - 0.1, 0.05, step + 0.02, 0.97, 50);
 
-  // Durchgehender Keil: Seiten setzen die Bordwand nach innen geneigt fort
-  const h1: HouseSpec = { x0: -20.5, x1: 25.5, y0: 4.68, y1: 9.6, w: 5.86, side: 1.02, front: 4.2, back: 0.45, cutFront: [8.5, 3.2], cutBack: [1.2, 1.0], hit: true, rows: 4, lip: 0.04 };
-  house(b, { ...h1, roof: deckPaint, win: { side: { y0: 2.95, y1: 3.4, w: 0.55, gap: 2.4, margin: 11, lit: 0.4 } } }, wall);
-  const h2: HouseSpec = { x0: -2.5, x1: 17.4, y0: 9.62, y1: 13.1, w: 4.6, side: 0.72, front: 1.9, back: 0.5, cutFront: [3.2, 2.1], cutBack: [1, 0.9], hit: true, rows: 3, lip: 0.05 };
+  // ── Aufbau vorn: Deckshaus mit überhöhtem Geschütz, Brücke in zwei Stufen ──
+  const h1: HouseSpec = { x0: -9.5, x1: 25.4, y0: 5.25, y1: 7.8, w: 3.7, side: 0.05, front: 0.1, back: 0.05, cutFront: [2.2, 1.9], cutBack: [0.6, 0.6], hit: true, rows: 3, cols: 7 };
+  house(b, { ...h1, roof: deckPaint }, wall);
+  lights(b, h1, 6.95, [...range(-7.5, 7.5, 8), ...range(11, 22.5, 6)], 0.18, 0.4);
+  const h2: HouseSpec = { x0: 5.6, x1: 18.6, y0: 7.9, y1: 10.2, w: 3.3, side: 0.05, front: 0.1, back: 0.05, cutFront: [2.4, 2.0], cutBack: [0.5, 0.5], hit: true, rows: 3, cols: 3 };
+  house(b, { ...h2, roof: deckPaint }, wall);
+  lights(b, h2, 9.35, [7.2, 9.0, 12.4, 14.2], 0.18, 0.4);
+  const h3: HouseSpec = { x0: 8.4, x1: 18.0, y0: 10.3, y1: 12.7, w: 3.1, side: 0.04, front: 0.08, back: 0.05, cutFront: [2.6, 1.95], cutBack: [0.5, 0.5], hit: true, rows: 3, lip: 0.14 };
+  const wins = grille(1.1, 0.78, 0.1);
   house(b, {
-    ...h2, roof: deckPaint,
-    win: {
-      front: { y0: 1.45, y1: 2.55, w: 1.02, gap: 0.12, margin: 0.05 }, corner: { y0: 1.45, y1: 2.55, w: 0.98, gap: 0.12, margin: 0.05 },
-      side: { y0: 1.5, y1: 2.45, w: 1.05, gap: 0.14, margin: 5.4 }
-    }
+    ...h3, roof: deckPaint,
+    win: { front: { ...wins, margin: 0.05, lit: 0.1 }, corner: { ...wins, margin: 0.06 }, side: { ...wins, gap: 0.35, margin: 2.7, lit: 0.2 } }
   }, wall);
-  // Dunkles Band um die Brücke fasst die Fenster zusammen
-  b.both(() => {
-    sideDoor(b, h1, -14.5, 0x646f76);
-    sideDoor(b, h1, 9.2, 0x646f76);
-    sideVent(b, h1, -9.6, 7.3, 2.4, 1.3);
-    sideVent(b, h1, -6.8, 7.3, 2.4, 1.3);
-    // Bootstor in der Seite
-    b.at(onSide(h1, 2.0, 5.05), () => {
-      b.paint(0x434d52, { rough: 0.6, wear: 0.6, panel: 0.2 }).soft(0, 0, 0, 6.6, 2.9, 0.1, 0.04, 1);
-      b.paint(0x525d63, { rough: 0.5, wear: 0.7, panel: 0.4 });
-      for (let i = 0; i < 6; i++) b.soft(0, 0.12 + i * 0.45, 0.05, 6.3, 0.4, 0.08, 0.03, 1);
-    });
-  });
-  // Hangartor
-  b.at({ x: -20.5, y: 4.72, z: 0, ry: -Math.PI / 2, rx: -0.09 }, () => {
-    b.paint(0x434d52, { rough: 0.6, wear: 0.6 }).soft(0, 0, 0.0, 7.0, 4.3, 0.14, 0.04, 1);
-    b.paint(0x606b72, { rough: 0.5, wear: 0.8, rust: 0.12 });
-    for (let i = 0; i < 8; i++) b.soft(0, 0.1 + i * 0.51, 0.06, 6.7, 0.46, 0.1, 0.04, 1);
-  });
-  // Turmmast: Pyramide mit flachen Antennenfeldern
-  const t0: P2[] = [[3.0, 2.5], [9.2, 2.5], [11.6, 1.2], [11.6, -1.2], [9.2, -2.5], [3.0, -2.5], [1.2, -1.2], [1.2, 1.2]];
-  const shrink = (k: number, cx: number): P2[] => t0.map((p) => [cx + (p[0] - 6.4) * k, p[1] * k]);
-  wall();
-  b.prism(t0, 13.1, 17.6, { top: shrink(0.72, 6.0), cap: false, rows: 3 });
-  b.prism(shrink(0.72, 6.0), 17.6, 21.4, { top: shrink(0.42, 5.6), rows: 2 });
-  b.addShade([2, 13.1, -2.2], [10.5, 17.6, 2.2]);
-  b.addShade([3.6, 17.6, -1.4], [8, 21.4, 1.4]);
-  b.addRoom([2.5, 13.2, -2], [10, 17.5, 2]);
-  b.addHit([2, 13.1, -2.2], [10.4, 21.4, 2.2]);
-  b.both(() => {
-    array(b, { x: 5.95, y: 14.2, z: 2.28, rx: -0.155 }, 3.3, 2.7);
-    b.at({ x: 9.75, y: 0, z: 1.62, ry: 1.1 }, () => array(b, { y: 14.2, z: -0.06, rx: -0.27 }, 1.9, 2.6));
-  });
+  parapet(b, [[10.6, 3.05], [15.4, 3.05], [17.9, 1.1], [17.9, -1.1], [15.4, -3.05], [10.6, -3.05]], 12.82, 13.9, wall);
+  b.addShade([10.6, 12.82, -3], [17.7, 13.7, 3]);
+  // Feuerleitstand mit Schüssel, Sockel dazu
+  b.paint(steel, { rough: 0.5, wear: 0.8, rust: 0.2 }).cyl([12.6, 12.8, 0], [12.6, 14.1, 0], 1.0, 0.95, 26);
+  director(b, 12.6, 14.1, 0, 1.15, 2.1, 0x7a8790);
   b.whole(() => {
-    b.paint(0x9aa3a7, { rough: 0.4, wear: 0.4 }).cyl([5.5, 21.4, 0], [5.5, 23.2, 0], 0.95, 0.82, 24, 0);
-    b.ball([5.5, 23.2, 0], 0.82, 0.55, 0.82, 24, 6, 90, 180);
-    b.paint(0x5f686c, STEEL).cyl([5.5, 23.6, 0], [5.5, 26.4, 0], 0.08, 0.04, 8);
-    yard(b, 5.7, 19.4, 2.6, 0.07);
-    whip(b, 1.0, 13.2, 3.1, 6.5, -0.9, 0.4);
-    whip(b, 1.0, 13.2, -3.1, 6.5, -0.9, -0.4);
+    b.paint(0xaeb3b1, { rough: 0.45, wear: 0.4 }).cyl([13.55, 15.0, 0], [13.85, 15.0, 0], 0.35, 0.62, 22);
+    b.paint(0x4b5255, STEEL).cyl([13.6, 15.0, 0], [14.2, 15.0, 0], 0.05, 0.07, 8);
   });
-  radome(b, 14.0, 13.1, 0, 0.75);
-  b.both(() => radome(b, -0.6, 13.1, 2.7, 0.55));
-
-  // Schornsteinblock mit seitlichen Auslässen, Startrohre dahinter
-  const h3: HouseSpec = { x0: -14.6, x1: -6.4, y0: 9.62, y1: 13.0, w: 3.1, side: 0.7, front: 0.9, back: 1.1, cutFront: [1, 0.9], cutBack: [1, 0.9], hit: true, lip: 0.03, rows: 2 };
-  house(b, { ...h3, roof: () => b.paint(0x15181a, { rough: 0.95, wear: 1 }) }, wall);
   b.both(() => {
-    sideVent(b, h3, -11.9, 10.5, 1.9, 1.7);
-    sideVent(b, h3, -9.3, 10.5, 1.9, 1.7);
+    b.paint(steel, { rough: 0.55, wear: 0.8, rust: 0.2 }).prism([[12.2, 5.6], [15.2, 5.6], [15.6, 3.0], [11.6, 3.0]], 10.24, 10.36, { bottom: true });
+    b.prism([[12.2, 5.62], [15.2, 5.62], [15.2, 5.54], [12.2, 5.54]], 10.36, 11.4);
+    b.prism([[15.2, 5.58], [15.6, 3.1], [15.54, 3.08], [15.13, 5.56]], 10.36, 11.4);
+    b.cyl([13.7, 7.9, 3.6], [13.7, 10.24, 5.2], 0.09, 0.09, 8);
+    b.paint(0x50585c, STEEL).cyl([13.4, 10.36, 4.9], [13.4, 11.5, 4.9], 0.08, 0.08, 8);
+    b.cyl([13.2, 11.75, 4.9], [13.75, 11.75, 4.9], 0.36, 0.4, 20);
+    b.glass(0.15).cyl([13.7, 11.75, 4.9], [13.77, 11.75, 4.9], 0.35, 0.35, 20, 2);
+    for (const x of [-6.6, 4.2, 9.8, 23.2]) sideDoor(b, h1, x, steel);
+    sideDoor(b, h2, 10.7, steel);
+    rail(b, [[-9.2, 7.9, 3.55], [5.4, 7.9, 3.55]], { step: 1.8 });
+    rail(b, [[18.8, 7.9, 3.4], [23.0, 7.9, 3.55], [25.1, 7.9, 1.8]], { step: 1.5 });
+    whip(b, 9.0, 12.8, 2.7, 6.2, -0.8, 0.4);
+    raft(b, 6.6, 10.3, 2.6, 0, 0.95);
+    raft(b, 3.6, 7.9, 3.0, 0, 0.95);
+    raft(b, 2.0, 7.9, 3.0, 0, 0.95);
+    cowl(b, 4.6, 7.9, 1.9, 0.3, 2.0, 0.2, steel);
+    // Boote
+    whaler(b, -4.4, 8.3, 4.05, 6.6, 0, 0x87949b);
+    for (const x of [-7.0, -1.8]) davit(b, x, 7.9, 3.35, 3.2, 0.95);
   });
-  b.paint(0x0d0f10, { rough: 0.95 });
-  for (const x of [-11.8, -9.8]) for (const z of [-0.95, 0.95]) b.cyl([x, 13.0, z], [x - 0.25, 13.6, z], 0.55, 0.55, 18);
-  tubes(b, -4.4, 9.62, 1, 2, 0x606b72);
-  tubes(b, -4.4 + 0.01, 9.62, -1, 2, 0x606b72);
-  const rear = pointGun({ x: -17.6, y: 9.65, z: 0, ry: Math.PI, s: 1.05 }, 0x6e7a81);
+  stairs(b, 3.0, 7.9, -2.6, 10.3, 2.4, 0.7);
 
-  // Vordeck
-  const guns = [gun(b, { x: 30.4, y: deck(0.83) - 0.04, z: 0, s: 1.12 }, 0x6a767d, 6.2, 0.06), rear];
-  breakwater(b, 36.4, deck(0.895) - 0.02, 2.4, 0.75, 0x606b72);
-  hatchField(b, 26.6, deck(0.79) - 0.03, 0, 2, 3, 0.8, 0.35, 0x606b72);
-  winch(b, 39.6, deck(0.93) - 0.03, 0, 1.6, 0.36, 0x626b70);
+  // ── Gittermast mit Suchradar ──
+  lattice(b, 6.6, 10.3, 20.4, 1.35, 0.5, steel, 6);
+  b.whole(() => {
+    b.paint(steel, STEEL).soft(6.6, 20.35, 0, 1.9, 0.14, 1.9, 0.05, 1);
+    b.cyl([6.0, 20.4, 0], [5.9, 26.0, 0], 0.12, 0.05, 10);
+    yard(b, 6.6, 17.6, 3.3, 0.08);
+    yard(b, 5.95, 23.6, 1.6, 0.05);
+    b.soft(7.6, 15.0, 0, 1.6, 0.12, 1.2, 0.04, 1);
+    b.paint(0xaeb3b1, { rough: 0.45, wear: 0.4 }).soft(7.9, 15.35, 0, 0.3, 0.4, 1.7, 0.08, 2);
+    b.cyl([6.6, 19.0, 1.1], [6.6, 19.55, 1.1], 0.24, 0.24, 14);
+    b.cyl([6.6, 19.0, -1.1], [6.6, 19.55, -1.1], 0.24, 0.24, 14);
+  }, 6.6);
+  b.fine(() => { for (const z of [-3.1, -1.9, 1.9, 3.1]) b.paint(0x2a2b2a, { rough: 0.8 }).cyl([6.6, 17.6, z], [-14, 8.8, z * 0.7], 0.018, 0.018, 4, 0); });
+
+  // ── Schornstein, Mittelschiff, achtere Flak auf dem Deckshaus ──
+  stack(b, { x: -2.6, y0: 7.85, y1: 13.8, l: 5.2, w: 2.7, lean: 1.35, color: grey, cap: 0.2 });
+  b.both(() => { for (const x of [-4.4, -0.6]) vent(b, x, 7.9, 1.95, 0.26, 0.8, steel); });
+  const h4: HouseSpec = { x0: -20.6, x1: -13.2, y0: 3.1, y1: 5.7, w: 2.4, side: 0.05, cutBack: [0.5, 0.5], cutFront: [0.5, 0.5], hit: true, rows: 3 };
+  house(b, { ...h4, roof: deckPaint }, wall);
+  b.paint(steel, { rough: 0.55, wear: 0.8, panel: 0.3, rust: 0.2 }).cyl([-17.6, 5.75, 0], [-17.6, 9.0, 0], 1.05, 1.0, 26, 0);
+  b.cyl([-17.6, 8.3, 0], [-17.6, 9.0, 0], 1.0, 1.75, 26, 0);
+  tub(b, -17.6, 9.05, 0, 1.85, 0.75, steel);
+  b.addShade([-18.6, 5.75, -1], [-16.6, 9, 1]);
+  const rear = aaTwin({ x: -17.6, y: 9.07, z: 0, ry: Math.PI, s: 1.12 }, 0x7a8790);
   b.both(() => {
-    for (const x of [41.2, 33.2, -24, -43]) {
-      const s = hull.station(x, 5);
-      bollards(b, x, deck(s), Math.max(0.5, hull.half(s, deck(s)) - 0.65));
-    }
-    vent(b, 33.6, deck(0.865), 2.4, 0.24, 0.8, 0x646f76);
-    vent(b, 22.4, 9.65, 3.1, 0.26, 0.8, 0x646f76);
-    raft(b, 18.4, 9.65, 4.15, -0.2, 1.05);
-    for (const x of [-19.2, 14.6]) raft(b, x, 9.7, 4.2, 0, 1.05);
-    rail(b, [[-19.6, 9.65, 4.7], [20.4, 9.65, 4.7]], { step: 1.9, wires: 3 });
-    floodlight(b, -20.0, 9.7, 3.0, -Math.PI / 2, 0.8);
+    sideDoor(b, h4, -15.0, steel);
+    tub(b, -7.6, 7.95, 2.0, 1.25, 0.9, steel);
+    fixedGun(b, () => aaTwin({ x: -7.6, y: 7.95, z: 2.0, ry: Math.PI - 0.5, s: 0.9 }, 0x7a8790));
   });
-  anchors(b, hull, 36.2, 4.4, 0.85);
-  hullRail(b, hull, 0.76, 0.845, { in: 0.12, step: 1.9 });
-  hullRail(b, hull, 0.255, 0.285, { in: 0.12, step: 1.9 });
-  deckNets(b, hull, 0.012, 0.25, deck, 1.25);
-  portholes(b, hull, 3.75, [...range(-17, 20, 13)], 0.19, 0.4);
-  b.paint(0x434d52, { rough: 0.5, wear: 0.8, rust: 0.4 });
-  // Heckklappe
-  b.at({ x: hull.x(0, 2.4), y: 0.9, z: 0, ry: -Math.PI / 2, rx: -0.2 }, () => {
-    b.paint(0x5b656a, { rough: 0.55, wear: 0.8, rust: 0.2 }).soft(0, 0, 0.02, 4.6, 2.7, 0.12, 0.05, 1);
-    b.paint(grey, { rough: 0.5, wear: 0.8, panel: 0.4, rust: 0.2 }).soft(0, 0.1, 0.07, 4.3, 2.5, 0.1, 0.05, 1);
-  });
+  torpedoTubes(b, -25.0, 3.13, 0, Math.PI, 3, 0x75838c, 1.02);
 
-  staff(b, 44.2, deck(0.98) - 0.05, 2.4);
-  hull.boxes(b, [0, 0.3, 0.62, 0.8, 0.92, 1]);
+  // ── Drei Geschütze: A dreht mit, B und C stehen fest ──
+  const guns = [shieldGun(b, { x: 30.4, y: at(30.4) - 0.03, z: 0, s: 1.1 }, 0x7a8790, 5.8), rear];
+  fixedGun(b, (into) => shieldGun(into, { x: 22.2, y: 7.88, z: 0, s: 1.1 }, 0x7a8790, 5.8));
+  fixedGun(b, (into) => shieldGun(into, { x: -32.6, y: 3.1, z: 0, s: 1.1, ry: Math.PI }, 0x7a8790, 5.8));
+  b.addHit([28.6, 5.6, -1.4], [32, 8.4, 1.4]);
+  breakwater(b, 35.2, at(35.2), 2.2, 0.7, steel);
+  winch(b, 38.4, at(38.4), 0, 1.5, 0.34, 0x626b70);
+  b.both(() => {
+    depthRack(b, -42.2, 3.12, 2.1, 5.0);
+    for (const x of [40.4, 33.4, 26.8, -11.6, -22, -38.4]) bollards(b, x, at(x), Math.max(0.6, hull.half(hull.station(x, 5), at(x)) - 0.7));
+    vent(b, 33.2, at(33.2), 2.2, 0.24, 0.8, steel);
+    vent(b, -29.2, 3.12, 2.9, 0.26, 0.8, steel);
+    locker(b, 27.2, at(27.2), 1.9, 1.3, 0.8, 0.8, steel);
+    locker(b, -28.6, 3.12, 1.5, 1.4, 0.8, 0.8, steel);
+    // Minenschienen
+    b.paint(0x454d50, STEEL);
+    for (const z of [3.35, 3.95]) b.box(-31, 3.12, z, 20, 0.08, 0.1);
+    b.paint(0x5b6467, STEEL).cyl([-36.8, 3.12, 2.6], [-36.8, 4.1, 3.0], 0.18, 0.18, 12);
+    floodlight(b, -13.0, 5.75, 1.6, -Math.PI / 2, 0.8);
+  });
+  anchors(b, hull, 36.8, 5.1, 0.8);
+  hullRail(b, hull, step + 0.02, 0.885, { in: 0.1, step: 1.9 });
+  hullRail(b, hull, 0.02, step - 0.02, { in: 0.1, step: 1.9 });
+  portholes(b, hull, 4.3, range(-8, 24, 14), 0.18, 0.4);
+  portholes(b, hull, 1.9, [...range(-34, -12, 8), ...range(6, 28, 8)], 0.18, 0.3);
+  staff(b, 44.4, at(44.4), 2.3);
+  staff(b, -45.2, 3.1, 2.8);
+
+  hull.boxes(b, [0, step, 0.65, 0.88, 1]);
   const spin = new Builder(5);
-  radarBar(spin, 3.0);
+  netAerial(spin, 3.6, 1.5, 0xa4aba9, 11, 4);
   return {
     build: b, hull, guns, floor: 2.5, skin: grey, shade: 1.05,
-    look: { bottom: 0x47211b, bootTop: 0.7, frame: 1.2, tear: 1.35, pad: [-34.5, 4.6, 0.16, 1] },
+    look: { bottom: 0x47211b, bootTop: 0.65, frame: 1.2, tear: 1.35 },
     lamps: [
-      { x: 5.5, y: 26.5, z: 0, color: WHITE, size: 2.2 }, { x: 13.4, y: 12.2, z: 4.35, color: GREEN, size: 1.3 }, { x: 13.4, y: 12.2, z: -4.35, color: RED, size: 1.3 },
-      { x: -20.2, y: 9.9, z: 3.0, color: WARM, size: 1.8 }, { x: -20.2, y: 9.9, z: -3.0, color: WARM, size: 1.8 }, { x: 44.06, y: deck(0.98) + 2.44, z: 0, color: WHITE, size: 1.1 }
+      { x: 5.9, y: 26.2, z: 0, color: WHITE, size: 2.2 }, { x: 14, y: 11.6, z: 5.7, color: GREEN, size: 1.3 }, { x: 14, y: 11.6, z: -5.7, color: RED, size: 1.3 },
+      { x: -13.0, y: 6.0, z: 1.6, color: WARM, size: 1.8 }, { x: -13.0, y: 6.0, z: -1.6, color: WARM, size: 1.8 }, { x: 44.26, y: at(44.4) + 2.4, z: 0, color: WHITE, size: 1.1 }
     ],
-    spin: { build: spin, x: 8.6, y: 18.35, z: 0, speed: 1.8 }
+    spin: { build: spin, x: 7.1, y: 21.5, z: 0, speed: 1.3 }
   };
 }
 
 export function frigate(): ShipModel {
   const b = new Builder(23);
-  const sheer = (s: number): number => 5.9 + 0.6 * smooth(0.2, 0.34, s) + 0.5 * smooth(0.6, 0.8, s) + 3.4 * Math.max(0, (s - 0.6) / 0.4) ** 1.9;
-  const deck = (s: number): number => sheer(s) - 1.0 * smooth(0.86, 0.91, s);
-  const wide = (s: number): number => 8.5 * taper(0.42, 2.05)(s) * tuck(0.88, 0.24)(s);
-  const knuckle = (s: number): number => mix(3.9, sheer(s) - 1.7, smooth(0.4, 1, s));
+  const sheer = (s: number): number => 5.1 + 0.9 * smooth(0.12, 0.5, s) + 4.4 * Math.max(0, (s - 0.45) / 0.55) ** 2;
+  const deck = (s: number): number => sheer(s) - 0.12 - 0.8 * smooth(0.9, 0.94, s);
+  const wide = (s: number): number => 8.5 * taper(0.4, 1.9)(s) * tuck(0.8, 0.26)(s);
   const hull = new Hull({
-    length: 142, stations: 96,
+    length: 142, stations: 88,
     nodes: [
-      { y: (s) => -5.5 + 2.8 * smooth(0.32, 0, s) + 1.6 * smooth(0.88, 1, s) ** 1.5, w: () => 0.14 },
-      { y: () => 0, w: (s) => 7.6 * taper(0.38, 1.65)(s) * tuck(0.8, 0.26)(s), rows: 9, curve: bilge(2.1) },
-      { y: knuckle, w: wide, rows: 8, crease: true, curve: (t, s) => t ** (0.95 + 0.5 * smooth(0.5, 1, s)) },
-      { y: sheer, w: (s) => wide(s) - 0.22 * smooth(1, 0.8, s), rows: 3 }
+      { y: (s) => -5.2 + 2.8 * smooth(0.32, 0, s) + 2.2 * smooth(0.9, 1, s) ** 1.5, w: () => 0.14 },
+      { y: () => 0, w: (s) => 7.5 * taper(0.36, 1.6)(s) * tuck(0.72, 0.28)(s), rows: 9, curve: bilge(2.1) },
+      { y: (s) => 0.6 * sheer(s), w: (s) => wide(s) * mix(0.99, 0.82, smooth(0.6, 1, s)), rows: 7, curve: (t, s) => t ** (0.85 + 0.6 * smooth(0.5, 1, s)) },
+      { y: sheer, w: wide, rows: 5, curve: (t, s) => t ** (1 + 0.7 * smooth(0.6, 1, s)) }
     ],
-    stem: (y) => (y > 0 ? -11.5 * (1 - y / 10.4) ** 1.12 : -11.5 + y * 0.5),
-    stern: (y) => -0.2 * y,
-    decks: [{ s0: 0, s1: 1, y: deck, cells: 16, edge: 0.03, paint: () => b.paint(0x363d40, { rough: 0.88, wear: 1, rust: 0.08, kind: 3 }) }]
+    stem: (y) => (y > 0 ? -10.5 * (1 - Math.min(1, y / 10.4)) ** 1.2 : -10.5 + y * 0.6),
+    stern: (y) => 0.8 * smooth(0, 5, y) - 0.8,
+    decks: [{ s0: 0, s1: 1, y: deck, cells: 16, edge: 0.05 }]
   });
-  const grey = 0x687277;
-  const deckPaint = (): unknown => b.paint(0x363d40, { rough: 0.88, wear: 1, rust: 0.08 });
-  const wall = (): void => { b.paint(0x727c81, { rough: 0.48, wear: 0.7, panel: 0.8, rust: 0.12 }); };
-  const trim = { rough: 0.55, wear: 0.7, rust: 0.12 } as const;
+  const grey = 0x6f7c84;
+  const steel = 0x66737b;
+  const at = (x: number): number => deck(hull.station(x, 6));
+  const deckPaint = (): unknown => b.paint(DECK, { rough: 0.9, wear: 0.95, rust: 0.1, kind: 0 });
+  const wall = (): void => { b.paint(0x7a878e, { rough: 0.47, wear: 0.7, panel: 0.7, rust: 0.14 }); };
+  const trim = { rough: 0.55, wear: 0.7, rust: 0.15 } as const;
   hull.build(b, {
-    side: () => b.paint(grey, { rough: 0.45, wear: 0.8, panel: 1, rust: 0.2, kind: 1 }),
-    inner: () => b.paint(0x687277, { rough: 0.6, wear: 0.8, panel: 0.4, rust: 0.15 }), deck: deckPaint
+    side: () => b.paint(grey, { rough: 0.44, wear: 0.8, panel: 1, rust: 0.22, kind: 1 }),
+    inner: () => b.paint(grey, { rough: 0.6, wear: 0.8, panel: 0.4, rust: 0.15 }), deck: deckPaint
   });
 
-  // Hangar achtern
-  const hangar: HouseSpec = { x0: -44.5, x1: -26, y0: 5.85, y1: 13.2, w: 7.55, side: 0.95, back: 0.35, front: 0.6, cutBack: [0.8, 0.7], cutFront: [1.2, 1], hit: true, rows: 4, cols: 5 };
-  house(b, { ...hangar, roof: deckPaint, win: { side: { y0: 5.3, y1: 5.8, w: 0.6, gap: 2.2, margin: 1.6, lit: 0.5 } } }, wall);
-  for (const z of [-3.35, 3.35]) {
-    b.at({ x: -44.5, y: 5.95, z, ry: -Math.PI / 2, rx: -0.048 }, () => {
-      b.paint(0x475054, { rough: 0.6 }).soft(0, 0, 0, 5.6, 5.5, 0.16, 0.05, 1);
-      b.paint(0x5d676c, { rough: 0.5, wear: 0.9, rust: 0.14 });
-      for (let i = 0; i < 10; i++) b.soft(0, 0.12 + i * 0.53, 0.06, 5.3, 0.48, 0.12, 0.05, 1);
-    });
-  }
-  // Leitstand über dem Landedeck
-  const tower: HouseSpec = { x0: -44.9, x1: -40.8, y0: 13.3, y1: 15.7, w: 2.0, side: 0.12, back: -0.3, front: 0.3, hit: false };
-  house(b, { ...tower, roof: deckPaint, win: { back: { y0: 0.95, y1: 1.85, w: 0.85, gap: 0.12, margin: 0.15, lit: 0.6 }, side: { y0: 0.95, y1: 1.8, w: 0.9, gap: 0.15, margin: 0.3, lit: 0.4 } } }, wall);
-  const rear = pointGun({ x: -34, y: 13.32, z: 0, ry: Math.PI, s: 1.25 }, 0x727c81);
-
-  // Mittelschiff schmaler: Seitendecks mit Beibooten
-  const mid: HouseSpec = { x0: -26, x1: 6.5, y0: 6.45, y1: 10.9, w: 5.1, side: 0.2, hit: true, rows: 3, cols: 7, room: true };
-  house(b, { ...mid, roof: deckPaint, win: { side: { y0: 1.4, y1: 1.9, w: 0.5, gap: 2.1, margin: 1.2, lit: 0.45 } } }, wall);
-  b.both(() => {
-    tender(b, -9.5, 8.05, 6.75, 8.6);
-    tender(b, -20.2, 7.95, 6.75, 7.2);
-    b.whole(() => {
-      for (const x of [-12.6, -6.6, -22.6, -17.8]) {
-        b.paint(0x5d676c, { ...trim, rust: 0.3 });
-        b.box(x, 6.45, 6.75, 0.3, 0.95, 1.4);
-        b.tube([[x, 6.45, 5.3], [x, 9.8, 5.35], [x, 10.7, 5.9], [x, 10.75, 7.1]], 0.15, 8, { caps: true });
-        b.fine(() => b.cyl([x, 10.7, 6.8], [x, 8.6, 6.8], 0.03, 0.03, 4));
-      }
-    });
-    for (const x of [-25, -14.9, -2.4, 3.6]) b.at({ x, y: 6.48, z: 5.1 }, () => door(b, 0, 0, 0, 0, 0x687277));
-    for (const x of [-1, 0.9]) louvre(b, x, 8.6, 5.03, 0, 1.6, 1.3);
-    rail(b, [[-25.6, 10.98, 4.8], [-15, 10.98, 4.8]], { step: 1.9 });
-    for (let i = 0; i < 4; i++) raft(b, -4.6 + i * 1.75, 10.95, 4.25, 0, 1.05);
-  });
-
-  // Vorderer Aufbau in Stufen
-  const h1: HouseSpec = { x0: 6.5, x1: 36.5, y0: 6.5, y1: 11.1, w: 7.85, side: 0.82, front: 2.8, back: 0.1, cutFront: [7.5, 3.6], hit: true, rows: 4, cols: 6 };
-  house(b, { ...h1, roof: deckPaint, win: { side: { y0: 2.5, y1: 3.0, w: 0.55, gap: 1.9, margin: 2.4, lit: 0.45 } } }, wall);
-  const h2: HouseSpec = { x0: 8, x1: 31.5, y0: 11.2, y1: 14.9, w: 6.6, side: 0.6, front: 1.5, back: 0.3, cutFront: [5, 3.1], cutBack: [1, 1], hit: true, rows: 3, cols: 5 };
-  house(b, { ...h2, roof: deckPaint, win: { side: { y0: 1.7, y1: 2.2, w: 0.5, gap: 2.3, margin: 2, lit: 0.35 } } }, wall);
-  const h3: HouseSpec = { x0: 14.5, x1: 28.8, y0: 15.0, y1: 18.3, w: 6.0, side: 0.12, front: -0.1, back: 0.3, cutFront: [3.2, 2.9], cutBack: [1, 1], hit: true, rows: 3, cols: 3, lip: 0.22 };
+  // ── Durchgehendes Deckshaus ──
+  const h1: HouseSpec = { x0: -43, x1: 42.6, y0: 5.4, y1: 8.9, w: 4.95, side: 0.12, front: 0.4, back: 0.2, cutFront: [9, 3.0], cutBack: [1.2, 1.1], hit: true, rows: 3, cols: 14 };
+  house(b, { ...h1, roof: deckPaint }, wall);
+  lights(b, h1, 7.9, [...range(-38, -24, 5), ...range(-14, 8, 6), ...range(16, 32, 5)], 0.2, 0.42);
+  // ── Brückenblock ──
+  const h2: HouseSpec = { x0: 12.5, x1: 31.5, y0: 9.0, y1: 12.2, w: 4.55, side: 0.1, front: 0.35, back: 0.2, cutFront: [3.6, 2.9], cutBack: [1, 1], hit: true, rows: 3, cols: 4 };
+  house(b, { ...h2, roof: deckPaint }, wall);
+  lights(b, h2, 11.1, [14.6, 16.6, 20.4, 22.4, 24.4], 0.2, 0.42);
+  const h3: HouseSpec = { x0: 16.5, x1: 30.6, y0: 12.3, y1: 15.3, w: 4.2, side: 0.06, front: 0.12, back: 0.15, cutFront: [3.4, 2.7], cutBack: [0.9, 0.9], hit: true, rows: 3, cols: 3, lip: 0.18 };
+  const wins = { y0: 1.35, y1: 2.35, w: 0.9, gap: 0.12, margin: 0.05 };
   house(b, {
     ...h3, roof: deckPaint,
-    win: {
-      front: { y0: 1.35, y1: 2.5, w: 1.05, gap: 0.13, margin: 0.05, lit: 0.1 }, corner: { y0: 1.35, y1: 2.5, w: 1.0, gap: 0.13, margin: 0.05 },
-      side: { y0: 1.35, y1: 2.45, w: 1.1, gap: 0.15, margin: 1.1, lit: 0.1 }, back: { y0: 1.5, y1: 2.3, w: 0.9, gap: 0.6, margin: 1.2 }
-    }
+    win: { front: { ...wins, lit: 0.1 }, corner: { ...wins, margin: 0.08 }, side: { ...wins, gap: 0.3, margin: 3.2 } }
   }, wall);
-  const h4: HouseSpec = { x0: 11.5, x1: 25, y0: 18.4, y1: 20.8, w: 4.1, side: 0.45, front: 1.1, back: 0.2, cutFront: [2, 1.6], cutBack: [1, 0.8], rows: 2, lip: 0.05 };
+  const h4: HouseSpec = { x0: 18.4, x1: 26.4, y0: 15.4, y1: 17.2, w: 2.7, side: 0.1, front: 0.2, back: 0.1, cutFront: [1.2, 1], cutBack: [0.6, 0.6], rows: 2 };
   house(b, { ...h4, roof: deckPaint }, wall);
   b.both(() => {
-    // Brückennock mit eigenem Schanzkleid
-    b.paint(0x687277, { ...trim, panel: 0.4 });
-    b.prism([[21.2, 8.1], [24.6, 8.1], [25.2, 5.6], [20.6, 5.6]], 15.0, 16.15, { bottom: true });
-    b.paint(0x687277, trim).cyl([22.8, 11.6, 6.2], [22.8, 15, 7.6], 0.12, 0.12, 8);
-    b.paint(0x50585c, STEEL).cyl([23, 16.1, 7.4], [23, 16.8, 7.4], 0.08, 0.08, 8);
-    b.soft(23, 16.75, 7.4, 0.45, 0.45, 0.55, 0.1, 2);
-    sideDoor(b, h1, 9.2, 0x687277);
-    sideDoor(b, h1, 17.5, 0x687277);
-    sideDoor(b, h2, 12.4, 0x687277);
-    sideVent(b, h1, 12.6, 9.0, 2.2, 1.3);
-    sideVent(b, h1, 21.5, 9.0, 2.2, 1.3);
-    // flache Antennenfelder an den Ecken
-    b.at({ x: 29.05, y: 0, z: 4.65, ry: 0.98 }, () => array(b, { y: 11.75, z: -0.28, rx: -0.36 }, 3.3, 2.7));
-    rail(b, [[7, 11.2, 6.75], [27.4, 11.2, 6.75], [33.2, 11.2, 3.8]], { step: 1.9 });
-    rail(b, [[8.6, 15, 5.85], [14, 15, 5.85]], { step: 1.7 });
-    for (const x of [9.6, 11.6]) raft(b, x, 11.2, 6.0, 0, 1.05);
-    stairs(b, 6.8, 11.0, 5.6, 15, 3.6, 0.8);
-    radome(b, 10.2, 15.0, 3.8, 0.85);
-    radome(b, 23.4, 20.85, 2.1, 0.5);
-    whip(b, 13.2, 20.8, 3.3, 7.5, -1.0, 0.5);
-    whip(b, 27.8, 18.4, 4.4, 5.0, 0.4, 0.4);
+    b.paint(steel, { ...trim, panel: 0.4 }).prism([[23.4, 8.0], [27.2, 8.0], [27.8, 4.1], [22.6, 4.1]], 12.24, 12.38, { bottom: true });
+    b.prism([[23.4, 8.02], [27.2, 8.02], [27.2, 7.94], [23.4, 7.94]], 12.38, 13.45);
+    b.prism([[27.2, 7.98], [27.8, 4.2], [27.74, 4.18], [27.12, 7.96]], 12.38, 13.45);
+    b.cyl([25.2, 9.4, 4.5], [25.2, 12.24, 7.4], 0.12, 0.12, 8);
+    b.paint(0x50585c, STEEL).cyl([25, 12.38, 7.2], [25, 13.6, 7.2], 0.09, 0.09, 8);
+    b.cyl([24.7, 13.9, 7.2], [25.4, 13.9, 7.2], 0.44, 0.48, 20);
+    b.glass(0.15).cyl([25.3, 13.9, 7.2], [25.43, 13.9, 7.2], 0.42, 0.42, 20, 2);
+    for (const x of [-36, -19.5, -4, 10.5, 29]) sideDoor(b, h1, x, steel);
+    sideDoor(b, h2, 18.4, steel);
+    sideVent(b, h1, -12.6, 6.6, 2.4, 1.4);
+    sideVent(b, h1, 12.6, 6.6, 2.4, 1.4);
+    // Wasserbombenwerfer neben der Brücke: zwölf Rohre im Hufeisen
+    b.whole(() => {
+      b.paint(0x4a5155, STEEL).cyl([35.2, 8.95, 3.2], [35.2, 9.9, 3.2], 0.75, 0.6, 20);
+      b.at({ x: 35.2, y: 10.5, z: 3.2, rz: 0.22 }, () => {
+        b.paint(steel, trim).soft(-0.2, -0.6, 0, 1.1, 1.0, 1.5, 0.12, 2);
+        for (let i = 0; i < 10; i++) {
+          const a = -0.55 + (i / 9) * (Math.PI + 1.1);
+          b.paint(0x7f8a8e, trim).cyl([-0.75, Math.sin(a) * 0.72, Math.cos(a) * 0.82], [1.0, Math.sin(a) * 0.72, Math.cos(a) * 0.82], 0.15, 0.15, 10);
+          b.paint(0x0c0d0e, { rough: 1 }).cyl([0.99, Math.sin(a) * 0.72, Math.cos(a) * 0.82], [1.012, Math.sin(a) * 0.72, Math.cos(a) * 0.82], 0.12, 0.12, 10);
+        }
+      });
+    });
+    rail(b, [[-42.4, 9.0, 4.7], [12.2, 9.0, 4.7]], { step: 2.4 });
+    rail(b, [[31.8, 9.0, 4.7], [33.6, 9.0, 4.7], [42.1, 9.0, 1.9]], { step: 1.9 });
+    rail(b, [[13, 12.3, 4.35], [22.4, 12.3, 4.35]], { step: 1.8 });
+    for (const x of [14.2, 15.9]) raft(b, x, 12.3, 3.5, 0, 1);
+    for (const x of [5.6, 7.4]) raft(b, x, 9.0, 4.15, 0, 1);
+    whip(b, 17.6, 15.4, 3.9, 8, -1.0, 0.5);
+    whip(b, 29.2, 15.4, 3.4, 5.4, 0.5, 0.3);
+    // Beiboote in Davits
+    tender(b, -11.4, 9.75, 5.0, 7.6);
+    for (const x of [-14.2, -8.6]) davit(b, x, 9.0, 3.8, 4.2, 1.35);
   });
+  stairs(b, 9.6, 9.0, -3.8, 12.3, 3.0, 0.8);
+  peelGroup(b, 22.2, 17.3, 0, 0, 0x7a878e, 1.15);
 
-  // Hauptmast: kantiger Turm mit Antennenfeldern, Rahen und Drehradar
-  const t0: P2[] = [[13.8, 2.6], [19.4, 2.6], [21.4, 1.2], [21.4, -1.2], [19.4, -2.6], [13.8, -2.6], [12.4, -1.2], [12.4, 1.2]];
-  const shrink = (k: number, cx: number): P2[] => t0.map((p) => [cx + (p[0] - 16.9) * k, p[1] * k]);
-  wall();
-  b.prism(t0, 20.8, 26.2, { top: shrink(0.74, 16.5), cap: false, rows: 3 });
-  b.prism(shrink(0.74, 16.5), 26.2, 31.2, { top: shrink(0.46, 16.1), rows: 2 });
-  b.addShade([13.2, 20.8, -2.3], [20.4, 26.2, 2.3]);
-  b.addShade([14, 26.2, -1.5], [18.6, 31.2, 1.5]);
-  b.addRoom([13.4, 20.9, -2.1], [20, 26, 2.1]);
-  b.addHit([12.2, 18.4, -3], [22, 31.2, 3]);
-  b.both(() => array(b, { x: 16.4, y: 21.9, z: 2.4, rx: -0.125 }, 3.4, 3.4));
-  b.at({ x: 21.1, y: 21.9, z: 0, ry: Math.PI / 2, rx: -0.24 }, () => array(b, { y: 0, z: -0.02 }, 2.0, 3.2));
+  // ── Zwei Gittermasten ──
+  const mast = (x: number, y0: number, y1: number, r: number): void => {
+    lattice(b, x, y0, y1, r, r * 0.42, steel, 7);
+    b.whole(() => {
+      b.paint(steel, trim).soft(x, y1 - 0.05, 0, r * 1.4, 0.18, r * 1.5, 0.06, 1);
+      rail(b, [[x + r * 0.65, y1 + 0.12, r * 0.7], [x - r * 0.65, y1 + 0.12, r * 0.7], [x - r * 0.65, y1 + 0.12, -r * 0.7], [x + r * 0.65, y1 + 0.12, -r * 0.7]], { h: 0.9, step: 1.2 });
+      yard(b, x, mix(y0, y1, 0.62), r * 1.75, 0.09);
+      yard(b, x, mix(y0, y1, 0.84), r * 1.3, 0.07);
+    }, x);
+  };
+  mast(10.6, 9.0, 28.5, 2.3);
   b.whole(() => {
-    b.paint(0x5d676c, trim).soft(16.1, 31.15, 0, 3.6, 0.22, 3.8, 0.08, 1);
-    rail(b, [[17.8, 31.35, 1.8], [14.4, 31.35, 1.8], [14.4, 31.35, -1.8], [17.8, 31.35, -1.8], [17.8, 31.35, 1.8]], { h: 0.95, step: 1.2 });
-    b.paint(0x5d676c, trim).cyl([15.2, 31.3, 0], [15.0, 39.6, 0], 0.28, 0.1, 12);
-    yard(b, 15.1, 34.6, 2.6, 0.08);
-    yard(b, 15.05, 37.0, 1.7, 0.06);
-    yard(b, 16.4, 28.2, 4.2, 0.1);
-    b.paint(0xb9bdbb, { rough: 0.4, wear: 0.4 }).cyl([15.05, 36.0, 0], [15.05, 36.5, 0], 0.55, 0.55, 18);
-    b.paint(0x596164, STEEL).box(19.2, 27.0, 0, 2.2, 0.14, 1.6, { bottom: true });
-    radome(b, 19.6, 27.1, 0, 0.6);
-  });
-
-  // Schornstein, hinterer Mast, Startrohre
-  const funnel: HouseSpec = { x0: -13.5, x1: -2.2, y0: 11.0, y1: 17.2, w: 3.3, side: 0.7, front: 1.3, back: 1.0, cutFront: [1.4, 1.2], cutBack: [1.2, 1.1], hit: true, rows: 3, cols: 2, lip: 0.12 };
-  house(b, { ...funnel, roof: () => b.paint(0x141618, { rough: 0.95, wear: 1 }) }, wall);
-  b.paint(0x202527, { rough: 0.9, wear: 1 });
-  b.prism([[-12.75, 2.72], [-3.55, 2.72], [-3.2, 2.3], [-3.2, -2.3], [-3.55, -2.72], [-12.75, -2.72], [-12.95, -2.3], [-12.95, 2.3]], 16.1, 17.24, { cap: false });
-  b.both(() => {
-    sideVent(b, funnel, -9.8, 12.2, 2.2, 2.4);
-    sideVent(b, funnel, -6.3, 12.2, 2.2, 2.4);
-  });
-  b.paint(0x0c0e0f, { rough: 0.95 });
-  for (const x of [-10.6, -7.9, -5.3]) for (const z of [-1.15, 1.15]) b.cyl([x, 17.2, z], [x - 0.35, 18.1, z], 0.72, 0.72, 20);
-  lattice(b, -17.0, 11.0, 20.5, 1.3, 0.6, 0x687277, 6);
+    b.paint(steel, trim).cyl([9.3, 28.5, 0], [9.1, 36.6, 0], 0.2, 0.07, 12);
+    yard(b, 9.2, 32.6, 2.2, 0.07);
+    b.paint(0xa9b0ae, { rough: 0.45, wear: 0.4 });
+    for (const z of [-1.1, 1.1]) b.cyl([10.6, 24.6, z * 1.6], [10.6, 25.5, z * 1.6], 0.4, 0.4, 18);
+    b.paint(steel, trim).soft(12.4, 20.2, 0, 2.2, 0.14, 1.8, 0.05, 1);
+    b.paint(0xaeb3b1, { rough: 0.45, wear: 0.4 }).soft(12.9, 20.7, 0, 0.35, 0.5, 2.4, 0.1, 2);
+    b.cyl([12.9, 20.3, 0], [12.9, 20.7, 0], 0.16, 0.12, 12);
+  }, 10.6);
+  mast(-18.2, 9.0, 24.5, 2.2);
   b.whole(() => {
-    b.paint(0x5d676c, trim).soft(-17, 20.45, 0, 2.4, 0.18, 2.4, 0.06, 1);
-    yard(b, -17, 18.0, 2.4, 0.07);
-    b.paint(0x5f676a, STEEL).cyl([-17.6, 20.6, 0], [-17.7, 25.6, 0], 0.1, 0.05, 8);
-  });
-  tubes(b, -22.4, 11.0, 1, 3, 0x5d676c);
-  tubes(b, -22.39, 11.0, -1, 3, 0x5d676c);
+    b.paint(steel, trim).cyl([-18.0, 24.5, 0], [-18.0, 26.0, 0], 0.32, 0.22, 14);
+    b.at({ x: -17.6, y: 27.3, z: 0, ry: 0.7 }, () => netAerial(b, 6.4, 2.5, 0x99a19f, 11, 5));
+    b.paint(steel, trim).cyl([-19.4, 24.5, 0], [-19.5, 29.4, 0], 0.12, 0.05, 10);
+  }, -18.2);
+  b.fine(() => { for (const z of [-3.6, -1.8, 1.8, 3.6]) b.paint(0x2a2b2a, { rough: 0.8 }).cyl([10.6, 21.1, z], [-18.2, 18.6, z * 0.95], 0.022, 0.022, 4, 0); });
 
-  // Vordeck: Lukenfeld, Geschütz, Wellenbrecher, Ankergeschirr
-  hatchField(b, 42.6, deck(0.8) - 0.05, 0, 4, 6, 1.05, 0.85, 0x5d676c);
-  const main = gun(b, { x: 52.2, y: deck(0.867) - 0.05, z: 0, s: 1.4 }, 0x6d777c, 6.4, 0.06);
-  breakwater(b, 59.4, deck(0.918) - 0.02, 2.7, 0.95, 0x5d676c);
-  winch(b, 62.4, deck(0.94) - 0.03, 0, 1.8, 0.42, 0x646c70);
-  const guns = [main, pointGun({ x: 34, y: 11.2, z: 0, s: 1.1 }, 0x727c81), rear];
+  // ── Vier Schornsteine: zwei Paare, nach aussen gekippt ──
   b.both(() => {
-    for (const x of [65, 57.8, 47.5, -24.4, -47, -67.5]) {
-      const s = hull.station(x, 7);
-      bollards(b, x, deck(s), Math.max(0.5, hull.half(s, deck(s)) - 0.75), 1.1);
-    }
-    for (const x of [47.4, 56.2]) vent(b, x, deck(hull.station(x, 8)), 3.4, 0.3, 0.95, 0x687277);
-    b.paint(0x5d676c, trim).soft(48.4, deck(0.84) - 0.02, 4.4, 1.6, 0.7, 0.9, 0.07, 1);
-    ring(b, [-3.6, 9.0, 5.25], 0.34, 0.07, 0x9c4a26);
-    for (const z of [2.0, 5.6]) floodlight(b, -44.3, 13.35, z, -Math.PI / 2, 0.85);
+    stack(b, { x: 1.4, z: 2.75, y0: 8.95, y1: 16.4, l: 6.4, w: 3.0, lean: 1.5, out: 0.95, color: grey, cap: 0.16, n: 3, hit: false });
+    stack(b, { x: -26.4, z: 2.75, y0: 8.95, y1: 16.0, l: 6.4, w: 3.0, lean: 1.5, out: 0.95, color: grey, cap: 0.16, n: 3, hit: false });
+    for (const x of [-22.2, 5.6]) cowl(b, x, 9.0, 1.4, 0.34, 2.0, 0.1, steel);
   });
-  anchors(b, hull, 57.6, 6.3, 1.1);
-  hullRail(b, hull, 0.755, 0.865, { in: 0.14, step: 2.0 });
-  hullRail(b, hull, 0.325, 0.54, { in: 0.14, step: 2.0 });
-  deckNets(b, hull, 0.01, 0.185, deck, 1.45);
-  portholes(b, hull, 4.75, range(-38, 34, 22), 0.21, 0.42);
-  b.at({ x: hull.x(0, 2.6), y: 0.9, z: 0, ry: -Math.PI / 2, rx: -0.19 }, () => {
-    b.paint(0x475054, { rough: 0.55, wear: 0.8, rust: 0.2 }).soft(0, 0, 0.02, 5.6, 3.5, 0.14, 0.05, 1);
-    b.paint(grey, { rough: 0.5, wear: 0.8, panel: 0.4, rust: 0.2 }).soft(0, 0.12, 0.08, 5.2, 3.25, 0.12, 0.05, 1);
-  });
+  for (const x of [1.4, -26.4]) b.addHit([x - 4.4, 9, -4.6], [x + 3, 16, 4.6]);
+  torpedoTubes(b, -7.6, 9.02, 0, 0, 5, 0x75838b, 0.98);
 
-  staff(b, 68.6, deck(0.983) - 0.05, 3);
-  staff(b, -70.2, deck(0), 3.4);
+  // ── Raketen, Leitstand achtern, Geschütze ──
+  const mount = (x: number, y: number, r: number, h: number): void => {
+    b.paint(0x7a878e, { rough: 0.5, wear: 0.7, panel: 0.4, rust: 0.12 }).cyl([x, y - 0.1, 0], [x, y + h, 0], r, r * 0.97, 34);
+    b.addShade([x - r * 0.8, y, -r * 0.8], [x + r * 0.8, y + h, r * 0.8]);
+  };
+  mount(39.2, 8.95, 2.15, 0.8);
+  launcherArm(b, 39.2, 9.75, 0, 0, 0x7a878e, 1.12);
+  const h5: HouseSpec = { x0: -36.6, x1: -31.4, y0: 9.0, y1: 12.2, w: 2.7, side: 0.1, cutBack: [0.7, 0.7], cutFront: [0.7, 0.7], hit: true, rows: 3 };
+  house(b, { ...h5, roof: deckPaint }, wall);
+  peelGroup(b, -34.4, 12.3, 0, Math.PI, 0x7a878e, 1.1);
+  mount(-40.2, 8.95, 2.1, 0.5);
+  launcherArm(b, -40.2, 9.45, 0, Math.PI, 0x7a878e, 1.1);
+  const guns = [
+    twinTurret(b, { x: 52.2, y: at(52.2) - 0.04, z: 0, s: 1.3 }, 0x7a878e, 5.2),
+    eggGun({ x: 29.4, y: 15.45, z: 0, s: 1.05 }, 0x7a878e),
+    eggGun({ x: -28.8, y: 11.6, z: 0, ry: Math.PI, s: 1.15 }, 0x7a878e)
+  ];
+  b.paint(0x7a878e, { rough: 0.5, wear: 0.7, panel: 0.3, rust: 0.12 }).cyl([-28.8, 9.0, 0], [-28.8, 11.62, 0], 1.35, 1.2, 26);
+  fixedGun(b, (into) => twinTurret(into, { x: -47.4, y: at(-47.4) - 0.04, z: 0, s: 1.3, ry: Math.PI }, 0x7a878e, 5.2));
+  b.addHit([49.8, 7.4, -2.2], [54.6, 10.4, 2.2]);
+  breakwater(b, 58.6, at(58.6), 2.7, 0.9, steel);
+  winch(b, 62.0, at(62), 0, 1.8, 0.42, 0x646c70);
+  b.both(() => {
+    for (const x of [65, 55.0, -45, -53, -67.5]) bollards(b, x, at(x), Math.max(0.6, hull.half(hull.station(x, 7), at(x)) - 0.75), 1.1);
+    for (const x of [46.6, 56.4]) vent(b, x, at(x), 3.0, 0.3, 0.95, steel);
+    locker(b, 47.8, at(47.8), 3.6, 1.7, 0.8, 0.95, steel);
+    for (const z of [1.7, 3.5]) floodlight(b, -42.9, 9.05, z, -Math.PI / 2, 0.85);
+  });
+  anchors(b, hull, 57.4, 6.6, 1.1);
+  hullRail(b, hull, 0.17, 0.895, { in: 0.14, step: 2.4, n: 26 });
+  deckNets(b, hull, 0.01, 0.155, deck, 1.3);
+  portholes(b, hull, 4.0, range(-42, 40, 15), 0.21, 0.42);
+  portholes(b, hull, 6.4, range(42, 56, 5), 0.2, 0.42);
+  staff(b, 68.4, at(68.4), 3);
+  staff(b, -69.6, at(-69), 3.4);
+
   hull.boxes(b, [0, 0.65, 0.88, 1]);
   const spin = new Builder(5);
-  radarBar(spin, 5.2);
+  netAerial(spin, 7.4, 2.7, 0xa4aba9, 15, 6);
   return {
     build: b, hull, guns, floor: 2.7, skin: grey, shade: 1.4,
-    look: { bottom: 0x47211b, bootTop: 0.9, frame: 1.4, tear: 1.9, pad: [-57, 6.0, 0.2, 1] },
+    look: { bottom: 0x47211b, bootTop: 0.85, frame: 1.4, tear: 1.9, pad: [-60, 5.4, 0.2, 1] },
     lamps: [
-      { x: 15, y: 39.8, z: 0, color: WHITE, size: 2.8 }, { x: -17.7, y: 25.8, z: 0, color: WHITE, size: 2.4 },
-      { x: 23, y: 16.4, z: 8.3, color: GREEN, size: 1.7 }, { x: 23, y: 16.4, z: -8.3, color: RED, size: 1.7 },
-      ...[2.0, 5.6, -2.0, -5.6].map((z) => ({ x: -44.6, y: 13.6, z, color: WARM, size: 2.0 })), { x: 68.4, y: deck(0.983) + 3.05, z: 0, color: WHITE, size: 1.3 }, { x: -70.4, y: deck(0) + 3.5, z: 0, color: WHITE, size: 1.3 }
+      { x: 9.1, y: 36.8, z: 0, color: WHITE, size: 2.8 }, { x: -19.5, y: 29.6, z: 0, color: WHITE, size: 2.4 },
+      { x: 25.4, y: 13.7, z: 8.1, color: GREEN, size: 1.7 }, { x: 25.4, y: 13.7, z: -8.1, color: RED, size: 1.7 },
+      ...[1.7, 3.5, -1.7, -3.5].map((z) => ({ x: -43.2, y: 9.35, z, color: WARM, size: 2.0 })), { x: 68.2, y: at(68.4) + 3.05, z: 0, color: WHITE, size: 1.3 }, { x: -69.8, y: at(-69) + 3.5, z: 0, color: WHITE, size: 1.3 }
     ],
-    spin: { build: spin, x: 17.2, y: 32.6, z: 0, speed: 1.5 }
+    spin: { build: spin, x: 11.4, y: 30.4, z: 0, speed: 1.1 }
   };
 }

@@ -41,15 +41,15 @@ export const HULL = 100;
 const ARC = 2.4;
 
 export const GUNS: Partial<Record<TargetId, readonly GunDef[]>> = {
-  patrol: [{ kind: 'main', x: 15.4, y: 5.3, z: 0, barrel: 4.5, rest: 0 }],
+  patrol: [{ kind: 'main', x: 15, y: 4.65, z: 0, barrel: 5.17, rest: 0 }],
   corvette: [
-    { kind: 'main', x: 30.4, y: 7.45, z: 0, barrel: 8.4, rest: 0 },
-    { kind: 'point', x: -17.6, y: 10.8, z: 0, barrel: 2.1, rest: Math.PI }
+    { kind: 'main', x: 30.4, y: 7.82, z: 0, barrel: 6.99, rest: 0 },
+    { kind: 'point', x: -17.6, y: 10.3, z: 0, barrel: 2.3, rest: Math.PI }
   ],
   frigate: [
-    { kind: 'main', x: 52.2, y: 10.45, z: 0, barrel: 10.7, rest: 0 },
-    { kind: 'point', x: 34, y: 12.4, z: 0, barrel: 2.2, rest: 0 },
-    { kind: 'point', x: -34, y: 14.7, z: 0, barrel: 2.5, rest: Math.PI }
+    { kind: 'main', x: 52.2, y: 10.19, z: 0, barrel: 8.32, rest: 0 },
+    { kind: 'point', x: 29.4, y: 16.61, z: 0, barrel: 2.15, rest: 0 },
+    { kind: 'point', x: -28.8, y: 12.87, z: 0, barrel: 2.36, rest: Math.PI }
   ],
   cruiser: [
     { kind: 'main', x: 70.4, y: 12.28, z: 0, barrel: 13, rest: 0 },

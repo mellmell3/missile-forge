@@ -12,9 +12,9 @@ const SPOTS: Record<ShipId, { flag: V3; wide: number; gun?: V3 }> = {
   dinghy: { flag: [-0.98, 2.45, -0.3], wide: 1.05, gun: [0.95, 0.2, 0] },
   speedboat: { flag: [-2.75, 3.85, 0], wide: 1.6, gun: [4.6, 1.52, 0] },
   trawler: { flag: [-4.9, 9.6, 0], wide: 2.6, gun: [7.2, 3.1, 0] },
-  patrol: { flag: [0.9, 13.8, 0], wide: 4.2 },
-  corvette: { flag: [2.4, 19.4, 0], wide: 5.8 },
-  frigate: { flag: [13.2, 28, 0], wide: 7.4 },
+  patrol: { flag: [0.7, 13.6, 0], wide: 3.4 },
+  corvette: { flag: [5.8, 23.4, 0], wide: 4.8 },
+  frigate: { flag: [-19.6, 28.8, 0], wide: 6.2 },
   cruiser: { flag: [18.2, 45, 0], wide: 8.4 },
   carrier: { flag: [-8.9, 57, 26.4], wide: 9 },
   battleship: { flag: [16.4, 47.4, 0], wide: 9 },
@@ -154,8 +154,8 @@ export function banner(id: ShipId, kind: Flag): Banner {
 
 /** Platz der Signallampe an der Brücke */
 const LAMP: Record<ShipId, V3> = {
-  dinghy: [-0.3, 1.9, 0], speedboat: [-0.6, 3.6, 0], trawler: [-1.4, 7.6, 0], patrol: [5.5, 8.6, 0],
-  corvette: [16.5, 13.8, 0], frigate: [29, 17.5, 0], cruiser: [42.9, 20, 0], carrier: [4.2, 33.4, 26.4], battleship: [32, 22.6, 0], freighter: [-42, 24, 0], raft: [0, 3.5, 0]
+  dinghy: [-0.3, 1.9, 0], speedboat: [-0.6, 3.6, 0], trawler: [-1.4, 7.6, 0], patrol: [7.4, 9.0, 0],
+  corvette: [16.8, 14.2, 0], frigate: [26.4, 17.6, 0], cruiser: [42.9, 20, 0], carrier: [4.2, 33.4, 26.4], battleship: [32, 22.6, 0], freighter: [-42, 24, 0], raft: [0, 3.5, 0]
 };
 export interface SignalLamp { set(on: boolean, distance: number, fov: number, gain: number): void }
 /** Morselampe: ein heller Punkt, der im Bild immer gut zu sehen ist */
