@@ -455,6 +455,7 @@ function badgeOf(id: PlaceId): string | null {
   return null;
 }
 function enterDoor(door: DoorId): void {
+  if (door === 'bureau') return void (location.href = './bureau.html' + location.search);
   if (door === 'bench') return toBench('missiles');
   if (door === 'line') return toBench('missiles', 'line');
   if (door === 'protos') return toBench('protos');
