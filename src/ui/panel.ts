@@ -266,8 +266,14 @@ export function createPanel(hooks: Hooks): Panel {
   };
   const fleet = h('div.fleet', null, h('button', { type: 'button', hidden: true, 'aria-label': 'Older aircraft', onclick: other(-1) }, icons.left()), plane, h('button', { type: 'button', hidden: true, 'aria-label': 'Newer aircraft', onclick: other(1) }, icons.right()));
   const works = h('div.works', null, orderTabs, stages, firing.root);
-  const side = h('section.side', null, lineHead, stats, h('div.verdict', null, balance, h('div.shots', null, fireButton, testButton)), works, tender, space ? goal : plan, fleet, launch, onward);
-  if (!space) goal.classList.add('poster');
+  const side = h('section.side', null, lineHead, stats, h('div.verdict', null, balance, h('div.shots', null, fireButton, testButton)), works, tender, goal, plan, fleet, launch, onward);
+  /** Zielblatt: in der Flight line gross auf der freien Fläche, sonst in der Leiste (Versuchsbau, Auftrag der Zentrale, kleiner Schirm) */
+  const hang = () => {
+    const big = !space && sheets() === 'line';
+    if (goal.classList.toggle('poster', big) === (goal.parentElement === root)) return;
+    if (big) top.before(goal);
+    else plan.before(goal);
+  };
 
   // ───────────── Unten ─────────────
   const ringButton = h('button.wide', { type: 'button', title: 'Symmetry for new rings (X)', onclick: () => builder.mirror() });
@@ -302,7 +308,7 @@ export function createPanel(hooks: Hooks): Panel {
     const { n, text, why } = GUIDE[step];
     steps.replaceChildren(h('span', { 'aria-label': `Step ${n} of 3` }, ...[1, 2, 3].map((i) => h('i', { 'data-on': i <= n ? '' : undefined }))), h('strong', null, text), h('small', null, why));
   };
-  const root = h('div.workshop', null, tags, weight, air, ...(space ? [] : [goal]), top, catalog, side, dock, pick, sheet, leaflet, tunnel.root, stand.root, keys, spares, steps, toast);
+  const root = h('div.workshop', null, tags, weight, air, top, catalog, side, dock, pick, sheet, leaflet, tunnel.root, stand.root, keys, spares, steps, toast);
   let toastTimer = 0;
 
   const toggle = (which: 'report' | 'plans') => {
@@ -1112,6 +1118,7 @@ export function createPanel(hooks: Hooks): Panel {
     volume.draw();
     steerButton.setAttribute('aria-label', `Steering: ${tilt ? 'Tilt' : 'Touch'}`);
     root.dataset.bay = sheets();
+    hang();
     if (document.activeElement !== title) title.value = desk.craft;
     undoButton.disabled = !builder.canUndo;
     redoButton.disabled = !builder.canRedo;

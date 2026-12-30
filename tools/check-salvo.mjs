@@ -42,8 +42,8 @@ const PARTS = {
       const { p, close } = await open(w, h);
       await p.evaluate(`game.build('${LIGHT}'); game.save.tech = game.everything(); for (const s of ['dinghy', 'speedboat', 'trawler', 'patrol', 'corvette', 'frigate', 'cruiser', 'carrier']) game.save.sunk[s] = 1; game.save.target = 'corvette'; game.panel.refresh()`);
       await p.evaluate("game.panel.turnTo('line')");
-      const pick = (name) => p.locator('.attack button:visible', { hasText: new RegExp(`^${name}$`) });
-      const pressed = () => p.locator('.attack [aria-pressed="true"]:visible').allTextContents();
+      const pick = (name) => p.locator('.attack button:visible', { has: p.locator('strong', { hasText: new RegExp(`^${name}$`) }) });
+      const pressed = () => p.locator('.attack [aria-pressed="true"]:visible strong').allTextContents();
       const goalName = () => p.locator('.goal:visible strong, .goal:visible b').first().textContent();
       const before = await goalName();
       assert.deepEqual(await pressed(), ['Normal', '×1'], `${w}: Vorgabe`);

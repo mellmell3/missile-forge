@@ -354,7 +354,6 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { [data-guide] :is(.card, .onward, .go) { animation: none; } [data-guide='part'] .card[data-part='body-6'], [data-guide='line'] .onward, [data-guide='launch'] .go { box-shadow: 0 0 0 2px var(--brass); } }
 
 /* Flight line: links das Zielblatt auf Papier, darunter die Rakete; rechts Anflug, Salve und Flugzeug zum Antippen */
-[data-bay='build'] .poster { display: none; }
 [data-bay='line'] .poster { --pen: #2c3032; --faint: rgb(44 48 50 / 0.3); position: absolute; left: 26px; top: 66px; right: calc(var(--right) - 6px); bottom: max(190px, 31vh); grid-template-columns: 64px minmax(0, 1fr) 64px; grid-template-rows: auto minmax(0, 1fr); align-content: stretch; padding: 16px 14px 18px; color: var(--pen); background: linear-gradient(100deg, #cbc1a6, #d6cdb4 30%, #ddd5bf 78%, #cfc6ab); box-shadow: 0 8px 22px rgb(0 0 0 / 0.5); pointer-events: auto; }
 [data-bay='line'] .poster .realm { margin: 0; }
 .poster .realm button { height: 28px; padding: 0 16px; font: 700 14px/1 'Courier New', Courier, monospace; color: rgb(44 48 50 / 0.62); box-shadow: inset 0 -2px 0 var(--faint); }
@@ -367,7 +366,7 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
 .poster figure { position: relative; width: 100%; height: 100%; min-height: 0; margin: 0; display: grid; align-items: end; justify-items: center; border-bottom: 1.5px solid var(--pen); }
 .poster .ship figure :is(img, .blank) { width: 100%; height: 100%; max-width: 1000px; min-height: 0; filter: grayscale(0.75) contrast(1.05); object-position: bottom; }
 .poster .ship[data-locked] img { filter: brightness(0) opacity(0.55); }
-.poster figcaption { position: absolute; right: 2px; bottom: 5px; font: 700 13px/1 'Courier New', Courier, monospace; color: rgb(44 48 50 / 0.7); }
+.poster figcaption { position: absolute; right: 2px; top: calc(100% + 8px); font: 700 13px/1 'Courier New', Courier, monospace; color: rgb(44 48 50 / 0.7); }
 [data-bay='line'] .poster .ship strong { font-size: 46px; margin-top: 12px; }
 .poster .ship strong em { color: rgb(44 48 50 / 0.75); font-size: 18px; vertical-align: 7px; }
 [data-bay='line'] .poster .ship small { font: 700 15px/1.3 'Courier New', Courier, monospace; color: rgb(44 48 50 / 0.8); }
@@ -380,14 +379,16 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
 [data-bay='build'] .raid { display: none; }
 [data-bay='line'] .side { grid-template-rows: auto auto minmax(0, 1fr) auto auto; }
 [data-bay='line'] .raid { align-self: center; }
-.raid .attack { display: grid; gap: 18px; margin: 0; }
-.raid .attack > span { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.raid .attack > span::before { content: attr(aria-label); grid-column: 1 / -1; margin-bottom: -2px; font: 400 18px/1 var(--label); color: var(--dim); }
-.raid .attack button { height: auto; display: grid; justify-items: center; align-content: start; gap: 3px; margin: 0; padding: 9px 6px 10px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--line); }
-.raid .attack [aria-pressed='true'] { background: rgb(214 226 232 / 0.14); box-shadow: inset 0 0 0 2px var(--text); }
-.raid .attack strong { font: 400 24px/1 var(--label); }
-.raid .attack small { font-size: 12px; line-height: 1.25; color: var(--dim); }
-.raid .attack small .icon { width: 15px; height: 15px; margin: 0 -1px; }
+[data-bay='line'] .raid .attack { display: grid; gap: 18px; margin: 0; }
+[data-bay='line'] .raid .attack > span { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+[data-bay='line'] .raid .attack > span::before { content: attr(aria-label); grid-column: 1 / -1; margin-bottom: -2px; font: 400 18px/1 var(--label); color: var(--dim); }
+[data-bay='line'] .raid .attack button { height: auto; display: grid; justify-items: center; align-content: start; gap: 3px; margin: 0; padding: 9px 6px 10px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--line); }
+[data-bay='line'] .raid .attack [aria-pressed='true'] { background: rgb(214 226 232 / 0.14); box-shadow: inset 0 0 0 2px var(--text); }
+[data-bay='line'] .raid .attack strong { font: 400 24px/1 var(--label); }
+[data-bay='line'] .raid .attack small { font-size: 12px; line-height: 1.25; color: var(--dim); }
+[data-bay='line'] .raid .attack small .icon { width: 15px; height: 15px; margin: 0 -1px; }
+.workshop:not([data-bay='line']) .attack :is(.profile, small) { display: none; }
+.attack strong { font: inherit; }
 .profile { width: 100%; }
 .profile svg { display: block; width: 100%; max-width: 104px; margin: 0 auto; fill: none; stroke: currentColor; stroke-width: 1.6; }
 [data-bay='line'] .fleet { padding: 4px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--line); }
@@ -398,4 +399,4 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
 [data-bay='line'] .plane b { font-size: 24px; }
 [data-bay='line'] .first-steps { top: auto; bottom: 22px; left: auto; right: calc(var(--right) + 14px); transform: none; }
 [data-bay='line'] .launch .go { height: 60px; font-size: 30px; }
-@media (max-height: 800px) { [data-bay='line'] .side { gap: 12px; padding-block: 14px 16px; } .raid .attack { gap: 12px; } [data-bay='line'] .plane img { height: 62px; } [data-bay='line'] .fleet > button:not(.plane) { height: 60px; } .raid .attack button { padding-block: 6px 7px; } }
+@media (max-height: 800px) { [data-bay='line'] .side { gap: 12px; padding-block: 14px 16px; } [data-bay='line'] .raid .attack { gap: 12px; } [data-bay='line'] .plane img { height: 62px; } [data-bay='line'] .fleet > button:not(.plane) { height: 60px; } [data-bay='line'] .raid .attack button { padding-block: 6px 7px; } }
