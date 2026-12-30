@@ -1,0 +1,6 @@
+#!/bin/zsh
+# tools/hochladen 2.41.0 : NUR auf ausdrückliche Ansage. Lädt main hoch und setzt die Marke; GitHub baut dann die ZIPs unter Releases.
+set -e
+cd "$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
+git push 2>&1 | tail -1
+git tag "v$1"; git push origin "v$1" 2>&1 | tail -1

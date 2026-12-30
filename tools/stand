@@ -1,0 +1,16 @@
+#!/bin/zsh
+# In der Arbeitskopie: tools/stand 2.41  → Version, Zeile im README, IDEEN «fertig». Bild vorher: docs/screenshots/stand-2.41.jpg (tools/stand.mjs).
+# Danach tools/uebernehmen "Stand 2.41: …"
+set -e
+cd "$(dirname "$0")/.."
+python3 - "$1" <<'P'
+import re,sys
+v=sys.argv[1]
+s=open('package.json').read(); open('package.json','w').write(re.sub(r'"version": "[\d.]+"',f'"version": "{v}.0"',s,count=1))
+l=open('package-lock.json').read().split('\n')
+for i in (2,8): l[i]=re.sub(r'"[\d.]+",?$',f'"{v}.0",',l[i])
+open('package-lock.json','w').write('\n'.join(l))
+s=open('IDEEN.md').read(); open('IDEEN.md','w').write(re.sub(rf'(\| {re.escape(v)} \| [^|(]*?) \|',r'\1 (fertig) |',s,count=1))
+P
+echo "| $(date +%d.%m.%Y) | $(date +%H:%M) | $1 | ![Stand $1](docs/screenshots/stand-$1.jpg) |" >> README.md
+git add docs/screenshots/stand-$1.jpg

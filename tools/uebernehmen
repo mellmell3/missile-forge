@@ -1,0 +1,17 @@
+#!/bin/zsh
+# In der Arbeitskopie: tools/uebernehmen "English text"
+# Typen prüfen, alles Verfolgte committen (neue Dateien vorher einzeln git add), Fast-Forward nach main, kurzer Blick auf localhost. Lädt nichts hoch.
+set -e
+cd "$(dirname "$0")/.."
+B=$(git branch --show-current); M=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
+[ "$B" != main ] || { echo "Nur aus einer Arbeitskopie, nicht im Hauptordner"; exit 1; }
+npx tsc --noEmit | grep error && exit 1
+git add -u; git status --short | grep -v "^[AMDR]  " || true
+git commit -q -m "$1${TRAILER:+
+
+$TRAILER}"
+cd "$M"; [ -z "$(git status --porcelain)" ] || { echo "main nicht sauber"; git status --short; exit 1; }
+O=$(git rev-parse HEAD); git merge --ff-only "$B" 2>&1 | tail -1; sleep 1
+# der laufende Server behielt schon einmal eine halbe Datei: kurz anfassen
+git diff --name-only $O HEAD -- src index.html | while read f; do [ -f "$f" ] && touch "$f"; done; sleep 2
+git log --oneline | head -1; node tools/rauch.mjs | tail -2

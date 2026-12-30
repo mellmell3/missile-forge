@@ -1,0 +1,6 @@
+#!/bin/sh
+# Browserprüfung ohne Server und ohne offenen Port: TEIL=finger tools/ohne tools/check.mjs
+# ORDNER=dist nimmt den echten Bau statt .shots/test
+cd "$(dirname "$0")/.."
+export MF=http://localhost:5199/
+exec node --import ./tools/ohne-server.mjs "$@"

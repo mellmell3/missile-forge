@@ -1,0 +1,5 @@
+#!/bin/sh
+# Testbau (mit window.game) nach .shots/test. Zweiter Bau, während eine Runde läuft:
+#   sh tools/bauen .shots/test2   und danach   ORDNER=.shots/test2 tools/ohne …
+cd "$(dirname "$0")/.."
+NODE_ENV=development npx vite build -c tools/vite.test.config.ts ${1:+--outDir "$1"} 2>&1 | grep -v "^$" | tail -5
