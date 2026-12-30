@@ -151,7 +151,7 @@ export function createReady(hooks: Hooks): ReadyRoom {
       ? [['Length', `${num(feet(PLANES[page].length))} ft`], ['Speed', `${PLANES[page].kts} kt`]]
       : isLand(page) ? [['Width', `${num(feet(shipById(page).length))} ft`], ['Guns', String(GUNS[page]?.length ?? 0)], ['Missiles', String(racked(page))]]
       : isDeep(page) ? [['Length', `${num(feet(DEEPS[page].length))} ft`], ['Speed', `${knots(DEEPS[page].speed)} kt`], ['Hum', '50 Hz']]
-      : [['Length', `${num(feet(shipById(page).length))} ft`], ['Speed', `${knots(shipById(page).speed)} kt`], ['Guns', String(GUNS[page]?.length ?? 0)], ['Missiles', String(racked(page))]];
+      : [...(shipById(page).type ? [['Type', shipById(page).type!] as [string, string]] : []), ['Length', `${num(feet(shipById(page).length))} ft`], ['Speed', `${knots(shipById(page).speed)} kt`], ['Guns', String(GUNS[page]?.length ?? 0)], ['Missiles', String(racked(page))]];
     book.replaceChildren(
       h('header', null, h('small', null, 'Recognition manual'), h('h2', null, seen ? nameOf(page) : 'No report')),
       h('div.likeness', { 'data-dark': !seen }, silhouette(page), ...spots),

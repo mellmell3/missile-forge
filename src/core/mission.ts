@@ -54,9 +54,13 @@ export function fire(m: Mission, n = 1): boolean {
   return true;
 }
 
+/** Bleibt nach einem Treffer weniger als dieser Anteil übrig, geben sie das Schiff auf: kein Verlieren um ein paar Punkte */
+export const DOOMED = 0.02;
+const taken = (m: Mission, lost: number): number => (lost > 0 && m.hp - lost <= m.ship.hp * DOOMED ? m.hp : Math.max(0, lost));
+
 /** Gibt true zurück, wenn das Schiff sinkt. */
 export function applyHit(m: Mission, damage: number): boolean {
-  const dealt = Math.min(m.hp, Math.max(0, damage));
+  const dealt = taken(m, damage);
   m.hp -= dealt;
   m.dealt += dealt;
   m.hits++;
@@ -66,14 +70,14 @@ export function applyHit(m: Mission, damage: number): boolean {
 /** Wassereinbruch: Schaden ohne neuen Treffer. Gibt true zurück, wenn das Schiff daran sinkt. */
 export function seep(m: Mission, lost: number): boolean {
   if (m.hp <= 0) return false;
-  const dealt = Math.min(m.hp, Math.max(0, lost));
+  const dealt = taken(m, lost);
   m.hp -= dealt;
   m.dealt += dealt;
   return m.hp <= 0;
 }
 
 /** So viele Treffer braucht es, bis das Schiff sinkt */
-export const hitsFor = (hp: number, damage: number): number => (damage > 0 ? Math.ceil(hp / damage) : Infinity);
+export const hitsFor = (hp: number, damage: number): number => (damage > 0 ? Math.max(1, Math.ceil((hp * (1 - DOOMED)) / damage)) : Infinity);
 
 /** Zulage gutschreiben; gleiche zählen zusammen */
 export function award(m: Mission, label: string, coins: number, order = false): void {

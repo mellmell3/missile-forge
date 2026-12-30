@@ -130,6 +130,9 @@ async function keysRun() {
   await p.waitForSelector('#loading', { state: 'detached' });
   await toBench(p);
   await go(p);
+  // hier geht es um die Steuerung: Der erste Treffer soll reichen, sonst wird die Zeit knapp
+  await p.waitForFunction('game.battle.mission');
+  await p.evaluate('game.battle.mission.hp = 40');
   let hit = '';
   for (let shot = 0; shot < 3 && !(await p.$('.sheet.card')); shot++) {
     await flying(p);

@@ -263,6 +263,36 @@ Lassen wir weg: Besatzung, Andocken, Landebeine, Fallschirme, Treibstoffleitunge
 206. Eigener Satellit aus Teilen: Rahmen, Batterie, Solarflügel, Schüssel und acht Trommeln zum Stapeln. Ohne Strom schweigt er, ohne Batterie schläft er auf der Nachtseite, ohne Schüssel hört ihn hoch oben niemand
 . Aufstieg ab 1944: feste Missionen je Zeitabschnitt auf See, an Land, in der Zentrale und im Weltraum; erst sie öffnen die nächste Zeit und ihre Technik. Dazu ein Testzugang mit allem offen
 
+## Nachtauftrag vom 30.12.2026
+
+209. Echte Vorbilder: sechs Flugzeuge, sechs Kriegsschiffe und die Su-33 des Gegners, dazu neues Licht, volle Auflösung, Startplatz mit Turm und Landeplatz
+
+Was schwierig oder kritisch ist:
+
+- Ab etwa 1978 reicht dieselbe gute Rakete bis heute. Es gibt dann wenig Grund, neu zu bauen (dagegen: 210)
+- Am Schluss bleiben rund 2000 Forschungspunkte übrig (dagegen: 211)
+- Träger und Schlachtschiff schafft man fast nur mit tiefem Anflug, Störsender oder Salve. Das Spiel sagt es nach einer Niederlage, wer es nicht liest, verzweifelt
+- Die neuen Modelle brauchen eine Grafikkarte. Auf diesem Mac läuft es gut, auf einem alten Laptop ist es nicht geprüft (dagegen: 212)
+- Es gibt nur einen Spielstand. Wer den Browser leert, verliert ihn (dagegen: 213)
+
+Was man noch einbauen oder verbessern könnte (nur Liste, nichts davon gebaut):
+
+210. Der Gegner rüstet nach: Schnellfeuerkanonen ab 1980, Täuschkörper ab 1990, Laser ab 2010. So muss man neu bauen
+211. Sonderprojekte: übrige Forschungspunkte in eigene Verbesserungen einzelner Teile stecken
+212. Ein Regler für die Grafik: schön, mittel, schnell
+213. Drei Spielstände mit Namen, dazu sichern und laden als Datei
+214. Leute auf Deck und auf dem Platz: Matrosen, Deckmannschaft, Techniker, die beim Alarm rennen
+215. Treffer bleiben sichtbar: Löcher, verbogene Masten, Russ, Schlagseite, je nach getroffener Stelle
+216. Feindliche Flugzeuge aus der Nähe: Abfangjäger als echte Modelle statt nur auf dem Radar
+217. Wetter am Stützpunkt: Regen, Nebel, Schnee und Nachtstarts mit Scheinwerfern
+218. Die erste Stufe landet auf einem Schiff im Meer, das schaukelt
+219. Andocken: zwei Starts, die sich oben treffen, daraus wächst eine Station
+220. Mehr Aufträge im All: Satellit reparieren, Schrott einfangen, Sonde zum Mars
+221. Kurze Einführung am ersten Tag: drei Schritte direkt an der Werkbank, danach nie wieder
+222. Trophäenwand im Hangar: Modelle der versenkten Schiffe und eigene Fotos
+223. Zwei Spieler an einem Computer: Einer baut und fliegt, der andere führt die Abwehr des Schiffs
+224. U-Boot-Jagd als eigener Bereich mit Bojen und Torpedos aus der Luft
+
 # Fahrplan: alles, Schritt für Schritt
 
 | Stand | Thema | Nummern |
@@ -315,6 +345,7 @@ Lassen wir weg: Besatzung, Andocken, Landebeine, Fallschirme, Treibstoffleitunge
 | 2.37 | Eigener Satellit (fertig) | 206 |
 | 2.38 | Basis von oben (fertig) | 207 |
 | 2.39 | Aufstieg ab dem Zweiten Weltkrieg (fertig) | 208 |
+| 2.40 | Echte Vorbilder, neue Grafik, drehen und halten im Builder, Landung der ersten Stufe (fertig) | 209 |
 
 Noch nicht eingeplant: 6, 26, 27, 101, 121, 141.
 Schon enthalten: 17 (Antriebe seit 1.3), 50 (Flugzeuge über die Forschung), 128 (Rakete vor jedem Schuss wählen, seit 2.11), 140 (Zentrale in 3D, seit 2.0).

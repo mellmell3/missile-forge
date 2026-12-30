@@ -84,12 +84,25 @@ function flanker(b: Builder, x: number, z: number, turn: number, spread = false)
 /** Hubschrauber mit zwei Rotoren übereinander, Blätter nach hinten gefaltet */
 function helix(b: Builder, x: number, z: number, turn: number): void {
   b.whole(() => b.at({ x, y: TOP, z, ry: turn }, () => {
-    b.paint(0x7d8a90, { rough: 0.5, wear: 0.5, panel: 0.4 }).soft(0.6, 0.6, 0, 7.4, 2.5, 2.3, 0.7, 3);
-    b.soft(-0.2, 2.9, 0, 4.4, 1.0, 1.3, 0.4, 2);
-    b.tube([[-2.6, 2.0, 0], [-5, 2.2, 0], [-6.6, 2.35, 0]], 0.7, 10, { caps: true, radius: (t) => 1 - 0.5 * t });
+    // Rumpf wie ein Kasten mit schräger Nase, Bauch dunkler
+    const body = { rough: 0.5, wear: 0.6, panel: 0.5 };
+    b.paint(0x66757d, body).soft(0.3, 1.35, 0, 7.2, 1.75, 2.2, 0.45, 3, (p) => [p[0] - Math.max(0, p[1] - 2.3) * Math.max(0, p[0]) * 0.22, p[1], p[2]]);
+    b.paint(0x4b575d, body).soft(0.2, 0.62, 0, 6.6, 1.0, 1.9, 0.35, 2);
+    b.paint(0x5a6970, body).soft(-0.4, 3.0, 0, 4.6, 0.85, 1.7, 0.3, 2);
+    b.tube([[-2.9, 2.1, 0], [-5, 2.25, 0], [-6.6, 2.35, 0]], 0.75, 10, { caps: true, radius: (t) => 1 - 0.5 * t });
+    // Triebwerke, Radarnase, Türen und Fenster
+    b.both(() => { b.cyl([0.4, 3.45, 0.55], [2.2, 3.4, 0.55], 0.42, 0.38, 12); b.paint(0x14181a, { rough: 0.7 }).cyl([2.2, 3.4, 0.55], [2.24, 3.4, 0.55], 0.3, 0.3, 12); });
+    b.paint(0xaab2b2, { rough: 0.4 }).ball([3.3, 0.95, 0], 1.15, 0.5, 0.85, 14, 8);
+    b.both(() => {
+      b.paint(0x55636a, STEEL).soft(-0.6, 1.0, 1.12, 1.7, 1.75, 0.08, 0.04, 1);
+      b.paint(0x151b1f, { rough: 0.3 });
+      for (const q of [-2.3, -0.9, -0.3, 1.0]) b.soft(q, 2.05, 1.13, 0.4, 0.5, 0.06, 0.05, 1);
+      b.soft(2.35, 1.75, 1.1, 1.0, 1.0, 0.08, 0.08, 1);
+    });
+    b.paint(0x5a6970, body);
     b.prism([[-7.2, 1.9], [-6.0, 1.9], [-6.0, -1.9], [-7.2, -1.9]], 2.3, 2.42, { bottom: true });
     b.both(() => { b.at({ x: -6.6, y: 1.7, z: 1.9 }, () => b.soft(-0.2, 0, 0, 1.5, 2.0, 0.12, 0.05, 1)); });
-    b.glass().ball([3.5, 1.9, 0], 1.2, 0.95, 1.0, 14, 8);
+    b.glass().ball([3.05, 2.2, 0], 1.0, 0.78, 0.98, 14, 8);
     b.paint(0x2a2f31, { rough: 0.7 }).cyl([0.2, 3.8, 0], [0.2, 5.4, 0], 0.2, 0.16, 10);
     for (const [y, k] of [[4.2, 0.5], [4.2, 0], [4.2, -0.5], [5.2, 0.35], [5.2, 0], [5.2, -0.35]] as const) b.box(-3.2, y, k, 7.2, 0.07, 0.3);
     b.both(() => { b.cyl([-1.2, 0.35, 1.3], [-1.2, 0.35, 1.6], 0.4, 0.4, 10); b.cyl([2.6, 0.3, 0.6], [2.6, 0.3, 0.8], 0.28, 0.28, 10); });

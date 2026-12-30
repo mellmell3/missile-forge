@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { aimPoint, copyDamage, disarmed, FORCE, lowOf, newDamage, planOf, punch, record, stepDamage, zoneAt } from '../src/core/damage.ts';
 import { DUTIES } from '../src/core/duties.ts';
 import { GUNS, newFlak, stepFlak } from '../src/core/flak.ts';
-import { applyHit, newMission, payout, seep } from '../src/core/mission.ts';
+import { applyHit, newMission, payout, seep, hitsFor } from '../src/core/mission.ts';
 import { DELAY, PROXIMITY } from '../src/core/parts.ts';
 import { LAND, SHIPS, shipById, TRAFFIC, type ShipId } from '../src/core/ships.ts';
 import { newWatch, settle, stepWatch, type Contact } from '../src/core/watch.ts';
@@ -49,7 +49,7 @@ test('Maschinentreffer bremst, die Mannschaft bringt sie nur zum Teil wieder in 
 });
 test('Sinkt ein Schiff am Wasser, stimmt die Abrechnung', () => {
   const m = newMission(shipById('patrol'));
-  applyHit(m, m.ship.hp - 5);
+  applyHit(m, m.ship.hp - 20);
   assert.equal(seep(m, 3), false);
   assert.equal(seep(m, 30), true);
   assert.equal(seep(m, 30), false);
@@ -57,6 +57,13 @@ test('Sinkt ein Schiff am Wasser, stimmt die Abrechnung', () => {
   assert.equal(m.hits, 1);
   assert.equal(payout(m).ship, Math.round(m.ship.reward * 0.7));
   assert.ok(payout(m).hits <= Math.round(m.ship.reward * 0.3));
+});
+test('Mit einem Rest von ein paar Punkten geben sie das Schiff auf', () => {
+  const m = newMission(shipById('battleship'));
+  for (let i = 0; i < 4; i++) assert.equal(applyHit(m, 635), false);
+  assert.equal(hitsFor(m.ship.hp, 635), 5);
+  assert.equal(applyHit(m, 635), true);
+  assert.equal(m.dealt, m.ship.hp);
 });
 test('Ein ausgefallenes Geschütz schiesst nicht mehr', () => {
   const f = newFlak('patrol');

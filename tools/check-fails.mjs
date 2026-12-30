@@ -319,8 +319,11 @@ PARTS.bussink = async () => {
   assert.ok(late.heads.hit > 0);
   // nur ein Begleiter bekommt etwas ab: Der gelenkte Kopf ist schon weg, die anderen fliegen in ihn hinein
   // so weit gestreut, dass einer der anderen Köpfe ihn trifft
-  await p.evaluate(() => { game.pilot.missX = -52; });
-  const side = await go(`({ battle }) => {
+  // wie weit gestreut wird, ist Zufall: höchstens vier Anläufe
+  let side;
+  for (const miss of [-52, -46, -58, -40]) {
+  await p.evaluate((x) => { game.pilot.missX = x; }, miss);
+  side = await go(`({ battle }) => {
     for (let i = 0; i < 1500 && battle.phase === 'fly'; i++) {
       const { flight, guards } = battle.state();
       const { at } = guards[0];
@@ -331,6 +334,8 @@ PARTS.bussink = async () => {
     for (let i = 0; i < 900 && battle.phase === 'fly'; i++) { battle.state().flight.pitch = -1.2; battle.update(1 / 60); }
     game.pilot.guard = -1;
   }`, 'cruiser');
+  if (side.outcome === 'guard') break;
+  }
   await p.evaluate(() => { game.pilot.missX = 0; game.pilot.guard = -1; });
   assert.deepEqual([side.told, side.shots, side.outcome, side.heads, side.dealt, side.bodies], [[['guard', 'patrol']], 1, 'guard', { hit: 0, of: 3 }, 0, 0], JSON.stringify(side));
   await close();

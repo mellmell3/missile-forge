@@ -11,6 +11,8 @@ export type TargetId = ShipId | LandId;
 export interface ShipDef {
   id: TargetId;
   name: string;
+  /** echtes Vorbild des Modells, steht im Erkennungsbuch */
+  type?: string;
   /** Länge und Breite in Metern */
   length: number;
   beam: number;
@@ -37,12 +39,12 @@ export const SHIPS: readonly HullDef[] = [
   { id: 'dinghy', name: 'Skiff', length: 7, beam: 2.8, hp: 40, distance: 1000, speed: 5, weave: 0.25, reward: 80, missiles: 3 },
   { id: 'speedboat', name: 'Torpedo Boat', length: 15, beam: 4.2, hp: 100, distance: 1300, speed: 13, weave: 0.35, reward: 170, missiles: 3 },
   { id: 'trawler', name: 'Trawler', length: 26, beam: 7.5, hp: 170, distance: 1450, speed: 5, weave: 0.08, reward: 300, missiles: 3 },
-  { id: 'patrol', name: 'Patrol Boat', length: 48, beam: 8.5, hp: 320, distance: 2000, speed: 11, weave: 0.15, reward: 600, missiles: 4 },
-  { id: 'corvette', name: 'Corvette', length: 92, beam: 12.5, hp: 700, distance: 2600, speed: 11, weave: 0.08, reward: 1200, missiles: 4 },
-  { id: 'frigate', name: 'Frigate', length: 142, beam: 17, hp: 1200, distance: 3100, speed: 10, weave: 0.05, reward: 2400, missiles: 4 },
-  { id: 'cruiser', name: 'Cruiser', length: 186, beam: 20.8, hp: 1700, distance: 3200, speed: 10, weave: 0.04, reward: 4200, missiles: 6 },
-  { id: 'carrier', name: 'Carrier', length: 302, beam: 68, hp: 2500, distance: 3500, speed: 9, weave: 0.02, reward: 8000, missiles: 8 },
-  { id: 'battleship', name: 'Battleship', length: 264, beam: 33, hp: 3200, distance: 3600, speed: 9, weave: 0.03, reward: 14000, missiles: 9 }
+  { id: 'patrol', name: 'Patrol Boat', type: 'Kronshtadt', length: 48, beam: 8.5, hp: 320, distance: 2000, speed: 11, weave: 0.15, reward: 600, missiles: 4 },
+  { id: 'corvette', name: 'Corvette', type: 'Riga', length: 92, beam: 12.5, hp: 700, distance: 2600, speed: 11, weave: 0.08, reward: 1200, missiles: 4 },
+  { id: 'frigate', name: 'Frigate', type: 'Kashin', length: 142, beam: 17, hp: 1200, distance: 3100, speed: 10, weave: 0.05, reward: 2400, missiles: 4 },
+  { id: 'cruiser', name: 'Cruiser', type: 'Slava', length: 186, beam: 20.8, hp: 1700, distance: 3200, speed: 10, weave: 0.04, reward: 4200, missiles: 6 },
+  { id: 'carrier', name: 'Carrier', type: 'Kuznetsov', length: 302, beam: 68, hp: 2500, distance: 3500, speed: 9, weave: 0.02, reward: 8000, missiles: 8 },
+  { id: 'battleship', name: 'Battleship', type: 'Iowa', length: 264, beam: 33, hp: 3200, distance: 3600, speed: 9, weave: 0.03, reward: 14000, missiles: 9 }
 ];
 
 /** Ziele an der Küste, mit eigener Reihe: Schiffsränge und Reihenfolge der Schiffe bleiben davon unberührt */
