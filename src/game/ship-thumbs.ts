@@ -8,17 +8,15 @@ import { createShip } from '../models/ships.ts';
 export interface Frame { x: number; w: number; y: number; h: number }
 export const frames: Partial<Record<TargetId, Frame>> = {};
 
-/** Seitenansichten der Schiffe für die Zielwahl, durchsichtiger Grund */
-export function shipThumbs(renderer: WebGLRenderer, envMap: Texture): Partial<Record<TargetId, string>> {
+/** Seitenansichten der Schiffe für die Zielwahl, durchsichtiger Grund. Entstehen eines nach dem anderen gleich nach dem Start, oder sofort, wenn jemand eines braucht. */
+export function shipThumbs(renderer: WebGLRenderer, envMap: () => Texture): Partial<Record<TargetId, string>> {
   const W = 600;
   const H = 180;
   const scene = new Scene();
-  scene.environment = envMap;
   scene.environmentIntensity = 1.5;
   const sun = new DirectionalLight(0xffe2c0, 3.2);
   sun.position.set(3, 4, 6);
   scene.add(sun, new HemisphereLight(0xbfd0da, 0x30383d, 1.6));
-  const target = new WebGLRenderTarget(W, H, { samples: 4, colorSpace: SRGBColorSpace });
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -28,9 +26,10 @@ export function shipThumbs(renderer: WebGLRenderer, envMap: Texture): Partial<Re
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 1000);
   const box = new Box3();
   const crop = new Box3();
-  const clear = renderer.getClearAlpha();
-  const result: Partial<Record<TargetId, string>> = {};
-  for (const def of [...SHIPS, ...TRAFFIC, ...LAND]) {
+  const draw = (def: (typeof SHIPS | typeof TRAFFIC | typeof LAND)[number]): string => {
+    scene.environment = envMap();
+    const [clear, before] = [renderer.getClearAlpha(), renderer.getRenderTarget()];
+    const target = new WebGLRenderTarget(W, H, { samples: 4, colorSpace: SRGBColorSpace });
     const land = isLand(def.id);
     const ship = isLand(def.id) ? createFort(def.id) : createShip(def.id);
     box.setFromObject(ship.group);
@@ -61,12 +60,28 @@ export function shipThumbs(renderer: WebGLRenderer, envMap: Texture): Partial<Re
     renderer.readRenderTargetPixels(target, 0, 0, W, H, pixels);
     for (let y = 0; y < H; y++) image.data.set(pixels.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);
     ctx.putImageData(image, 0, 0);
-    result[def.id] = canvas.toDataURL();
     scene.remove(ship.group);
     ship.dispose();
+    renderer.setRenderTarget(before);
+    renderer.setClearAlpha(clear);
+    target.dispose();
+    return canvas.toDataURL();
+  };
+  const result: Partial<Record<TargetId, string>> = {};
+  const all = [...SHIPS, ...TRAFFIC, ...LAND];
+  for (const def of all) {
+    const keep = (value: string): string => {
+      Object.defineProperty(result, def.id, { value, enumerable: true });
+      return value;
+    };
+    Object.defineProperty(result, def.id, { get: () => keep(draw(def)), enumerable: true, configurable: true });
   }
-  renderer.setRenderTarget(null);
-  renderer.setClearAlpha(clear);
-  target.dispose();
+  const next = (): void => {
+    const def = all.shift();
+    if (!def) return;
+    void result[def.id];
+    setTimeout(next, 90);
+  };
+  setTimeout(next, 900);
   return result;
 }

@@ -1485,7 +1485,7 @@ function draw(now: number, dt: number): void {
 
 resize();
 postOrders(save, dayOf(new Date()));
-pictures = shipThumbs(renderer, battle.envMap);
+pictures = shipThumbs(renderer, () => battle.envMap);
 panel.setThumbs((thumbs = workshop.thumbnails(192)), pictures);
 battle.prepare(carrier());
 await battle.warmUp();

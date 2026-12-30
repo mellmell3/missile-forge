@@ -26,7 +26,7 @@ const toBench = async (p) => {
   if (!(await p.isVisible('.baseview'))) return;
   await p[p.how]('[data-place=hangar] strong');
   await p[p.how]('[data-door=bench]');
-  await p.waitForSelector('.workshop:not([hidden]) .go', { state: 'visible' });
+  await p.locator('.workshop:not([hidden]) :is(.go, .onward):visible').first().waitFor();
   await p.waitForTimeout(400);
 };
 /** an der Werkbank baut man, vom Flugfeld aus wird geflogen; auf schmalen Schirmen steht beides auf einem Blatt */
@@ -131,8 +131,11 @@ async function keysRun() {
   await toBench(p);
   await go(p);
   // hier geht es um die Steuerung: Der erste Treffer soll reichen, sonst wird die Zeit knapp
-  await p.waitForFunction('game.battle.mission');
-  await p.evaluate('game.battle.mission.hp = 40');
+  // (den Eingriff gibt es nur im Prüfbau, der fertige Bau muss es ohne schaffen)
+  if (await p.evaluate('"game" in window')) {
+    await p.waitForFunction('game.battle.mission');
+    await p.evaluate('game.battle.mission.hp = 40');
+  }
   let hit = '';
   for (let shot = 0; shot < 3 && !(await p.$('.sheet.card')); shot++) {
     await flying(p);
