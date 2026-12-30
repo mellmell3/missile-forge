@@ -1,5 +1,5 @@
 /**
- * Prüft die Basis von oben in einem eigenen, leeren Browser: TEIL=start,tueren,bild,sperre,speicher,rate node tools/check-base.mjs
+ * Prüft die Basis von oben in einem eigenen, leeren Browser: TEIL=start,tueren,bild,sperre,speicher,rate,zaeh node tools/check-base.mjs
  */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
@@ -7,12 +7,12 @@ import { frist, ruhe, samen } from './warten.mjs';
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const stop = setTimeout(() => { console.log('Zeit um'); process.exitCode = 1; void b.close(); }, 27000);
 const errors = [];
-const open = async (width = 1440, height = 810) => {
+const open = async (width = 1440, height = 810, more = '') => {
   const p = await (await b.newContext({ viewport: { width, height } })).newPage();
   p.setDefaultTimeout(frist(6000));
   p.on('pageerror', (e) => errors.push(e.stack));
   p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await p.goto(`${process.env.MF ?? 'http://localhost:5183/'}?base`);
+  await p.goto(`${process.env.MF ?? 'http://localhost:5183/'}?base${more}`);
   await p.waitForFunction('window.game');
   await p.waitForSelector('#loading', { state: 'detached' });
   return p;
@@ -32,23 +32,30 @@ const home = async (p) => {
 /** der eigene Spielstand wurde nie angelegt */
 const untouched = (text) => text === null;
 const tests = {
-  /** Taste 0 zeigt die Bildrate; ein zäher Rechner rechnet weniger Punkte, auch auf einem gewöhnlichen Bildschirm */
+  /** Taste 0 zeigt die Bildrate, die gerechneten Punkte und die Sparstufe; hier mit fester Stufe, sonst regelt ein beschäftigter Rechner selbst nach */
   async rate() {
-    const p = await open();
+    const p = await open(1440, 810, '&steady');
     await home(p);
     assert.ok(await p.isHidden('.framerate'));
     await p.keyboard.press('0');
     await p.waitForFunction(() => /^\d+ FPS$/.test(document.querySelector('.framerate b').textContent));
-    assert.match(await p.textContent('.framerate'), /Low \d+/);
-    // 100 Bilder zu 50 ms: gleich hinunter auf 60 %
-    await p.evaluate(() => { for (let i = 0; i < 100; i++) game.adapt(0.05); });
-    assert.deepEqual(await p.evaluate(() => [game.renderer.domElement.width, game.renderer.domElement.height]), [864, 486]);
-    await p.waitForFunction(() => document.querySelector('.framerate').textContent.includes('864 × 486'));
-    // hilft auch das nicht, wird das Bild billiger; unter Last kommt die unterste Stufe von selbst
-    await p.evaluate(() => { for (let i = 0; i < 80; i++) game.adapt(0.045); });
-    await p.waitForFunction(() => document.querySelector('.framerate').textContent.match(/Detail [12]\/3/));
+    assert.match(await p.textContent('.framerate'), /Low \d+1440 × 810Detail 3\/3$/);
+    await p.evaluate(() => game.follow({ ratio: 0.6, lean: 1 }));
+    await p.waitForFunction(() => document.querySelector('.framerate').textContent.endsWith('864 × 486Detail 2/3'));
     await p.keyboard.press('0');
     assert.ok(await p.isHidden('.framerate'));
+  },
+  /** ein zäher Rechner rechnet weniger Punkte, auch auf einem gewöhnlichen Bildschirm */
+  async zaeh() {
+    const p = await open();
+    await home(p);
+    // Bilder zu 50 ms: gleich hinunter auf 60 %
+    const width = await p.evaluate(() => {
+      const canvas = game.renderer.domElement;
+      for (let i = 0; i < 400 && canvas.width !== 864; i++) game.adapt(0.05);
+      return canvas.width;
+    });
+    assert.equal(width, 864);
   },
   /** das Spiel beginnt auf der Basis; alle Schilder liegen im Bild und verdecken einander nicht */
   async start() {

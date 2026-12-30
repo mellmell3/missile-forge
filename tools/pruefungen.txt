@@ -72,7 +72,7 @@ rack3 streben tools/check-racks.mjs
 ready-groessen groessen tools/check-ready.mjs
 ready-gross gross tools/check-ready.mjs
 *base1 start tools/check-base.mjs
-*base7 rate tools/check-base.mjs
+*base7 rate,zaeh tools/check-base.mjs
 rest1 weltraum,wellenpause tools/check-rest.mjs
 salvo6 geleit,land tools/check-salvo.mjs
 bau-gruppen gruppen tools/check-bau.mjs
