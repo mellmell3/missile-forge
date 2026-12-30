@@ -104,7 +104,7 @@ interface Hooks {
   /** Wache verbuchen: Forschungspunkte, erfüllte Befehle, Beförderung und Bänder */
   booked(level: number, result: Review): Booked;
 }
-export interface Booked { /** eine Filmkapsel kommt herunter */ film: boolean; science: number; orders: readonly { label: string; coins: number }[]; news: readonly HTMLElement[] }
+export interface Booked { /** eine Filmkapsel kommt herunter */ film: boolean; science: number; orders: readonly { label: string; coins: number }[]; news: readonly HTMLElement[]; /** Mission erfüllt: weiter zur nächsten */ next?: { label: string; go: () => void } | null }
 /** Unter Wasser heissen die fünf Fragen anders */
 const BELOW: Record<Query, string> = { iff: 'Ping', hail: 'Phone', advise: 'Advise', warn: 'Charges', helo: 'Helo' };
 const QUERIES: readonly (readonly [Query, string])[] = [['iff', 'IFF'], ['hail', 'Hail'], ['advise', 'Advise'], ['warn', 'Warn'], ['helo', 'Helo']];
@@ -648,7 +648,7 @@ export function createCentral(hooks: Hooks): Central {
     for (const l of circle.lines) for (let i = 0; i < l.length; i += 2) { l[i] = l[i]! * 1.18 + 43; l[i + 1] = l[i + 1]! * 0.98 + 43; }
     return sketch({ ...ink, lines: [...ink.lines, ...circle.lines], thick: 4 }, grade >= PASS ? PAPER_GREEN : PAPER_RED, 86, 86, 0, 0);
   };
-  const drawLog = (r: Review, { science, orders, news, film }: Booked) => {
+  const drawLog = (r: Review, { science, orders, news, film, next }: Booked) => {
     if (!watch) return;
     const s = watch;
     const verdict = r.innocents ? 'Relieved of duty' : r.grade >= 5.5 ? 'Outstanding' : r.grade >= PASS ? 'Well done' : 'Unsatisfactory';
@@ -670,7 +670,8 @@ export function createCentral(hooks: Hooks): Central {
       h('div.row', null,
         h('button.quiet', { type: 'button', onclick: hooks.home }, 'Base'),
         film && h('button.quiet.capsule', { type: 'button', title: 'The recon satellite dropped its film', onclick: hooks.film }, 'Catch the film'),
-        h('button.go', { type: 'button', 'data-primary': '', onclick: () => central.plan() }, on ? 'Next watch' : 'Again'))));
+        next && h('button.quiet', { type: 'button', onclick: () => central.plan() }, 'Next watch'),
+        h('button.go', { type: 'button', 'data-primary': '', onclick: next ? next.go : () => central.plan() }, next ? next.label : on ? 'Next watch' : 'Again'))));
     if (on) level++;
   };
 

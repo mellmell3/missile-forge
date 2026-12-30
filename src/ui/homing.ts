@@ -25,7 +25,7 @@ export function createHomingHud(r: HomingReadout, hooks: { skip(): void; ignite(
   const big = h('p.word', { role: 'status' });
   const [high, sink, fuel] = [h('b'), h('b'), h('b')];
   const now = h('i.here');
-  const fire = h('i.fire', null, h('span', null, 'Ignite'));
+  const fire = h('i.ignition', null, h('span', null, 'Ignite'));
   const tape = h('div.tape', { 'aria-hidden': 'true' }, ...[7000, 4000, 2000, 1000, 500, 100].map((f) => h('s', { style: `bottom:${(band(f / 3.28084) * 100).toFixed(1)}%` }, h('span', null, num(f)))), fire, now);
   const lever = h('b');
   const throttle = h('div.lever', null, h('small', null, 'Throttle'), h('span.bar', null, lever));

@@ -8,7 +8,7 @@ import type { Frame } from '../game/ship-thumbs.ts';
 import { isLand, type TargetId } from '../core/ships.ts';
 import type { First } from '../core/research.ts';
 import { zoneName, type Zone } from '../core/damage.ts';
-import { payout, STREAK, type Mission } from '../core/mission.ts';
+import { flakTip, payout, STREAK, type Mission } from '../core/mission.ts';
 import { feet, knots, range as far, yards } from '../core/units.ts';
 import { summary, type Tape } from '../core/recorder.ts';
 import { strip } from './strip.ts';
@@ -138,7 +138,9 @@ export function createHud(hooks: { camera(): void; photo(): void; quit(): void; 
   /** selbst verschuldete Verluste, der letzte mit Grund */
   const failures = (mission: Mission) => {
     const lost = mission.shots.filter((s) => s.fail);
-    return lost.length ? [h('p.why', null, h('b', null, `${lost.length > 1 ? `${lost.length} missiles failed` : lost[0]!.fail!.title}: `), lost.at(-1)!.fail!.why)] : [];
+    const flak = flakTip(mission);
+    const advice = flak ? [h('p.why', null, h('b', null, `${flak.lost} shot down: `), flak.tip)] : [];
+    return lost.length ? [...advice, h('p.why', null, h('b', null, `${lost.length > 1 ? `${lost.length} missiles failed` : lost[0]!.fail!.title}: `), lost.at(-1)!.fail!.why)] : advice;
   };
   const spark = (outcome: Outcome) => {
     flash.classList.remove('on');

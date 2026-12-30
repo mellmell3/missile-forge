@@ -36,7 +36,7 @@ const tests = {
     const p = await open();
     await home(p);
     assert.ok(await p.isHidden('.benchwork'), 'Werkbank ist zu');
-    assert.equal(await p.textContent('.funds'), '$0K');
+    assert.equal(await p.textContent('.funds'), '$0');
     assert.equal(await p.textContent('[data-place=hangar] em'), 'Start here');
     assert.deepEqual(await p.$$eval('.place strong', (all) => all.map((e) => e.textContent)), ['Hangar', 'Harbor', 'Headquarters', 'Laboratory', 'Test range', 'Launch complex']);
     // die längste Zeile, die oben stehen kann
@@ -256,6 +256,7 @@ const tests = {
     await p.waitForTimeout(600);
     await p.screenshot({ path: '.shots/z/base-alles.png' });
     await p.click(tag('pad'));
+    await p.click('[data-door=rockets]');
     assert.deepEqual(await p.evaluate(() => [game.screen, game.bench, [...document.querySelectorAll('.where')].find((e) => e.offsetParent).textContent]), ['workshop', 'rockets', 'Rocket assembly']);
     // Film bereit: Hinweis am Startplatz
     await p.evaluate(() => { game.save.film = true; game.save.science = 999; game.save.tech = []; game.toBase(); });

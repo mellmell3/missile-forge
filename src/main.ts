@@ -34,7 +34,8 @@ import { createReady } from './ui/ready.ts';
 import { createRecon } from './ui/recon.ts';
 import { createResearch } from './ui/research.ts';
 import { carriedText, eraNews, newsLines } from './ui/honors.ts';
-import { aimOf, bookShift, capture, carryOut, deliver, countKill, freeName, grantFree, honors, postOrders, type Honors, isUnlocked, keep, loadSave, newSave, orderFor, placeOrder, shiftScience, storeSave, takeAim, testbed } from './core/save.ts';
+import { nextTask } from './core/campaign.ts';
+import { aimOf, bookShift, capture, type Carried, carryOut, deliver, countKill, freeName, grantFree, honors, postOrders, type Honors, isUnlocked, keep, loadSave, newSave, orderFor, placeOrder, shiftScience, storeSave, takeAim, testbed } from './core/save.ts';
 import { award, bonuses, isOver, payout, streakOver, type Mission } from './core/mission.ts';
 import { lookOf } from './core/livery.ts';
 import { dayOf, meets, meetsSpace, meetsWatch, type Order } from './core/orders.ts';
@@ -402,7 +403,7 @@ const central = createCentral({
     const news = newsLines(eraNews(carried), honors(save));
     persist();
     if (result.coins || carried.length) later(500, () => sound.tap('coins'));
-    return { film: save.film, science: points, orders: carried.map((c) => ({ label: carriedText(c), coins: c.coins })), news };
+    return { film: save.film, science: points, orders: carried.map((c) => ({ label: carriedText(c), coins: c.coins })), news, next: onward(carried) };
   }
 });
 /** Bordkamera und Vorführung des besten Treffers */
@@ -556,6 +557,14 @@ const hint = (): string => {
   if (Object.keys(save.sunk).length && !refused) return '';
   return !touch ? 'WASD to steer' : input.mode === 'tilt' ? 'Tilt to steer' : 'Drag to steer';
 };
+
+/** Mission des Aufstiegs erfüllt: von der Ergebniskarte gleich zur nächsten */
+function onward(carried: readonly Carried[]): { label: string; go: () => void } | null {
+  const next = nextTask(save);
+  if (!next || !carried.some((c) => c.task)) return null;
+  return { label: 'Next mission', go: () => { toBase(); pursue(next.order); } };
+}
+let ahead: ReturnType<typeof onward> = null;
 
 /** Einsatz schon verbucht? Zeitpunkt der Ergebniskarte (0 = noch keine) */
 let booked = false;
@@ -813,7 +822,7 @@ function landed(raw: Flown, orbit: Orbit, moon?: MoonResult): void {
   const news = newsLines(eraNews(carried), honors(save));
   persist();
   sound.tap(sat || moon || flown.crew?.way === 'home' ? 'win' : 'type');
-  launchHud.result({ prize, moon, flown, orbit, sat, run, firsts, science: science + carried.reduce((n, c) => n + c.science, 0), orders: carried.map((c) => ({ label: carriedText(c), coins: c.coins })), news, again: () => startLaunch(), workshop: toWorkshop, central: () => { closeLaunch(); toCentral(); } });
+  launchHud.result({ prize, moon, flown, orbit, sat, run, firsts, science: science + carried.reduce((n, c) => n + c.science, 0), orders: carried.map((c) => ({ label: carriedText(c), coins: c.coins })), news, next: onward(carried), again: () => startLaunch(), workshop: toWorkshop, central: () => { closeLaunch(); toCentral(); } });
 };
 
 // ───────────── Filmkapsel fangen ─────────────
@@ -956,6 +965,7 @@ function toBench(next: Bench, bay: Bay = 'build'): void {
   if (screen !== 'workshop') toWorkshop();
   if (bench !== next) swapBench(next);
   benches[next].turnTo(bay);
+  if (bay !== 'build') return;
   if (fresh && !told) panel.note('Drag parts onto the missile');
   told = true;
 }
@@ -1003,6 +1013,7 @@ function book(mission: Mission): void {
   save.streak = row.now;
   save.best = Math.max(save.best, row.best);
   const carried = carryOut(save, (o) => meets(o, mission));
+  ahead = onward(carried);
   for (const c of carried) {
     award(mission, carriedText(c), c.coins, true);
     gain += c.science;
@@ -1075,7 +1086,7 @@ function finish(): void {
   cardAt = performance.now();
   if (mission.hp <= 0) sound.tap('win');
   if (payout(mission).total) later(mission.hp <= 0 ? 700 : 100, () => sound.tap('coins'));
-  hud.result(mission, { science: gain, firsts: marks, news: newsLines(news, up) }, { label: 'Fly again', go: () => void startMission(mission.ship) }, toWorkshop, filmed());
+  hud.result(mission, { science: gain, firsts: marks, news: newsLines(news, up) }, ahead ?? { label: 'Fly again', go: () => void startMission(mission.ship) }, toWorkshop, filmed());
 }
 
 /** Regal am Flugzeug: was der Jet tragen kann und bezahlt ist, die Rakete dieses Einsatzes zuerst */

@@ -88,6 +88,14 @@ test('Jede Panne hat ihre Ursache, und dieselbe Rakete scheitert immer gleich', 
   }
 });
 
+test('Triebwerk verkehrt herum: feuert in den Tank davor, richtig herum nicht', () => {
+  const turned = design('nose-1 body-1 engine-1[r1] | fin-1@1.6');
+  const v = verdict(turned);
+  assert.equal(v?.cause, 'burn');
+  assert.match(v!.text, /fired into the/);
+  assert.ok(hasFailed(fly(turned)));
+  assert.notEqual(verdict(design('nose-1 body-1 engine-1 | fin-1@1.6'))?.cause, 'burn');
+});
 test('Gegenüber montiert hebt sich der einseitige Zug auf', () => {
   const one = design('nose-1 body-1 body-1 body-1 engine-1 | boost-1[n1]@1.2 fin-1@3');
   const two = design('nose-1 body-1 body-1 body-1 engine-1 | boost-1[n1]@1.2 boost-1[n1,t180]@2.2 fin-1@3');

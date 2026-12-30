@@ -134,7 +134,8 @@ export function createBaseSheet(hooks: Hooks): BaseSheet {
     drawMission();
     for (const id of PLACES) {
       const { name, doors } = SITES[id];
-      const shut = doors.length === 1 ? hooks.locked(doors[0]!.id) : null;
+      // erst wenn hinter keiner Tür etwas offen ist, trägt das Haus ein Schloss
+      const shut = doors.every((d) => hooks.locked(d.id)) ? hooks.locked(doors[0]!.id) : null;
       const badge = hooks.badge(id);
       tags[id].replaceChildren(
         h('strong', null, shut && icons.lock(), name),

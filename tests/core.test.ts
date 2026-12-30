@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { add, fromCode, STARTER, statsOf } from '../src/core/design.ts';
+import { design } from '../src/core/blueprint.ts';
 import { SHIPS } from '../src/core/ships.ts';
 import { DUTIES, FIRST_TWELVE, levelOf } from '../src/core/duties.ts';
-import { applyHit, fire, isOver, newMission, payout } from '../src/core/mission.ts';
+import { applyHit, fire, flakTip, isOver, newMission, payout, type Shot } from '../src/core/mission.ts';
 import { BACKUP, buy, isUnlocked, loadSave, newSave, parseSave, storeSave, bookShift, markOf, nextUp, openTo } from '../src/core/save.ts';
 import { direction, hitMargin, launch, snapToBoxes, STEP, stepFlight, sweepBoxes, toShip, type Box } from '../src/core/flight.ts';
 import { waveHeight, waveSlope, WAVES } from '../src/core/waves.ts';
@@ -35,6 +36,20 @@ test('Coins: Grösse, Treffer und übrige Raketen zählen', () => {
   assert.ok(isOver(miss)); assert.equal(payout(miss).total, 0);
 });
 
+test('Abgeschossen: ein Rat, der nennt, was noch nicht versucht wurde', () => {
+  const m = newMission(SHIPS.find((s) => s.id === 'cruiser')!);
+  const shot = (more: Partial<Shot> = {}): Shot => ({ outcome: 'shot', zone: null, near: 200, mass: 500, seeker: false, low: false, silenced: false, ...more });
+  m.shots.push(shot());
+  assert.equal(flakTip(m), null, 'einer ist Pech');
+  m.shots.push(shot());
+  assert.match(flakTip(m)!.tip, /Skim/);
+  m.shots.push(shot({ low: true }));
+  assert.deepEqual([flakTip(m)!.lost, flakTip(m)!.tip], [3, 'A jammer spoils their aim.']);
+  m.shots.push(shot({ design: design('nose-2 jam-1 body-2 engine-2 | fin-1@2.6') }));
+  assert.match(flakTip(m)!.tip, /Radar Hunter/);
+  m.hp = 0;
+  assert.equal(flakTip(m), null, 'gesunken');
+});
 test('Ton: an als Vorgabe, auch bei Spielständen von früher', () => {
   assert.equal(parseSave('{"version":1,"coins":4504,"sunk":{"dinghy":1}}').sound, true);
   assert.equal(parseSave('{"version":1,"coins":4504,"sunk":{"dinghy":1}}').coins, 4504);

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { design as plan, ROCKETS } from '../src/core/blueprint.ts';
@@ -106,7 +106,9 @@ test('der ganze Aufstieg geht auf: jede Mission mit der Technik ihrer Zeit, ohne
   let rounds = 0;
   const log: string[] = [];
   if (process.env.LOG) process.on('exit', () => console.log(log.join('\n')));
+  let snap = (): unknown => null;
   const fly = (i: number) => {
+    snap();
     const ship = SHIPS[i]!;
     const shots = hitsFor(ship.hp, rocket.damage);
     const m = newMission(ship);
@@ -122,6 +124,7 @@ test('der ganze Aufstieg geht auf: jede Mission mit der Technik ihrer Zeit, ohne
     return part >= 1;
   };
   const stand = (i: number) => {
+    snap();
     save.science += watchScience(i, 4, markOf(save, i));
     save.marks[DUTIES[i]!.id] = Math.max(markOf(save, i), 4);
     save.coins += 200 + 60 * i;
@@ -173,14 +176,21 @@ test('der ganze Aufstieg geht auf: jede Mission mit der Technik ihrer Zeit, ohne
       assert.ok(again < 9, `${sat}: zu oft wiederholen`);
       fly(top());
     }
+    snap();
     save.science += 10;
     rounds++;
     log.push(`${sat}: ${yearOf(save)}, ${save.science} P, ${save.coins} $`);
   };
   const seen: number[] = [];
+  // Spielstand vor dem letzten Einsatz jeder Mission, für tools/check-ascent.mjs
+  const stands: Record<string, unknown> = {};
+  let name = '';
+  snap = () => (stands[name] = structuredClone({ ...save, design: rocket.design }));
+  if (process.env.SAVES) process.on('exit', () => writeFileSync(process.env.SAVES!, JSON.stringify(stands)));
   CAMPAIGN.forEach((tasks, era) => {
     const before = rounds;
-    for (const { name, order: o } of tasks) {
+    for (const { name: title, order: o } of tasks) {
+      name = title;
       assert.equal(save.era, era, name);
       log.push(`-- ${era} ${name}`);
       if (o.kind === 'space') orbit(o.sat);
@@ -190,6 +200,7 @@ test('der ganze Aufstieg geht auf: jede Mission mit der Technik ihrer Zeit, ohne
         while (!isUnlocked(save, s.id)) ship(top() + 1);
         target(s, () => fly(top()));
         if (o.rule === 'few') target(s, () => fly(top()), o.n);
+        snap();
         save.sunk[s.id] = 1;
         save.coins += s.reward;
         save.science += sortieScience(s.id, 0, 1, 3);
@@ -198,6 +209,7 @@ test('der ganze Aufstieg geht auf: jede Mission mit der Technik ihrer Zeit, ohne
         const i = SHIPS.findIndex((s) => s.id === o.ship);
         while (top() < i) ship(top() + 1);
         if (o.rule === 'few') target(shipById(o.ship), () => fly(i), o.n);
+        if (o.rule !== 'any') snap();
         if (o.rule === 'low') assert.ok(RULES.low.fits(o.ship, save) !== null);
         if (o.rule === 'engine') assert.ok(RULES.engine.fits(o.ship, save) !== null);
       }

@@ -196,6 +196,8 @@ const PARTS = {
     await p.keyboard.press('Escape');
     await p.waitForFunction("game.battle.phase === 'idle'");
     assert.equal((await look()).land, false, 'aufgeräumt');
+    // zurück aus dem Einsatz steht man auf dem Flugfeld, getestet wird an der Werkbank
+    await p.locator('.line-head .back:visible').click();
     await p.locator('button:visible', { hasText: /^Test flight$/ }).click();
     await flying(p);
     assert.deepEqual(await look(), { snow: 0, tint: false, land: false });

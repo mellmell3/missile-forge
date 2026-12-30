@@ -29,6 +29,11 @@ const toBench = async (p) => {
   await p.waitForSelector('.workshop:not([hidden]) .go', { state: 'visible' });
   await p.waitForTimeout(400);
 };
+/** an der Werkbank baut man, vom Flugfeld aus wird geflogen; auf schmalen Schirmen steht beides auf einem Blatt */
+const go = async (p) => {
+  if (await p.isVisible('.workshop:not([hidden]) .onward')) await p[p.how]('.workshop:not([hidden]) .onward');
+  await p[p.how]('.workshop:not([hidden]) .go');
+};
 const saved = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('missile-forge') ?? 'null'));
 /** Zielmarke und Kreis aus der Anzeige lesen */
 const aim = (p) => p.evaluate(() => {
@@ -49,8 +54,8 @@ async function touchRun() {
   const p = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
   const cdp = await p.context().newCDPSession(p);
   const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
-  assert.equal(await p.textContent('.purse'), '$0K');
-  await p.tap('.workshop .go');
+  assert.equal(await p.textContent('.purse'), '$0');
+  await go(p);
   for (let shot = 0; shot < 3; shot++) {
     await p.waitForFunction(() => document.querySelector('.hud')?.dataset.flying === '');
     // Finger schon auflegen, während die Rakete noch hängt: darf nichts auslösen
@@ -106,11 +111,12 @@ async function keysRun() {
   assert.match(await p.textContent('.plane'), /F9F Panther/);
   await p.click('[data-part=nose-2]'); await p.click('[data-part=nose-2]');
   assert.equal((await saved(p)).coins, 260, 'Doppelklick kauft nicht');
-  assert.equal(await p.textContent('.workshop .go'), 'Launch without Wedge');
+  assert.equal(await p.textContent('.workshop:not([hidden]) .go'), 'Launch without Wedge');
   await p.waitForTimeout(450); await p.dblclick('[data-part=nose-2]');
   const end = await saved(p);
   assert.equal(end.coins, 10); assert.equal(end.design[0].id, 'nose-2');
   assert.equal(await p.textContent('.ship strong'), 'Torpedo Boat');
+  await p.click('.workshop:not([hidden]) .onward');
   await p.click('[aria-label="Larger ship"]');
   assert.ok(await p.isDisabled('.workshop .go'), 'gesperrtes Schiff');
   await p.click('[aria-label="Smaller ship"]');
@@ -123,7 +129,7 @@ async function keysRun() {
   await p.reload();
   await p.waitForSelector('#loading', { state: 'detached' });
   await toBench(p);
-  await p.click('.workshop .go');
+  await go(p);
   let hit = '';
   for (let shot = 0; shot < 3 && !(await p.$('.sheet.card')); shot++) {
     await flying(p);
@@ -161,7 +167,7 @@ async function keysRun() {
 
 async function missRun() {
   const p = await open({ viewport: { width: 1280, height: 800 } });
-  await p.click('.workshop .go');
+  await go(p);
   await p.keyboard.press('Space'); // sofort abwerfen
   await flying(p);
   // kurz hochziehen: Reichweite aufbrauchen, danach fällt die Rakete ins Meer
@@ -182,7 +188,7 @@ async function missRun() {
 
 async function loseRun() {
   const p = await open({ viewport: { width: 1280, height: 800 } });
-  await p.click('.workshop .go');
+  await go(p);
   await p.waitForFunction(() => document.querySelector('.hud').dataset.flying === '');
   await p.keyboard.down('KeyS'); // steil ins Wasser
   for (let shot = 0; shot < 3; shot++) {

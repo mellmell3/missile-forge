@@ -199,7 +199,7 @@ const tests = {
     await tick(p, 'false', 400);
     await p.waitForSelector('.box.log');
     assert.equal(await p.textContent('.log h2'), 'Relieved of duty');
-    assert.equal(await p.textContent('.log footer b'), '$0K');
+    assert.equal(await p.textContent('.log footer b'), '$0');
   },
   /** geplante Wache, dann bauen und einen Satelliten starten: dieselbe Wache, aber mit seiner Hilfe */
   async kamera() {

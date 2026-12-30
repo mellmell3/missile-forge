@@ -59,7 +59,9 @@ export const RULES: Record<RuleId, Rule> = {
     fits: (ship) => yes((GUNS[ship]?.length ?? 0) > 1), pay: 0.4, text: () => 'Knock out a gun mount.', short: () => 'knock out a gun', done: (m) => m.damage.dead.length > 0
   },
   low: {
-    fits: (ship) => yes(!!GUNS[ship]), pay: 0.35, text: () => 'Come in low, under the radar.', short: () => 'come in low', done: (m) => m.shots.some((s) => s.low)
+    fits: (ship) => yes(!!GUNS[ship]), pay: 0.35, text: () => 'Come in low, under the radar.', short: () => 'come in low',
+    // tiefer Anflug mit Treffer oder eine Rakete, die lange über den Wellen lief
+    done: (m) => m.shots.some((s) => s.low || (s.run === 'low' && (s.outcome === 'hit' || s.outcome === 'sunk')))
   },
   light: {
     fits: (ship) => LIGHT[ship] ?? null, pay: 0.4,

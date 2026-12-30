@@ -46,6 +46,8 @@ export interface LaunchResult {
   /** Mondsonde: was sie gesendet hat */
   moon?: MoonResult;
   news: readonly HTMLElement[];
+  /** Mission erfüllt: weiter zur nächsten */
+  next?: { label: string; go: () => void } | null;
   again(): void;
   workshop(): void;
   central(): void;
@@ -296,7 +298,7 @@ export function createLaunchHud(launcher: Launcher, hooks: { quit(): void; photo
       clearTimeout(bannerTimer);
       bannerTimer = window.setTimeout(() => (banner.className = 'banner'), 2600);
     },
-    result({ prize, flown, orbit, sat, run, firsts, science, orders, news, moon, again, workshop, central }) {
+    result({ prize, flown, orbit, sat, run, firsts, science, orders, news, moon, next, again, workshop, central }) {
       root.hidden = false;
       root.toggleAttribute('data-moon', !!moon);
       const name = sat?.name ?? (flown.id ? partById(flown.id)!.name : 'Nothing');
@@ -329,7 +331,7 @@ export function createLaunchHud(launcher: Launcher, hooks: { quit(): void; photo
           ...firsts.map((f) => h('li.first', null, h('span', null, f.name), h('b', null, `+${f.science}`, icons.flask())))),
         h('p.sum', null, h('span.gain', { title: 'Research points' }, `+${science}`, icons.flask())),
         ...news,
-        h('div.row', null, h('button.quiet', { type: 'button', onclick: workshop }, 'Workshop'), h('button.go', { type: 'button', 'data-primary': '', onclick: sat ? central : again }, sat ? 'To the CIC' : 'Fly again')));
+        h('div.row', null, h('button.quiet', { type: 'button', onclick: workshop }, 'Workshop'), h('button.go', { type: 'button', 'data-primary': '', onclick: next ? next.go : sat ? central : again }, next ? next.label : sat ? 'To the CIC' : 'Fly again')));
     },
     clear() {
       root.hidden = true;

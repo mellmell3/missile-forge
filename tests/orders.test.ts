@@ -73,6 +73,8 @@ test('Befehle zählen nur, wenn das Schiff sinkt und die Bedingung stimmt', () =
   assert.ok(!meets(on('frigate', 'clean'), sunk('frigate', [{ outcome: 'shot' }, {}])));
   assert.ok(meets(on('frigate', 'bridge'), sunk('frigate', [{ zone: 'bridge' }, {}])) && !meets(on('frigate', 'bridge'), sunk('frigate', [{}])));
   assert.ok(meets(on('frigate', 'low'), sunk('frigate', [{ low: true }])) && !meets(on('frigate', 'low'), sunk('frigate', [{}])));
+  // im tiefen Anflug wird erst kurz vor dem Ziel ausgelöst: Der Treffer zählt, ein Fehlschuss nicht
+  assert.ok(meets(on('frigate', 'low'), sunk('frigate', [{ run: 'low' }])) && !meets(on('frigate', 'low'), sunk('frigate', [{ run: 'low', outcome: 'miss' }, {}])));
   assert.ok(!meets(on('frigate', 'light'), sunk('frigate', [{ mass: 700 }])) && meets(on('frigate', 'light'), sunk('frigate', [{ mass: 450 }])));
   assert.ok(!meets(on('frigate', 'hand'), sunk('frigate', [{ seeker: true }])));
   assert.ok(meets(on('cruiser', 'escort'), sunk('cruiser', [{ outcome: 'guard', silenced: true }, {}])));

@@ -1,6 +1,6 @@
 import { closeness, PAY, type RunId } from './attack.ts';
 import { newDamage, type Damage, type Zone } from './damage.ts';
-import type { Design } from './design.ts';
+import { statsOf, type Design } from './design.ts';
 import type { ShipDef } from './ships.ts';
 
 /** Was aus einer Rakete geworden ist */
@@ -84,6 +84,16 @@ export function award(m: Mission, label: string, coins: number, order = false): 
 /** So viele Meter dicht über den Wellen braucht es für die Zulage, und so viel gibt sie je Treffer */
 export const SKIM = { meters: 700, height: 22 };
 export const skimPay = (ship: ShipDef): number => Math.max(10, Math.round((ship.reward * 0.08) / 10) * 10);
+
+/** Rat nach einem Einsatz, in dem die Geschütze zu viel erwischt haben: immer das, was man noch nicht versucht hat */
+export function flakTip(m: Mission): { lost: number; tip: string } | null {
+  const lost = m.shots.filter((s) => s.outcome === 'shot');
+  if (m.hp <= 0 || lost.length < 2) return null;
+  const tip = !m.shots.some((s) => s.low || s.run === 'low') ? 'Skim the waves. Their guns see you late.'
+    : !m.shots.some((s) => s.design && statsOf(s.design).jam) ? 'A jammer spoils their aim.'
+    : 'Send several at once, or blind their radar first with a Radar Hunter.';
+  return { lost: lost.length, tip };
+}
 
 /** verbrauchte Raketen; aus einer Salve zählen auch jene, die niemand mehr gebraucht hat */
 export const spent = (m: Mission): number => Math.max(m.shots.length, m.issued - m.left);

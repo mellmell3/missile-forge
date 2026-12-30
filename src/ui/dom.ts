@@ -64,7 +64,7 @@ export const icons = {
 
 export const coins = (n: number): string => Math.round(n).toLocaleString('en-US');
 /** Geld: Haushaltsmittel in Tausend Dollar */
-export const money = (n: number): string => `$${coins(n)}K`;
+export const money = (n: number): string => (n ? `$${coins(n)}K` : '$0');
 
 /** Jemand tippt Text: dann gelten keine Tastenkürzel */
 export const typing = (e: Event): boolean => e.target instanceof HTMLInputElement && e.target.type !== 'checkbox';
