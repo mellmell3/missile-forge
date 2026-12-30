@@ -8,7 +8,7 @@ import { isManual } from '../core/staging.ts';
 import { fps, knots, pounds, range } from '../core/units.ts';
 import type { Builder } from './builder.ts';
 import { coins, h, icons } from './dom.ts';
-import { autoButton, createFiring, hasOrder } from './firing.ts';
+import { autoButton, type createFiring, hasOrder } from './firing.ts';
 import type { Hooks, Seen } from './panel.ts';
 
 /** Liste der Stufen rechts, oder die Zündfolge */

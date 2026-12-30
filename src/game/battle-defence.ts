@@ -10,8 +10,8 @@ import { SMOKE, stepSmoke } from '../core/smoke.ts';
 import type { LitFx } from '../world/fx.ts';
 import type { Arms, Cam, Noise, Now, Readout } from './battle-types.ts';
 import { createBroadside } from './broadside.ts';
-import { createGuards } from './guards.ts';
-import { createInterceptors } from './interceptors.ts';
+import type { createGuards } from './guards.ts';
+import type { createInterceptors } from './interceptors.ts';
 
 /** Abwehr des Ziels: Geschütze, Abfangraketen, Rauch und Täuschkörper */
 export function createDefence({ arms, cam, now, marked, torn, readout, fx, guards, interceptors, noise, jetDown, shotDown, calm, v, w }: {

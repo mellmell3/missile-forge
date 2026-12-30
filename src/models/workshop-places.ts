@@ -4,7 +4,7 @@ import type { Module, Stray } from '../contracts.ts';
 import { type Design, type Fin, layout, lengthOf, type Section, type Spot } from '../core/design.ts';
 import { angleOf, finPart, isFin, type PartId, ringOf, type SectionId, sectionOf, sectionPart, type Trim } from '../core/parts.ts';
 import { rackLength, stackOf } from '../core/racks.ts';
-import { createCaps, neighbor } from './missiles.ts';
+import { type createCaps, neighbor } from './missiles.ts';
 import { PI } from './workshop-room.ts';
 import { clamp, eachVertex } from './workshop-thumbs.ts';
 

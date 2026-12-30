@@ -3,7 +3,7 @@ import { Matrix4, PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import { direction, hitMargin, isFree, sweepBoxes, toShip } from '../core/flight.ts';
 import type { ShipDef } from '../core/ships.ts';
 import type { Cam, Now, Readout } from './battle-types.ts';
-import { createCarrier } from './carrier.ts';
+import type { createCarrier } from './carrier.ts';
 
 export const smooth = (t: number) => t * t * (3 - 2 * t);
 export const UP = new Vector3(0, 1, 0);
