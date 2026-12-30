@@ -4,13 +4,13 @@ import assert from 'node:assert/strict';
 import { design as plan, ROCKETS } from '../src/core/blueprint.ts';
 import { lengthOf, missing, balanceOf, partsIn, statsOf, type Design } from '../src/core/design.ts';
 import { DUTIES, levelOf } from '../src/core/duties.ts';
-import { jetNeeded } from '../src/core/jets.ts';
+import { jetFor, jetNeeded } from '../src/core/jets.ts';
 import { applyHit, fire, hitsFor, newMission, payout } from '../src/core/mission.ts';
 import { METALS, partById, PARTS, type Metal, type PartId } from '../src/core/parts.ts';
 import {
-  BASICS, eraOf, eraOpen, ERAS, gearOf, knows, newFirsts, sortieScience, stateOf, study, techById, techOf, techOfJet, TECHS, watchScience, withNeeds, yearOf, type Telemetry
+  BASICS, eraOf, eraOpen, ERAS, gearOf, knows, newFirsts, jetsOf, sortieScience, stateOf, study, techById, techOf, techOfJet, TECHS, watchScience, withNeeds, yearOf, type Telemetry
 } from '../src/core/research.ts';
-import { buy, carryOut, isUnlocked, markOf, newSave, openTo, type Save } from '../src/core/save.ts';
+import { buy, carryOut, isUnlocked, markOf, newSave, openTo, parseSave, type Save } from '../src/core/save.ts';
 import { isLand, SHIPS, shipById, type ShipDef } from '../src/core/ships.ts';
 import { CAMPAIGN } from '../src/core/campaign.ts';
 import { punch } from '../src/core/damage.ts';
@@ -51,6 +51,27 @@ test('forschen kostet, braucht Vorgänger und eine Zeit, die begonnen hat', () =
   assert.ok(study(s, 'e4') && study(s, 'p1'));
   s.science = 0;
   assert.equal(stateOf(s, techById('w2')!), 'poor');
+});
+test('ein neues Flugzeug geht von selbst in Dienst, ein gewähltes älteres bleibt bis dahin', () => {
+  const s = newSave();
+  s.science = 500;
+  s.era = 2;
+  const flying = () => jetFor(jetsOf(s), s.plane).tier;
+  assert.ok(study(s, 'p1'));
+  assert.equal(flying(), 1);
+  s.plane = 0;
+  assert.ok(study(s, 'e2'));
+  assert.equal(flying(), 0, 'anderes Projekt: die Wahl bleibt');
+  assert.equal(study(s, 'p1'), false);
+  assert.equal(flying(), 0, 'nichts Neues: die Wahl bleibt');
+  assert.ok(study(s, 'p2'));
+  assert.deepEqual([flying(), s.plane], [2, undefined], 'neues Flugzeug');
+  s.plane = 1;
+  assert.equal(flying(), 1, 'danach frei wählbar');
+  // Laden stellt nichts um, auch nicht bei älteren Ständen ohne Zeitabschnitt
+  const { era: _, missions: __, ...old } = { ...s, plane: 0 as const };
+  const back = parseSave(JSON.stringify(old));
+  assert.deepEqual([back.plane, jetFor(jetsOf(back), back.plane).tier, jetsOf(back).at(-1)], [0, 0, 2]);
 });
 test('Bestmarken zählen genau einmal', () => {
   const done: string[] = [];

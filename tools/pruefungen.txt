@@ -145,3 +145,5 @@ start-leer leer tools/check-start.mjs
 start-bank bank tools/check-start.mjs
 *eng1 1024x768 tools/check-eng.mjs
 eng2 1280x720 tools/check-eng.mjs
+*papier1 1024x768 tools/check-papier.mjs
+papier2 1280x720 tools/check-papier.mjs

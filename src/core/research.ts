@@ -145,7 +145,7 @@ export const techOfMetal = (metal: Metal): Tech => METAL_TECH.get(metal)!;
 export const techOfJet = (tier: JetTier): Tech => TECHS.find((x) => x.jet === tier)!;
 
 /** era = laufender Zeitabschnitt; der nächste beginnt mit den Missionen, siehe campaign.ts */
-export interface Progress { tech: string[]; science: number; era: number }
+export interface Progress { tech: string[]; science: number; era: number; plane?: JetTier }
 /** von Anfang an da */
 export const BASICS: readonly string[] = TECHS.filter((x) => !x.cost).map((x) => x.id);
 export const knows = (p: Progress, tech: Tech): boolean => !tech.cost || p.tech.includes(tech.id);
@@ -169,11 +169,13 @@ export function stateOf(p: Progress, tech: Tech): State {
 }
 /** so viele Projekte sind gerade bezahlbar */
 export const affordable = (p: Progress): number => TECHS.filter((x) => stateOf(p, x) === 'ready').length;
+/** Projekt abschliessen. Ein neues Flugzeug geht gleich in Dienst: Die Wahl eines älteren gilt nur bis dahin */
 export function study(p: Progress, id: string): boolean {
   const tech = BY_ID.get(id);
   if (!tech || stateOf(p, tech) !== 'ready') return false;
   p.science -= tech.cost;
   p.tech.push(id);
+  if (tech.jet !== undefined) delete p.plane;
   return true;
 }
 /** Projekt samt allem, was davor kommt */

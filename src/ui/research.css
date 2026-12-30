@@ -17,8 +17,10 @@
 .era[data-open] { color: var(--pen); }
 .era b { font: 400 26px/1 var(--label); }
 .era span:not(.icon) { font: 400 20px/1 var(--label); }
-.era small { display: inline-flex; align-items: center; gap: 4px; font: 400 12.5px/1 var(--type); color: var(--red); }
-.era small .icon { width: 14px; height: 14px; }
+.era > .icon { width: 14px; height: 14px; color: var(--red); }
+/* was für die nächste Zeit noch fehlt: eigene Zeile unter dem Namen, sonst schneidet die Akte oder eine schmale Spalte sie ab */
+.era small { position: absolute; left: 18px; bottom: 4px; font: 400 12px/1 var(--type); color: var(--red); }
+.era:has(small) { padding-top: 5px; }
 .era.lab-fresh { animation: opened 1.6s ease-out; }
 @keyframes opened { 0%, 40% { background: rgb(168 48 31 / 0.3); } 100% { background: rgb(168 48 31 / 0); } }
 .projects { position: relative; }

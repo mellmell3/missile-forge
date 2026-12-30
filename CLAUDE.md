@@ -5,7 +5,7 @@ Browser-Spiel: Raketen aus Teilen bauen, Schiffe versenken, sich von 1944 bis he
 ## Regeln
 
 - Mit dem Auftraggeber Deutsch (Schweiz, «ss»), kurz. Das Spiel selbst ganz auf Englisch, Sprache der US Navy, wenig Text.
-- Aussehen: Kalter Krieg, wenige Farben, Papier und Stahl. Computer zuerst, das Handy zählt vorerst nicht. Gespielt wird oft in einem kleinen Fenster (1024 × 768): Neues an der Oberfläche auch in dieser Grösse ansehen, `tools/check-eng.mjs` prüft die engen Stellen.
+- Aussehen: Kalter Krieg, wenige Farben, Papier und Stahl. Computer zuerst, das Handy zählt vorerst nicht. Gespielt wird oft in einem kleinen Fenster (1024 × 768): Neues an der Oberfläche auch in dieser Grösse ansehen, `tools/check-eng.mjs` und `tools/check-papier.mjs` prüfen die engen Stellen.
 - Technik passt zur Zeit, aber keine echten geschichtlichen Ereignisse. Spielwerte erfunden, nichts Nukleares. Echte Flugzeug- und Schiffstypen sind erlaubt. Keine fremden Bilder, Töne oder Schriften.
 - Nur bauen, was verlangt ist. Grössere Umbauten der Oberfläche zuerst als Bild zeigen.
 - Das Repo ist öffentlich: keine Namen, Pfade, Schlüssel. Hochladen und Releases nur auf ausdrückliche Ansage, nie mit Force-Push.

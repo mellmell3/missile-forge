@@ -135,7 +135,7 @@ export function createResearch(hooks: Hooks): Research {
       const open = eraOpen(save, i);
       return h('div.era', { 'data-open': open ? '' : undefined, style: `left:${from * PITCH}px;width:${count * PITCH}px` },
         h('b', null, String(e.from)), h('span', null, e.name),
-        open ? null : h('small', null, icons.lock(), eraOpen(save, i - 1) ? `${save.missions.length} of ${tasksOf(save).length} missions of ${ERAS[i - 1]!.from}` : ''));
+        open ? null : icons.lock(), !open && eraOpen(save, i - 1) && h('small', null, `${save.missions.length} of ${tasksOf(save).length} missions of ${ERAS[i - 1]!.from}`));
     }));
     cards.replaceChildren(wires, ...ERAS.map((_, i) => h('i.band', { 'data-open': eraOpen(save, i) ? '' : undefined, style: `left:${COLUMNS[i]!.from * PITCH}px;width:${COLUMNS[i]!.count * PITCH}px` })), ...PLACES.map(({ tech }) => {
       const { x, y } = at(tech.id);

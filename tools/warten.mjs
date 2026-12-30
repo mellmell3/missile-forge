@@ -9,7 +9,7 @@ export const samen = (p, seed) => p.evaluate((s) => { Math.random = () => { s = 
 
 /**
  * Warten auf einen Zustand statt auf eine geschätzte Zeit.
- * ruhe(p): bis die Oberfläche steht, also keine Bewegung läuft, sich drei Bilder lang nichts am Dokument ändert und die Kamera (Werkbank, Zentrale) stillsteht.
+ * ruhe(p): bis die Oberfläche steht und Klicks annimmt (die Werkbank sperrt sie nach dem Betreten kurz), also keine Bewegung läuft, sich drei Bilder lang nichts am Dokument ändert und die Kamera (Werkbank, Zentrale) stillsteht.
  * Nur für «jetzt ist es da». Für «es passiert nichts» eine echte Zeit warten: Drei ruhige Bilder beweisen das nicht.
  * Unter Last dauert das länger, ohne Last nur ein paar Bilder. Was dauernd läuft (Radar, Windkanal), hört nach «höchstens» auf.
  */
@@ -21,7 +21,7 @@ export const ruhe = (p, max = 1500) => p.evaluate((most) => new Promise((done) =
   const watch = new MutationObserver(() => (changed = true));
   watch.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
   const look = () => {
-    const moving = document.getAnimations().some((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity);
+    const moving = !!document.querySelector('[inert]') || document.getAnimations().some((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity);
     const spots = window.game?.screen === 'workshop' ? [0, 1].map((z) => game.workshop.point({ z, angle: 0 })) : window.game?.screen === 'central' ? [game.central.at('orders', 0.5, 0.5), game.central.at('door', 0.5, 0.5)] : [];
     const at = spots.map((q) => (q ? `${Math.round(q.x * 2)},${Math.round(q.y * 2)}` : '')).join(' ');
     quiet = changed || moving || at !== was ? 0 : quiet + 1;

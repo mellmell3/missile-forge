@@ -282,16 +282,11 @@ function setVolume(volume: number): void {
 }
 /** Teilebilder, sobald sie gerechnet sind */
 let thumbs: ReturnType<typeof workshop.thumbnails> | null = null;
-let newest = jetsOf(save).at(-1);
 const research = createResearch({
   save,
   thumb: (id) => thumbs?.[id],
   jet: (tier) => jetThumb(renderer, battle.envMap, tier),
   changed: () => {
-    // ein neues Flugzeug fliegt gleich mit
-    const best = jetsOf(save).at(-1);
-    if (best !== newest) delete save.plane;
-    newest = best;
     grantFree(save);
     persist();
     battle.prepare(carrier());

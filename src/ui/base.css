@@ -63,6 +63,8 @@
   background: rgb(12 16 19 / 0.78); border-radius: 3px; box-shadow: inset 0 0 0 1px var(--line); text-align: left; transition: background 0.15s, color 0.15s;
 }
 .mission b { font: 400 21px/1 var(--label); letter-spacing: 0.03em; }
+/* Aufstieg geschafft: nur noch ein Satz, der steht in der Mitte */
+.mission b:only-child { grid-column: 1 / -1; justify-self: center; }
 .mission small { grid-column: 1 / -1; font-size: 13px; color: var(--dim); }
 .mission .done-of { display: flex; gap: 3px; justify-self: end; }
 .mission .done-of i { width: 15px; height: 4px; border-radius: 1px; background: rgb(214 226 232 / 0.25); }
