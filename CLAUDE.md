@@ -30,7 +30,7 @@ Der Spielstand auf localhost:5183 gehört dem Auftraggeber: nie darin testen, ni
 | `src/sound` | Klänge, gerechnet in einem Worker |
 | `src/main.ts` | verbindet alles |
 
-Fast jede Datei beginnt mit einer Zeile, was sie tut. Masse intern in Metern und Sekunden, Anzeige über `core/units.ts`. Aufstieg und Missionen: `core/campaign.ts`. CSS ist global: vor einer neuen Klasse mit `grep` prüfen, ob es sie schon gibt.
+Fast jede Datei beginnt mit einer Zeile, was sie tut. Masse intern in Metern und Sekunden, Anzeige über `core/units.ts`. Aufstieg und Missionen: `core/campaign.ts`. Erster Tag (Führer, welche Werkzeuge die Werkbank schon zeigt): `core/first-day.ts`. CSS ist global: vor einer neuen Klasse mit `grep` prüfen, ob es sie schon gibt.
 
 ## Arbeiten
 

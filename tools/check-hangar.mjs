@@ -82,6 +82,7 @@ const PARTS = {
     await p.evaluate('game.save.era = 1; game.panel.refresh()');
     const sunk = '{ dinghy: 3, speedboat: 2, trawler: 1, patrol: 1, corvette: 1 }';
     await p.evaluate(`game.save.sunk = ${sunk}; game.save.coins = 90000; game.pilot.on = true; game.battle.peace = true; game.panel.refresh()`);
+    await p.click('.workshop:not([hidden]) [data-shelf=nose]');
     await p.locator('.card[data-part="nose-13"]:visible').scrollIntoViewIfNeeded();
     assert.equal(await p.locator('.card[data-part="nose-13"]:visible .tag').innerText(), 'Grey Wolf');
     await p.waitForTimeout(300);

@@ -586,6 +586,8 @@ let maiden = false;
 /** Übungsschiessen: ein Handgriff nach dem andern, statt einer Erklärung */
 function teach(): void {
   const { target, aim, carried, distance } = battle.readout;
+  // im tiefen Anflug gilt der eigene Hinweis: erst ausweichen
+  if (carried && battle.readout.run) return;
   const off = target.behind ? 1 : Math.hypot(target.x - aim.x, target.y - aim.y) / innerHeight;
   hud.coach(carried ? (touch ? 'Tap to drop it' : 'Space drops it') : !input.used ? (touch ? 'Drag to steer' : 'W A S D to steer') : off > 0.045 ? 'Circle onto the ship' : distance > 60 ? 'Good. Hold it there' : '');
 }
