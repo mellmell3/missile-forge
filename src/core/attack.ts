@@ -9,10 +9,11 @@ import type { ShipDef, TargetId } from './ships.ts';
 
 export type RunId = 'low' | 'level' | 'far';
 export const RUN_IDS: readonly RunId[] = ['low', 'level', 'far'];
-export const RUNS: Record<RunId, { name: string; note: string }> = {
-  low: { name: 'Low', note: 'Fly in under fire and drop close. The closer, the better it pays' },
-  level: { name: 'Normal', note: 'Drop at medium height and range' },
-  far: { name: 'Far', note: 'High and out of reach. Needs range, pays a long shot bonus' }
+/** brief = steht auf dem Knopf, level = Höhe auf dem kleinen Bild, 0…1 */
+export const RUNS: Record<RunId, { name: string; note: string; brief: string; level: number }> = {
+  low: { name: 'Low', note: 'Fly in under fire and drop close. The closer, the better it pays', brief: 'Under fire, pays more', level: 0.12 },
+  level: { name: 'Normal', note: 'Drop at medium height and range', brief: 'Medium height', level: 0.5 },
+  far: { name: 'Far', note: 'High and out of reach. Needs range, pays a long shot bonus', brief: 'High, needs range', level: 0.92 }
 };
 export const LOW = {
   /** Flughöhe über dem Ziel, spätester Abwurf in m, Sekunden im Anflug */

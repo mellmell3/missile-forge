@@ -77,6 +77,9 @@ interface Hooks {
   bench: Bench;
   /** zurück zur Basis */
   base(): void;
+  /** grosses Bild eines Ziels und Bild eines Flugzeugs für die Flight line */
+  portrait(id: TargetId): string | undefined;
+  jet(tier: JetDef['tier']): string;
   /** Testflug mit dem, was gerade zu sehen ist, auf dieses alte Schiff */
   test(design: Design, ship: ShipDef): void;
   /** Geräusch vom Prüfstand */
@@ -227,7 +230,9 @@ export function createPanel(hooks: Hooks): Panel {
   /** Bauauftrag des Bureau of Ordnance; Klick faltet ihn zusammen */
   let folded = false;
   const tender = h('article.tender', { hidden: true, 'aria-label': 'Contract' });
+  /** in der Flight line das Zielblatt auf der grossen Fläche; bei Trägerraketen die Bahn, rechts in der Leiste */
   const goal = h('div.goal');
+  const plan = h('div.raid');
   const plane = h('button.plane', { type: 'button', title: space ? 'Space research' : 'Hangar: aircraft and paint (H)', onclick: () => (proto ? hooks.build() : space ? (save.film ? hooks.film() : hooks.research('r0')) : hooks.hangar()) });
   const start = h('button.go', { type: 'button', onclick: () => (proto ? fly() : hooks.duty() ? hooks.central() : space && !save.sites.includes(site().id) ? settle() : hooks.start()) }, 'Launch');
   const centralButton = h('button.quiet.post', { type: 'button', onclick: () => (proto ? hooks.build() : hooks.duty() ? hooks.leaveDuty() : hooks.central()) });
@@ -261,7 +266,8 @@ export function createPanel(hooks: Hooks): Panel {
   };
   const fleet = h('div.fleet', null, h('button', { type: 'button', hidden: true, 'aria-label': 'Older aircraft', onclick: other(-1) }, icons.left()), plane, h('button', { type: 'button', hidden: true, 'aria-label': 'Newer aircraft', onclick: other(1) }, icons.right()));
   const works = h('div.works', null, orderTabs, stages, firing.root);
-  const side = h('section.side', null, lineHead, stats, h('div.verdict', null, balance, h('div.shots', null, fireButton, testButton)), works, tender, goal, fleet, launch, onward);
+  const side = h('section.side', null, lineHead, stats, h('div.verdict', null, balance, h('div.shots', null, fireButton, testButton)), works, tender, space ? goal : plan, fleet, launch, onward);
+  if (!space) goal.classList.add('poster');
 
   // ───────────── Unten ─────────────
   const ringButton = h('button.wide', { type: 'button', title: 'Symmetry for new rings (X)', onclick: () => builder.mirror() });
@@ -296,7 +302,7 @@ export function createPanel(hooks: Hooks): Panel {
     const { n, text, why } = GUIDE[step];
     steps.replaceChildren(h('span', { 'aria-label': `Step ${n} of 3` }, ...[1, 2, 3].map((i) => h('i', { 'data-on': i <= n ? '' : undefined }))), h('strong', null, text), h('small', null, why));
   };
-  const root = h('div.workshop', null, tags, weight, air, top, catalog, side, dock, pick, sheet, leaflet, tunnel.root, stand.root, keys, spares, steps, toast);
+  const root = h('div.workshop', null, tags, weight, air, ...(space ? [] : [goal]), top, catalog, side, dock, pick, sheet, leaflet, tunnel.root, stand.root, keys, spares, steps, toast);
   let toastTimer = 0;
 
   const toggle = (which: 'report' | 'plans') => {
@@ -889,6 +895,7 @@ export function createPanel(hooks: Hooks): Panel {
 
   /** Flugzeug und was es tragen kann */
   const REASON = { heavy: 'Too heavy', long: 'Too long', wide: 'Warhead too big' } as const;
+  const jets = new Map<string | number, string>();
   const drawPlane = () => {
     if (proto) {
       const { parts, metals, price, tech, loot } = hooks.order();
@@ -909,7 +916,8 @@ export function createPanel(hooks: Hooks): Panel {
     const { mass, length } = jet.carry;
     plane.hidden = grounds();
     plane.toggleAttribute('data-over', !!over);
-    plane.replaceChildren(h('b', null, jet.name), h('span', null, over === 'wide' ? 'warhead too big' : Number.isFinite(mass) ? `${jet.rails > 1 ? `${jet.rails} × ` : ''}${coins(pounds(mass))} lb, ${feet(length).toFixed(1)} ft` : `${jet.rails} × any size`));
+    if (sheets() === 'line' && !jets.has(jet.tier)) jets.set(jet.tier, hooks.jet(jet.tier));
+    plane.replaceChildren(jets.has(jet.tier) ? h('img', { src: jets.get(jet.tier), alt: '' }) : '', h('b', null, jet.name), h('span', null, over === 'wide' ? 'warhead too big' : Number.isFinite(mass) ? `${jet.rails > 1 ? `${jet.rails} × ` : ''}${coins(pounds(mass))} lb, ${feet(length).toFixed(1)} ft` : `${jet.rails} × any size`));
   };
   /** Bahn, Nutzen des Satelliten und was schon oben ist */
   /** Zettel unter dem Ziel: der Befehl dafür, sonst wie viele am Brett hängen */
@@ -1014,6 +1022,7 @@ export function createPanel(hooks: Hooks): Panel {
       centralButton.hidden = !duty;
       centralButton.replaceChildren('Strike missions');
     }
+    plan.replaceChildren();
     if (duty) {
       const s = statsOf(builder.shown);
       const reach = reachOf(s.range);
@@ -1041,6 +1050,7 @@ export function createPanel(hooks: Hooks): Panel {
     const realm = h('span.realm', { role: 'group', 'aria-label': 'Targets' }, ...([['At sea', SHIPS, false], ['Ashore', LAND, true]] as const).map(([label, of, on]) =>
       h('button', { type: 'button', 'aria-pressed': String(on === land), onclick: on === land && !ship.flag ? () => {} : () => take(last(of))() }, label)),
       !proto && h('button.tochart', { type: 'button', title: 'Sea chart (N)', onclick: () => hooks.chart() }, 'Chart'));
+    const picture = (sheets() === 'line' && hooks.portrait(ship.id)) || ships[ship.id];
     const take = (next: ShipDef) => () => {
       target = next;
       if (!proto && takeAim(save, next)) hooks.changed();
@@ -1058,13 +1068,13 @@ export function createPanel(hooks: Hooks): Panel {
       drawGoal();
     };
     const attack = !proto && open && h('div.attack', null,
-      h('span', { role: 'group', 'aria-label': 'Approach' }, ...RUN_IDS.map((r) => h('button', { type: 'button', 'aria-pressed': String(r === run), disabled: runFor(ship.id, r) !== r, title: runFor(ship.id, r) === r ? RUNS[r].note : 'Only pays against armed targets', onclick: set({ run: r }) }, RUNS[r].name))),
-      h('span', { role: 'group', 'aria-label': 'Salvo' }, ...SALVOS.map((n) => h('button', { type: 'button', 'aria-pressed': String(n === salvo), 'aria-label': `Salvo of ${n}`, disabled: n > 1 && (torpedo || n > rails || n > ship.missiles), title: n === 1 ? 'One at a time' : torpedo ? 'Torpedoes drop one by one' : n > rails ? `Needs an aircraft with ${n} racks` : `${n} missiles, one behind the other. When one is gone, you fly the next`, onclick: set({ salvo: n }) }, `×${n}`))));
+      h('span', { role: 'group', 'aria-label': 'Approach' }, ...RUN_IDS.map((r) => h('button', { type: 'button', 'aria-pressed': String(r === run), disabled: runFor(ship.id, r) !== r, title: runFor(ship.id, r) === r ? RUNS[r].note : 'Only pays against armed targets', onclick: set({ run: r }) }, profile(RUNS[r].level), h('strong', null, RUNS[r].name), h('small', null, RUNS[r].brief)))),
+      h('span', { role: 'group', 'aria-label': 'Salvo' }, ...SALVOS.map((n) => h('button', { type: 'button', 'aria-pressed': String(n === salvo), 'aria-label': `Salvo of ${n}`, disabled: n > 1 && (torpedo || n > rails || n > ship.missiles), title: n === 1 ? 'One at a time' : torpedo ? 'Torpedoes drop one by one' : n > rails ? `Needs an aircraft with ${n} racks` : `${n} missiles, one behind the other. When one is gone, you fly the next`, onclick: set({ salvo: n }) }, h('strong', null, `×${n}`), h('small', { 'aria-hidden': 'true' }, ...Array.from({ length: n }, () => icons.missile()))))));
     goal.replaceChildren(
       realm,
       h('button.step', { type: 'button', 'aria-label': land ? 'Previous target' : 'Smaller ship', disabled: at === 0, onclick: take(list[at - 1] ?? ship) }, icons.left()),
       h('div.ship', { 'data-locked': open ? undefined : '' },
-        ships[ship.id] ? h('img', { src: ships[ship.id], alt: '' }) : h('span.blank'),
+        h('figure', null, picture ? h('img', { src: picture, alt: '' }) : h('span.blank'), land ? null : h('figcaption', null, `${coins(Math.round(feet(ship.length)))} ft`)),
         h('strong', null, ship.name, ship.flag ? h('em', { title: 'Flagship: more armor, more escorts' }, 'flagship') : ARMOR[ship.id] ? h('em', { title: land ? 'Thick concrete: pierce it or dive at the roof' : 'Pierce the belt or dive at the deck' }, 'armored') : null),
         open
           ? h('small', null, h('span', { class: enough && !(land && force.effect === 'torpedo') ? '' : 'far' }, land && force.effect === 'torpedo' ? 'Torpedoes stop at the beach' : !Number.isFinite(hits) ? 'No explosives' : enough ? `${hits} hit${hits > 1 ? 's' : ''} to ${land ? 'destroy' : 'sink'}` : `${hits} hits, only ${ship.missiles} missiles`),
@@ -1072,8 +1082,8 @@ export function createPanel(hooks: Hooks): Panel {
           : h('small', null, icons.lock(), `First: ${ship.opens ? shipById(ship.opens).name : SHIPS[at - 1]!.name}`),
         h('span.pips', null, ...list.map((s) => h('i', { 'data-now': s === ship && !ship.flag ? '' : undefined, 'data-done': save.sunk[s.id] ? '' : undefined })))),
       h('button.step', { type: 'button', 'aria-label': land ? 'Next target' : 'Larger ship', disabled: at === list.length - 1, onclick: take(list[at + 1] ?? ship) }, icons.right()),
-      ...(attack ? [attack] : []),
       ...(proto || !blooded(save) ? [] : [memo((o) => (o.kind === 'ship' && o.ship === ship.id ? RULES[o.rule].short(o.n) : null))]));
+    if (attack) plan.append(attack);
     if (proto) {
       start.disabled = !!lack;
       start.textContent = lack ?? 'Test flight';
@@ -1086,6 +1096,13 @@ export function createPanel(hooks: Hooks): Panel {
     start.textContent = open && lack ? lack : open && over ? REASON[over] : extra ? `Launch without ${extra}` : 'Launch';
   };
 
+  /** Anflug als kleines Bild: Höhe, Abwurf, Ziel auf dem Wasser */
+  const profile = (level: number): HTMLElement => {
+    const y = 34 - level * 27;
+    const box = h('span.profile');
+    box.innerHTML = `<svg viewBox="0 0 100 42" aria-hidden="true"><path d="M0 37H100" opacity="0.4"/><path d="M6 ${y}H${62 - level * 34}L88 36"/><path d="M80 37l2 3h12l3-5h-5v-4h-5v4z" fill="currentColor" stroke="none"/><circle cx="${62 - level * 34}" cy="${y}" r="2.6" fill="currentColor" stroke="none"/></svg>`;
+    return box;
+  };
   const draw = () => {
     // wer noch nie geschossen hat, übt zuerst
     testButton.textContent = blooded(save) ? 'Test flight' : 'Practice shot';
@@ -1173,7 +1190,7 @@ export function createPanel(hooks: Hooks): Panel {
     },
     free() {
       if (sheets() === 'line') {
-        const y = top.getBoundingClientRect().bottom;
+        const y = (space ? top : goal).getBoundingClientRect().bottom;
         return { x: 0, y, width: Math.max(80, side.getBoundingClientRect().left), height: Math.max(80, innerHeight - y - 24) };
       }
       const left = catalog.getBoundingClientRect().right;

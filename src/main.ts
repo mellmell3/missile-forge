@@ -56,7 +56,7 @@ import { createPace } from './game/pace.ts';
 import { createPost, type Film } from './game/post.ts';
 import { createRenderer } from './game/renderer.ts';
 import { shipLines } from './game/ship-lines.ts';
-import { frames, shipThumbs } from './game/ship-thumbs.ts';
+import { frames, shipPortrait, shipThumbs } from './game/ship-thumbs.ts';
 import { setTally } from './models/decals.ts';
 import { createBase, type PlaceId } from './models/base.ts';
 import { createBaseSheet, type DoorId } from './ui/base.ts';
@@ -161,6 +161,8 @@ let bench: Bench = 'missiles';
 const yard = (own: Bench) => createPanel({
   save: own === 'protos' ? testbed(save) : save, workshop, canvas, touch, bench: own, desk: desks[own],
   base: () => toBase(),
+  portrait: (id) => shipPortrait(id),
+  jet: (tier) => jetThumb(renderer, battle.envMap, tier),
   test: (design, ship) => void startTest(design, ship),
   fired: (cue) => (cue === 'thud' ? sound.tap('mount') : sound.noise(cue, cue === 'release' ? 12 : 20, 0, 6)),
   hangar: () => toHangar(),

@@ -8,25 +8,32 @@ import { createShip } from '../models/ships.ts';
 export interface Frame { x: number; w: number; y: number; h: number }
 export const frames: Partial<Record<TargetId, Frame>> = {};
 
+/** Bild fürs grosse Zielblatt, erst wenn es jemand ansieht */
+let portrait: ((id: TargetId) => string) | null = null;
+const large = new Map<TargetId, string>();
+export const shipPortrait = (id: TargetId): string | undefined => {
+  if (!large.has(id) && portrait) large.set(id, portrait(id));
+  return large.get(id);
+};
+
 /** Seitenansichten der Schiffe für die Zielwahl, durchsichtiger Grund. Entstehen eines nach dem anderen gleich nach dem Start, oder sofort, wenn jemand eines braucht. */
 export function shipThumbs(renderer: WebGLRenderer, envMap: () => Texture): Partial<Record<TargetId, string>> {
-  const W = 600;
-  const H = 180;
   const scene = new Scene();
   scene.environmentIntensity = 1.5;
   const sun = new DirectionalLight(0xffe2c0, 3.2);
   sun.position.set(3, 4, 6);
   scene.add(sun, new HemisphereLight(0xbfd0da, 0x30383d, 1.6));
-  const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext('2d')!;
-  const pixels = new Uint8Array(W * H * 4);
-  const image = ctx.createImageData(W, H);
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 1000);
   const box = new Box3();
   const crop = new Box3();
-  const draw = (def: (typeof SHIPS | typeof TRAFFIC | typeof LAND)[number]): string => {
+  const draw = (def: (typeof SHIPS | typeof TRAFFIC | typeof LAND)[number], k = 1): string => {
+    const [W, H] = [600 * k, 180 * k];
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d')!;
+    const pixels = new Uint8Array(W * H * 4);
+    const image = ctx.createImageData(W, H);
     scene.environment = envMap();
     const [clear, before] = [renderer.getClearAlpha(), renderer.getRenderTarget()];
     const target = new WebGLRenderTarget(W, H, { samples: 4, colorSpace: SRGBColorSpace });
@@ -67,6 +74,7 @@ export function shipThumbs(renderer: WebGLRenderer, envMap: () => Texture): Part
     target.dispose();
     return canvas.toDataURL();
   };
+  portrait = (id) => draw([...SHIPS, ...TRAFFIC, ...LAND].find((d) => d.id === id)!, 3);
   const result: Partial<Record<TargetId, string>> = {};
   const all = [...SHIPS, ...TRAFFIC, ...LAND];
   for (const def of all) {
