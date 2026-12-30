@@ -2,7 +2,7 @@
 import { Euler, Quaternion, Vector3, type Scene } from 'three';
 import type { Emitter, Fx, Jet, Ship } from '../contracts.ts';
 import type { TargetId } from '../core/ships.ts';
-import { createJet } from '../models/jets.ts';
+import { createFlanker } from '../models/jets.ts';
 import { CATAPULT } from '../models/ship-carrier.ts';
 
 /** Sekunden Anlauf, in der Luft, Pause bis zum nächsten */
@@ -40,7 +40,7 @@ export function createFlightDeck(scene: Scene, fx: Fx): FlightDeck {
       rest();
       on = id === 'carrier';
       clock = -2.5;
-      if (on && !jet) scene.add((jet = createJet(4, { paint: 'sea', number: '', tail: '', kills: 0 })).group);
+      if (on && !jet) scene.add((jet = createFlanker()).group);
       if (jet) jet.group.visible = false;
     },
     update(ship, heading, time, dt, open) {

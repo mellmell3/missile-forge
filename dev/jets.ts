@@ -4,9 +4,11 @@ import type { Jet, Missile } from '../src/contracts.ts';
 import type { JetTier } from '../src/core/jets.ts';
 import { design as load } from './design.ts';
 import { createRenderer } from '../src/game/renderer.ts';
-import { createJet } from '../src/models/jets.ts';
+import { createFlanker, createHauler, createJet as create } from '../src/models/jets.ts';
 import { createMissile, RADIUS } from '../src/models/missiles.ts';
 import { createEnvironment } from '../src/world/environment.ts';
+/** 6 = Su-33 des Gegners, 7 = Transporter */
+const createJet = (t: number) => (t === 6 ? createFlanker() : t === 7 ? createHauler() : create(t as JetTier));
 
 const canvas = document.querySelector<HTMLCanvasElement>('#c')!;
 const renderer = createRenderer(canvas);
@@ -99,7 +101,7 @@ const api = {
   },
   /** Kamera: Name oder [Ort, Blickpunkt, Bildwinkel] im Raum des Flugzeugs */
   look(view: string | [number[], number[], number?]) {
-    const [p, q, fov] = typeof view === 'string' ? CLOSE[tier][view] ?? VIEWS[view]! : view;
+    const [p, q, fov] = typeof view === 'string' ? CLOSE[tier]?.[view] ?? VIEWS[view]! : view;
     fit();
     camera.fov = fov ?? (camera.aspect < 1 ? 74 : 56);
     plane.updateMatrixWorld(true);
@@ -122,7 +124,7 @@ const api = {
       const y = innerHeight - (Math.floor(i / cols) + 1) * h;
       renderer.setViewport(x, y, w, h);
       renderer.setScissor(x, y, w, h);
-      const [p, q, fov] = typeof view === 'string' ? CLOSE[tier][view] ?? VIEWS[view]! : view;
+      const [p, q, fov] = typeof view === 'string' ? CLOSE[tier]?.[view] ?? VIEWS[view]! : view;
       camera.aspect = w / h;
       camera.fov = fov ?? 56;
       plane.updateMatrixWorld(true);

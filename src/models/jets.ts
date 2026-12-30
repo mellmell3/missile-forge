@@ -12,6 +12,7 @@ import { skyhawk } from './jet-2.ts';
 import { phantom } from './jet-3.ts';
 import { hornet } from './jet-4.ts';
 import { lightning } from './jet-5.ts';
+import { flanker } from './jet-flanker.ts';
 import { hauler } from './jet-hauler.ts';
 import { Glow, glowMaterial } from './jet-glow.ts';
 import { Mesher } from './jet-kit.ts';
@@ -20,8 +21,8 @@ import { giveMaterials, setPaint, SHEET, Sheet, takeMaterials } from './jet-mate
 import type { Build, JetDesign, Joint } from './jet-plan.ts';
 import { acquireSkin } from './missiles.ts';
 
-type Airframe = JetTier | 'hauler';
-const DESIGNS: Record<Airframe, JetDesign> = { 0: avenger, 1: panther, 2: skyhawk, 3: phantom, 4: hornet, 5: lightning, hauler };
+type Airframe = JetTier | 'hauler' | 'flanker';
+const DESIGNS: Record<Airframe, JetDesign> = { 0: avenger, 1: panther, 2: skyhawk, 3: phantom, 4: hornet, 5: lightning, hauler, flanker };
 
 /** Rechenergebnis eines Flugzeugs; das zuletzt gebaute bleibt im Arbeitsspeicher, die Grafikkarte wird frei */
 interface Built {
@@ -152,3 +153,5 @@ const assemble = (tier: Airframe, look?: JetLook): Jet => {
 export const createJet: CreateJet = (tier, look) => assemble(tier, look);
 /** Transporter mit offenem Heck, nur für den Fang der Filmkapseln */
 export const createHauler = (): Jet => assemble('hauler');
+/** Suchoi Su-33 des gegnerischen Trägers */
+export const createFlanker = (): Jet => assemble('flanker');
