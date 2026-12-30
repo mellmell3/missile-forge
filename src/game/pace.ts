@@ -73,6 +73,8 @@ export function createPace(full: number): Pace {
     if (room.scale) room.scale--;
     else room.lean--;
     room.calm = 0;
+    // wird es wieder zäh, darf er noch einmal hinunter
+    room.settled = false;
   };
   return {
     get ratio() { return full * SCALES[room.scale]!; },

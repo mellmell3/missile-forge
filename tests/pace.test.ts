@@ -38,6 +38,16 @@ test('Auflösung: ein schwacher Rechner endet bei 60 % und dem billigsten Bild, 
   run(q, 1, 81, { fill: 0.1 });
   assert.equal(q.ratio, 0.6);
 });
+test('Auflösung: nach einer ruhigen Zeit findet ein schwacher Rechner wieder hinunter', () => {
+  const p = start(1);
+  run(p, 1, 3000, { fill: 0.1 });
+  assert.deepEqual([p.ratio, p.lean], [0.6, 2]);
+  // leichte Szene: es wird schärfer
+  run(p, 1, 4000, { fill: 0.012 });
+  assert.ok(p.ratio > 0.6 || p.lean < 2);
+  run(p, 1, 3000, { fill: 0.1 });
+  assert.deepEqual([p.ratio, p.lean], [0.6, 2]);
+});
 test('Auflösung: hilft weniger Auflösung nicht, bleibt das Bild scharf und wird nur billiger', () => {
   const p = start(1, 'base');
   assert.ok(run(p, 1, 3000, { fill: 0.001, form: 0.022 }) <= 1 / 57);
