@@ -58,7 +58,7 @@ const tests = {
   /** erst die Radarjägerin, dann die Panzerbrechende: zweite Rakete aus dem Regal, Radar tot, Konto stimmt auf den Dollar */
   async gemischt() {
     const p = await open();
-    await seeded(p, 5);
+    await seeded(p, 7);
     await p.evaluate(`game.build('nose-9 charge-1 body-4 body-3 engine-3 | fin-2@4.6'); const moth = game.save.design;
       game.build('nose-6 body-1 body-4 body-4 engine-4 | fin-2@4.6'); const pierce = game.save.design; game.save.tech = game.everything();
       game.save.design = moth; game.save.craft = 'Moth'; game.save.crafts = [{ name: 'Moth', design: moth }, { name: 'Chisel', design: pierce }]; game.battle.peace = false; game.pilot.on = false; game.go('frigate')`);
