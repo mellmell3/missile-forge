@@ -430,11 +430,11 @@ const tests = {
     const before = await p.evaluate('({ coins: game.save.coins, science: game.save.science })');
     await p.evaluate('steps(270); game.draw(1032, 0)');
     await p.waitForSelector('.snatch:not(.homing) .sheet.card');
-    assert.equal(await p.locator('.prints img').count(), 3);
+    assert.equal(await p.locator('.darkroom-prints img').count(), 3);
     assert.equal(await p.locator('.snatch:not(.homing) .quit').isVisible(), false);
     // ein Name je Bild, danach gesperrt; richtig gibt Punkte
-    for (let i = 0; i < 3; i++) await p.locator('.prints > div').nth(i).locator('button').first().click();
-    const right = await p.evaluate("document.querySelectorAll('.prints button[data-state=right]').length - document.querySelectorAll('.prints button[data-state=wrong]').length");
+    for (let i = 0; i < 3; i++) await p.locator('.darkroom-prints > div').nth(i).locator('button').first().click();
+    const right = await p.evaluate("document.querySelectorAll('.darkroom-prints button[data-state=right]').length - document.querySelectorAll('.darkroom-prints button[data-state=wrong]').length");
     const after = await p.evaluate("(() => { const s = JSON.parse(localStorage.getItem('missile-forge')); return { coins: s.coins, science: s.science, film: s.film, first: s.firsts.includes('x-catch') }; })()");
     assert.ok(after.coins - before.coins >= 1400);
     assert.ok([70 + right * 6, 80 + right * 6].includes(after.science - before.science), `${after.science - before.science} ${right}`);
@@ -478,7 +478,7 @@ const tests = {
       assert.equal(await p.evaluate('game.snatch.readout.phase'), 'sea');
       await p.evaluate('steps(260); game.draw(1016, 0)');
       await p.waitForSelector('.snatch:not(.homing) .sheet.card');
-      assert.equal(await p.locator('.prints button').count(), 0);
+      assert.equal(await p.locator('.darkroom-prints button').count(), 0);
       assert.equal(await p.evaluate('game.save.film'), false);
       await p.keyboard.press('Escape');
       await p.evaluate('game.draw(1032, 0.016)');

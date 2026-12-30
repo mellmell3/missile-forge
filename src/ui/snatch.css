@@ -22,17 +22,17 @@
 .snatch[data-phase='over'] :is(.word, header, .quit), .snatch[data-phase='sea'] header { visibility: hidden; }
 .snatch .sheet { bottom: auto; top: 50%; transform: translate(-50%, -50%); width: 660px; }
 /* Luftbilder als Abzüge mit weissem Rand */
-.prints { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 4px 0 2px; }
-.prints > div { display: grid; gap: 5px; align-content: start; }
-.prints button { height: 32px; padding: 0 8px; font-size: 13.5px; color: var(--text); background: rgb(200 214 210 / 0.09); border-radius: 3px; }
-.prints button:hover:not(:disabled) { background: rgb(200 214 210 / 0.2); }
-.prints button:disabled { color: var(--dim); background: none; }
-.prints [data-state='right'] { color: var(--brass) !important; box-shadow: inset 0 0 0 1px var(--brass); }
-.prints [data-state='wrong'] { text-decoration: line-through; }
+.darkroom-prints { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 4px 0 2px; }
+.darkroom-prints > div { display: grid; gap: 5px; align-content: start; }
+.darkroom-prints button { height: 32px; padding: 0 8px; font-size: 13.5px; color: var(--text); background: rgb(200 214 210 / 0.09); border-radius: 3px; }
+.darkroom-prints button:hover:not(:disabled) { background: rgb(200 214 210 / 0.2); }
+.darkroom-prints button:disabled { color: var(--dim); background: none; }
+.darkroom-prints [data-state='right'] { color: var(--brass) !important; box-shadow: inset 0 0 0 1px var(--brass); }
+.darkroom-prints [data-state='wrong'] { text-decoration: line-through; }
 .snatch .ask { margin: 0; text-align: center; font: 700 14px/1.2 'Courier New', Courier, monospace; color: var(--dim); }
 .snatch .gain b { font: inherit; }
-.prints i { display: block; margin-bottom: 5px; padding: 6px 6px 18px; background: #e6e1d2; box-shadow: 0 2px 6px rgb(0 0 0 / 0.5); }
-.prints > :nth-child(2n) i { rotate: 1.1deg; }
-.prints > :nth-child(3n + 1) i { rotate: -0.9deg; }
-.prints img { display: block; width: 100%; aspect-ratio: 1.25; object-fit: cover; filter: grayscale(1) contrast(1.15); }
-.prints[data-wet] img { filter: grayscale(1) contrast(0.6) brightness(1.3) blur(1px); }
+.darkroom-prints i { display: block; margin-bottom: 5px; padding: 6px 6px 18px; background: #e6e1d2; box-shadow: 0 2px 6px rgb(0 0 0 / 0.5); }
+.darkroom-prints > :nth-child(2n) i { rotate: 1.1deg; }
+.darkroom-prints > :nth-child(3n + 1) i { rotate: -0.9deg; }
+.darkroom-prints img { display: block; width: 100%; aspect-ratio: 1.25; object-fit: cover; filter: grayscale(1) contrast(1.15); }
+.darkroom-prints[data-wet] img { filter: grayscale(1) contrast(0.6) brightness(1.3) blur(1px); }

@@ -93,7 +93,7 @@ export function createSnatchHud(r: SnatchReadout, hooks: { skip(): void }): Snat
       sheet.className = 'sheet on card';
       sheet.replaceChildren(
         h('h2', null, TITLE[o.out]),
-        h('div.prints', { 'data-wet': dry ? undefined : '' }, ...o.prints.map(card)),
+        h('div.darkroom-prints', { 'data-wet': dry ? undefined : '' }, ...o.prints.map(card)),
         ...(dry ? [h('p.ask', null, 'Name the ships')] : []),
         h('ul', null,
           h('li', null, h('span', null, dry ? 'Dry film' : 'Film with water damage'), h('b', null, `+${money(coins)}`)),
