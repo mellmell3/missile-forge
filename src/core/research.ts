@@ -95,11 +95,12 @@ export const TECHS: readonly Tech[] = [
   t('b5', 1994, 'Image Seeker', 96, 'b3', 'Recognizes ships by their outline.', { parts: ['seek-3'] }),
   t('b6', 2011, 'Network Link', 130, 'b5', 'Gets its target from everyone who can see it.', { parts: ['seek-4'] }),
 
-  t('p0', 1944, 'TB-7 Pelican', 0, '', 'Carrier torpedo bomber with one big radial engine.', { jet: 0 }),
-  t('p1', 1950, 'AT-3 Crow', 16, 'p0', 'First jet on deck.', { jet: 1 }),
-  t('p2', 1956, 'A-24 Buzzard', 28, 'p1', 'Slow, tough, carries more.', { jet: 2 }),
-  t('p3', 1961, 'F-31 Falcon', 38, 'p2', 'Two engines and room for heavy missiles.', { jet: 3 }),
-  t('p4', 1983, 'F-42 Night Owl', 88, 'p3', 'Hard to see, carries anything.', { jet: 4 }),
+  t('p0', 1944, 'TBF Avenger', 0, '', 'Carrier torpedo bomber. One big radial, three men, one turret.', { jet: 0 }),
+  t('p1', 1950, 'F9F Panther', 16, 'p0', 'First jet on deck. Straight wings, tanks on the tips.', { jet: 1 }),
+  t('p2', 1956, 'A-4 Skyhawk', 28, 'p1', 'Small, tough, four racks.', { jet: 2 }),
+  t('p3', 1961, 'F-4 Phantom II', 38, 'p2', 'Two engines, two men, room for heavy missiles.', { jet: 3 }),
+  t('p4', 1983, 'F/A-18 Hornet', 88, 'p3', 'Fighter and bomber in one. Carries anything.', { jet: 4 }),
+  t('p5', 2019, 'F-35C Lightning II', 140, 'p4', 'Radar hardly sees it. The missile hides inside.', { jet: 5 }),
 
   t('c0', 1944, 'Radar Picket', 0, '', 'One scope, one radio, one very long night.'),
   t('c1', 1954, 'Fast Chaff', 22, 'c0', 'Clouds bloom sooner and fool more missiles.', { gear: { chaff: 0.72 } }),

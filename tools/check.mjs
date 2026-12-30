@@ -84,7 +84,7 @@ async function touchRun() {
 async function keysRun() {
   let p = await open({ viewport: { width: 1280, height: 800 } });
   await rich(p, 260, 40);
-  assert.match(await p.textContent('.plane'), /TB-7 Pelican/);
+  assert.match(await p.textContent('.plane'), /TBF Avenger/);
   // gesperrtes Teil führt zum Forschungsplan, gleich zum richtigen Projekt
   await p.click('[data-part=nose-3]');
   assert.equal(await p.textContent('.dossier h2'), 'Heavy Blast');
@@ -93,7 +93,7 @@ async function keysRun() {
   await p.keyboard.press('Escape');
   assert.ok(await p.isHidden('.research'));
   await p.click('[data-part=nose-2]');
-  await p.click('.needs button:has-text("AT-3 Crow")');
+  await p.click('.needs button:has-text("F9F Panther")');
   await p.click('.dossier .go');
   assert.equal(await p.textContent('.dossier .stamp'), 'Approved');
   assert.deepEqual([(await saved(p)).science, (await saved(p)).tech.includes('p1')], [24, true]);
@@ -103,7 +103,7 @@ async function keysRun() {
   assert.equal((await saved(p)).science, 8);
   await p.click('.gives button');
   assert.ok(await p.isHidden('.research'));
-  assert.match(await p.textContent('.plane'), /AT-3 Crow/);
+  assert.match(await p.textContent('.plane'), /F9F Panther/);
   await p.click('[data-part=nose-2]'); await p.click('[data-part=nose-2]');
   assert.equal((await saved(p)).coins, 260, 'Doppelklick kauft nicht');
   assert.equal(await p.textContent('.workshop .go'), 'Launch without Wedge');

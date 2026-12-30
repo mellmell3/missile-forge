@@ -38,7 +38,7 @@ export function createFlightDeck(scene: Scene, fx: Fx): FlightDeck {
       rest();
       on = id === 'carrier';
       clock = -2.5;
-      if (on && !jet) scene.add((jet = createJet(3)).group);
+      if (on && !jet) scene.add((jet = createJet(4, { paint: 'sea', number: '', tail: '', kills: 0 })).group);
       if (jet) jet.group.visible = false;
     },
     update(ship, heading, time, dt, open) {

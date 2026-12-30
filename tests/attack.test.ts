@@ -55,7 +55,7 @@ test('Schlängeln: rechts ist rechts, nie zu weit, ohne Lenken zurück auf Kurs'
   assert.equal(off, 0);
 });
 test('Salve: nie mehr als Aufhängungen und Raketen', () => {
-  assert.deepEqual(ALL_JETS.map((t) => jetByTier(t).rails), [1, 2, 4, 2, 2]);
+  assert.deepEqual(ALL_JETS.map((t) => jetByTier(t).rails), [1, 2, 4, 2, 4, 2]);
   for (const j of JETS) for (const n of SALVOS) for (let left = 1; left < 8; left++) {
     const got = salvoFor(n, j, left);
     assert.ok(got >= 1 && got <= n && got <= j.rails && got <= left);

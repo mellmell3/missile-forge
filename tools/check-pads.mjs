@@ -67,7 +67,7 @@ const tests = {
     // in der Werkstatt ein stärkeres Flugzeug wählen, dann passt es
     await p.click('[data-build]');
     await p.waitForSelector('.workshop:not([hidden])', { state: 'attached' });
-    assert.match(await p.textContent('.ship.need'), /Too much for the TB-7 Pelican/);
+    assert.match(await p.textContent('.ship.need'), /Too much for the TBF Avenger/);
     for (let i = 0; i < 4; i++) if (await p.isEnabled('.fleet button[aria-label="Newer aircraft"]:visible')) await p.click('.fleet button[aria-label="Newer aircraft"]:visible');
     assert.doesNotMatch(await p.textContent('.ship.need'), /Too much/);
     await p.evaluate(() => game.toCentral());

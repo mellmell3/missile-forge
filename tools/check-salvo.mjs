@@ -52,12 +52,11 @@ const PARTS = {
       assert.deepEqual(await pressed(), ['Low', '×2']);
       assert.deepEqual(await p.evaluate('[game.save.run, game.save.salvo]'), ['low', 2]);
       assert.deepEqual(await p.evaluate("(({ run, salvo }) => [run, salvo])(JSON.parse(localStorage.getItem('missile-forge')))"), ['low', 2], 'bleibt gespeichert');
-      assert.equal(await pick('×4').isDisabled(), true, 'der Night Owl hat zwei Aufhängungen');
+      assert.equal(await pick('×4').isDisabled(), true, 'die F-35C hat zwei Aufhängungen');
       // älteres Flugzeug mit vier Aufhängungen
       const older = p.locator('.fleet button[aria-label="Older aircraft"]:visible');
       await older.click();
-      await older.click();
-      assert.match(await p.locator('.plane:visible').textContent(), /Buzzard4 × /);
+      assert.match(await p.locator('.plane:visible').textContent(), /Hornet4 × /);
       await pick('×4').click();
       assert.deepEqual(await pressed(), ['Low', '×4']);
       const size = await p.evaluate("[...document.querySelectorAll('.side')].filter((e) => e.offsetParent).map((e) => { const all = [...e.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect()); return { over: e.scrollHeight - e.clientHeight, right: Math.max(...all.map((r) => r.right)), bottom: Math.max(...all.map((r) => r.bottom)) }; })[0]");

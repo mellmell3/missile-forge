@@ -1,4 +1,4 @@
-/** «Pelikan»: bauchiger Trägerbomber von 1944 mit Sternmotor, Dreiblattpropeller und langem Kabinendach. */
+/** TBF Avenger: bauchiger Torpedobomber von 1944 mit Sternmotor, langem Kabinendach und Kugelturm. */
 import {
   ALU, DARK, IRON, PAINT, SOOT, STEEL, blade, cockpit, columns, curve, dropTank, ends, fillet, hoodBow, hoodGlass, hoodRail, hoodRows, hoodSill,
   hull, look, mix, oval, pylon, smooth, steps, table, wing, type Hood, type Plan, type Shape
@@ -14,21 +14,23 @@ const body: Shape = {
   cy: () => 0,
   r: (c, sn, s) => { const [w, u, d] = size(s) as [number, number, number]; return oval(c, sn, w, u, d, 2.15, 2.5); }
 };
-const plan0 = ends(2.55, 7.25, 0.5, 1.6, 2.4);
+const plan0 = ends(2.55, 6.3, 0.5, 0.5, 2.4);
 const hood: Hood = {
-  from: 2.55, to: 7.25, n: 2.7,
+  from: 2.55, to: 6.3, n: 2.7,
   half: (s) => 0.42 * plan0(s),
-  rise: curve([[2.55, 0], [2.66, 0.13], [2.95, 0.42], [3.25, 0.56], [3.7, 0.6], [5.6, 0.58], [6.2, 0.5], [6.8, 0.27], [7.1, 0.1], [7.25, 0]])
+  rise: curve([[2.55, 0], [2.66, 0.13], [2.95, 0.42], [3.25, 0.56], [3.7, 0.6], [5.6, 0.59], [5.95, 0.54], [6.15, 0.36], [6.25, 0.16], [6.3, 0]])
 };
+/** Kugelturm hinter dem Kabinendach */
+const TURRET = { s: 6.74, r: 0.5, lift: 0.09 };
 const DIHEDRAL = 0.075;
-const AILERON = { from: 4.7, to: 7.05, hinge: 0.76 };
+const AILERON = { from: 5.1, to: 7.6, hinge: 0.76 };
 /** Mittelteil gerade, ab dem Knick aussen nach oben */
 const rise = (x: number): number => DIHEDRAL * Math.max(0, x - 1.7);
 const wingPlan: Plan = {
-  from: 0.5, to: 7.7, nose: 0.5, step: 0.35, chord: 14, tip: 0.55, knots: [1.7],
+  from: 0.5, to: 8.25, nose: 0.5, step: 0.35, chord: 14, tip: 0.55, knots: [1.7],
   le: (x) => 3.0 + 0.13 * Math.max(0, x - 1.7), te: (x) => 6.0 - 0.13 * Math.max(0, x - 1.7), y: rise,
-  thick: (x) => 0.43 - 0.036 * x,
-  flaps: [{ from: 0.95, to: 4.6, hinge: 0.78 }, AILERON]
+  thick: (x) => 0.43 - 0.034 * x,
+  flaps: [{ from: 0.95, to: 5.0, hinge: 0.78 }, AILERON]
 };
 const WING_Y = -0.3;
 const RUDDER = { from: 0.5, to: 2.3, hinge: 0.58 };
@@ -49,22 +51,22 @@ const HARD_Y = -0.9;
 const PROP = 6;
 const PROP_R = 1.95;
 
-export const pelican: JetDesign = {
-  length: 12.1, span: 15.4, origin: 5.2, seed: 23,
+export const avenger: JetDesign = {
+  length: 12.2, span: 16.5, origin: 5.2, seed: 23,
   hardpoint: [PX, HARD_Y, 5.1],
   spin: { joint: PROP, rate: 78 },
   spots: { number: [7.8, 0.3, 0.7], tail: [11.35, 1.55, 0.62], kills: [4.4, 0.28, 0.34] },
   paint: {
-    top: 0x2f4150, second: 0x3b4f5e, belly: 0x9ea4a2, mark: 0xb9b7a8, camo: [0.42, 0.5, 14], soft: 0.16,
+    top: 0x2d3d4d, second: 0x3c5060, belly: 0xadb1ae, mark: 0xc4c3b6, camo: [0.42, 0.5, 14], soft: 0.16,
     rough: 0.66, metal: 0, wear: 1, primer: 0x6f7a3c, bare: 0xb0b3b5, bareMetal: 0.92
   },
   build(b) {
     const { skin: m, glass, sheet } = b;
     // ── Musterbogen ──
     const F = sheet.field(0, 0, 2048, 720, 0.6, 12, 0, 1);
-    const WR = sheet.field(0, 720, 1024, 560, 2.8, 6.2, 0.3, 7.8);
-    const WL = sheet.field(1024, 720, 1024, 560, 2.8, 6.2, 0.3, 7.8);
-    const WU = sheet.field(0, 1280, 1024, 400, 2.8, 6.2, 0.3, 7.8);
+    const WR = sheet.field(0, 720, 1024, 560, 2.8, 6.2, 0.3, 8.35);
+    const WL = sheet.field(1024, 720, 1024, 560, 2.8, 6.2, 0.3, 8.35);
+    const WU = sheet.field(0, 1280, 1024, 400, 2.8, 6.2, 0.3, 8.35);
     const FN = sheet.field(1024, 1280, 560, 400, 8.2, 12.2, 0.2, 2.6);
     const TP = sheet.field(1584, 1280, 464, 400, 9.9, 11.9, 0.1, 2.9);
     const TK = sheet.field(0, 1680, 900, 180, 0, 1, 0, 1);
@@ -85,7 +87,7 @@ export const pelican: JetDesign = {
       F.toneLine([[9.4, 0], [9.4, 1]], 0.5, 26);
     });
     [WR, WL, WU].forEach((f, k) => f.draw(() => {
-      wingSeams(f, wingPlan, [0.14, 0.38, 0.6], [1.7, 2.6, 3.5, 4.4, 5.3, 6.2, 7.0]);
+      wingSeams(f, wingPlan, [0.14, 0.38, 0.6], [1.7, 2.6, 3.5, 4.4, 5.3, 6.2, 7.0, 7.7]);
       f.hatch(3.6, 2.8, 4.1, 3.3); f.hatch(4.2, 5.0, 4.6, 5.4); f.hatch(4.7, 3.7, 5.0, 4.0);
       // Klappgelenk der Flügel
       f.toneLine([[3.1, 1.7], [5.95, 1.7]], -0.6, 4);
@@ -107,7 +109,7 @@ export const pelican: JetDesign = {
 
     // ── Rumpf hinter der Motorhaube ──
     const hr = hoodRows(hood, 0.5, 1.3);
-    const rows = [1.88, 1.96, ...steps([2.0, 2.55], 0.14), ...hr.slice(1, -1), ...steps([7.25, 9.5, 11.9], 0.22)];
+    const rows = [1.88, 1.96, ...steps([2.0, 2.55], 0.14), ...hr.slice(1, -1), ...steps([6.3, 9.5, 11.9], 0.22)];
     hull(m, { body, rows, hood, map: F.map, ghost: [1, 0], angles: columns(80, (a) => 1 + 1.2 * Math.exp(-(((a - 1.3) / 0.35) ** 2))), up: border });
     m.blob(0, 0.04, 11.88, 0.062, 0.13, 0.1, { look: PAINT, up: 1 }, 12);
 
@@ -195,9 +197,34 @@ export const pelican: JetDesign = {
     m.blob(0, y5 + 0.27, 5.45, 0.12, 0.14, 0.14, { look: look(0x4b3a28, 0, 0.7) }, 14);
     m.blob(0, y5 + 0.02, 5.5, 0.22, 0.14, 0.14, { look: look(0x3c4030, 0, 0.9) }, 14);
     hoodSill(m, hood, body, hr, 0.055, 0.03, frame);
-    for (const [s, w] of [[3.1, 0.07], [3.65, 0.045], [4.3, 0.06], [4.95, 0.045], [5.6, 0.06], [6.25, 0.05]] as const) hoodBow(m, hood, body, s, w, 0.014, frame);
-    for (const f of [0.3, 0.7]) { hoodRail(m, hood, body, 2.62, 3.1, f, 0.045, 0.013, frame); hoodRail(m, hood, body, 3.1, 6.5, f, 0.035, 0.012, frame); }
-    hoodRail(m, hood, body, 4.3, 7.0, 0.5, 0.04, 0.012, frame);
+    for (const [s, w] of [[3.1, 0.07], [3.65, 0.045], [4.3, 0.06], [4.95, 0.045], [5.5, 0.06], [6.0, 0.05]] as const) hoodBow(m, hood, body, s, w, 0.014, frame);
+    for (const f of [0.3, 0.7]) { hoodRail(m, hood, body, 2.62, 3.1, f, 0.045, 0.013, frame); hoodRail(m, hood, body, 3.1, 6.05, f, 0.035, 0.012, frame); }
+    hoodRail(m, hood, body, 4.3, 6.1, 0.5, 0.04, 0.012, frame);
+    // ── Kugelturm mit einem schweren MG ──
+    {
+      const { s: ts, r: tr, lift } = TURRET;
+      const ty = body.r(0, 1, ts) + lift;
+      const ring = (h: number, r: number, w: number) => m.pipe(Array.from({ length: 33 }, (_, i) => { const a = (i / 32) * 2 * Math.PI; return [Math.cos(a) * r, ty + h, ts + Math.sin(a) * r] as [number, number, number]; }), w, frame, 8);
+      ring(-lift + 0.02, 0.5, 0.05);
+      ring(0.02, tr + 0.004, 0.018);
+      ring(0.3, Math.sqrt(tr * tr - 0.09) + 0.004, 0.014);
+      // Streben über die Kugel: längs, quer und zwei schräge
+      for (const a of [Math.PI / 2, 0.5, -0.5]) m.pipe(Array.from({ length: 17 }, (_, i) => {
+        const e = (i / 16) * Math.PI;
+        const c = Math.cos(e) * (tr + 0.004);
+        return [Math.cos(a) * c, ty + Math.sin(e) * (tr + 0.004), ts + Math.sin(a) * c] as [number, number, number];
+      }), 0.015, frame, 6);
+      m.blob(0.05, ty + 0.1, ts - 0.02, 0.12, 0.14, 0.14, { look: look(0x4b3a28, 0, 0.7) }, 14);
+      m.blob(0.05, ty - 0.18, ts - 0.05, 0.22, 0.2, 0.18, { look: look(0x3c4030, 0, 0.9) }, 14);
+      m.box(-0.17, ty + 0.02, ts + 0.05, 0.12, 0.14, 0.55, { look: IRON }, 0.02);
+      m.pipe([[-0.17, ty + 0.04, ts + 0.3], [-0.17, ty + 0.1, ts + 0.85]], 0.034, { look: IRON }, 10);
+      m.pipe([[-0.17, ty + 0.1, ts + 0.8], [-0.17, ty + 0.145, ts + 1.25]], 0.018, { look: IRON }, 8);
+      glass.blob(0, ty, ts, tr, tr, tr, { look: look(0x0d1413, 0, 0.05, 0.4) }, 30);
+    }
+    // Stufe am Bauch mit dem Fenster des Bodenschützen
+    m.blob(0, -0.52, 8.0, 0.3, 0.22, 0.85, { look: PAINT, up: -1 }, 22);
+    m.blob(0, -0.55, 8.5, 0.22, 0.15, 0.32, { look: look(0x12181a, 0, 0.1) }, 16);
+    m.pipe([[0, -0.6, 8.6], [0, -0.68, 9.15]], 0.016, { look: IRON }, 8);
     hoodGlass(glass, hood, body, hr, look(0x0d1413, 0, 0.05, 0.42));
     // Antennenmast mit Draht zum Leitwerk
     blade(m, 0, 1.3, 4.95, 0.12, 0.62, 0.12, { taper: 0.6, thick: 0.03 });
@@ -229,7 +256,7 @@ export const pelican: JetDesign = {
     m.blob(0, -0.36, 10.35, 0.055, 0.14, 0.14, { look: look(0x151617, 0, 0.85) }, 16);
     // Staurohr links
     m.pipe([[-5.6, WING_Y + rise(5.6), 3.6], [-5.6, WING_Y + rise(5.6) - 0.02, 3.0]], 0.016, { look: STEEL }, 8);
-    navLights(b, [7.55, WING_Y + rise(7.6) + 0.02, 4.1], [0, 1.6, 11.95], 0.16);
+    navLights(b, [8.1, WING_Y + rise(8.15) + 0.02, 4.2], [0, 1.6, 11.95], 0.16);
   },
   pose(roll, pitch, _bay, set) {
     set(1, -0.34 * roll);

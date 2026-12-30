@@ -1,16 +1,17 @@
 /**
- * Trägerflugzeuge, von denen die Rakete fällt. Fünf erfundene Muster in echter Grösse, alles im Code erzeugt.
+ * Trägerflugzeuge, von denen die Rakete fällt. Sechs Muster nach echten Vorbildern in echter Grösse, alles im Code erzeugt.
  * Je Flugzeug drei Zeichenaufrufe: Haut (bewegliche Teile an starren Knochen), Scheiben, Lichter und Flammen.
  */
 import { Bone, Group, Matrix4, Mesh, Skeleton, SkinnedMesh, Sphere, Vector3, Vector4, type BufferGeometry, type CanvasTexture } from 'three';
 import type { CreateJet, Jet } from '../contracts.ts';
 import type { JetLook } from '../core/livery.ts';
 import type { JetTier } from '../core/jets.ts';
-import { pelican } from './jet-0.ts';
-import { crow } from './jet-1.ts';
-import { buzzard } from './jet-2.ts';
-import { falcon } from './jet-3.ts';
-import { owl } from './jet-4.ts';
+import { avenger } from './jet-0.ts';
+import { panther } from './jet-1.ts';
+import { skyhawk } from './jet-2.ts';
+import { phantom } from './jet-3.ts';
+import { hornet } from './jet-4.ts';
+import { lightning } from './jet-5.ts';
 import { hauler } from './jet-hauler.ts';
 import { Glow, glowMaterial } from './jet-glow.ts';
 import { Mesher } from './jet-kit.ts';
@@ -20,7 +21,7 @@ import type { Build, JetDesign, Joint } from './jet-plan.ts';
 import { acquireSkin } from './missiles.ts';
 
 type Airframe = JetTier | 'hauler';
-const DESIGNS: Record<Airframe, JetDesign> = { 0: pelican, 1: crow, 2: buzzard, 3: falcon, 4: owl, hauler };
+const DESIGNS: Record<Airframe, JetDesign> = { 0: avenger, 1: panther, 2: skyhawk, 3: phantom, 4: hornet, 5: lightning, hauler };
 
 /** Rechenergebnis eines Flugzeugs; das zuletzt gebaute bleibt im Arbeitsspeicher, die Grafikkarte wird frei */
 interface Built {
@@ -39,7 +40,7 @@ function take(tier: Airframe): Built {
   let it = built.get(tier);
   if (!it) {
     for (const [key, old] of built) if (old.users === 0) built.delete(key);
-    const design = DESIGNS[tier] ?? crow;
+    const design = DESIGNS[tier] ?? panther;
     // freie Stelle unten rechts im Bogen für Teile ohne Zeichnung
     const plain = [(SHEET - 8) / SHEET, (SHEET - 8) / SHEET] as const;
     const b: Build = {

@@ -1,356 +1,275 @@
-/** «Eule»: Tarnkappenjäger mit umlaufender Rumpfkante, flachen Schubdüsen und Waffenschacht im Bauch. */
+/** F/A-18 Hornet: zwei Triebwerke, lange Vorflügelwurzeln, schräges Doppelleitwerk, Lenkwaffen an den Flügelenden. */
 import {
-  DARK, IRON, PAINT, SOOT, STEEL, cockpit, columns, crest, cut, ends, hoodBow, hoodGlass, hoodRows, hoodSill, hull, join, look, curve, mix, oval,
-  sideIntake, skinY, smooth, steps, table, wing, type Hood, type Look, type Plan, type Shape, type V
+  DARK, IRON, PAINT, SOOT, STEEL, beside, blade, burnt, cockpit, columns, crest, dropTank, ends, fillet, hoodBow, hoodGlass, hoodRows, hoodSill,
+  hull, join, look, curve, mix, oval, petals, pylon, sideIntake, smooth, steps, table, wing, type Hood, type Plan, type Shape, type V
 } from './jet-kit.ts';
-import { flapJoint, navLights, pair, wingSeams, type JetDesign } from './jet-plan.ts';
+import { flapJoint, hullSeams, navLights, pair, scoop, wingSeams, type JetDesign } from './jet-plan.ts';
 
-const MOUTH = 6.95;
-const END = 16.35;
-/** Bauch: Tiefe unter der Rumpfkante, im Schacht genau eben */
-const BELLY = 0.76;
-const floor = curve([[0, 0.003], [0.25, 0.035], [0.8, 0.105], [1.6, 0.2], [2.6, 0.32], [3.6, 0.43], [4.8, 0.55], [6, 0.66], [7, 0.735], [7.65, BELLY], [13.95, BELLY], [15, 0.6], [END, 0.36]]);
-const dome = table([
-  // s, halbe Breite, Höhe, Form (1.4 = dachförmig, 2 = rund)
-  [0, 0.004, 0.003, 1.5], [0.25, 0.075, 0.045, 1.5], [0.8, 0.22, 0.135, 1.5], [1.6, 0.42, 0.27, 1.5], [2.6, 0.65, 0.43, 1.5], [3.6, 0.85, 0.57, 1.5], [4.8, 1.03, 0.73, 1.52],
-  [6, 1.16, 0.86, 1.56], [7, 1.26, 0.92, 1.65], [8.5, 1.34, 0.93, 1.8], [10.5, 1.34, 0.85, 1.9], [12.5, 1.3, 0.68, 2], [14.5, 1.25, 0.44, 2.2], [END, 1.2, 0.25, 2.4]
+const NOSE = 0.75;
+const MOUTH = 7.35;
+const END = 15.5;
+const EX = 0.66;
+const axis = curve([[NOSE, -0.2], [2.4, -0.15], [5, 0]]);
+const spine = table([
+  // s, halbe Breite, oben, unten
+  [NOSE, 0.012, 0.012, 0.012], [0.9, 0.06, 0.06, 0.06], [1.3, 0.185, 0.18, 0.185], [2, 0.345, 0.335, 0.35], [3, 0.52, 0.5, 0.54], [4.2, 0.665, 0.65, 0.7],
+  [5.6, 0.75, 0.76, 0.8], [7, 0.78, 0.84, 0.85], [9, 0.8, 0.9, 0.82], [11, 0.78, 0.82, 0.7], [13, 0.68, 0.62, 0.52], [END, 0.5, 0.4, 0.34]
 ]);
-const block = table([[MOUTH - 0.8, 1.96, 0.34], [8, 2.08, 0.42], [10, 2.16, 0.47], [13, 2.14, 0.43], [14.5, 2.08, 0.37], [END, 1.98, 0.27]]);
-/** Schräge Seitenfläche durch die Kante (w, 0); (nc, ns) = Richtung der Normalen */
-const slab = (c: number, sn: number, w: number, nc: number, ns: number): number => (w * nc) / Math.max(1e-4, Math.abs(c) * nc + Math.abs(sn) * ns);
+const crate = table([
+  // Einlaufkästen: s, halbe Breite, oben, unten, Kantigkeit
+  [MOUTH - 0.6, 1.6, 0.05, 0.96, 5.5], [8.6, 1.64, 0.14, 1.0, 5], [10.4, 1.62, 0.3, 0.93, 4.4], [12.4, 1.55, 0.44, 0.8, 3.6], [14.2, 1.42, 0.52, 0.68, 2.9], [END, 1.24, 0.56, 0.58, 2.4]
+]);
 const slim: Shape = {
-  cy: () => 0,
+  cy: axis,
   r: (c, sn, s) => {
-    const [w, u, n] = dome(s) as [number, number, number];
-    if (sn >= 0) return oval(c, sn, w, u, u, n);
-    const d = floor(s);
-    return cut(slab(c, sn, w, 0.72, 0.694), d / Math.max(1e-4, -sn), d * 0.22);
+    const [w, u, d] = spine(s) as [number, number, number];
+    return oval(c, sn, w, u, d, 2.05, 2.25);
   }
 };
 const body: Shape = {
-  cy: () => 0,
+  cy: axis,
   r: (c, sn, s) => {
-    const [w, top] = block(s) as [number, number];
-    if (sn >= 0) {
-      const [dw, u, n] = dome(s) as [number, number, number];
-      return join(cut(slab(c, sn, w, 0.6, 0.8), top / Math.max(1e-4, sn), 0.1), oval(c, sn, dw, u, u, n), 0.3);
+    const a = slim.r(c, sn, s);
+    if (s < MOUTH - 0.6) return a;
+    const [w, u, d, n] = crate(s) as [number, number, number, number];
+    let e = oval(c, sn, w, u, d, n);
+    if (s > 11.5) {
+      // hinten werden aus dem Kasten zwei runde Gondeln
+      const pods = join(beside(c, sn, EX, 0, 0.575, 0.575), oval(c, sn, 0.7, 0.34, 0.34, 2.6), 0.16);
+      e = mix(e, pods, smooth(11.5, 15.2, s));
     }
-    return cut(slab(c, sn, w, 0.88, 0.475), floor(s) / Math.max(1e-4, -sn), 0.07);
+    return join(a, e, 0.16);
   }
-};
-
-// ── Waffenschacht ──
-const BAY = { from: 7.98, to: 13.72, half: 0.86, roof: -0.13, tooth: 0.17 };
-const TEETH = 8;
-const STEP = (2 * BAY.half) / TEETH;
-/** Zacken der Schachtenden quer zum Rumpf */
-const zig = (x: number): number => {
-  if (Math.abs(x) >= BAY.half) return 0;
-  const k = ((x + BAY.half) / STEP) % 2;
-  return BAY.tooth * (k < 1 ? k : 2 - k);
 };
 const rake = (a: number, s: number): number => {
+  if (Math.abs(s - MOUTH) > 1.6) return 0;
   const q = a < -Math.PI / 2 ? -Math.PI - a : a;
-  let d = 0;
-  const m = Math.abs(s - MOUTH);
-  if (m < 0.95) {
-    const k = q < -0.75 ? 1 : q < 0 ? Math.sin((-q / 0.75) * (Math.PI / 2)) : -0.7 * Math.sin((Math.min(q, 0.42) / 0.42) * Math.PI);
-    d += 0.34 * k * (1 - smooth(0, 0.95, m));
-  }
-  if (q < 0) {
-    const near = Math.max(0, 1 - Math.min(Math.abs(s - BAY.from), Math.abs(s - BAY.to)) / 0.4);
-    if (near > 0) d += zig((BELLY * Math.cos(a)) / Math.max(0.05, -Math.sin(a))) * near;
-  }
-  return d;
+  return -0.42 * (q < -Math.PI / 4 ? -1 : Math.sin(2 * Math.min(0.3, q))) * smooth(0.9, 0.3, q) * (1 - smooth(0, 1.6, Math.abs(s - MOUTH)));
 };
 
-const outline = ends(3.35, 6.75, 1.5, 1.5, 2.1);
-const half = (s: number): number => 0.5 * outline(s);
+const outline = ends(3.35, 6.55, 1.25, 1.35, 2.2);
+const half = (s: number): number => 0.47 * outline(s);
 const hood: Hood = {
-  from: 3.35, to: 6.75, n: 2.0, half,
-  rise: crest(slim, half, curve([[3.35, 0.54], [3.7, 0.7], [4.2, 0.96], [4.7, 1.17], [5.15, 1.25], [5.7, 1.2], [6.2, 1.07], [6.75, 0.913]]))
+  from: 3.35, to: 6.55, n: 2.15, half,
+  rise: crest(slim, half, curve([[3.35, 0.5], [3.6, 0.63], [4.1, 0.93], [4.6, 1.16], [5.05, 1.26], [5.5, 1.22], [6.0, 1.06], [6.55, 0.83]]))
 };
 
-/** Alle Kanten laufen parallel: vorn 42°, hinten 19° nach vorn */
-const SWEEP = 0.92;
-const FORWARD = -0.34;
-const AILERON = { from: 4.75, to: 6.35, hinge: 0.78 };
-const FLAP = { from: 2.7, to: 4.68, hinge: 0.82 };
+const WING_Y = 0.1;
+const DROOP = -0.035;
+const AILERON = { from: 3.75, to: 5.6, hinge: 0.77 };
+/** Vorflügelwurzel als weicher Bogen, geht in die gepfeilte Vorderkante über */
+const lex = curve([[0.6, 4.2], [0.76, 4.9], [1.0, 5.45], [1.3, 6.1], [1.6, 6.95], [1.84, 7.95], [2.04, 8.85], [2.3, 9.5]]);
 const wingPlan: Plan = {
-  from: 1.7, to: 6.76, nose: 0.7, step: 0.36, chord: 15, tip: 0.03,
-  le: (x) => 7.72 + SWEEP * (x - 2), te: (x) => 14.75 + FORWARD * (x - 2), y: (x) => -0.012 * (x - 2),
-  thick: (x) => 0.33 - 0.057 * (x - 2), flaps: [FLAP, AILERON]
+  from: 0.62, to: 6.08, nose: 0.58, step: 0.32, chord: 15,
+  le: (x) => (x < 2.3 ? lex(x) : 9.5 + 0.86 * (x - 2.3)), te: (x) => 14.45 + 0.02 * x, y: (x) => DROOP * x,
+  thick: (x) => 0.29 - 0.036 * x - 0.07 * smooth(2.1, 0.7, x), knots: [0.76, 0.88, 1.0, 1.15, 1.3, 1.45, 1.6, 1.72, 1.84, 1.94, 2.04, 2.16, 2.3],
+  flaps: [{ from: 1.75, to: 3.66, hinge: 0.8 }, AILERON]
 };
-const RUDDER = { from: 0.65, to: 2.35, hinge: 0.72 };
+const RUDDER = { from: 0.55, to: 2.15, hinge: 0.72 };
 const fin: Plan = {
-  from: -0.1, to: 2.9, nose: 0.66, step: 0.32, chord: 13, tip: 0.03, le: (y) => 11.95 + 0.88 * y, te: (y) => 15.55 + 0.03 * y,
-  thick: (y) => 0.2 - 0.048 * y, flaps: [RUDDER], tone: [1, 1]
+  from: -0.12, to: 2.72, tip: 0.14, step: 0.3, chord: 13, le: (y) => 12.35 + 0.88 * y, te: (y) => 15.35 + 0.3 * y,
+  thick: (y) => 0.17 - 0.036 * y, flaps: [RUDDER], tone: [1, 1]
 };
-const FIN_AT: V = [1.72, 0.27, 0];
-const CANT = 0.48;
+const FIN_AT: V = [1.2, 0.46, 0];
+const CANT = 0.36;
 const tail: Plan = {
-  from: 1.98, to: 4.2, nose: 0.68, step: 0.34, chord: 13, tip: 0.03, le: (x) => 14.98 + SWEEP * (x - 1.9), te: (x) => 18.42 + FORWARD * (x - 1.9), thick: (x) => 0.19 - 0.05 * (x - 1.9)
+  from: 1.2, to: 3.45, tip: 0.12, step: 0.32, chord: 12, le: (x) => 14.8 + 0.94 * (x - 1.2), te: (x) => 17.02 + 0.4 * (x - 1.2), thick: (x) => 0.15 - 0.03 * x
 };
-const HARD_Y = -1.12;
-const HARD_S = 10.85;
+const TAIL_Y = -0.1;
+const PX = 2.8;
+const HARD_Y = -0.62;
+/** Mittelstation unter dem Rumpf trägt die grosse Rakete */
+const BELLY_Y = -1.3;
+const border = (y: number, s: number): number => y + 0.04 + 0.14 * smooth(8, 4, s);
 
-export const owl: JetDesign = {
-  length: 18.5, span: 13.5, origin: 9.9, seed: 47,
-  hardpoint: [0, HARD_Y, HARD_S],
-  spots: { number: [3.8, 0.1, 0.5], tail: [14.6, 1.3, 0.6], kills: [5.6, 0.3, 0.3] },
+export const hornet: JetDesign = {
+  length: 17.3, span: 12.5, origin: 9.6, seed: 33,
+  hardpoint: [0, BELLY_Y, 10.6],
+  spots: { number: [3.5, 0.1, 0.56], tail: [15.1, 1.75, 0.7], kills: [5.3, 0.3, 0.32] },
   paint: {
-    top: 0x5b6267, second: 0x51585d, belly: 0x5f666b, mark: 0x7f878c, camo: [0.3, 0.34, 0.2], soft: 0.12,
-    rough: 0.44, metal: 0.28, wear: 0.06, primer: 0x555c60, bare: 0x7b8286, bareMetal: 0.4
+    top: 0x6f7a82, second: 0x68737b, belly: 0x8f9aa1, mark: 0x434a50, camo: [0.4, 0.5, 9], soft: 0.09,
+    rough: 0.5, metal: 0, wear: 0.24, primer: 0x7d8486, bare: 0x8f9498, bareMetal: 0.6
   },
   build(b) {
     const { skin: m, glass, glow, sheet } = b;
     const rnd = () => sheet.random();
-    sheet.rivet = 0;
-    const F = sheet.field(0, 0, 2048, 900, 0, 16.5, 0, 1);
-    const WR = sheet.field(0, 900, 1024, 460, 7.4, 14.9, 1.6, 6.8);
-    const WL = sheet.field(1024, 900, 1024, 460, 7.4, 14.9, 1.6, 6.8);
-    const WU = sheet.field(0, 1360, 1024, 420, 7.4, 14.9, 1.6, 6.8);
-    const FN = sheet.field(1024, 1360, 560, 420, 11.8, 15.8, -0.2, 3);
-    const TP = sheet.field(1584, 1360, 464, 420, 14.9, 18.5, 1.9, 4.3);
+    sheet.rivet = 0.55;
+    const F = sheet.field(0, 0, 2048, 860, 0.6, 15.7, 0, 1);
+    const WR = sheet.field(0, 860, 1024, 440, 4, 14.8, 0.4, 6.3);
+    const WL = sheet.field(1024, 860, 1024, 440, 4, 14.8, 0.4, 6.3);
+    const WU = sheet.field(0, 1300, 1024, 400, 4, 14.8, 0.4, 6.3);
+    const FN = sheet.field(1024, 1300, 560, 400, 12, 16.4, -0.2, 2.8);
+    const TP = sheet.field(1584, 1300, 464, 400, 14.6, 18.1, 1.1, 3.55);
+    const TK = sheet.field(0, 1700, 900, 180, 0, 1, 0, 1);
+    const PY = sheet.field(900, 1700, 500, 180, 9.4, 13, 0, 0.9);
     F.draw(() => {
-      // Bleche mit gezackten Stössen statt gerader Nietenreihen
-      const rings = [0, ...pair(62), ...pair(24), ...pair(-26), ...pair(-60), 0.5, 1].sort((p, q) => p - q);
-      F.quilt([0, 1.6, 2.7, 3.4, 6.9, 7.9, 9.2, 10.6, 12.1, 13.6, 14.9, 16.5], rings, 0.07);
-      for (const [s, t, d] of [[1.55, 14, 0.12], [6.9, 10, 0.2], [9.1, 12, 0.18], [12.0, 12, 0.18], [14.9, 12, 0.18]] as const) {
-        F.seam(F.saw(s, 0, 0.27, t / 2, d), 0.6); F.seam(F.saw(s, 0.73, 1, t / 2, d), 0.6); F.toneLine(F.saw(s, 0, 0.27, t / 2, d), -0.2, 9); F.toneLine(F.saw(s, 0.73, 1, t / 2, d), -0.2, 9);
-        if (s < 7) { F.seam(F.saw(s, 0.27, 0.73, t, d), 0.6); F.toneLine(F.saw(s, 0.27, 0.73, t, d), -0.2, 9); }
+      hullSeams(F, [2.25, 2.95, 6.75, 7.9, 8.9, 9.9, 10.9, 11.9, 12.9, 13.8, 14.6], [[90, 6.6, 15.4], [62, 6.8, 15.3], [30, 2.25, 6.6], [18, 8.4, 15.3], [-20, 2.25, 7], [-24, 8, 15.3], [-48, 2.25, 15.3], [-90, 2.25, 15.3]], 0.07);
+      for (const t of pair(4)) {
+        F.hatch(2.4, t - 0.035, 2.85, t + 0.03); F.hatch(3.2, t - 0.05, 4.2, t + 0.01, 10); F.hatch(4.5, t - 0.05, 5.1, t); F.script(3.3, t + 0.02, 0.5, 0.005, 0.6, 3); F.script(5.3, t - 0.03, 0.4, 0.005, 0.6, 2);
+        // Leuchtstreifen
+        F.toneRect(2.35, t + 0.04, 3.1, t + 0.05, 0.9);
       }
-      for (const t of pair(38)) { F.seam([[6.9, t], [15.2, t]], 0.45); F.hatch(9.6, t - 0.03, 10.7, t + 0.03, 2, 0.5); F.hatch(12.4, t - 0.028, 13.3, t + 0.028, 2, 0.5); }
-      for (const t of pair(0)) { F.toneLine([[0, t], [16.5, t]], 0.45, 16); F.toneLine([[0, t], [16.5, t]], -0.1, 40); }
-      for (const t of pair(-16)) { F.hatch(2.9, t - 0.03, 4.1, t + 0.02, 2, 0.6); F.hatch(4.6, t - 0.03, 5.6, t + 0.02, 2, 0.6); F.seam(F.saw(8.6, t - 0.03, t + 0.03, 3, 0.14), 0.6); F.hatch(9, t - 0.03, 12.6, t + 0.03, 2, 0.7); F.script(3, t + 0.03, 0.4, 0.005, 0.5, 2); }
-      for (const t of pair(-58)) { F.hatch(8.2, t - 0.03, 9.4, t + 0.02, 2, 0.6); F.hatch(14.1, t - 0.03, 15.4, t + 0.03, 2, 0.6); }
-      F.hatch(2.6, 0.465, 3.9, 0.535, 2, 0.8);
-      F.toneRect(2.95, 0.7, 3.65, 0.708, 0.9); F.toneRect(2.95, 0.292, 3.65, 0.3, 0.9);
-      F.sootRamp(15, 16.4, 0.22);
-      for (let i = 0; i < 12; i++) F.streak(8 + rnd() * 6, 0.5 + (rnd() - 0.5) * 0.4, 0.8 + rnd() * 1.4, 0.003 + rnd() * 0.006, 0.1 + rnd() * 0.1);
+      for (const t of pair(-12)) { F.hatch(8.3, t - 0.04, 9.4, t + 0.03); F.hatch(10.1, t - 0.04, 10.7, t + 0.03); F.hatch(12.2, t - 0.04, 12.7, t + 0.03, 14); F.script(8.4, t + 0.04, 0.6, 0.005, 0.6, 2); F.script(11.1, t, 0.5, 0.005, 0.6, 2); }
+      for (const t of pair(-40)) { F.hatch(8.1, t - 0.04, 9.9, t + 0.045, 5, 0.9); F.hatch(10.4, t - 0.035, 12, t + 0.035, 5, 0.9); }
+      for (const t of pair(76)) { F.hatch(7.1, t - 0.02, 7.8, t + 0.02); F.hatch(9.1, t - 0.02, 9.7, t + 0.02); F.hatch(11.1, t - 0.02, 11.8, t + 0.02); }
+      // Luftbremse auf dem Rücken
+      F.seam([[8.0, 0.98], [9.6, 0.98]], 0.9, 2); F.seam([[8.0, 0.02], [9.6, 0.02]], 0.9, 2); F.seam([[9.6, 0], [9.6, 0.02]], 0.9, 2); F.seam([[9.6, 0.98], [9.6, 1]], 0.9, 2);
+      F.hatch(2.5, 0.47, 3.9, 0.53, 4, 1);
+      for (let i = 0; i < 20; i++) F.streak(8 + rnd() * 6, 0.5 + (rnd() - 0.5) * 0.4, 0.8 + rnd() * 1.6, 0.004 + rnd() * 0.008, 0.14 + rnd() * 0.2);
+      F.sootRamp(14.2, 15.6, 0.35);
+      F.toneLine([[2.22, 0], [2.22, 1]], 0.5, 3);
     });
-    const edgeLine = (p: Plan, c: number, a: number, z: number) => Array.from({ length: 14 }, (_, i) => { const x = mix(a, z, i / 13); return [mix(p.le(x), p.te(x), c), x] as const; });
     [WR, WL, WU].forEach((f) => f.draw(() => {
-      wingSeams(f, wingPlan, [], [], 0.05);
-      // Kantenstreifen aus Absorber, Zackennähte
-      f.toneLine(edgeLine(wingPlan, 0.0, 1.7, 6.76), 0.5, 40);
-      f.seam(Array.from({ length: 16 }, (_, i) => { const x = 1.75 + i * 0.32; return [wingPlan.le(x) + 0.42 + (i % 2) * 0.09, x] as const; }), 0.7);
-      f.toneLine(edgeLine(wingPlan, 0.985, 1.9, 6.7), 0.4, 14);
-      for (const [x, n] of [[2.65, 7], [4.72, 5]] as const) f.seam(Array.from({ length: n * 2 + 1 }, (_, i) => [mix(wingPlan.le(x) + 0.7, wingPlan.te(x) - 1.2, i / (n * 2)), x + (i % 2) * 0.09] as const), 0.6);
-      f.hatch(10.4, 3.1, 11.5, 3.6, 2, 0.55); f.hatch(11.6, 2.2, 12.6, 2.55, 2, 0.55); f.hatch(12, 5.1, 12.5, 5.4, 2, 0.55);
-      f.script(12.4, 3.4, 0.4, 0.05, 0.5, 2);
+      wingSeams(f, { ...wingPlan, from: 1.4 }, [0.17, 0.42, 0.64], [2.3, 3.05, 3.7, 4.4, 5.1, 5.7], 0.07);
+      f.joint([[5.6, 0.82], [9.4, 0.98], [14.4, 1.0]], 0.4, 5); f.joint([[7.6, 0.4], [7.6, 1.25]], 0.4, 5); f.joint([[9.1, 0.4], [9.1, 1.8]], 0.4, 5);
+      f.hatch(10.4, 1.7, 11.2, 2.15, 12); f.hatch(11.4, 3.3, 11.9, 3.62); f.hatch(12.5, 4.6, 12.9, 4.95);
+      // Vorflügel
+      f.seam(Array.from({ length: 12 }, (_, i) => { const x = 2.1 + i * 0.36; return [wingPlan.le(x) + 0.42 - 0.02 * i, x] as const; }), 0.85, 2);
+      for (let i = 0; i < 10; i++) f.streak(12 + rnd() * 1.4, 1.6 + rnd() * 4, 0.6 + rnd() * 0.8, 0.02 + rnd() * 0.05, 0.12 + rnd() * 0.15);
+      f.script(12.2, 2.5, 0.5, 0.05, 0.6, 2); f.script(11.4, 2.0, 0.4, 0.05, 0.6, 1);
+      f.toneLine([[10.0, 1.62], [13.2, 1.62]], 0.6, 2, [14, 8]);
     }));
     FN.draw(() => {
-      wingSeams(FN, fin, [], [], 0.05);
-      FN.toneLine(edgeLine(fin, 0, -0.1, 2.9), 0.5, 44); FN.toneLine([[14, 2.88], [16, 2.88]], 0.5, 24); FN.toneLine(edgeLine(fin, 0.985, 0, 2.9), 0.4, 14);
-      FN.seam(Array.from({ length: 11 }, (_, i) => { const y = i * 0.28; return [fin.le(y) + 0.4 + (i % 2) * 0.09, y] as const; }), 0.7);
-      FN.hatch(13.6, 0.8, 14.3, 1.3, 2, 0.5); FN.seam(FN.saw(12.4, 0.35, 0.36, 1, 0), 0.4);
+      wingSeams(FN, fin, [0.13, 0.4], [0.5, 1.1, 1.7, 2.2], 0.07);
+      FN.tone([[12, 2.24], [17, 2.24], [17, 2.9], [12, 2.9]], 0.45);
+      FN.toneRect(13.9, 1.86, 14.7, 1.94, 0.9); FN.hatch(13.3, 0.3, 14, 0.62);
+      for (let i = 0; i < 4; i++) FN.streak(14.4 + rnd() * 0.5, 0.5 + rnd() * 1.6, 0.8, 0.03, 0.14);
     });
-    TP.draw(() => {
-      wingSeams(TP, tail, [], [], 0.05);
-      TP.toneLine(edgeLine(tail, 0, 1.9, 4.2), 0.5, 44); TP.toneLine(edgeLine(tail, 0.985, 1.9, 4.2), 0.4, 18);
-      TP.seam(Array.from({ length: 9 }, (_, i) => { const x = 1.95 + i * 0.27; return [tail.le(x) + 0.36 + (i % 2) * 0.09, x] as const; }), 0.7);
-      TP.seam(Array.from({ length: 9 }, (_, i) => { const x = 1.95 + i * 0.27; return [tail.te(x) - 0.36 - (i % 2) * 0.09, x] as const; }), 0.6);
-    });
+    TP.draw(() => { wingSeams(TP, tail, [0.14, 0.45, 0.8], [1.8, 2.5, 3.1], 0.07); TP.soot(16.2, 1.2, 1, 0.5, 0.3); TP.script(16.2, 2.2, 0.4, 0.05, 0.6, 1); });
+    TK.draw(() => { for (const s of [0.16, 0.36, 0.62, 0.84]) TK.joint([[s, 0], [s, 1]], 0.5, 6); TK.joint([[0.05, 0.5], [0.95, 0.5]], 0.4, 5); TK.joint([[0.05, 0], [0.95, 0]], 0.4, 5); TK.streak(0.42, 0.25, 0.4, 0.06, 0.2); TK.script(0.42, 0.2, 0.1, 0.05, 0.6, 2); });
+    PY.draw(() => { PY.joint([[9.4, 0.3], [13, 0.3]], 0.45, 5); for (const s of [10.4, 11, 11.6]) PY.joint([[s, 0], [s, 0.9]], 0.45, 5); PY.script(10.6, 0.4, 0.3, 0.04, 0.6, 2); });
 
-    // ── Rumpf: Ober- und Unterseite getrennt, damit die Kante scharf bleibt ──
-    const hr = hoodRows(hood, 1.5, 1.5);
+    // ── Rumpf ──
+    const cols = columns(116, (a) => 1 + 3 * Math.exp(-(((a - 0.05) / 0.12) ** 2)) + 2.2 * Math.exp(-(((a + 0.52) / 0.16) ** 2)) + 0.6 * Math.exp(-(((a - 0.6) / 0.5) ** 2)));
+    const hr = hoodRows(hood, 1.25, 1.35);
+    const RADOME = look(0x565d62, 0, 0.42);
     const all = [
-      0, 0.05, 0.14, 0.28, 0.5, ...steps([0.8, 3.35], 0.27), ...hr.slice(1, -1), ...steps([6.75, 7.98], 0.2), ...steps([7.98, 8.4, 13.3, 13.72, 14.1, END], 0.29), MOUTH
+      ...[0, 0.025, 0.07, 0.15, 0.28, 0.45].map((d) => NOSE + d), ...steps([1.4, 2.21], 0.21), ...steps([2.22, 3.35], 0.24), ...hr.slice(1, -1), ...steps([6.55, 14.79], 0.25), ...steps([14.8, END], 0.14), MOUTH
     ].sort((p, q) => p - q).filter((s, i, l) => i === 0 || s - l[i - 1]! > 1e-4);
-    const mouthAt = all.indexOf(MOUTH);
-    const right = columns(156, (a) => 1 + 1.6 * Math.exp(-(((a - 0.2) / 0.16) ** 2))).filter((a) => a > 0.012 && a < Math.PI / 2 - 0.01);
-    const above = [0, ...right, Math.PI / 2];
-    const aboveLeft = above.map((a) => -Math.PI - a).reverse();
-    // Unterseite: Spalten genau auf Schachtkante und Zacken
-    const bay = Array.from({ length: TEETH + 1 }, (_, i) => Math.atan2(-BELLY, -BAY.half + i * STEP));
-    const flank = [0, 0.07, 0.15, 0.22, 0.28, 0.335, 0.39, 0.45, 0.52, 0.6, 0.66].map((a) => -a);
-    const below = [...flank.map((a) => -Math.PI - a), ...bay, ...flank.slice().reverse()].sort((p, q) => p - q);
-    const [c0, c1] = [below.indexOf(bay[0]!), below.indexOf(bay[TEETH]!)];
-    const part = (shape: Shape, rows: number[], ghost: readonly [number, number]) => {
-      const s = { body: shape, rows, map: F.map, ghost, rake };
-      hull(m, { ...s, angles: above, hood, meet: 2, up: () => 1 });
-      hull(m, { ...s, angles: aboveLeft, hood, meet: 1, up: () => 1 });
-      hull(m, { ...s, angles: below, up: () => -1, skip: (i, j) => i >= c0 && i < c1 && rows[j]! > BAY.from - 1e-3 && rows[j + 1]! < BAY.to + 1e-3 });
-    };
-    part(slim, all.slice(0, mouthAt + 2), [0, 1]);
-    part(body, all.slice(mouthAt - 1), [1, 0]);
-    m.both(() => m.grid(18, 3, (i, j) => {
-      const a = mix(-0.95, 0.4, i / 18);
+    const cutAt = all.indexOf(MOUTH);
+    hull(m, {
+      body: slim, rows: all.slice(0, cutAt + 2), angles: cols, hood, map: F.map, ghost: [0, 1], rake, up: border,
+      each: (p, _i, _j, _x, _y, s) => { if (s < 2.215) p.look = RADOME; }
+    });
+    hull(m, {
+      body, rows: all.slice(cutAt - 1), angles: cols, hood, map: F.map, ghost: [1, 0], rake, up: border,
+      each: (p, _i, _j, _x, _y, s) => { if (s > 14.795) p.look = TITAN; }
+    });
+    m.both(() => m.grid(16, 3, (i, j) => {
+      const a = mix(-1.0, 0.3, i / 16);
       const s = MOUTH + rake(a, MOUTH) + j * 0.25;
       const r = slim.r(Math.cos(a), Math.sin(a), s) - 0.004 - j * 0.02;
       return [Math.cos(a) * r, Math.sin(a) * r, s];
     }, { look: DARK, ao: 0.3 }));
     m.both(() => sideIntake(m, {
-      fore: slim, full: body, s: MOUTH, rake, gap: 0.09, lip: 0.028, plate: 0.4, end: { x: 0.62, y: 0.05, s: 10.6, r: 0.44 }, inside: look(0x8f9699, 0, 0.45)
+      fore: slim, full: body, s: MOUTH, rake, gap: 0.1, lip: 0.03, plate: 0.5,
+      end: { x: EX, y: -0.1, s: 10.6, r: 0.44 }, inside: look(0xa9afb0, 0, 0.45)
     }));
+    // Rückwand zwischen den Düsen
+    m.grid(cols.length - 1, 1, (i, j) => {
+      const a = cols[i]!;
+      const r = body.r(Math.cos(a), Math.sin(a), END) * (j ? 0.02 : 1);
+      return [Math.cos(a) * r, Math.sin(a) * r, END - (j ? 0.12 : 0)];
+    }, { look: SOOT, ao: 0.5 });
 
-    // ── Schacht, Tore, Schwenkarm ──
-    const primer = look(0xa4aaa6, 0, 0.55);
-    const edgeX = Array.from({ length: TEETH + 1 }, (_, i) => -BAY.half + i * STEP);
-    const [z0, z1] = [(x: number) => BAY.from + zig(x), (x: number) => BAY.to + zig(x)];
-    const inside = (p: { ao: number }, y: number) => { p.ao = mix(0.62, 0.3, (y + BELLY) / (BAY.roof + BELLY)); };
-    m.grid(TEETH, 8, (i, j) => [edgeX[i]!, BAY.roof, mix(z0(edgeX[i]!), z1(edgeX[i]!), j / 8)], { look: primer, ao: 0.3, normal: () => [0, -1, 0] });
-    m.both(() => m.grid(1, 8, (i, j) => [BAY.half, mix(BAY.roof, -BELLY, i), mix(BAY.from, BAY.to, j / 8)], { look: primer, normal: () => [-1, 0, 0], each: (p, _i, _j, _x, y) => inside(p, y) }));
-    for (const [z, back] of [[z0, false], [z1, true]] as const) {
-      for (let i = 0; i < TEETH; i++) {
-        const [xa, xb] = [edgeX[i]!, edgeX[i + 1]!];
-        m.poly([[xa, -BELLY, z(xa)], [xb, -BELLY, z(xb)], [xb, BAY.roof, z(xb)], [xa, BAY.roof, z(xa)]], [0, 0, back ? -1 : 1], { look: primer, each: (p, _i, _j, _x, y) => inside(p, y) });
-      }
-    }
-    // Spanten, Leitungen und Kästen im Schacht
-    for (let i = 0; i < 6; i++) {
-      const s = mix(BAY.from + 0.6, BAY.to - 0.45, i / 5);
-      m.box(0, BAY.roof - 0.03, s, 1.7, 0.06, 0.07, { look: primer, ao: 0.32 });
-      m.both(() => m.box(BAY.half - 0.03, (BAY.roof - BELLY) / 2, s, 0.06, BELLY + BAY.roof - 0.04, 0.06, { look: primer, ao: 0.42 }));
-    }
+    // ── Düsen: Kranz, Lamellen, innen Flammhalter ──
     m.both(() => {
-      m.pipe([[0.72, -0.24, BAY.from + 0.35], [0.72, -0.24, 10.2], [0.7, -0.27, 10.5], [0.7, -0.27, BAY.to - 0.2]], 0.024, { look: look(0x70552a, 0.6, 0.5), ao: 0.45 }, 7);
-      m.pipe([[0.64, -0.2, BAY.from + 0.35], [0.64, -0.2, BAY.to - 0.2]], 0.016, { look: DARK, ao: 0.5 }, 6);
-      m.box(0.6, -0.24, 9.2, 0.26, 0.16, 0.5, { look: look(0x596064, 0.1, 0.5), ao: 0.4 });
+      m.turn([
+        [0.53, 15.44, SOOT], [0.555, 15.5, TITAN], [0.56, 15.72, TITAN], [0.55, 15.95, TITAN], [0.53, 15.99, IRON], [0.5, 15.99, IRON]
+      ], { x: EX, seg: 52 });
+      petals(m, 18, EX, 0, 15.96, 16.98, 0.53, 0.405, burnt, { gap: 0.07, bulge: 0.03, scallop: 0.06, thick: 0.022 });
+      m.turn([
+        [0.395, 16.95, look(0x6f6a62, 0.3, 0.7)], [0.365, 16.45, look(0x59534c, 0.3, 0.7)], [0.35, 16.2, look(0x4b443d, 0.5, 0.65)], [0.43, 15.7, SOOT], [0.46, 15.3, SOOT], [0.45, 13.9, SOOT], [0, 13.9, SOOT]
+      ], { x: EX, seg: 44, crease: 0.9, each: (p, _i, _j, _x, _y, s) => { p.ao = mix(0.85, 0.1, smooth(16.9, 15.2, s)); p.glow = 0.55 * smooth(16.2, 14.2, s); } });
+      for (const r of [0.13, 0.25, 0.36]) m.turn([[r, 14.6], [r + 0.02, 14.66], [r, 14.72], [r - 0.02, 14.66], [r, 14.6]], { x: EX, seg: 32, look: look(0x51463e, 1, 0.6), ao: 0.5, each: (p) => { p.glow = 1; } });
+      for (let i = 0; i < 8; i++) m.place(EX, 0, 0, (i * Math.PI) / 4, () => m.box(0.24, 0, 14.75, 0.4, 0.022, 0.05, { look: look(0x51463e, 1, 0.6), ao: 0.4 }, 0.005));
+      m.turn([[0.12, 13.9], [0.1, 14.2], [0, 14.5]], { x: EX, seg: 20, look: SOOT, ao: 0.3, each: (p) => { p.glow = 0.5; } });
     });
-    // Tore: drehen um die äussere Schachtkante
+    for (const x of [EX, -EX]) {
+      glow.ember(x, 0, 16.6, 0.38, 0.9);
+      glow.flame({ x, y: 0, s: 16.75, length: 5.6, radius: 0.36, diamonds: 5, outer: [1, 0.3, 0.1], inner: [1, 0.52, 0.24], core: [0.92, 0.82, 0.86] });
+    }
+    // Heckstachel zwischen den Düsen
+    m.turn(Array.from({ length: 13 }, (_, i) => { const t = i / 12; return [0.17 * (1 - t ** 3 * 0.55) * (t < 1 ? 1 : 0.0), mix(15.2, 17.2, t)] as const; }), { y: 0.13, seg: 20, look: PAINT, sx: 0.85, crease: 0.4 });
+
+    // ── Tragflächen mit Vorflügelwurzeln ──
     m.both((side) => {
-      b.joints.push({ at: [side * BAY.half, -BELLY, 10.85], axis: [0, 0, side] });
-      m.bone = b.joints.length;
-      const xs = edgeX.slice(TEETH / 2);
-      const g = 0.009;
-      const n = xs.length - 1;
-      const xo = (i: number) => (i === 0 ? g : i === n ? BAY.half - 0.004 : xs[i]!);
-      const front = (i: number) => z0(xs[i]!) + g * 1.4;
-      const rear = (i: number) => z1(xs[i]!) - g * 1.4;
-      const plate = (y: number, inner: boolean) => m.grid(n, 10, (i, j) => [xo(i), y, mix(front(i), rear(i), j / 10)], {
-        look: inner ? primer : PAINT, up: -1, flip: inner, ao: inner ? 0.8 : 1, normal: () => [0, -1, 0],
-        each: (p, _i, _j, x, _y, s) => { if (!inner) { const uv = F.map(s, 0.75 + Math.atan2(-BELLY, x * side) / (2 * Math.PI)); p.u = uv[0]; p.v = uv[1]; } }
-      });
-      plate(-BELLY, false);
-      plate(-BELLY + 0.035, true);
-      // Kanten
-      const rim = (at: (k: number) => V, count: number, out: V) => {
-        for (let k = 0; k < count; k++) {
-          const [p, q] = [at(k), at(k + 1)];
-          m.poly([p, q, [q[0], q[1] + 0.035, q[2]], [p[0], p[1] + 0.035, p[2]]], out, { look: primer, edge: 0 });
-        }
-      };
-      rim((k) => [xo(k), -BELLY, front(k)], n, [0, 0, -1]);
-      rim((k) => [xo(k), -BELLY, rear(k)], n, [0, 0, 1]);
-      rim((k) => [xo(0), -BELLY, mix(front(0), rear(0), k)], 1, [-1, 0, 0]);
-      for (let i = 0; i < 6; i++) m.box(0.42, -BELLY + 0.055, mix(BAY.from + 0.55, BAY.to - 0.4, i / 5), 0.66, 0.045, 0.06, { look: primer, ao: 0.7 });
-      m.box(0.12, -BELLY + 0.055, 10.85, 0.04, 0.045, 4.8, { look: primer, ao: 0.7 });
-      m.bone = 0;
-    });
-    b.joints.push({ at: [0, HARD_Y, HARD_S], axis: [1, 0, 0] });
-    m.bone = b.joints.length;
-    m.box(0, HARD_Y + 0.05, HARD_S, 0.13, 0.12, 1.25, { look: look(0x4a5053, 0.2, 0.55) }, 0.02);
-    for (const s of [HARD_S - 0.42, HARD_S + 0.42]) {
-      m.both(() => {
-        m.pipe([[0.05, HARD_Y + 0.09, s], [0.17, BAY.roof + 0.02, s + 0.02], [0.185, BAY.roof + 0.1, s + 0.02]], 0.028, { look: STEEL }, 9);
-        m.pipe([[0.04, HARD_Y + 0.045, s], [0.1, HARD_Y + 0.02, s], [0.125, HARD_Y - 0.05, s]], 0.014, { look: STEEL }, 6);
-        m.blob(0.125, HARD_Y - 0.052, s, 0.024, 0.014, 0.024, { look: DARK }, 8);
-      });
-      m.pipe([[0, HARD_Y + 0.1, s], [0, BAY.roof + 0.05, s + 0.3 * Math.sign(s - HARD_S)]], 0.034, { look: IRON }, 9);
-    }
-    m.bone = 0;
-
-    // ── Heck: Rückwand, Düsenkästen mit gezackten Klappen, Ausleger ──
-    for (const [angles, flip] of [[above, false], [aboveLeft, false], [below, false]] as const) {
-      m.grid(angles.length - 1, 1, (i, j) => {
-        const r = body.r(Math.cos(angles[i]!), Math.sin(angles[i]!), END) * (j ? 0.02 : 1);
-        return [Math.cos(angles[i]!) * r, Math.sin(angles[i]!) * r, END - (j ? 0.1 : 0)];
-      }, { look: SOOT, flip, ao: 0.5 });
-    }
-    const rim = (x: number, g: number): number => skinY(body, x, END, g) - g * 0.003;
-    const NX = 0.64;
-    const W = 0.54;
-    const ceramic = (t: number): Look => { const k = mix(0.16, 0.085, t); return { c: [k * 1.06, k, k * 0.93], m: 0.75, r: 0.5, p: 0 }; };
-    m.both(() => {
-      // Hinterkante der Klappe: zwei Zacken
-      const te = (f: number) => 17.72 - 0.3 * Math.abs(((f + 1) % 1) * 2 - 1);
-      const n = 16;
-      for (const g of [1, -1]) {
-        const y1 = g * 0.135;
-        // beginnt genau an der Rumpfkante
-        const from = Array.from({ length: n + 1 }, (_, i) => rim(NX + ((i / n) * 2 - 1) * W, g));
-        const outer = (f: number, t: number): V => [NX + f * W * mix(1, 0.94, t), mix(from[Math.round(((f + 1) / 2) * n)]!, y1, t * t * 0.35 + t * 0.65), mix(END - 0.015, te(f), t)];
-        m.grid(n, 8, (i, j) => outer((i / n) * 2 - 1, j / 8), { flip: g > 0, each: (p, _i, j) => { p.look = ceramic(j / 8); p.up = g; } });
-        const inner = (f: number, t: number): V => { const v = outer(f, t); return [v[0], v[1] - g * mix(0.1, 0.022, t), v[2]]; };
-        m.grid(n, 8, (i, j) => inner((i / n) * 2 - 1, j / 8), { look: look(0x59534c, 0.3, 0.7), flip: g < 0, each: (p, _i, j) => { p.ao = mix(0.25, 0.9, j / 8); p.glow = 0.4 * smooth(4, 0, j); } });
-        m.grid(n, 1, (i, j) => (j ? inner : outer)((i / n) * 2 - 1, 1), { look: look(0x6a655e, 0.8, 0.5), flip: g > 0, edge: 0.2 });
-      }
-      // Seitenwände
-      for (const g of [1, -1]) {
-        const x = (t: number) => NX + g * W * mix(1, 0.94, t);
-        const s = (t: number) => mix(END - 0.02, 17.4, t);
-        const wall = (dx: number, flip: boolean, tint: Look, ao: number) => m.grid(1, 6, (i, j) => {
-          const t = j / 6;
-          return [x(t) + g * dx, mix(i ? rim(NX + g * W, 1) : rim(NX + g * W, -1), i ? 0.135 : -0.135, t * t * 0.35 + t * 0.65), s(t)];
-        }, { look: tint, flip, ao });
-        wall(0, g < 0, ceramic(0.3), 0.9);
-        wall(-0.04, g > 0, look(0x4d4842, 0.3, 0.7), 0.45);
-        m.grid(1, 1, (i, j) => [x(1) - g * j * 0.04, i ? 0.135 : -0.135, 17.4], { look: IRON, flip: g < 0 });
-      }
-      // Schacht nach innen: vom flachen Querschnitt zum runden Triebwerk
-      m.grid(28, 6, (i, j) => {
-        const a = (i / 28) * 2 * Math.PI;
-        const t = j / 6;
-        const k = smooth(0, 1, t);
-        const sq = oval(Math.cos(a), Math.sin(a), W - 0.05, 0.2, 0.24, 6);
-        const r = mix(sq, 0.42, k);
-        return [NX + Math.cos(a) * r, mix(0, -0.03, k) + Math.sin(a) * r, mix(END + 0.05, 14.2, t)];
-      }, { look: SOOT, closed: true, each: (p, _i, j) => { p.ao = mix(0.3, 0.08, j / 6); p.glow = 0.6 * smooth(1, 6, j); } });
-      m.turn([[0.43, 14.2], [0, 14.2]], { x: NX, y: -0.03, seg: 28, look: SOOT, ao: 0.2, each: (p) => { p.glow = 0.9; } });
-      for (const r of [0.14, 0.28]) m.turn([[r, 14.9], [r + 0.02, 14.96], [r, 15.02], [r - 0.02, 14.96], [r, 14.9]], { x: NX, y: -0.03, seg: 26, look: IRON, ao: 0.4, each: (p) => { p.glow = 0.8; } });
-
-      // Ausleger neben den Düsen, trägt das Höhenleitwerk
-      // führt die Rumpfkante weiter und läuft zu einer flachen Schneide aus
-      const x0 = NX + W + 0.006;
-      const x1 = 1.972;
-      const k = 14;
-      const back = (x: number): number => 17.95 - 0.16 * Math.abs(((x - x0) / (x1 - x0)) * 2 - 1);
-      const boom = (x: number, g: number, t: number): V => [mix(x, x > 1.6 ? x - 0.02 : x, t), rim(x, g) * (1 - t) ** 0.85 + g * 0.004, mix(END - 0.015, back(x), t)];
-      for (const g of [1, -1]) m.grid(k, 10, (i, j) => boom(mix(x0, x1, 1 - (1 - i / k) ** 1.6), g, j / 10), { look: PAINT, flip: g > 0, up: g });
-      m.grid(1, 10, (i, j) => boom(x0, i ? 1 : -1, j / 10), { look: PAINT, flip: true });
-    });
-    // Keil zwischen den Düsen
-    m.grid(4, 6, (i, j) => { const t = j / 6; const x = (i / 2 - 1) * mix(0.1, 0.03, t); return [x, mix(rim(0.11, 1), 0.05, t * t), mix(END - 0.015, 17.45, t)]; }, { look: PAINT, flip: true });
-    m.grid(4, 6, (i, j) => { const t = j / 6; const x = (i / 2 - 1) * mix(0.1, 0.03, t); return [x, mix(rim(0.11, -1), -0.05, t * t), mix(END - 0.015, 17.45, t)]; }, { look: PAINT, up: -1 });
-    m.both(() => m.grid(1, 6, (i, j) => { const t = j / 6; return [mix(0.1, 0.03, t), mix(rim(0.11, i ? 1 : -1), i ? 0.05 : -0.05, t * t), mix(END - 0.015, 17.45, t)]; }, { look: PAINT }));
-    for (const g of [1, -1]) {
-      glow.ember(g * NX, 0, 16.9, 0.24, 0.7);
-      for (const d of [-0.24, 0.24]) glow.flame({ x: g * NX + d, y: 0, s: 17.25, length: 3.3, radius: 0.2, diamonds: 3, outer: [0.9, 0.27, 0.11], inner: [0.95, 0.5, 0.26], core: [0.8, 0.76, 0.9] });
-    }
-
-    // ── Tragflächen und Leitwerke ──
-    m.both((side) => {
+      b.joints.push(flapJoint(wingPlan, AILERON, 0, WING_Y, 0, side));
       const f = side > 0 ? WR : WL;
-      b.joints.push(flapJoint(wingPlan, AILERON, 0, 0, 0, side));
-      wing(m, { ...wingPlan, over: f.map, under: WU.map, wear: 0.2, flaps: [FLAP, { ...AILERON, bone: b.joints.length }] });
+      const plan: Plan = { ...wingPlan, over: f.map, under: WU.map, flaps: [wingPlan.flaps![0]!, { ...AILERON, bone: b.joints.length }] };
+      m.place(0, WING_Y, 0, 0, () => {
+        wing(m, plan);
+        fillet(m, plan, { cy: () => -WING_Y, r: body.r }, 0.2, 0.3, 1, { map: f.map, up: () => 1 });
+      });
+      // Startschiene am Flügelende
+      const y = WING_Y + DROOP * 6.15;
+      m.box(6.15, y, 13.65, 0.12, 0.13, 2.9, { look: PAINT, up: -1 }, 0.03);
+      m.turn([[0, 11.95], [0.03, 12.02], [0.055, 12.2]], { x: 6.15, y, seg: 12, look: PAINT });
+      // Sidewinder: schlankes Rohr, Glasauge, vier Ruder vorn, vier Flächen hinten mit kleinen Rädern
+      const white = look(0x8f9598, 0, 0.45);
+      const [ax, ay] = [6.305, y - 0.005];
+      m.turn([
+        [0, 11.86, look(0x1d1410, 0.8, 0.06)], [0.026, 11.875, look(0x1d1410, 0.8, 0.06)], [0.042, 11.92, STEEL], [0.056, 12.02, white], [0.064, 12.2, white], [0.064, 12.78, white], [0.0655, 12.79, look(0x8a6a24, 0, 0.5)],
+        [0.0655, 12.84, look(0x8a6a24, 0, 0.5)], [0.064, 12.85, white], [0.064, 14.5, white], [0.064, 14.6, look(0x5b4a33, 0, 0.5)], [0.06, 14.72, IRON], [0.04, 14.72, SOOT], [0, 14.66, SOOT]
+      ], { x: ax, y: ay, seg: 20, crease: 0.5 });
+      for (let k = 0; k < 4; k++) m.place(ax, ay, 0, Math.PI / 4 + (k * Math.PI) / 2, () => {
+        wing(m, { from: 0.05, to: 0.27, le: (x) => 12.2 + 1.5 * (x - 0.05), te: (x) => 12.5 + 0.35 * (x - 0.05), thick: () => 0.012, step: 0.2, chord: 5, look: look(0x5b6266, 0, 0.45) });
+        wing(m, { from: 0.05, to: 0.31, le: (x) => 14.1 + 0.95 * (x - 0.05), te: () => 14.66, thick: () => 0.014, step: 0.2, chord: 5, look: white });
+        m.box(0.27, 0, 14.62, 0.05, 0.03, 0.07, { look: STEEL }, 0.006);
+      });
+      // Seitenleitwerk
       b.joints.push(flapJoint(fin, RUDDER, FIN_AT[0], FIN_AT[1], Math.PI / 2 - CANT, side));
-      m.place(FIN_AT[0], FIN_AT[1], 0, Math.PI / 2 - CANT, () => wing(m, { ...fin, over: FN.map, under: FN.map, wear: 0.2, flaps: [{ ...RUDDER, bone: b.joints.length }] }));
-      b.joints.push({ at: [side * 1.98, 0, 16.75], axis: [side, 0, 0] });
+      m.place(FIN_AT[0], FIN_AT[1], 0, Math.PI / 2 - CANT, () => {
+        wing(m, { ...fin, over: FN.map, under: FN.map, flaps: [{ ...RUDDER, bone: b.joints.length }] });
+        m.turn([[0, 14.35], [0.03, 14.42], [0.05, 14.6], [0.05, 16.2], [0.035, 16.35], [0, 16.37]], { x: 2.3, y: 0, seg: 12, look: look(0x50575c, 0, 0.5), crease: 0.3 });
+      });
+      // Pendelruder mit Lagerbock
+      b.joints.push({ at: [side * 1.25, TAIL_Y, 16.05], axis: [side, 0, 0] });
       m.bone = b.joints.length;
-      wing(m, { ...tail, over: TP.map, under: TP.map, wear: 0.2 });
+      m.place(0, TAIL_Y, 0, 0, () => wing(m, { ...tail, over: TP.map, under: TP.map }));
       m.bone = 0;
+      m.grid(16, 12, (i, j) => {
+        const t = j / 12;
+        const k = Math.sqrt(Math.max(0, 1 - Math.max(0, (t - 0.55) / 0.45) ** 2.5));
+        const a = (i / 16) * 2 * Math.PI;
+        return [1.14 + Math.cos(a) * 0.115 * k, TAIL_Y + Math.sin(a) * 0.17 * k, mix(14.4, 16.75, t)];
+      }, { look: PAINT, closed: true, poles: [false, true], up: -1 });
     });
 
     // ── Cockpit ──
-    const frame = { look: look(0x3f464a, 0.2, 0.45), edge: 0 };
-    cockpit(m, hood, slim, hr, { seat: 5.15, panel: 4.25, helmet: look(0x3c4144, 0, 0.3), hud: true });
-    hoodSill(m, hood, slim, hr, 0.04, 0.016, frame);
-    hoodBow(m, hood, slim, 5.75, 0.05, 0.006, { look: look(0x23201a, 0.3, 0.4) });
-    hoodGlass(glass, hood, slim, hr, { c: [0.16, 0.095, 0.022], m: 0.55, r: 0.05, p: 0.66 });
-    navLights(b, [6.74, wingPlan.y!(6.74), 12.35], [0, 0, 17.48], 0.13);
+    const frame = { look: look(0x4e565c, 0, 0.5), edge: 0.1 };
+    cockpit(m, hood, slim, hr, { seat: 5.0, panel: 4.12, helmet: look(0x8e9494, 0, 0.35), hud: true });
+    hoodSill(m, hood, slim, hr, 0.045, 0.024, frame);
+    hoodBow(m, hood, slim, 4.2, 0.06, 0.012, frame, 0.12);
+    hoodGlass(glass, hood, slim, hr, look(0x14130e, 0, 0.04, 0.55));
+
+    // ── Träger, Tank, Kleinteile ──
+    const wingLow: Plan = { ...wingPlan, y: (x) => WING_Y + DROOP * x };
+    m.both((side) => {
+      pylon(m, wingLow, PX, 10.2, 12.55, HARD_Y, { width: 0.15, rake: 0.55, back: 0.35, map: PY.map, shoe: [10.6, 11.6] });
+      dropTank(m, PX, HARD_Y, 11.1, 5.4, 0.36, { map: (s, t) => TK.map((s - 8.4) / 5.4, t), tone: -1, fins: 0 });
+      pylon(m, wingLow, 4.4, 11.6, 13.2, -0.42, { width: 0.11, rake: 0.4, back: 0.25, map: PY.map, shoe: [11.95, 12.8] });
+      scoop(m, 0.6, 0.6, 10.2, 0.24, 0.08, 0.6, -0.8);
+      // Zaun auf der Flügelwurzel
+      blade(m, 1.3, WING_Y + 0.03, 7.6, 0.75, 0.16, 0.22, { taper: 0.35, thick: 0.014 });
+    });
+    // Mittelträger am Bauch, Kanonenschlitz auf dem Bug, Staurohre an den Wangen
+    m.box(0, (BELLY_Y - 0.88) / 2 + 0.03, 10.6, 0.15, -0.86 - BELLY_Y, 2.1, { look: PAINT, up: -1 }, 0.05);
+    m.box(0, BELLY_Y + 0.02, 10.6, 0.11, 0.06, 1.0, { look: look(0x34383a, 0.2, 0.6) }, 0.012);
+    for (const s of [10.24, 10.96]) m.both(() => { m.pipe([[0.04, BELLY_Y + 0.05, s], [0.1, BELLY_Y + 0.02, s], [0.125, BELLY_Y - 0.05, s]], 0.014, { look: STEEL }, 6); m.blob(0.125, BELLY_Y - 0.052, s, 0.024, 0.014, 0.024, { look: DARK }, 8); });
+    m.blob(0, slim.cy(1.72) + 0.27, 1.75, 0.05, 0.03, 0.2, { look: SOOT }, 12);
+    m.both(() => m.pipe([[0.36, -0.42, 2.75], [0.44, -0.5, 2.66], [0.45, -0.51, 2.45], [0.45, -0.51, 2.3]], (t) => 0.018 - 0.008 * t, { look: STEEL }, 8));
+    blade(m, 0, 0.86, 7.4, 0.24, 0.2, 0.14, { taper: 0.55, thick: 0.03 });
+    blade(m, 0, -0.78, 5.2, 0.24, 0.2, 0.12, { up: -1, thick: 0.03 });
+    blade(m, 0, -0.8, 6.3, 0.2, 0.14, 0.1, { up: -1, thick: 0.025 });
+    navLights(b, [6.22, WING_Y + DROOP * 6.15, 13.2], [0, 0.13, 17.24], 0.15);
   },
-  pose(roll, pitch, bay, set, lift) {
-    // Tore zuerst, dann fährt der Träger aus
-    const open = smooth(0, 0.7, bay);
-    set(1, 1.72 * open);
-    set(2, 1.72 * open);
-    lift(3, 0.43 * (1 - smooth(0.45, 1, bay)));
-    for (const [k, g] of [[3, 1], [6, -1]] as const) {
-      set(1 + k, -0.32 * roll);
+  pose(roll, pitch, _bay, set) {
+    for (const [k, g] of [[0, 1], [3, -1]] as const) {
+      set(1 + k, -0.34 * roll);
       set(2 + k, 0.1 * roll);
       set(3 + k, g * -0.3 * pitch - 0.08 * roll);
     }
   }
 };
+const TITAN = look(0x6a6764, 1, 0.5);

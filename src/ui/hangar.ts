@@ -93,7 +93,7 @@ export function createHangarSheet(hooks: Hooks): HangarSheet {
       ['Racks', String(jet.rails)],
       ['Max load', Number.isFinite(mass) ? `${num(pounds(mass))} lb` : 'Anything'],
       ['Max length', Number.isFinite(length) ? `${feet(length).toFixed(1)} ft` : 'Anything'],
-      ...(jet.sneak ? [['Radar', 'Hard to see'] as [string, string]] : [])
+      ...((jet.sneak ?? 0) > 0.4 ? [['Radar', 'Hard to see'] as [string, string]] : [])
     ];
     facts.replaceChildren(...rows.flatMap(([a, b]) => [h('dt', null, a), h('dd', null, b)]));
     const now = save.paint?.[seen] ?? 'factory';

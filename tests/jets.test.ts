@@ -15,7 +15,7 @@ test('je schwerer und länger die Rakete, desto neuer das Flugzeug', () => {
 test('das neueste erforschte Flugzeug fliegt', () => {
   assert.equal(jetFor([0]).tier, 0);
   assert.equal(jetFor([0, 1, 2]).tier, 2);
-  assert.equal(jetFor(ALL_JETS).tier, 4);
+  assert.equal(jetFor(ALL_JETS).tier, 5);
   assert.equal(tooMuch(jetByTier(0), STARTER), null);
   assert.equal(tooMuch(jetByTier(0), fromCode('2211')), 'wide');
   assert.equal(tooMuch(jetByTier(4), fromCode('4333')), null);

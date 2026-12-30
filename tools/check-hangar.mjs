@@ -132,7 +132,7 @@ const PARTS = {
     await p.keyboard.press('h');
     assert.ok(await p.locator('.hangar').isVisible());
     assert.ok(!(await p.locator('.plane:visible').count()));
-    assert.equal(await p.locator('.bay h2').innerText(), 'AT-3 Crow');
+    assert.equal(await p.locator('.bay h2').innerText(), 'F9F Panther');
     // 1950: Bare Metal ist offen, Gull Gray noch nicht
     assert.ok(await p.locator('[data-paint="gull"]').isDisabled());
     await p.locator('[data-paint="silver"]').click();
@@ -153,12 +153,12 @@ const PARTS = {
     await p.screenshot({ path: '.shots/z/hangar-pruef.png' });
     // älteres Flugzeug nehmen
     await p.keyboard.press('ArrowUp');
-    assert.equal(await p.locator('.bay h2').innerText(), 'TB-7 Pelican');
+    assert.equal(await p.locator('.bay h2').innerText(), 'TBF Avenger');
     await p.getByRole('button', { name: 'Fly this one' }).click();
     await p.evaluate("game.panel.turnTo('line')");
     assert.ok(await p.locator('.plane:visible').count());
     assert.equal((await saved(p, 'plane')).plane, 0);
-    assert.match(await p.locator('.plane:visible').innerText(), /Pelican/);
+    assert.match(await p.locator('.plane:visible').innerText(), /Avenger/);
     // gesperrtes führt zum Forschungsplan
     await p.waitForTimeout(400);
     await p.locator('.plane:visible').click();
