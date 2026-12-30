@@ -601,7 +601,6 @@ function enterBattle(): void {
   gain = 0;
   marks = [];
   up = { ribbons: [], rank: null };
-  Object.assign(pace, { frames: -10, sum: 0, settled: false });
   panel.root.hidden = true;
   leaveBase();
   recon.clear();
@@ -737,7 +736,6 @@ function startLaunch(): void {
   screen = 'launch';
   leaveBase();
   paused = false;
-  Object.assign(pace, { frames: -10, sum: 0, settled: false });
   panel.root.hidden = true;
   central.hide();
   launchHud.begin(save.rocketName);
@@ -839,7 +837,6 @@ function toFilm(): void {
   panel.root.hidden = true;
   screen = 'air';
   paused = false;
-  Object.assign(pace, { frames: -10, sum: 0, settled: false });
   snatchHud.begin();
   snatch.begin((['dawn', 'dusk', 'day'] as const)[sorties++ % 3]!);
   resize();

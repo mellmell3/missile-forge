@@ -25,6 +25,9 @@ const BLACK: V3 = [0.045, 0.043, 0.042];
 const BUSH: V3 = [0.075, 0.1, 0.05];
 const HEATH: V3 = [0.115, 0.125, 0.075];
 const ROCK: V3 = [0.15, 0.145, 0.135];
+const CINDER: V3 = [0.1, 0.09, 0.082];
+/** karges Grün auf Asche */
+const SCRUB: V3 = [0.044, 0.046, 0.029];
 const LAVA: V3 = [0.075, 0.066, 0.06];
 const SNOW: V3 = [0.58, 0.62, 0.66];
 const ICE: V3 = [0.23, 0.4, 0.5];
@@ -51,8 +54,8 @@ function mesh(id: RegionId, k: Rock): BufferGeometry {
     if (ice) c = blend(SNOW, ICE, Math.max(smooth(0.5, 1.6, steep), smooth(7, 1, y)) * (0.55 + 0.6 * n(k.r * 0.2, x, z)));
     else if (id === 'ash') {
       c = blend(BLACK, LAVA, n(170, x, z));
-      c = blend(c, ROCK, smooth(0.5, 0.75, n(60, x, z, 3)) * smooth(40, 200, y) * 0.55);
-      c = blend(c, BUSH, smooth(0.52, 0.7, n(230, x, z, 9)) * smooth(210, 60, y) * smooth(5, 16, y));
+      c = blend(c, CINDER, smooth(0.5, 0.75, n(60, x, z, 3)) * smooth(40, 200, y) * 0.55);
+      c = blend(c, SCRUB, smooth(0.52, 0.7, n(230, x, z, 9)) * smooth(210, 60, y) * smooth(5, 16, y));
     } else {
       c = blend(id === 'reef' ? BUSH : HEATH, ROCK, Math.max(smooth(0.45, 0.8, steep), smooth(0.62, 0.8, n(110, x, z, 3)) * 0.5));
       c = blend(id === 'reef' ? SAND : ROCK, c, smooth(2, 5, y + (n(40, x, z, 5) - 0.5) * 2));

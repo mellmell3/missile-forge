@@ -74,7 +74,7 @@ export function createSoil(): { material: MeshStandardMaterial; uniforms: { uTim
         diffuseColor.rgb = mix(bare, grass, plant);
         // Hänge: geschichteter Fels, in den Spalten dunkel
         float strata = 0.5 + 0.5 * sin(vSoil.y * 1.3 + n2.a * 14.0 + n1.g * 2.0);
-        vec3 cliff = mix(vec3(0.085, 0.080, 0.070), vec3(0.225, 0.208, 0.180), n1.r * 0.5 + strata * 0.16 + n2.r * 0.34) * (1.0 - 0.5 * smoothstep(0.6, 0.86, n1.g));
+        vec3 cliff = mix(vec3(0.085, 0.080, 0.070), vec3(0.225, 0.208, 0.180), n1.r * 0.5 + strata * 0.16 + n2.r * 0.34) * (1.0 - 0.5 * smoothstep(0.6, 0.86, n1.g)) * clamp(tone * tone, 0.28, 1.1);
         diffuseColor.rgb = mix(diffuseColor.rgb, cliff, smoothstep(0.84, 0.68, flatness + (n2.r - 0.5) * 0.16));
         float e = 0.35;
         tilt = vec3(n1.r - texture2D(uGrain, (P + vec2(e, 0.0)) / 11.0).r, 0.0, n1.r - texture2D(uGrain, (P + vec2(0.0, e)) / 11.0).r) * mix(0.55, 1.5, plant);
@@ -82,7 +82,9 @@ export function createSoil(): { material: MeshStandardMaterial; uniforms: { uTim
         float run = soft(vSoil.xz * 0.045) * 6.28;
         float reach = 0.55 + 0.42 * sin(uTime * 0.62 + run);
         float lace = soft(vSoil.xz * 1.3 + uTime * 0.25) * 0.6 + soft(vSoil.xz * 3.7 - uTime * 0.4) * 0.4;
-        float foam = smoothstep(reach + 0.25, reach - 0.12, vSoil.y) * smoothstep(-1.6, 0.1, vSoil.y) * smoothstep(0.36, 0.62, lace + 0.12) * smoothstep(0.55, 0.8, flatness);
+        float remote = smoothstep(260.0, 1100.0, length(vViewPosition));
+        lace = mix(lace, 0.45, remote);
+        float foam = (1.0 - 0.45 * remote) * smoothstep(reach + 0.25, reach - 0.12, vSoil.y) * smoothstep(-1.6, 0.1, vSoil.y) * smoothstep(0.36, 0.62, lace + 0.12) * smoothstep(0.55, 0.8, flatness);
         float wet = smoothstep(1.7, 0.7, vSoil.y);
         diffuseColor.rgb *= 1.0 - 0.45 * wet;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.65, 0.66), foam * 0.85);`)
