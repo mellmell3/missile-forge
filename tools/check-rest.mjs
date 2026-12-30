@@ -173,7 +173,7 @@ const tests = {
     assert.ok(!(await p.evaluate("game.save.firsts.includes('x-moon')")));
     await p.evaluate(`game.launcher.onEnd(${flown}, ${orbit(9e8)})`);
     assert.match(await p.locator('.ascent .sheet h2').innerText(), /Flew past the moon/);
-    await p.evaluate(`game.toMoon(${flown}, ${orbit(3.78e8)})`);
+    await p.evaluate(`game.launcher.onEnd(${flown}, ${orbit(3.78e8)})`);
     assert.ok(await p.evaluate('game.moonshot.active && !document.querySelector(".ascent .sheet")?.checkVisibility()'));
     await p.keyboard.down('KeyD');
     await p.evaluate('for (let i = 0; i < 60; i++) game.draw(5000 + i * 16, 1 / 60)');
@@ -281,7 +281,7 @@ const tests = {
     // Zufallsrakete, dann zurück
     const mine = await p.evaluate('JSON.stringify(game.save.design)');
     const names = new Set();
-    for (let i = 0; i < 4; i++) { await p.locator('[aria-label^="Surprise me"]:visible').click(); names.add(await p.evaluate('JSON.stringify(game.save.design)')); assert.ok(await p.locator('.go:visible').isEnabled(), await p.locator('.go:visible').innerText()); }
+    for (let i = 0; i < 4; i++) { await p.locator('[aria-label^="Surprise me"]:visible').click(); names.add(await p.evaluate('JSON.stringify(game.save.design)')); await p.locator('.onward:visible').click(); assert.ok(await p.locator('.go:visible').isEnabled(), await p.locator('.go:visible').innerText()); await p.locator('.home.back:visible').click(); }
     assert.ok(names.size > 2 && !names.has(mine));
     for (let i = 0; i < 4; i++) await p.locator('[aria-label="Undo"]:visible').click();
     assert.equal(await p.evaluate('JSON.stringify(game.save.design)'), mine);
@@ -429,9 +429,9 @@ const tests = {
     await p.keyboard.press('KeyF');
     const before = await p.evaluate('({ coins: game.save.coins, science: game.save.science })');
     await p.evaluate('steps(270); game.draw(1032, 0)');
-    await p.waitForSelector('.snatch .sheet.card');
+    await p.waitForSelector('.snatch:not(.homing) .sheet.card');
     assert.equal(await p.locator('.prints img').count(), 3);
-    assert.equal(await p.locator('.snatch .quit').isVisible(), false);
+    assert.equal(await p.locator('.snatch:not(.homing) .quit').isVisible(), false);
     // ein Name je Bild, danach gesperrt; richtig gibt Punkte
     for (let i = 0; i < 3; i++) await p.locator('.prints > div').nth(i).locator('button').first().click();
     const right = await p.evaluate("document.querySelectorAll('.prints button[data-state=right]').length - document.querySelectorAll('.prints button[data-state=wrong]').length");
@@ -441,7 +441,7 @@ const tests = {
     assert.deepEqual([after.film, after.first], [false, true]);
     await p.keyboard.press('Enter');
     await p.waitForFunction('!game.snatch.active');
-    assert.equal(await p.locator('.snatch').isVisible(), false);
+    assert.equal(await p.locator('.snatch:not(.homing)').isVisible(), false);
     return `${right} von 3 Schiffen erkannt`;
   },
   /** verfehlt: Skip geht zum nächsten Anflug; zerrissen gibt es keinen. Und der Weg dorthin: nach der ersten Wache des Aufklärers bietet die Zentrale den Fang an */
@@ -456,8 +456,8 @@ const tests = {
     await p.keyboard.press('Escape');
     assert.equal(await p.evaluate('game.snatch.readout.phase'), 'sea');
     await p.keyboard.press('Escape');
-    await p.waitForSelector('.snatch .sheet.card');
-    assert.match(await p.textContent('.snatch h2'), /torn/);
+    await p.waitForSelector('.snatch:not(.homing) .sheet.card');
+    assert.match(await p.textContent('.snatch:not(.homing) h2'), /torn/);
     await p.keyboard.press('Enter');
     await p.evaluate(() => { game.save.sats = [{ id: 'sat-3', apo: 200, peri: 190, left: 5, film: true }]; game.save.film = false; game.watch('first'); });
     await p.getByRole('button', { name: 'Take the watch' }).click();
@@ -477,12 +477,12 @@ const tests = {
       await p.keyboard.press('Escape');
       assert.equal(await p.evaluate('game.snatch.readout.phase'), 'sea');
       await p.evaluate('steps(260); game.draw(1016, 0)');
-      await p.waitForSelector('.snatch .sheet.card');
+      await p.waitForSelector('.snatch:not(.homing) .sheet.card');
       assert.equal(await p.locator('.prints button').count(), 0);
       assert.equal(await p.evaluate('game.save.film'), false);
       await p.keyboard.press('Escape');
       await p.evaluate('game.draw(1032, 0.016)');
-      assert.equal(await p.locator('.snatch').isVisible(), false);
+      assert.equal(await p.locator('.snatch:not(.homing)').isVisible(), false);
       seen.push(await p.evaluate('(({ geometries, textures }) => `${geometries} ${textures}`)(game.renderer.info.memory)'));
     }
     assert.equal(seen[2], seen[1], seen.join(' | '));

@@ -18,7 +18,7 @@ const TANDEM = 'nose-7 charge-1 jam-1 body-4 body-2 engine-4 | fin-2@5.4';
 const HUNTER = 'nose-9 jam-1 body-3 body-1 engine-4 | fin-2@5';
 const EXPERT = {
   'Arctic Passage': {}, 'Heavy Metal': {}, 'Flat Top': { text: JAM, salvo: 2 }, 'Closed Harbor': { text: JAM, salvo: 2 },
-  'Last Giant': { text: TANDEM, hunters: 2, salvo: 4 }, Precision: { text: TANDEM, salvo: 4 }, Masterpiece: { text: 'nose-7 charge-3 jam-1 body-1[stealth] engine-4 | fin-2@4.2', close: true }
+  'Last Giant': { text: 'nose-7 charge-3 jam-1 body-1 engine-4 | fin-2@4.2', close: true }, Precision: { text: TANDEM, salvo: 4 }, Masterpiece: { text: 'nose-7 charge-3 jam-1 body-1[stealth] engine-4 | fin-2@4.2', close: true }
 };
 /** forschen und kaufen, was diese Raketen brauchen; bricht ab, wenn es nicht reicht */
 function outfit(save, texts) {

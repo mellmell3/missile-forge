@@ -1131,11 +1131,11 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
       readout.lock = led.lock;
       readout.silent = quiet || !on;
     } else if (stats.seek) {
-      const [c, s] = [Math.cos(marked.heading) * track.speed, -Math.sin(marked.heading) * track.speed];
+      const [cos, sin] = [Math.cos(marked.heading), Math.sin(marked.heading)];
       const lure = lures && fooledBy(lures, stats.bait);
       const spot = aimPoint(def.id, stats.aim);
       const blind = !!smoke && veiled(smoke, stats.bait, Math.hypot(marked.x - f.pos.x, marked.z - f.pos.z));
-      const led = blind ? { ...steer, lock: false } : homing(f, stats, lure ?? { x: marked.x + Math.cos(marked.heading) * spot.x, y: spot.y, z: marked.z - Math.sin(marked.heading) * spot.x, vx: c, vz: s }, steer);
+      const led = blind ? { ...steer, lock: false } : homing(f, stats, lure ?? { x: marked.x + cos * spot.x + sin * spot.z, y: spot.y, z: marked.z - sin * spot.x + cos * spot.z, vx: cos * track.speed, vz: -sin * track.speed }, steer);
       steer = led;
       if (led.lock && !readout.lock) noise('lock', v.set(f.pos.x, f.pos.y, f.pos.z));
       readout.lock = led.lock;

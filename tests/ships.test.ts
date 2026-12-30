@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { Box3, BufferGeometry, Mesh, Object3D, Vector3 } from 'three';
 import type { Emitter, Fx, Ship } from '../src/contracts.ts';
 import { shipById, SHIPS, TRAFFIC, type ShipId } from '../src/core/ships.ts';
+import { aimPoint } from '../src/core/damage.ts';
+import { radarOf } from '../src/core/emcon.ts';
 import { waveHeight } from '../src/core/waves.ts';
 import { createShip } from '../src/models/ships.ts';
 import { sinkTime } from '../src/models/ship-sink.ts';
@@ -75,7 +77,8 @@ for (const def of [...SHIPS, ...TRAFFIC]) {
   test(`${def.name}: Netz, Kästen und Höhe passen zusammen`, () => {
     const ship = createShip(def.id);
     const main = meshes(ship.group)[0]!.geometry;
-    assert.ok(triangles(main) <= 60_000, `${triangles(main)} Dreiecke`);
+    // die drei Grossen dürfen mehr, sie stehen allein im Bild
+    assert.ok(triangles(main) <= (def.length > 150 ? 90_000 : 60_000), `${triangles(main)} Dreiecke`);
     const bounds = new Box3().setFromBufferAttribute(main.getAttribute('position') as never);
     assert.ok(Math.abs(bounds.max.x - bounds.min.x - def.length) < def.length * 0.06, `Länge ${bounds.max.x - bounds.min.x}`);
     // Rumpf so breit wie angegeben; Netze am Helideck, Reifen und Ausleger dürfen etwas überstehen
@@ -84,6 +87,11 @@ for (const def of [...SHIPS, ...TRAFFIC]) {
     assert.ok(bounds.max.z - def.beam / 2 < 1.3 && -bounds.min.z - def.beam / 2 < 1.3, 'Anbauten stehen zu weit ab');
     assert.ok(Math.abs(bounds.max.y - ship.height) < 1e-3);
     assert.ok(ship.boxes.length >= 3 && ship.boxes.length <= 10);
+    // was ein Suchkopf anfliegt, muss auch etwas sein, woran er zündet
+    const gap = ({ x, y, z }: { x: number; y: number; z: number }) => Math.min(...ship.boxes.map((b) => Math.hypot(...[x, y, z].map((v, i) => Math.max(b.min[i]! - v, 0, v - b.max[i]!)))));
+    const radar = radarOf(def.id);
+    if (radar) assert.equal(gap(radar), 0, 'Radar steht neben dem Trefferkasten');
+    for (const aim of [0, 1, 2, 3]) assert.ok(gap(aimPoint(def.id, aim)) < 1, `Ziel ${aim} liegt in der Luft: ${JSON.stringify(aimPoint(def.id, aim))}`);
     assert.ok(Math.min(...ship.boxes.map((b) => b.min[1])) <= -0.5);
     for (const b of ship.boxes) {
       for (let i = 0; i < 3; i++) assert.ok(b.max[i]! > b.min[i]!);

@@ -28,13 +28,13 @@ const PLANS: Partial<Record<TargetId, Plan>> = {
   dinghy: { engine: area(-4, -2.3, -1, 2) },
   speedboat: { engine: area(-8, -4.6, -1, 2), bridge: area(-3.8, 2.4, 1.5, 4) },
   trawler: { engine: area(-11, -4, -1, 3), bridge: area(-10.5, -1, 4.4, 9) },
-  patrol: { engine: area(-14, -5, -1, 3.6), magazine: area(9.5, 14, -1, 4.2), bridge: area(0.5, 10, 6, 12) },
+  patrol: { engine: area(-14, -5, -1, 3.6), magazine: area(9.5, 14, -1, 4.2), bridge: area(0.5, 10, 4.8, 10) },
   corvette: { engine: area(-24, -9, -1, 5), magazine: area(21, 28, -1, 6), bridge: area(9, 21, 9, 16) },
   frigate: { engine: area(-34, -14, -1, 6.5), magazine: area(38, 47, -1, 8), bridge: area(17, 32, 11, 20) },
   cruiser: { engine: area(-34, -4, -1, 7), magazine: area(56, 66, -1, 9), bridge: area(24, 43, 15.5, 25) },
   carrier: { engine: area(-62, -20, -1, 8), magazine: area(62, 86, -1, 9), bridge: area(-20, 6, 26, 40) },
   battleship: { engine: area(-46, -4, -1, 10), magazine: area(44, 84, -1, 10), bridge: area(10, 34, 19, 38) },
-  freighter: { engine: area(-22.8, 2.6, -1, 12), bridge: area(-10, 3, 15, 30) },
+  freighter: { engine: area(-22.8, 2.6, -1, 12), bridge: area(-10, 3, 10.5, 20) },
   raft: {},
   station: { engine: area(15.5, 31, 13, 19.5), magazine: area(-30.5, -17.5, 13, 19.5), bridge: area(-11.5, 10, 13, 36) },
   bunker: { engine: area(16.5, 24.5, 19, 24.5), magazine: area(-25, -17.5, 19, 25), bridge: area(-9, 7, 19, 30) },
@@ -78,14 +78,16 @@ export const fuzeForce = (fuze: number | undefined, length: number): number => (
 /** Schaden eines Treffers an diesem Schiff, ohne Zuschlag für die Zone */
 export const punch = (stats: { damage: number; fuze?: number; effect?: Effect }, ship: { id?: TargetId; length: number }): number =>
   stats.damage * fuzeForce(stats.fuze, ship.length) * (ship.id && stats.effect !== 'torpedo' ? armorForce(ship.id, aimPoint(ship.id), stats.fuze, stats) : 1);
-/** Stelle am Schiff, auf die ein Suchkopf hält: x nach vorn, y über Wasser */
-export function aimPoint(id: TargetId, aim = 0): { x: number; y: number } {
+/** Die Insel des Trägers steht nicht in der Mitte */
+const ISLAND = 26.4;
+/** Stelle am Schiff, auf die ein Suchkopf hält: x nach vorn, y über Wasser, z nach Steuerbord */
+export function aimPoint(id: TargetId, aim = 0): { x: number; y: number; z: number } {
   const { length } = shipById(id);
   const plan = planOf(id);
   const spot = aim === 2 ? plan.engine : aim === 3 ? plan.bridge : undefined;
-  if (spot) return { x: (spot.x0 + spot.x1) / 2, y: Math.max(1.5, (Math.max(0, spot.y0) + spot.y1) / 2) };
-  if (isLand(id)) return { x: 0, y: levelOf(id) + (aim === 1 ? 1.5 : id === 'base' ? 6 : 4) };
-  return { x: 0, y: aim === 1 ? Math.max(1, lowOf(length) * 0.6) : length * 0.03 + 1.5 };
+  if (spot) return { x: (spot.x0 + spot.x1) / 2, y: Math.max(1.5, (Math.max(0, spot.y0) + spot.y1) / 2), z: aim === 3 && id === 'carrier' ? ISLAND : 0 };
+  if (isLand(id)) return { x: 0, y: levelOf(id) + (aim === 1 ? 1.5 : id === 'base' ? 6 : 4), z: 0 };
+  return { x: 0, y: aim === 1 ? Math.max(1, lowOf(length) * 0.6) : length * 0.03 + 1.5, z: 0 };
 }
 
 export interface ZoneHit { x: number; y: number; z: number; zone: Zone; damage: number; /** was die Spezialspitze angerichtet hat */ note?: string }

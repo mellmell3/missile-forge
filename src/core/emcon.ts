@@ -8,12 +8,14 @@ import type { TargetId } from './ships.ts';
 
 /** näher als das merkt die Mannschaft, was auf sie zukommt; so oft schaltet sie ab, und so lange */
 export const EMCON = { gap: 1900, odds: 0.55, silent: 6.5 };
-/** Trägerinsel steht nicht in der Mitte */
-const ASIDE: Partial<Record<TargetId, number>> = { carrier: 26.4 };
+/** Wo die Antenne am Modell wirklich steht; ohne Eintrag oben in der Mitte der Brücke. Muss im Trefferkasten liegen, sonst fliegt der Jäger daneben. */
+const MAST: Partial<Record<TargetId, { x: number; y: number; z: number }>> = {
+  patrol: { x: 1, y: 11.5, z: 0 }, corvette: { x: 14, y: 12, z: 0 }, frigate: { x: 24.5, y: 14, z: 0 }, cruiser: { x: 27, y: 24, z: 0 }, carrier: { x: -7, y: 38.5, z: 26.4 }
+};
 /** Antenne im Schiffsraum; null = kein Feuerleitradar an Bord */
 export function radarOf(id: TargetId): { x: number; y: number; z: number } | null {
   const { bridge } = planOf(id);
-  return GUNS[id] && bridge ? { x: (bridge.x0 + bridge.x1) / 2, y: bridge.y1 - 1.5, z: ASIDE[id] ?? 0 } : null;
+  return GUNS[id] && bridge ? (MAST[id] ?? { x: (bridge.x0 + bridge.x1) / 2, y: bridge.y1 - 1.5, z: 0 }) : null;
 }
 export interface Emcon { /** Sekunden, die es noch schweigt */ off: number; /** diese Rakete hat sie schon bemerkt */ tried: boolean }
 export const newEmcon = (): Emcon => ({ off: 0, tried: false });

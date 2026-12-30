@@ -52,21 +52,21 @@ export const GUNS: Partial<Record<TargetId, readonly GunDef[]>> = {
     { kind: 'point', x: -28.8, y: 12.87, z: 0, barrel: 2.36, rest: Math.PI }
   ],
   cruiser: [
-    { kind: 'main', x: 70.4, y: 12.28, z: 0, barrel: 13, rest: 0 },
-    { kind: 'point', x: 48.5, y: 14, z: 3.1, barrel: 2.5, rest: 0 },
-    { kind: 'point', x: 48.5, y: 14, z: -3.1, barrel: 2.5, rest: 0 },
-    { kind: 'point', x: -48, y: 13.7, z: 3.4, barrel: 2.7, rest: Math.PI },
-    { kind: 'point', x: -48, y: 13.7, z: -3.4, barrel: 2.7, rest: Math.PI }
+    { kind: 'main', x: 70.4, y: 12.38, z: 0, barrel: 13.65, rest: 0 },
+    { kind: 'point', x: 48.8, y: 14.04, z: 3.1, barrel: 2.5, rest: 0 },
+    { kind: 'point', x: 48.8, y: 14.04, z: -3.1, barrel: 2.5, rest: 0 },
+    { kind: 'point', x: -58, y: 12.35, z: 3.6, barrel: 2.7, rest: Math.PI },
+    { kind: 'point', x: -58, y: 12.35, z: -3.6, barrel: 2.7, rest: Math.PI }
   ],
   carrier: [
-    { kind: 'point', x: 104, y: 16.2, z: 20.2, barrel: 3.1, rest: 0 },
-    { kind: 'point', x: 104, y: 16.2, z: -20.2, barrel: 3.1, rest: 0 },
-    { kind: 'point', x: -126, y: 16.2, z: 22.6, barrel: 3.1, rest: Math.PI },
-    { kind: 'point', x: -126, y: 16.2, z: -26.4, barrel: 3.1, rest: Math.PI }
+    { kind: 'point', x: 104, y: 15.45, z: 19.4, barrel: 3.1, rest: 0 },
+    { kind: 'point', x: 104, y: 15.45, z: -19.4, barrel: 3.1, rest: 0 },
+    { kind: 'point', x: -126, y: 15.45, z: 22.8, barrel: 3.1, rest: Math.PI },
+    { kind: 'point', x: -126, y: 15.45, z: -26.8, barrel: 3.1, rest: Math.PI }
   ],
   battleship: [
-    { kind: 'main', x: 30, y: 13.57, z: 10, barrel: 8.7, rest: -0.6 },
-    { kind: 'main', x: 30, y: 13.57, z: -10, barrel: 8.7, rest: 0.6 },
+    { kind: 'main', x: 30, y: 13.4, z: 10, barrel: 7.5, rest: -0.6 },
+    { kind: 'main', x: 30, y: 13.4, z: -10, barrel: 7.5, rest: 0.6 },
     { kind: 'point', x: 6, y: 15.03, z: 9.4, barrel: 2.7, rest: -0.4 },
     { kind: 'point', x: 6, y: 15.03, z: -9.4, barrel: 2.7, rest: 0.4 },
     { kind: 'point', x: -48, y: 13.08, z: 6.6, barrel: 2.7, rest: 0.5 - Math.PI },

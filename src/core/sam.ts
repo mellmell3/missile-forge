@@ -7,9 +7,9 @@ import type { TargetId, ShipPose } from './ships.ts';
 
 /** Startplätze im Schiffsraum: x, y, z; so viele Abfangraketen je anfliegender Rakete */
 export const RACKS: Partial<Record<TargetId, { rounds: number; from: readonly (readonly [number, number, number])[] }>> = {
-  cruiser: { rounds: 2, from: [[59.6, 9.6, 1.6], [59.6, 9.6, -1.6]] },
-  carrier: { rounds: 2, from: [[-140, 15, 21], [112, 15, -19]] },
-  battleship: { rounds: 3, from: [[-18, 16.4, 1.5], [-15, 16.4, -1.5], [-21, 16.4, 0]] },
+  cruiser: { rounds: 2, from: [[-41.9, 9.4, 3], [-37.7, 9.4, -3], [-33.5, 9.4, 3], [-29.3, 9.4, -3]] },
+  carrier: { rounds: 2, from: [[-131.8, 14.6, 23.4], [98.2, 14.6, -20], [98.2, 14.6, 20]] },
+  battleship: { rounds: 3, from: [[-18.4, 18, 1.5], [-14, 18, -1.5], [-22.4, 18, 0]] },
   station: { rounds: 1, from: [[0, 17.5, -19]] },
   base: { rounds: 2, from: [[14, 7, -26], [20, 7, -26]] }
 };

@@ -315,3 +315,58 @@ export function locker(b: Builder, x: number, y: number, z: number, l: number, h
   b.paint(color, { rough: 0.55, wear: 0.9, rust: 0.25 }).soft(x, y, z, l, h, w, 0.05, 1);
   b.addShade([x - l / 2, y, z - w / 2], [x + l / 2, y + h, z + w / 2]);
 }
+/** Raketenwerfer gegen U-Boote: zwölf Rohre im Hufeisen auf einem Drehsockel */
+export function rocketRing(b: Builder, x: number, y: number, z: number, ry: number, color: number, s = 1): void {
+  b.whole(() => b.at({ x, y, z, ry, s }, () => {
+    b.paint(0x4a5155, STEEL).cyl([0, 0, 0], [0, 0.5, 0], 0.95, 0.85, 22);
+    b.paint(color, { rough: 0.5, wear: 0.7, rust: 0.15 }).cyl([0, 0.5, 0], [0, 1.2, 0], 0.55, 0.5, 18);
+    b.at({ y: 1.55, rz: 0.12 }, () => {
+      for (let i = 0; i < 12; i++) {
+        const a = -Math.PI * 0.3 + (i / 11) * Math.PI * 1.6;
+        const [cy, cz] = [Math.sin(a) * 0.68, Math.cos(a) * 0.68];
+        b.paint(color, { rough: 0.5, wear: 0.7, rust: 0.15 }).cyl([-0.8, cy, cz], [1.0, cy, cz], 0.15, 0.15, 10);
+        b.paint(DARK, { rough: 1 }).cyl([1.0, cy, cz], [1.012, cy, cz], 0.12, 0.12, 10, 2);
+      }
+      b.paint(0x4a5155, STEEL).cyl([-0.35, 0, 0], [0.35, 0, 0], 0.55, 0.55, 18);
+    });
+  }));
+  b.addShade([x - s, y, z - s], [x + s, y + 1.6 * s, z + s]);
+}
+/** Runde Startzellen im Deck: Trommel mit acht Klappen */
+export function drumCell(b: Builder, x: number, y: number, z: number, r: number, color: number): void {
+  b.whole(() => {
+    b.paint(0x565f62, STEEL).cyl([x, y, z], [x, y + 0.16, z], r, r * 0.97, 28, 2);
+    b.paint(color, { rough: 0.5, wear: 0.8, rust: 0.12 });
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      b.cyl([x + Math.cos(a) * r * 0.67, y + 0.16, z + Math.sin(a) * r * 0.67], [x + Math.cos(a) * r * 0.67, y + 0.3, z + Math.sin(a) * r * 0.67], r * 0.235, r * 0.21, 14, 2);
+    }
+    b.cyl([x, y + 0.16, z], [x, y + 0.26, z], r * 0.3, r * 0.26, 16, 2);
+  });
+}
+/** Liegender Kranausleger aus Gitterwerk zwischen zwei Punkten */
+export function boom(b: Builder, a: V3, c: V3, w0: number, w1: number, color: number, bays = 9): void {
+  const [dx, dy] = [c[0] - a[0], c[1] - a[1]];
+  const l = Math.hypot(dx, dy);
+  const up: V3 = [-dy / l, dx / l, 0];
+  const at = (t: number, u: number, v: number): V3 => { const w = mix(w0, w1, t) / 2; return [mix(a[0], c[0], t) + up[0] * u * w, mix(a[1], c[1], t) + up[1] * u * w, mix(a[2], c[2], t) + v * w]; };
+  const corners: readonly P2[] = [[-1, -1], [-1, 1], [1, 1], [1, -1]];
+  b.whole(() => {
+    b.paint(color, { rough: 0.55, metal: 0.15, wear: 0.8, rust: 0.3 });
+    for (const [u, v] of corners) b.cyl(at(0, u, v), at(1, u, v), 0.09, 0.07, 6);
+    for (let i = 0; i < bays; i++) for (let k = 0; k < 4; k++) {
+      const [p, q] = [corners[k]!, corners[(k + 1) % 4]!];
+      b.cyl(at(i / bays, p[0], p[1]), at((i + 1) / bays, q[0], q[1]), 0.045, 0.045, 4, 0);
+    }
+    b.paint(0x1d2022, STEEL).cyl(at(1, 0, 0), [c[0], c[1] - 1.3, c[2]], 0.03, 0.03, 5);
+    b.soft(c[0], c[1] - 1.7, c[2], 0.3, 0.45, 0.24, 0.06, 1);
+  });
+}
+/** Trommelantenne mit Rippen (Funkfeuer für die eigenen Flieger) */
+export function drum(b: Builder, x: number, y: number, z: number, r: number, h: number, color = 0xa9afac, ribs = 5): void {
+  b.whole(() => {
+    b.paint(color, { rough: 0.45, wear: 0.4 }).cyl([x, y, z], [x, y + h, z], r, r, 32);
+    b.paint(0x59625f, STEEL);
+    for (let i = 0; i <= ribs; i++) b.cyl([x, y + (i / ribs) * h - 0.06, z], [x, y + (i / ribs) * h + 0.06, z], r * 1.05, r * 1.05, 32);
+  });
+}
