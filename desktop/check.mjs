@@ -12,10 +12,12 @@ const soft = !!process.env.SOFT_GPU;
 const drawn = soft && process.platform !== 'darwin' ? ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] : [];
 /** nur prüfen, ob Fenster und Spieldateien kommen: der Mac bei GitHub hat keine richtige Grafikkarte */
 const short = !!process.env.START_ONLY;
-const timeout = soft ? 240000 : 25000;
+// GitHub rechnet das Bild im Prozessor: allein das Laden dauert dort Minuten
+const timeout = soft ? 600000 : 25000;
 const data = await mkdtemp(join(tmpdir(), 'missile-forge-'));
 const errors = [];
 const start = async () => {
+  const from = Date.now();
   const app = await _electron.launch({ executablePath, timeout, args: ['--mute-audio', ...drawn], env: { ...process.env, MISSILE_FORGE_DATA: data } });
   const p = await app.firstWindow({ timeout });
   p.setDefaultTimeout(timeout);
@@ -27,6 +29,7 @@ const start = async () => {
     await p.waitForSelector('#loading', { state: 'detached' });
     await p.waitForSelector('.baseview:not([hidden])');
   }
+  console.log(`geladen in ${Math.round((Date.now() - from) / 1000)} s`);
   return { app, p };
 };
 let { app, p } = await start();
