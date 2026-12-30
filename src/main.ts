@@ -966,7 +966,7 @@ function toBench(next: Bench, bay: Bay = 'build'): void {
   if (bench !== next) swapBench(next);
   benches[next].turnTo(bay);
   if (bay !== 'build') return;
-  if (fresh && !told) panel.note('Drag parts onto the missile');
+  if (fresh && !told) panel.note(`Drag parts onto the ${next === 'rockets' ? 'rocket' : 'missile'}`);
   told = true;
 }
 

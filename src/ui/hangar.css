@@ -3,14 +3,14 @@
 .hangar .top { justify-content: flex-start; gap: 16px; height: 68px; padding-top: 12px; }
 .hangar h1 { font: 400 28px/1 var(--label); padding-top: 3px; }
 .planes { position: absolute; left: 0; top: 76px; display: grid; gap: 2px; width: 232px; padding: 0 0 0 16px; }
-.planes button { display: grid; gap: 4px; padding: 13px 14px 10px; text-align: left; background: linear-gradient(90deg, rgb(12 16 19 / 0.72), rgb(12 16 19 / 0.28)); border-left: 3px solid transparent; }
+.planes button { display: grid; gap: 4px; padding: 13px 14px 10px; text-align: left; background: linear-gradient(90deg, rgb(12 16 19 / 0.9), rgb(12 16 19 / 0.62)); border-left: 3px solid transparent; }
 .planes button:hover { background: rgb(28 36 41 / 0.85); }
-.planes button[aria-pressed='true'] { border-left-color: var(--brass); background: linear-gradient(90deg, rgb(38 47 53 / 0.94), rgb(38 47 53 / 0.5)); }
+.planes button[aria-pressed='true'] { border-left-color: var(--brass); background: linear-gradient(90deg, rgb(38 47 53 / 0.96), rgb(38 47 53 / 0.75)); }
 .planes b { font: 400 22px/1 var(--label); }
 .planes small { display: flex; align-items: center; font-size: 12.5px; line-height: 1; color: var(--dim); }
 .planes small .icon { width: 13px; height: 13px; }
 .planes [data-dark] b { color: var(--dim); }
-.bay { position: absolute; right: 0; top: 0; bottom: 0; display: flex; flex-direction: column; width: 292px; padding: 76px 18px 16px; background: linear-gradient(90deg, transparent, rgb(12 16 19 / 0.82) 14%); overflow-y: auto; pointer-events: auto; }
+.bay { position: absolute; right: 0; top: 0; bottom: 0; display: flex; flex-direction: column; width: 316px; padding: 76px 18px 16px 42px; background: linear-gradient(90deg, transparent, rgb(12 16 19 / 0.9) 13%); overflow-y: auto; pointer-events: auto; }
 .bay h2 { font: 400 32px/1 var(--label); }
 .bay h3 { margin: 20px 0 9px; font: 400 20px/1 var(--label); color: var(--dim); }
 .bay .facts { display: grid; grid-template-columns: 1fr auto; gap: 7px 12px; margin-top: 12px; font-size: 14px; line-height: 1.2; }

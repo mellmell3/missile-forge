@@ -59,7 +59,9 @@ export function createPlume(): Plume {
         vec3 warm = mix(vec3(1.0, 0.86, 0.6), vec3(1.0, 0.36, 0.09), smoothstep(0.0, 0.55, vAlong + (streak - 0.5) * 0.3));
         vec3 high = mix(vec3(0.95, 0.72, 0.55), vec3(0.42, 0.5, 0.78), smoothstep(0.0, 0.25, vAlong));
         vec3 color = mix(mix(warm, high, smoothstep(0.35, 0.9, uThin)), vec3(0.4, 0.55, 1.0) * 0.6, uCold);
-        float a = soft * fade * (0.45 + 0.8 * streak) * mix(2.6, 0.34, smoothstep(0.0, 0.85, uThin)) * uPower;
+        float a = soft * fade * (0.45 + 0.8 * streak) * mix(2.6, 0.32, smoothstep(0.0, 0.95, uThin)) * uPower;
+        // im Vakuum bleibt gleich hinter der Düse ein heller Kern
+        a += pow(clamp(vFace, 0.0, 1.0), 1.4) * exp(-vAlong * mix(13.0, 26.0, uThin * uThin)) * (0.6 + 0.6 * streak) * 1.25 * smoothstep(0.3, 0.8, uThin) * (1.0 - 0.6 * uCold) * uPower;
         gl_FragColor = vec4(color * a, 1.0);
       }`
   });
