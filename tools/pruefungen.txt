@@ -143,3 +143,5 @@ start-truemmer truemmer tools/check-start.mjs
 start-leer leer tools/check-start.mjs
 *fail3 zentrale tools/check-fails.mjs
 start-bank bank tools/check-start.mjs
+*eng1 1024x768 tools/check-eng.mjs
+eng2 1280x720 tools/check-eng.mjs

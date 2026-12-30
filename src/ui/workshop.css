@@ -285,7 +285,8 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
 }
 @media (max-width: 1400px) { .pick { bottom: 74px; } }
 @media (max-width: 1270px) { .craft { width: 116px; font-size: 20px; } .tool { width: 34px; } }
-@media (max-width: 1100px) { .wide { padding: 6px 7px; gap: 0; } .wide .icon { display: none; } }
+/* schmal: ohne Zeichen, dann steht die Beschriftung über dem Wert (eine Spalte, sonst quetscht sie sich in die Spalte des Zeichens) */
+@media (max-width: 1100px) { .wide { grid-template-columns: auto; padding: 6px 9px; gap: 1px 0; } .wide .icon { display: none; } }
 @media (min-width: 1700px) { .workshop { --left: 316px; --right: 372px; } .part-card img, .part-card .blank { max-width: 86px; } }
 /* für kleine Bildschirme noch nicht gebaut: nur starten */
 @media (max-width: 959px) {
@@ -354,7 +355,12 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
 .poster .pips i { width: 26px; height: 4px; background: var(--faint); }
 .poster .pips i[data-done] { background: rgb(44 48 50 / 0.62); }
 .poster .pips i[data-now] { background: #a8301f; }
-[data-bay='line'] .poster .memo { position: absolute; right: 16px; top: 14px; margin: 0; color: rgb(44 48 50 / 0.7); }
+/* Der Zettel teilt die Kopfzeile mit den Reitern und bekommt nur den Platz rechts davon; auf schmalem Blatt rücken die Reiter nach links */
+[data-bay='line'] .poster .memo { position: absolute; right: 16px; top: 14px; max-width: calc(50% - 155px); margin: 0; color: rgb(44 48 50 / 0.7); }
+@media (max-width: 1360px) {
+  [data-bay='line'] .poster:has(.memo) .realm { justify-self: start; }
+  [data-bay='line'] .poster .memo { max-width: calc(100% - 310px); }
+}
 [data-bay='line'] .poster .memo[data-on] { background: #efe6c4; }
 [data-bay='build'] .raid { display: none; }
 [data-bay='line'] .side { grid-template-rows: auto auto minmax(0, 1fr) auto auto; }
@@ -372,6 +378,8 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
 .profile { width: 100%; }
 .profile svg { display: block; width: 100%; max-width: 104px; margin: 0 auto; fill: none; stroke: currentColor; stroke-width: 1.6; }
 [data-bay='line'] .fleet { padding: 4px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--line); }
+/* am Startplatz gibt es kein Flugzeug: kein leerer Rahmen */
+[data-bay='line'] .fleet:not(:has(> :not([hidden]))) { display: none; }
 [data-bay='line'] .fleet > button:not(.plane) { width: 40px; height: 84px; margin: 0; }
 [data-bay='line'] .fleet > button:not(.plane) .icon { width: 24px; height: 24px; }
 [data-bay='line'] .plane { flex: 1; display: grid; justify-items: center; gap: 2px; margin: 0; padding: 2px 0 6px; }
