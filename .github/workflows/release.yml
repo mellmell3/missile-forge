@@ -61,4 +61,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           v="${GITHUB_REF_NAME#v}"
-          gh release create "$GITHUB_REF_NAME" */Missile-Forge-*.zip --title "Stand ${v%.0}" --notes "Unzip the whole folder, then start **Missile Forge**. No browser and no installation needed."
+          gh release create "$GITHUB_REF_NAME" */Missile-Forge-*.zip --title "Stand ${v%.0}" --notes "Unzip the whole folder, then start **Missile Forge**. No browser and no installation needed.
+
+          The program is not signed, so the first start needs one extra click. Windows: **More info**, then **Run anyway**. Mac (Apple chip): try to open it once, then **System Settings, Privacy & Security, Open Anyway**."
