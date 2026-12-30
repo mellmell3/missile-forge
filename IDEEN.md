@@ -348,6 +348,7 @@ Was man noch einbauen oder verbessern könnte (nur Liste, nichts davon gebaut):
 | 2.40 | Echte Vorbilder, neue Grafik, drehen und halten im Builder, Landung der ersten Stufe (fertig) | 209 |
 | 2.41 | Geführter erster Tag, Grund nach dem Fehlschuss, grosse Flight line (fertig) | A, H1 |
 | 2.42 | Alles passt ins kleine Fenster, Programm für Windows und Mac (fertig) | A, H |
+| 2.43 | Rückmeldungen der Tester: Seitenträger, Wald an der Küste, Bildrate (fertig) | Tester 1, 4, 5 |
 
 Noch nicht eingeplant: 6, 26, 27, 101, 121, 141.
 Schon enthalten: 17 (Antriebe seit 1.3), 50 (Flugzeuge über die Forschung), 128 (Rakete vor jedem Schuss wählen, seit 2.11), 140 (Zentrale in 3D, seit 2.0).
