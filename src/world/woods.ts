@@ -112,8 +112,8 @@ export function createWoods(id: RegionId): Group | null {
       const y = rise(id, x, z);
       const w = woodAt(id, x, z, y);
       thick.push(w);
-      // am Rand niedriger, aber nie im Boden: Wo der Wald aufhört, entscheidet das Laub, nicht das Netz
-      pos.push(x, y + 0.8 + roof * (0.25 + 0.75 * smooth(0.1, 0.6, w)) * (0.72 + 0.36 * rnd()), z);
+      // der Rand liegt knapp über dem Boden, sonst blitzt auf den Kämmen der Himmel darunter durch; wo der Wald aufhört, entscheidet das Laub, nicht das Netz
+      pos.push(x, y + 0.2 + roof * smooth(0.2, 0.75, w) * (0.8 + 0.3 * rnd()), z);
       thin.push(w);
       const tone = 0.82 + rnd() * 0.3;
       color.push(leaf.r * tone, leaf.g * tone, leaf.b * tone);
