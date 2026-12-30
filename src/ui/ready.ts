@@ -72,7 +72,7 @@ export function createReady(hooks: Hooks): ReadyRoom {
         h('small', null, h('b', null, slot === null ? 'FLASH' : 'ROUTINE'), h('span', null, no)),
         h('strong', null, task), h('span.rule', null, rule),
         h('em', null, `+${money(coins * twice)}`, h('span', null, `+${science * twice}`, icons.flask()))),
-      slot !== null && h('button.another', { type: 'button', 'aria-label': 'Ask for another order', title: 'Ask for another order', onclick: () => {
+      slot !== null && h('button.ready-another', { type: 'button', 'aria-label': 'Ask for another order', title: 'Ask for another order', onclick: () => {
         swapOrder(save, slot);
         hooks.changed();
         hooks.heard('type');
@@ -105,7 +105,7 @@ export function createReady(hooks: Hooks): ReadyRoom {
         const o = parseOrder(id);
         return o ? [slip(o, `NO. ${serial(id)}`, slot)] : [];
       }));
-    if (fresh >= 0) orders.children[fresh + (today ? 1 : 0) + own.length]?.classList.add('fresh');
+    if (fresh >= 0) orders.children[fresh + (today ? 1 : 0) + own.length]?.classList.add('ready-fresh');
   };
 
   const drawRecord = () => {
@@ -155,8 +155,8 @@ export function createReady(hooks: Hooks): ReadyRoom {
     book.replaceChildren(
       h('header', null, h('small', null, 'Recognition manual'), h('h2', null, seen ? nameOf(page) : 'No report')),
       h('div.likeness', { 'data-dark': !seen }, silhouette(page), ...spots),
-      h('div.data', null, ...facts.map(([a, b]) => h('span', null, a, h('b', null, b))), ...zones.map((z) => h('span', { 'data-zone': z }, zoneName(page as TargetId, z)))),
-      h('p.count', null, kills ? tally(kills) : seen ? (isLand(page) ? 'Still standing' : 'Not sunk yet') : ''),
+      h('div.ready-data', null, ...facts.map(([a, b]) => h('span', null, a, h('b', null, b))), ...zones.map((z) => h('span', { 'data-zone': z }, zoneName(page as TargetId, z)))),
+      h('p.ready-count', null, kills ? tally(kills) : seen ? (isLand(page) ? 'Still standing' : 'Not sunk yet') : ''),
       h('div.gallery', null, ...TROPHIES.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === page), 'aria-label': known(id) ? nameOf(id) : 'No report', title: known(id) ? nameOf(id) : 'No report', 'data-dark': !known(id), 'data-done': !!save.kills[id], onclick: () => {
         page = id;
         hooks.heard('click');

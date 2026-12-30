@@ -149,7 +149,7 @@ export function createHud(hooks: { camera(): void; photo(): void; quit(): void; 
     const from = scale.left ? 10 : width - 10 - scale.px;
     const hull = isLand(mission.ship.id) ? 'M-1 -1H1V1H-1Z' : 'M0 -1C.7 -.62 1 -.2 1 .3L.8 1H-.8L-1 .3C-1 -.2 -.7 -.62 0 -1Z';
     const box = h('figure.trail', null, h('figcaption', null, passed(w)));
-    box.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Track from above"><path class="ship" d="${hull}" transform="translate(${ship.x} ${ship.y}) rotate(${ship.turn}) scale(${ship.half.beam} ${ship.half.length})"/><path class="gap" d="M${ship.x} ${ship.y}L${close.x} ${close.y}"/><path class="track" d="${path}"/>${end ? `<path class="end" d="M${end.x - 5} ${end.y - 5}l10 10m0 -10l-10 10"/>` : ''}<path class="scale" d="M${from} ${height - 14}v5h${scale.px}v-5"/><text x="${from + scale.px / 2}" y="${height - 14}">${coins(scale.yards)} yd</text></svg>`);
+    box.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Track from above"><path class="trail-ship" d="${hull}" transform="translate(${ship.x} ${ship.y}) rotate(${ship.turn}) scale(${ship.half.beam} ${ship.half.length})"/><path class="gap" d="M${ship.x} ${ship.y}L${close.x} ${close.y}"/><path class="trail-track" d="${path}"/>${end ? `<path class="end" d="M${end.x - 5} ${end.y - 5}l10 10m0 -10l-10 10"/>` : ''}<path class="scale" d="M${from} ${height - 14}v5h${scale.px}v-5"/><text x="${from + scale.px / 2}" y="${height - 14}">${coins(scale.yards)} yd</text></svg>`);
     return box;
   };
   /** Überschrift und kleine Zeile zu einem Einschlag */

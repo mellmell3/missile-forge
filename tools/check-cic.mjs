@@ -4,6 +4,7 @@
  */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
+import { ruhe } from './warten.mjs';
 const args = process.argv.slice(2);
 const size = args.find((a) => /^\d+x\d+$/.test(a)) ?? '1440x900';
 const parts = args.filter((a) => a !== size);
@@ -49,7 +50,7 @@ const tests = {
     let at = await spot('orders', 0.5, 0.5);
     await p.mouse.click(at.x, at.y);
     assert.equal(await p.evaluate(() => game.central.station), 'orders');
-    await p.waitForTimeout(900);
+    await ruhe(p, 3000);
     at = await spot('order', 0.5, 0.4);
     await p.mouse.click(at.x, at.y);
     assert.equal(await p.evaluate(() => game.central.station), 'order');
@@ -57,7 +58,7 @@ const tests = {
     assert.equal(await p.evaluate(() => game.central.station), 'orders');
     await p.keyboard.press('Escape');
     assert.equal(await p.evaluate(() => game.central.station), 'room');
-    await p.waitForTimeout(900);
+    await ruhe(p, 3000);
     // Tür zum Raketenmagazin = Werkstatt, die Wache bleibt geplant
     const word = await p.textContent('.facts b');
     at = await spot('door', 0.7, 0.2);
@@ -65,7 +66,7 @@ const tests = {
     await p.waitForSelector('.workshop:not([hidden])', { state: 'attached' });
     await p.evaluate(() => game.toCentral());
     assert.equal(await p.textContent('.facts b'), word, 'Parole bleibt nach dem Bauen');
-    await p.waitForTimeout(400);
+    await ruhe(p);
     await p.keyboard.press('Escape');
     await p.waitForSelector('.workshop:not([hidden])', { state: 'attached' });
   },

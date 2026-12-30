@@ -27,12 +27,12 @@
 .go-to em { align-self: end; display: flex; align-items: baseline; gap: 14px; font: 400 25px/1 var(--label); font-style: normal; }
 .go-to em span { display: inline-flex; align-items: center; gap: 3px; font-size: 20px; opacity: 0.78; }
 .go-to em .icon { width: 16px; height: 16px; margin-top: -3px; opacity: 1; }
-.another { position: absolute; right: 8px; bottom: 7px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 3px; opacity: 0.55; }
-.another:hover { opacity: 1; background: rgb(44 48 50 / 0.1); }
-.another .icon { width: 19px; height: 19px; }
+.ready-another { position: absolute; right: 8px; bottom: 7px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 3px; opacity: 0.55; }
+.ready-another:hover { opacity: 1; background: rgb(44 48 50 / 0.1); }
+.ready-another .icon { width: 19px; height: 19px; }
 .slip[data-done] .go-to { opacity: 0.45; }
 .carried { position: absolute; right: 16px; bottom: 16px; padding: 6px 10px 4px; border: 3px solid var(--red); border-radius: 3px; font: 400 26px/1 var(--label); color: var(--red); rotate: -7deg; opacity: 0.86; text-transform: uppercase; }
-.slip.fresh { animation: slipped 0.28s ease-out; }
+.slip.ready-fresh { animation: slipped 0.28s ease-out; }
 @keyframes slipped { from { transform: translate(-24px, 4px) rotate(-2deg); opacity: 0; } }
 /* Personalakte und Erkennungsbuch: gleiches Papier */
 .personnel, .manual { display: grid; align-content: start; gap: 16px; min-height: 0; overflow: hidden; padding: 20px 22px; background: linear-gradient(100deg, #cbc1a6, var(--paper) 30%, #ddd5bf 78%, #cfc6ab); box-shadow: 0 5px 14px rgb(0 0 0 / 0.45); }
@@ -42,14 +42,10 @@
 .personnel header > div { display: grid; gap: 7px; }
 .personnel .bar { height: 7px; margin-top: 4px; background: rgb(44 48 50 / 0.18); }
 .personnel .bar b { background: var(--pen); }
-.sleeve { display: block; }
-.sleeve svg { display: block; width: 100%; }
 .ribbons { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 11px 10px; padding: 14px 0; border-block: 1.5px solid var(--faint); }
 .ribbons figure { display: grid; gap: 5px; margin: 0; }
 .ribbons figcaption { overflow: hidden; font: 400 14px/1 var(--label); white-space: nowrap; text-overflow: ellipsis; opacity: 0.62; }
 .ribbons [data-on] figcaption { opacity: 1; }
-.ribbon { display: block; height: 19px; border: 1.3px dashed rgb(44 48 50 / 0.42); border-radius: 1px; }
-.ribbon[data-on] { border: 0; box-shadow: 0 1px 2px rgb(0 0 0 / 0.5); }
 .personnel ul { display: grid; gap: 7px; list-style: none; padding: 0; }
 .personnel li { display: flex; justify-content: space-between; font: 700 14.5px/1.2 var(--type); }
 /* Noten der Wachen, wie im Dienstbuch */
@@ -63,20 +59,19 @@
 .likeness { position: relative; display: grid; place-items: center; background: #e9e2cd; box-shadow: 0 0 0 1.5px var(--pen); aspect-ratio: 600 / 210; padding: 0; }
 .likeness img { width: 100%; filter: grayscale(1) contrast(1.05); }
 .likeness[data-dark] img, .gallery [data-dark] img { filter: brightness(0) opacity(0.62); }
-.shape svg { display: block; fill: var(--pen); }
 .likeness .shape { height: 100%; }
 .likeness .shape svg { height: 100%; }
 .likeness i { position: absolute; width: 15px; height: 15px; margin: -7.5px; border: 2.4px solid var(--red); border-radius: 50%; background: rgb(233 226 205 / 0.55); }
 [data-zone='magazine'] { --shape: 0; }
 .likeness i[data-zone='magazine'] { border-radius: 0; rotate: 45deg; }
 .likeness i[data-zone='engine'] { border-radius: 0; }
-.data { display: flex; flex-wrap: wrap; gap: 6px 16px; min-height: 42px; align-content: start; font: 700 13px/1.3 var(--type); }
-.data b { margin-left: 6px; font-weight: 700; }
-.data [data-zone] { display: inline-flex; align-items: center; gap: 6px; color: var(--red); }
-.data [data-zone]::before { content: ''; width: 9px; height: 9px; border: 2px solid var(--red); }
-.data [data-zone='bridge']::before { border-radius: 50%; }
-.data [data-zone='magazine']::before { rotate: 45deg; }
-.count { font: 700 13px/1.3 var(--type); opacity: 0.85; }
+.ready-data { display: flex; flex-wrap: wrap; gap: 6px 16px; min-height: 42px; align-content: start; font: 700 13px/1.3 var(--type); }
+.ready-data b { margin-left: 6px; font-weight: 700; }
+.ready-data [data-zone] { display: inline-flex; align-items: center; gap: 6px; color: var(--red); }
+.ready-data [data-zone]::before { content: ''; width: 9px; height: 9px; border: 2px solid var(--red); }
+.ready-data [data-zone='bridge']::before { border-radius: 50%; }
+.ready-data [data-zone='magazine']::before { rotate: 45deg; }
+.ready-count { font: 700 13px/1.3 var(--type); opacity: 0.85; }
 .tally { display: inline-flex; align-items: center; gap: 6px; }
 .tally svg { height: 17px; }
 .tally path { fill: none; stroke: #2c365c; stroke-width: 1.5; stroke-linecap: round; }
@@ -93,16 +88,7 @@
 @media (max-width: 1180px) { .go-to { font-size: 15.5px; } }
 @media (max-width: 760px) { .readydesk { grid-template-columns: minmax(0, 1fr); overflow: auto; } .slips { grid-auto-rows: 150px; } }
 @media (max-height: 720px) { .slips { gap: 11px; } .gallery { grid-auto-rows: minmax(0, 46px); gap: 6px; } .manual { gap: 9px; } .personnel { gap: 9px; } .personnel ul { gap: 3px; } .ribbons { padding: 8px 0; } }
-@media (prefers-reduced-motion: reduce) { .slip.fresh { animation: none; } }
-/* Neuigkeiten auf der Ergebniskarte */
-.news.up { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 10px; color: var(--text); font-weight: 500; }
-.news.up b { display: block; font: 400 13px/1.2 inherit; color: var(--dim); }
-.news.up em { font: 400 19px/1 var(--label); font-style: normal; color: var(--brass); }
-.news .sleeve { width: 34px; }
-.news .ribbon { width: 40px; height: 13px; }
-.sheet li.order span { display: inline-flex; align-items: center; gap: 5px; color: var(--brass); }
-.sheet li.order .icon { width: 15px; height: 15px; }
-@media (max-height: 740px) { .sheet.card { gap: 9px; padding-block: 14px; } .sheet.card .hits { max-width: 270px; } }
+@media (prefers-reduced-motion: reduce) { .slip.ready-fresh { animation: none; } }
 /* Missionen des Zeitabschnitts */
 .missions { align-self: start; background: linear-gradient(100deg, #cbc1a6, var(--paper) 30%, #ddd5bf 78%, #cfc6ab); box-shadow: 0 4px 10px rgb(0 0 0 / 0.42); padding: 10px 14px 8px; }
 .missions header { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 5px; border-bottom: 1.5px solid var(--faint); }

@@ -116,9 +116,12 @@ const result = await page.evaluate(({ bau, x, z, off, refits }) => {
         const y = p[1] - 7.4;
         return [px, y * Math.cos(0.6) + pz * Math.sin(0.6), y * Math.sin(0.6) - pz * Math.cos(0.6)].map((n) => +n.toFixed(2));
       };
+      // zuerst die Kästen vergleichen, das geht viel schneller als schneiden
+      const boxes = close.map((q) => [0, 1, 2].flatMap((k) => [Math.min(q[0][k], q[1][k], q[2][k]), Math.max(q[0][k], q[1][k], q[2][k])]));
+      const apart = (a, b, q) => Math.max(a[0], b[0]) < q[0] || Math.min(a[0], b[0]) > q[1] || Math.max(a[1], b[1]) < q[2] || Math.min(a[1], b[1]) > q[3] || Math.max(a[2], b[2]) < q[4] || Math.min(a[2], b[2]) > q[5];
       const hits = {};
       for (const [a, b, name] of lines) {
-        const t = close.find((q) => crosses(a, b, q));
+        const t = close.find((q, i) => !apart(a, b, boxes[i]) && crosses(a, b, q));
         if (!t) continue;
         const spot = local(a);
         const key = `${name} ${spot[2].toFixed(0)}`;

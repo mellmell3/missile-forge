@@ -109,7 +109,8 @@ for (const name of names.slice(from, to + 1)) {
   p.on('pageerror', (e) => errors.push(`${name}: ${e.stack}`));
   p.on('console', (m) => { if (m.type() === 'error') errors.push(`${name}: ${m.text()}`); });
   try {
-    await p.addInitScript((t) => localStorage.setItem('career:missile-forge', t), JSON.stringify(saves[name]));
+    // guided: Die Stände stammen aus der Rechnung; wer so weit ist, hat die Einführung hinter sich
+    await p.addInitScript((t) => localStorage.setItem('career:missile-forge', t), JSON.stringify({ ...saves[name], guided: true }));
     await p.goto(`${process.env.MF ?? 'http://localhost:5183/'}?base&career`);
     await p.waitForSelector('#loading', { state: 'detached' });
     const order = await p.evaluate(() => ({ era: game.save.era, line: document.querySelector('.baseview .mission')?.textContent, title: document.querySelector('.baseview .mission')?.title }));

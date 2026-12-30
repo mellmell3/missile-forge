@@ -3,12 +3,13 @@
  */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
+import { frist, ruhe, samen } from './warten.mjs';
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const stop = setTimeout(() => { console.log('Zeit um'); process.exitCode = 1; void b.close(); }, 27000);
 const errors = [];
 const open = async (width = 1440, height = 810) => {
   const p = await (await b.newContext({ viewport: { width, height } })).newPage();
-  p.setDefaultTimeout(6000);
+  p.setDefaultTimeout(frist(6000));
   p.on('pageerror', (e) => errors.push(e.stack));
   p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await p.goto(`${process.env.MF ?? 'http://localhost:5183/'}?base`);
@@ -44,7 +45,7 @@ const tests = {
     assert.match(await p.textContent('.mission small'), /battleship: /);
     for (const [width, height] of [[1440, 810], [1920, 1080], [1280, 800], [1024, 700], [1100, 620], [820, 1000]]) {
       await p.setViewportSize({ width, height });
-      await p.waitForTimeout(700);
+      await ruhe(p);
       const bad = await p.evaluate(() => {
         const boxes = [...document.querySelectorAll('.place strong')].map((e) => ({ name: e.textContent, r: e.getBoundingClientRect() }));
         const out = boxes.filter(({ r }) => r.left < 2 || r.top < 2 || r.right > innerWidth - 2 || r.bottom > innerHeight - 2).map((x) => `${x.name} ragt hinaus`);
@@ -71,7 +72,7 @@ const tests = {
     await p.mouse.click(bar.x + bar.width / 2, bar.y + bar.height / 2);
     const loud = () => p.evaluate(() => { const s = JSON.parse(localStorage.getItem('missile-forge')); return [s.sound, s.volume, game.sound.volume]; });
     assert.deepEqual(await loud(), [true, 0.5, 0.5]);
-    await p.waitForTimeout(200);
+    await ruhe(p);
     await p.screenshot({ path: '.shots/z/ton-basis.png' });
     await p.mouse.click(bar.x + 3, bar.y + bar.height / 2);
     assert.deepEqual(await loud(), [false, 0.5, 0.5], 'stumm, letzte Lautstärke bleibt');
@@ -95,7 +96,7 @@ const tests = {
     await p.waitForSelector('#loading', { state: 'detached' });
     assert.equal(await p.textContent('.baseview .slot'), 'Test account');
     assert.equal(await p.locator('.place[data-shut]').count(), 0);
-    await p.waitForTimeout(300);
+    await ruhe(p);
     await p.screenshot({ path: '.shots/z/testzugang.png' });
     await p.evaluate(() => {
       game.save.proto = JSON.parse('[{"id":"nose-1","fins":[]},{"id":"bus-2","fins":[]},{"id":"body-1","fins":[]},{"id":"body-1","fins":[{"id":"brake-1","at":0.75}]},{"id":"body-1","fins":[{"id":"fin-1","at":0.55}]},{"id":"joint-1","fins":[]},{"id":"mount-4","color":5,"fins":[]},{"id":"engine-4","limit":4,"fins":[]}]');
@@ -104,7 +105,7 @@ const tests = {
     await p.locator('.workshop:not([hidden]) .go').click();
     assert.equal(await screen(p), 'battle');
     const over = () => p.evaluate(() => game.battle.phase);
-    await p.waitForFunction(() => game.battle.phase !== 'fly' && game.battle.phase !== 'idle', null, { timeout: 15000 });
+    await p.waitForFunction(() => game.battle.phase !== 'fly' && game.battle.phase !== 'idle', null, { timeout: frist(15000) });
     assert.ok(await over());
     await p.keyboard.press('-');
     assert.deepEqual(await p.evaluate(() => [Object.keys(localStorage).sort(), JSON.parse(localStorage.getItem('missile-forge')).coins]), [['missile-forge', 'test:missile-forge'], 777]);
@@ -123,7 +124,7 @@ const tests = {
     assert.equal(await p.evaluate(() => [...document.querySelectorAll('.slips > *')].filter((e) => e.scrollHeight > e.clientHeight + 1 || e.getBoundingClientRect().bottom > innerHeight).length), 0, 'nichts abgeschnitten');
     await p.keyboard.press('Escape');
     await p.evaluate(() => game.toBench('protos'));
-    assert.deepEqual(await p.$$eval('.workshop:not([hidden]) .card', (all) => all.map((e) => e.dataset.part)), ['nose-1', 'nose-14']);
+    assert.deepEqual(await p.$$eval('.workshop:not([hidden]) .part-card', (all) => all.map((e) => e.dataset.part)), ['nose-1', 'nose-14']);
     await p.evaluate(() => { game.toBase(); game.save.missions = ['Night Raiders', 'Radar Picket', 'Blockade']; game.toBase(); });
     assert.equal(await p.locator('.done-of i[data-on]').count(), 3);
     await p.click('.mission');
@@ -132,10 +133,11 @@ const tests = {
     await p.click('.workshop:not([hidden]) .onward');
     await p.evaluate(() => { game.pilot.on = true; game.battle.peace = true; });
     await p.locator('.workshop:not([hidden]) .go').click();
-    await p.waitForFunction(() => game.battle.phase === 'fly', null, { timeout: 9000 });
+    await p.waitForFunction(() => game.battle.phase === 'fly', null, { timeout: frist(9000) });
+    await samen(p, 7);
     await p.evaluate(() => game.run(() => game.battle.phase !== 'fly', 90));
     await p.waitForSelector('.hud [data-primary]');
-    await p.waitForTimeout(500);
+    await ruhe(p);
     await p.screenshot({ path: '.shots/z/aufstieg.png' });
     const card = await p.textContent('.hud');
     assert.match(card, /Mission: Coast Patrol/);
@@ -161,7 +163,7 @@ const tests = {
     assert.ok(await p.isHidden('.baseview'));
     assert.equal(await p.locator('.workshop:not([hidden]) .benches, .workshop:not([hidden]) .lab').count(), 0, 'keine Reiter und kein Forschungsknopf mehr');
     assert.ok(await p.isHidden('.workshop:not([hidden]) .post'), 'kein CIC-Knopf an der Werkbank');
-    await p.waitForTimeout(400);
+    await ruhe(p);
     await p.click('.workshop:not([hidden]) .home');
     await home(p);
     await enter(p, 'hangar', 'jet');
@@ -185,7 +187,7 @@ const tests = {
     }
     await enter(p, 'range');
     assert.deepEqual(await p.evaluate(() => [game.screen, game.bench, [...document.querySelectorAll('.where')].find((e) => e.offsetParent).textContent]), ['workshop', 'protos', 'Prototype shop']);
-    await p.waitForTimeout(400);
+    await ruhe(p);
     await p.click('.workshop:not([hidden]) .home');
     await home(p);
     // ein Ziel von der Seekarte: gleich an die Werkbank im Hangar
@@ -215,7 +217,7 @@ const tests = {
     assert.equal(await p.textContent('.doors h2'), 'Harbor');
     assert.deepEqual(await p.$$eval('.door strong', (all) => all.map((e) => e.textContent)), ['CIC', 'Shipyard']);
     assert.equal(await p.evaluate(() => game.baseSheet.open), 'harbor');
-    await p.waitForTimeout(700);
+    await ruhe(p);
     await p.screenshot({ path: '.shots/z/base-karte.png' });
     await p.keyboard.press('Escape');
     assert.ok(await p.isHidden('.doors'));
@@ -226,7 +228,7 @@ const tests = {
     assert.ok(await p.isHidden('.doors'));
     await home(p);
     // ein Gebäude mit nur einem Raum: der Klick im Bild führt gleich hinein
-    await p.waitForTimeout(900);
+    await ruhe(p);
     const lab = await spot('lab');
     assert.ok(lab, 'Labor im Bild');
     await p.mouse.click(lab[0], lab[1]);
@@ -255,7 +257,7 @@ const tests = {
     await p.keyboard.press('Escape');
     await p.evaluate(() => { game.save.tech = game.everything(); game.toBase(); });
     assert.ok(await p.evaluate(() => !document.querySelector('[data-place=pad]').hasAttribute('data-shut')));
-    await p.waitForTimeout(600);
+    await ruhe(p);
     await p.screenshot({ path: '.shots/z/base-alles.png' });
     await p.click(tag('pad'));
     await p.click('[data-door=rockets]');

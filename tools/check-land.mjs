@@ -1,6 +1,7 @@
 /** Ziele an Land von Hand gespielt: TEIL=foto,mock,boden,kopf,speicher,groessen node tools/check-land.mjs */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
+import { frist, ruhe } from './warten.mjs';
 const only = process.env.TEIL?.split(',');
 const errors = [];
 const HEAVY = 'nose-7 charge-1 body-4 body-3 engine-3 | fin-2@4.6';
@@ -10,8 +11,8 @@ const open = async (width = 1280, height = 720) => {
   p.on('pageerror', (e) => errors.push(e.stack));
   p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await p.goto(process.env.MF ?? 'http://localhost:5183/');
-  await p.waitForFunction('window.game', null, { timeout: 25000 });
-  await p.waitForSelector('#loading', { state: 'detached', timeout: 25000 });
+  await p.waitForFunction('window.game', null, { timeout: frist(25000) });
+  await p.waitForSelector('#loading', { state: 'detached', timeout: frist(25000) });
   return { p, close: () => b.close() };
 };
 const run = (p, until, max = 60) => p.evaluate(`game.run(() => ${until}, ${max})`);
@@ -99,7 +100,7 @@ const PARTS = {
     assert.equal(s.hp, 620, 'Attrappe kostet das Ziel nichts');
     assert.ok(s.sites[first].gone);
     // die Bilder kommen von selbst wieder, die Attrappe ist durchgestrichen
-    await p.waitForSelector('.lighttable:not([hidden])', { timeout: 6000 });
+    await p.waitForSelector('.lighttable:not([hidden])', { timeout: frist(6000) });
     assert.ok(await p.isDisabled(`.print:nth-child(${first + 1})`));
     assert.match(await p.textContent(`.print:nth-child(${first + 1})`), /Decoy/);
     const real = s.sites.findIndex((x) => x.real);
@@ -122,7 +123,7 @@ const PARTS = {
       await run(p, 'false', 6);
       if ((await state(p)).hp > 0) await p.waitForSelector('.sheet [data-primary]');
     }
-    await p.waitForSelector('.sheet.card', { timeout: 8000 });
+    await p.waitForSelector('.sheet.card', { timeout: frist(8000) });
     assert.match(await p.textContent('.sheet h2'), /Radar Site destroyed/);
     assert.ok(await p.locator('.hits img').count(), 'Trefferkarte');
     const save = JSON.parse(await p.evaluate("localStorage.getItem('missile-forge')"));
@@ -132,7 +133,7 @@ const PARTS = {
     assert.ok(save.coins > 700);
     // neu laden: alles noch da
     await p.reload();
-    await p.waitForFunction('window.game', null, { timeout: 20000 });
+    await p.waitForFunction('window.game', null, { timeout: frist(20000) });
     assert.equal(await p.evaluate('game.save.sunk.station'), 1);
     await close();
     return `Attrappe, dann echt; ${save.coins} Coins`;
@@ -221,12 +222,12 @@ const PARTS = {
       assert.ok(await fits('.dronebar button, .film'), `${w}: Leiste`);
       await p.keyboard.press('Enter');
       await run(p, 'true', 0.02);
-      await p.waitForTimeout(100);
+      await ruhe(p);
       assert.ok(await fits('.lighttable :is(.print, .glass, h2, p)'), `${w}: Leuchttisch`);
       assert.equal(await p.locator('.unexposed').count(), 3);
       // Esc: ohne Schuss zurück in die Werkstatt
       await p.keyboard.press('Escape');
-      await p.waitForTimeout(400);
+      await ruhe(p);
       assert.ok(await p.isVisible('.purse'));
       assert.ok(await p.isHidden('.recon'));
       await close();

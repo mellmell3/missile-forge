@@ -1,6 +1,7 @@
 /** Der erste Tag: Führer mit drei Handgriffen, entlastete Werkbank, Grund nach «Miss», Anzeigen weichen dem Ziel: TEIL=fuehrer,werkzeug,daneben,anzeige tools/ohne tools/check-day.mjs */
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
+import { frist, ruhe } from './warten.mjs';
 const only = process.env.TEIL?.split(',');
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
 const stop = setTimeout(() => { console.log('✖ Zeit um'); process.exit(1); }, 24000);
@@ -8,7 +9,7 @@ const errors = [];
 async function open() {
   const p = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
   p.on('pageerror', (e) => errors.push(e.message));
-  p.setDefaultTimeout(9000);
+  p.setDefaultTimeout(frist(9000));
   await p.goto(`${process.env.MF ?? 'http://localhost:5183/'}?base&career`);
   await p.waitForFunction('window.game');
   await p.waitForSelector('#loading', { state: 'detached' });
@@ -28,16 +29,16 @@ const parts = {
     assert.equal(await step(p), 'part');
     assert.match(await p.textContent(`${W} .first-steps`), /Drag the Tank XS/);
     assert.equal(await p.locator(`${W} .toast.on`).count(), 0, 'nicht noch ein zweiter Hinweis');
-    await p.waitForTimeout(500);
+    await ruhe(p);
     const card = await p.locator(`${W} [data-part=body-6]`).boundingBox();
     assert.ok(card, 'das Teil liegt im offenen Regal');
     await p.mouse.move(card.x + 25, card.y + 25);
     await p.mouse.down();
     await p.mouse.move(600, 380, { steps: 10 });
     // die Ansicht dreht erst zur Seite
-    await p.waitForTimeout(450);
+    await ruhe(p);
     await p.mouse.up();
-    await p.waitForTimeout(150);
+    await ruhe(p);
     assert.equal(await step(p), 'line');
     assert.ok((await p.evaluate('game.save.design')).some((s) => s.id === 'body-6'));
     await p.click(`${W} .onward`);
@@ -63,7 +64,7 @@ const parts = {
     await p.keyboard.press('w');
     await p.keyboard.press('c');
     await p.keyboard.press('f');
-    await p.waitForTimeout(200);
+    await p.waitForTimeout(300);
     assert.equal(await p.evaluate("!!game.workshop.tunnel?.on || !!document.querySelector('.workshop:not([hidden]) .tunnel:not([hidden])')"), false, 'W öffnet keinen Windkanal');
     await p.evaluate('game.save.sunk = { dinghy: 1 }; game.panel.draw()');
     assert.ok(await shown(p, '.dock'));
@@ -92,7 +93,7 @@ const parts = {
       await p.evaluate("game.run(() => game.battle.phase === 'impact', 60)");
       assert.match(await p.textContent('.hud .banner'), new RegExp(`^MissPassed [\\d,]+ yd ${side}$`));
       await p.waitForSelector('.hud .sheet.on .trail svg');
-      const [ship, gap] = await p.evaluate("[document.querySelector('.trail .ship').getBoundingClientRect(), document.querySelector('.trail .gap').getBoundingClientRect()].map((r) => ({ x: r.x, w: r.width }))");
+      const [ship, gap] = await p.evaluate("[document.querySelector('.trail .trail-ship').getBoundingClientRect(), document.querySelector('.trail .gap').getBoundingClientRect()].map((r) => ({ x: r.x, w: r.width }))");
       assert.ok(side === 'left' ? gap.x < ship.x : gap.x + gap.w > ship.x + ship.w, 'Spur auf der richtigen Seite');
       await p.click('.hud .sheet .go');
       await p.waitForFunction("game.battle.phase === 'fly'");

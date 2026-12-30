@@ -1,11 +1,12 @@
 /** Baukasten mit echter Maus und echten Touch-Ereignissen: node tools/check-bau.mjs [adresse] */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
+import { frist, ruhe } from './warten.mjs';
 const url = process.argv[2] ?? process.env.MF ?? 'http://localhost:5183/';
 const errors = [];
 const ALL = ['nose-1', 'nose-2', 'nose-3', 'nose-4', 'nose-5', 'nose-6', 'body-1', 'body-2', 'body-3', 'charge-1', 'charge-2', 'charge-3', 'brain-1', 'ballast-1', 'fin-1', 'fin-2', 'fin-3', 'wing-1', 'wing-2', 'wing-3', 'wing-4', 'wing-5', 'engine-1', 'engine-2', 'engine-3', 'engine-4', 'engine-5', 'split-1', 'split-2', 'boost-1', 'boost-2', 'pod-1'];
 const open = async (options, save) => {
-  const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
   const context = await b.newContext(options);
   const p = await context.newPage();
   p.on('pageerror', (e) => errors.push(e.stack));
@@ -13,7 +14,7 @@ const open = async (options, save) => {
   // nur beim ersten Laden setzen
   await p.addInitScript((s) => { if (!sessionStorage.seen) { sessionStorage.seen = 1; localStorage.setItem('missile-forge', JSON.stringify({ version: 1, sound: false, ...s })); } }, save);
   await p.goto(url);
-  await p.waitForSelector('#loading', { state: 'detached', timeout: 25000 });
+  await p.waitForSelector('#loading', { state: 'detached', timeout: frist(25000) });
   return { p, close: () => b.close() };
 };
 const design = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('missile-forge')).design);
@@ -31,9 +32,9 @@ async function mouse() {
     await p.mouse.move(a.x, a.y); await p.mouse.down();
     for (let i = 1; i <= 12; i++) { await p.mouse.move(a.x + ((b.x - a.x) * i) / 12, a.y + ((b.y - a.y) * i) / 12); await p.waitForTimeout(16); }
     // die Ansicht dreht zur Seite, danach liegt alles still
-    await p.waitForTimeout(350);
+    await ruhe(p);
     if (snap) await p.screenshot({ path: `.shots/bau/${snap}.png` });
-    await p.mouse.up(); await p.waitForTimeout(450);
+    await p.mouse.up(); await ruhe(p);
   };
   await p.screenshot({ path: '.shots/bau/m0.png' });
   await tab(p, 'Airframe');
@@ -51,7 +52,7 @@ async function mouse() {
   await p.click('[aria-label="Undo"]');
   assert.equal(await stack(p), 'nose-1 body-1 body-1 body-1 engine-1');
   // Teil aus der Rakete ziehen, dann das lose wegräumen
-  await p.waitForTimeout(500);
+  await ruhe(p);
   const mid = await point(p, '.weight');
   await drag(mid, { x: mid.x, y: mid.y + 260 }, 'm3-abnehmen');
   assert.equal(await stack(p), 'nose-1 body-1 body-1 engine-1');
@@ -59,20 +60,20 @@ async function mouse() {
   assert.equal(await p.evaluate(() => game.panel.builder.strays.length), 0);
   // ein Klick: Das Teil klebt am Zeiger, die Nähte leuchten, Esc legt es zurück
   const glue = await middle(p, '[data-part=charge-1]');
-  await p.mouse.click(glue.x, glue.y); await p.mouse.move(mid.x, 130, { steps: 5 }); await p.waitForTimeout(150);
+  await p.mouse.click(glue.x, glue.y); await p.mouse.move(mid.x, 130, { steps: 5 }); await ruhe(p);
   assert.equal(await p.evaluate(() => game.panel.builder.sticky), true);
   await p.keyboard.press('Escape');
   assert.equal(await p.evaluate(() => game.panel.builder.holding), false);
   assert.equal(await p.evaluate(() => game.panel.builder.strays.length), 0);
   assert.equal(await stack(p), 'nose-1 body-1 body-1 engine-1');
   // ein zweiter Klick auf die Rakete steckt es an
-  await p.mouse.click(glue.x, glue.y); await p.mouse.move(mid.x, mid.y, { steps: 10 }); await p.waitForTimeout(350); await p.mouse.click(mid.x, mid.y); await p.waitForTimeout(300);
+  await p.mouse.click(glue.x, glue.y); await p.mouse.move(mid.x, mid.y, { steps: 10 }); await ruhe(p); await p.mouse.click(mid.x, mid.y); await ruhe(p);
   assert.equal(await p.evaluate(() => game.panel.builder.holding), false);
   assert.match(await stack(p), /charge-1/);
   await p.click('[aria-label="Undo"]');
   // Doppelklick steckt gleich hinter das gewählte Teil, dann mit der Leiste und den Tasten verschieben
   await p.evaluate(() => game.panel.builder.pick({ section: 0 }));
-  await p.dblclick('[data-part=charge-1]'); await p.waitForTimeout(400);
+  await p.dblclick('[data-part=charge-1]'); await ruhe(p);
   assert.equal(await stack(p), 'nose-1 charge-1 body-1 body-1 engine-1');
   await p.screenshot({ path: '.shots/bau/m4-gewaehlt.png' });
   await p.click('.pick [aria-label="Move aft"]');
@@ -88,7 +89,7 @@ async function mouse() {
   await p.evaluate(() => game.panel.builder.pick({ section: 0 }));
   await p.dblclick('[data-part=body-2]');
   await tab(p, 'Fins');
-  await p.dblclick('[data-part=wing-2]'); await p.waitForTimeout(400);
+  await p.dblclick('[data-part=wing-2]'); await ruhe(p);
   assert.equal(await fins(p), 'wing-2 fin-1');
   const word = () => p.textContent('.balance b');
   for (let i = 0; i < 14 && (await p.isEnabled('.pick [aria-label="Move forward"]')); i++) await p.click('.pick [aria-label="Move forward"]');
@@ -97,13 +98,13 @@ async function mouse() {
   // auch ohne Spitze darf man starten: selber schuld
   await p.click('[aria-label="Remove"]');
   await tab(p, 'Warhead');
-  await p.dblclick('[data-part=nose-1]'); await p.waitForTimeout(300);
-  await p.click('[aria-label="Remove"]'); await p.waitForTimeout(300);
+  await p.dblclick('[data-part=nose-1]'); await ruhe(p);
+  await p.click('[aria-label="Remove"]'); await ruhe(p);
   assert.match(await stack(p), /^body/);
   assert.ok(await p.isEnabled('.workshop .go'));
   await p.reload(); await p.waitForSelector('#loading', { state: 'detached' });
   assert.match(await stack(p), /^body/, 'Unfertiges bleibt nach dem Neuladen');
-  await p.dblclick('[data-part=nose-4]'); await p.waitForTimeout(500);
+  await p.dblclick('[data-part=nose-4]'); await ruhe(p);
   assert.ok(await p.isEnabled('.workshop .go'));
   await p.screenshot({ path: '.shots/bau/m6.png' });
   await close();
@@ -114,7 +115,7 @@ async function mouse() {
 async function loses() {
   const { p, close } = await open({ viewport: { width: 1440, height: 900 } }, old);
   const lay = () => p.evaluate(() => game.panel.builder.strays.map(({ what, at, tilt }) => ({ what: what[0] ?? what, at, tilt })));
-  const press = async (...keys) => { for (const k of keys) await p.keyboard.press(k); await p.waitForTimeout(60); };
+  const press = async (...keys) => { for (const k of keys) await p.keyboard.press(k); await ruhe(p); };
   const wait = () => p.waitForTimeout(450);
   await tab(p, 'Airframe');
   const mid = await point(p, '.weight');
@@ -122,7 +123,7 @@ async function loses() {
   const card = await middle(p, '[data-part=body-1]');
   await p.mouse.click(card.x, card.y); await p.mouse.move(mid.x - 120, 190, { steps: 6 }); await wait();
   assert.ok(await p.isVisible('.inhand:visible'));
-  await press('w', 'w', 'e'); await p.waitForTimeout(300);
+  await press('w', 'w', 'e'); await ruhe(p);
   await p.screenshot({ path: '.shots/bau/l1-hand.png' });
   await p.mouse.click(mid.x - 120, 190); await wait();
   let [a] = await lay();
@@ -189,11 +190,11 @@ async function staged() {
   const eval_ = (f) => p.evaluate(f);
   const press = (k) => p.keyboard.press(k);
   await eval_(() => game.build('nose-1 body-1 body-1 engine-1 | fin-1@2.2'));
-  await p.click('[data-extend]'); await p.waitForTimeout(250);
+  await p.click('[data-extend]'); await ruhe(p);
   assert.equal(await stack(p), 'nose-1 body-1 body-1 engine-1 split-1 body-1 engine-1');
   assert.equal(await p.locator('.stage:visible').count(), 2);
   // in die hintere Stufe bauen: hinter das gewählte Teil
-  await tab(p, 'Airframe'); await p.evaluate(() => game.panel.builder.pick({ section: 5 })); await p.dblclick('[data-part=ballast-1]'); await p.waitForTimeout(250);
+  await tab(p, 'Airframe'); await p.evaluate(() => game.panel.builder.pick({ section: 5 })); await p.dblclick('[data-part=ballast-1]'); await ruhe(p);
   assert.match(await stack(p), /split-1 .*ballast-1.* engine-1$/);
   // kopieren mit D, rückgängig, wiederholen
   const n = (await design(p)).length;
@@ -205,7 +206,7 @@ async function staged() {
   await press('Escape');
   for (let i = 0; i < 6 && (await p.textContent('.dock .wide:first-child b')) !== '3 ×'; i++) await press('x');
   await eval_(() => game.panel.builder.work(1));
-  await tab(p, 'Staging'); await p.dblclick('[data-part=boost-1]'); await p.waitForTimeout(250);
+  await tab(p, 'Staging'); await p.dblclick('[data-part=boost-1]'); await ruhe(p);
   assert.equal((await design(p)).flatMap((s) => s.fins).find((f) => f.id === 'boost-1').count, 3);
   await p.screenshot({ path: '.shots/bau/s1.png' });
   await press('Escape');
@@ -218,14 +219,14 @@ async function staged() {
     for (let q = 280; q < 1100; q += 4) if (workshop.touch(q, y).spot?.section === k) hits.push(q);
     return { x: hits[hits.length >> 1], y };
   }, i);
-  await p.waitForTimeout(700);
+  await ruhe(p);
   const before = await stack(p);
   const ring = (await design(p)).findIndex((s) => s.id === 'split-1');
-  const pull = async (a, b, key) => { await p.keyboard.down(key); await p.mouse.move(a.x, a.y); await p.mouse.down(); await p.mouse.move(a.x, a.y + 40, { steps: 4 }); await p.mouse.move(b.x, b.y, { steps: 8 }); await p.waitForTimeout(300); await p.screenshot({ path: `.shots/bau/s-${key}.png` }); await p.mouse.up(); await p.keyboard.up(key); await p.waitForTimeout(500); };
+  const pull = async (a, b, key) => { await p.keyboard.down(key); await p.mouse.move(a.x, a.y); await p.mouse.down(); await p.mouse.move(a.x, a.y + 40, { steps: 4 }); await p.mouse.move(b.x, b.y, { steps: 8 }); await ruhe(p); await p.screenshot({ path: `.shots/bau/s-${key}.png` }); await p.mouse.up(); await p.keyboard.up(key); await ruhe(p); };
   await pull(await at(ring), { x: 700, y: 760 }, 'Shift');
   assert.equal(await stack(p), 'nose-1 body-1 body-1 engine-1');
   await press('Meta+z'); assert.equal(await stack(p), before);
-  await p.waitForTimeout(500);
+  await ruhe(p);
   const from = await at(1);
   await pull(from, { x: from.x + 4, y: from.y + 6 }, 'Alt');
   assert.equal((await design(p)).length, before.split(' ').length + 1, 'Kopie steckt');
@@ -233,11 +234,11 @@ async function staged() {
   // Vergrössern mit dem Rad
   const far = await eval_(() => game.workshop.camera.position.z);
   await p.mouse.move(600, 440); for (let i = 0; i < 6; i++) await p.mouse.wheel(0, -60);
-  await p.waitForTimeout(500); assert.ok(await eval_(() => game.workshop.camera.position.z) < far * 0.75, 'näher');
+  await ruhe(p); assert.ok(await eval_(() => game.workshop.camera.position.z) < far * 0.75, 'näher');
   await p.screenshot({ path: '.shots/bau/s-nah.png' });
   for (let i = 0; i < 9; i++) await p.mouse.wheel(0, 60);
   // Suche
-  await p.fill('.search', 'jet'); assert.deepEqual(await eval_(() => [...document.querySelectorAll('.card')].filter((c) => c.offsetParent).map((c) => c.dataset.part)), await eval_(() => [...document.querySelectorAll('.card')].filter((c) => c.offsetParent && /jet/i.test(c.textContent)).map((c) => c.dataset.part)));
+  await p.fill('.search', 'jet'); assert.deepEqual(await eval_(() => [...document.querySelectorAll('.part-card')].filter((c) => c.offsetParent).map((c) => c.dataset.part)), await eval_(() => [...document.querySelectorAll('.part-card')].filter((c) => c.offsetParent && /jet/i.test(c.textContent)).map((c) => c.dataset.part)));
   await p.fill('.search', '');
   // Bauplan benennen, ablegen, leeren, wieder öffnen
   const loud = await eval_(() => game.save.sound);
@@ -248,7 +249,7 @@ async function staged() {
   await p.click('[aria-label="New missile"]'); assert.equal((await design(p)).length, 0);
   assert.equal(await p.inputValue('.craft'), 'Untitled');
   await p.click('.dock .wide:last-child'); assert.ok(await p.locator('.issues li[data-level=stop]').count() > 0);
-  await p.click('[aria-label="Open blueprint"]'); await p.waitForTimeout(150); await p.screenshot({ path: '.shots/bau/s-mappe.png' });
+  await p.click('[aria-label="Open blueprint"]'); await ruhe(p); await p.screenshot({ path: '.shots/bau/s-mappe.png' });
   await p.click('[data-plan="Test Bird"]'); assert.deepEqual(await design(p), kept); assert.equal(await p.inputValue('.craft'), 'Test Bird');
   // Name und Bauplan gehören beim Rückgängigmachen zusammen; Schweizer Tastatur: Z liegt auf der Taste KeyY
   const swiss = (key, code, shiftKey = false) => p.evaluate((o) => window.dispatchEvent(new KeyboardEvent('keydown', { ...o, metaKey: true, bubbles: true, cancelable: true })), { key, code, shiftKey });
@@ -271,7 +272,7 @@ async function kits() {
   await p.click('[data-stage="1"]');
   await p.click('.stow');
   assert.equal(await p.textContent('.workshop:not([hidden]) .toast'), 'Saved: Spark stage');
-  await p.waitForTimeout(300);
+  await ruhe(p);
   await p.screenshot({ path: '.shots/bau/k-gespeichert.png' });
   // kürzere Rakete, Stufe antippen
   await p.evaluate(() => game.build('nose-1 body-1 engine-1 | fin-1@1.2'));
@@ -288,15 +289,15 @@ async function kits() {
   await tab(p, 'Assemblies');
   assert.equal(await p.locator('.workshop:not([hidden]) .kit').count(), 2);
   await p.evaluate(() => game.build('nose-1 body-1 engine-1 | fin-1@1.2'));
-  await p.waitForTimeout(700);
+  await ruhe(p);
   const a = await middle(p, '[data-kit="Spark stage"]');
   const { x, y } = await point(p, '.weight');
   await p.mouse.move(a.x, a.y); await p.mouse.down();
   // unten durch bis zum hintersten Knoten
-  await p.mouse.move(x + 60, y + 240, { steps: 8 }); await p.waitForTimeout(700);
-  await p.mouse.move(706, y + 8, { steps: 10 }); await p.waitForTimeout(350);
+  await p.mouse.move(x + 60, y + 240, { steps: 8 }); await ruhe(p);
+  await p.mouse.move(706, y + 8, { steps: 10 }); await ruhe(p);
   await p.screenshot({ path: '.shots/bau/k-ziehen.png' });
-  await p.mouse.up(); await p.waitForTimeout(300);
+  await p.mouse.up(); await ruhe(p);
   assert.equal(await stack(p), 'nose-1 body-1 engine-1 split-1 body-2 engine-1');
   // gezogen heisst nicht auch noch angetippt
   assert.equal((await design(p)).length, 6);
@@ -308,7 +309,7 @@ async function kits() {
   assert.equal(await p.locator('.workshop:not([hidden]) .kit').count(), 0);
   await p.click('.workshop:not([hidden]) [data-stage="1"]'); await p.click('.workshop:not([hidden]) .stow');
   assert.equal(await p.evaluate(() => game.save.rocketKits[0].name), 'Solo stage');
-  await p.waitForTimeout(300);
+  await ruhe(p);
   await p.screenshot({ path: '.shots/bau/k-traeger.png' });
   await close();
   return 'Baugruppen: Stufe und Teil speichern, antippen, ziehen, neu laden, löschen, beide Werkbänke';
@@ -327,31 +328,31 @@ async function range() {
   await p.click(`${bench} [data-practice]`);
   await p.waitForFunction(() => game.battle.phase === 'fly');
   assert.deepEqual(await fly(90), [40, false], 'daneben, und niemand schiesst zurück');
-  await p.waitForSelector('.trace', { timeout: 6000 });
+  await p.waitForSelector('.trace', { timeout: frist(6000) });
   assert.match(await p.locator('.sheet.tape h2').innerText(), /^Missed by \d+ yd, right$/);
-  await p.waitForTimeout(450);
+  await ruhe(p);
   await p.click('.sheet [data-primary]');
   await p.waitForFunction(() => game.battle.phase === 'fly');
   assert.equal((await fly(0))[0], 0);
-  await p.waitForSelector('.trace', { timeout: 6000 });
+  await p.waitForSelector('.trace', { timeout: frist(6000) });
   assert.match(await p.locator('.sheet.tape h2').innerText(), /^Hit: /);
   assert.match(await p.locator('.sheet.tape').innerText(), /sinks a Skiff/);
   assert.equal(await p.locator('.trace .o').count(), 1, 'voriger Flug blass darunter');
-  await p.waitForTimeout(350);
+  await ruhe(p);
   await p.evaluate(() => game.draw(9000, 0.016));
   await p.screenshot({ path: '.shots/bau/t-streifen.png' });
-  await p.waitForTimeout(100);
+  await ruhe(p);
   await p.keyboard.press('Escape');
   await p.waitForSelector(`${bench} [data-practice]`, { state: 'visible' });
   assert.equal(await both(), before, 'Spielstand unverändert');
   // Versuchsbau: alles da, jedes Ziel offen
-  await p.waitForTimeout(400);
+  await ruhe(p);
   await p.evaluate(() => game.toBench('protos'));
-  assert.equal(await p.locator(`${bench} .card .price, ${bench} .card [data-lock]`).count(), 0);
+  assert.equal(await p.locator(`${bench} .part-card .price, ${bench} .part-card [data-lock]`).count(), 0);
   await p.evaluate(() => { game.save.owned = game.save.owned.filter((id) => id !== 'nose-3' && id !== 'engine-3'); game.panel.builder.load(game.plan('nose-3 charge-1 body-2 engine-3 | fin-2@2.6'), 'Big idea'); });
   assert.match(await p.locator(`${bench} .plane`).innerText(), /2 parts missing/);
   assert.equal(await p.evaluate(() => game.save.design[0].id), 'nose-2');
-  await p.waitForTimeout(300);
+  await ruhe(p);
   await p.screenshot({ path: '.shots/bau/t-versuchsbau.png' });
   // ein Schiff, das noch gesperrt ist
   for (let i = 0; i < 3; i++) await p.click(`${bench} [aria-label="Larger ship"]`);
@@ -362,7 +363,7 @@ async function range() {
   assert.equal(await p.evaluate(() => game.battle.carry > 0), true);
   await p.keyboard.press('Escape');
   await p.waitForSelector(`${bench} .go`, { state: 'visible' });
-  await p.waitForTimeout(400);
+  await ruhe(p);
   assert.match(await p.locator(`${bench} .goal strong`).innerText(), /^(?!Skiff)/, 'gleiches Ziel wie vorher');
   // forschen, zu wenig Geld, bestellen
   const button = p.locator(`${bench} .post`);
@@ -379,30 +380,30 @@ async function range() {
   return 'Testgelände: nichts verbucht, Flugschreiber; Versuchsbau: gratis testen, dann bestellen';
 }
 
-/** Unter dem Zeiger liegt genau das Teil, das man bekommt; danach alles abnehmen und neu bauen */
-async function exact() {
-  const { p, close } = await open({ viewport: { width: 1280, height: 800 } }, old);
-  const names = ['nose-2', 'charge-2', 'body-1', 'brain-1', 'body-2', 'engine-2'];
-  /** Mitte eines Teils im Bild, aus der Szene gerechnet */
-  const at = (id) => p.evaluate(async (n) => {
+/** Mitte eines Teils im Bild, aus der Szene gerechnet; und ein Teil von a nach b ziehen */
+const hands = (p) => ({
+  at: (id) => p.evaluate(async (n) => {
     const { scene, camera } = game.workshop;
     let g = null;
     scene.traverse((o) => { if (o.name === n && o.children.length) g = o; });
     const v = g.localToWorld(g.position.clone().set(0, 0, game.part(n).length / 2)).project(camera);
     return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (0.5 - v.y * 0.5) * innerHeight };
-  }, id);
-  const pull = async (a, b) => { await p.mouse.move(a.x, a.y); await p.mouse.down(); await p.mouse.move(a.x, a.y + 30, { steps: 3 }); await p.mouse.move(b.x, b.y, { steps: 8 }); await p.waitForTimeout(260); await p.mouse.up(); await p.waitForTimeout(120); };
+  }, id),
+  pull: async (a, b) => { await p.mouse.move(a.x, a.y); await p.mouse.down(); await p.mouse.move(a.x, a.y + 30, { steps: 3 }); await p.mouse.move(b.x, b.y, { steps: 8 }); await ruhe(p); await p.mouse.up(); await ruhe(p); }
+});
+const SIX = 'nose-2 charge-2 body-1 brain-1 body-2 engine-2 | fin-1@4.9';
+
+/** Unter dem Zeiger liegt genau das Teil, das man bekommt */
+async function exact() {
+  const { p, close } = await open({ viewport: { width: 1280, height: 800 } }, old);
+  const { at, pull } = hands(p);
+  const names = ['nose-2', 'charge-2', 'body-1', 'brain-1', 'body-2', 'engine-2'];
   let count = 0;
   for (const turn of [0, 90, -110]) {
-    await p.evaluate(() => game.build('nose-2 charge-2 body-1 brain-1 body-2 engine-2 | fin-1@4.9'));
+    await p.evaluate((text) => game.build(text), SIX);
     if (turn) { await p.mouse.move(450, 640); await p.mouse.down(); await p.mouse.move(450 + turn, 640, { steps: 8 }); await p.mouse.up(); }
-    // warten, bis Drehung und Zoom ausgeschwungen sind, auch wenn der Rechner viel zu tun hat
-    for (let last = await at('nose-2'), calm = 0, n = 0; calm < 3 && n < 60; n++) {
-      await p.waitForTimeout(150);
-      const now = await at('nose-2');
-      calm = Math.hypot(now.x - last.x, now.y - last.y) < 0.3 ? calm + 1 : 0;
-      last = now;
-    }
+    // warten, bis Drehung und Zoom ausgeschwungen sind
+    assert.ok(await ruhe(p, 8000), 'steht still');
     await p.screenshot({ path: `.shots/bau/e${turn}.png` });
     const points = {};
     for (const n of names) points[n] = await at(n);
@@ -416,11 +417,18 @@ async function exact() {
     await pull(points[n], { x: 450, y: 700 });
     assert.equal(await stack(p), names.filter((q) => q !== n).join(' '), `Drehung ${turn}`);
   }
-  // alles weg, neu laden, in wirrer Reihenfolge neu bauen
-  for (let i = 0; i < 9 && (await design(p)).length; i++) {
-    await p.evaluate(() => { const c = document.querySelector('.pick'); return c.hidden; });
-    const first = (await design(p))[0].id;
-    await p.waitForTimeout(350);
+  await close();
+  return `Anfassen: ${count} Teile bei drei Drehungen`;
+}
+
+/** Alles abnehmen, neu laden, in wirrer Reihenfolge neu bauen */
+async function anew() {
+  const { p, close } = await open({ viewport: { width: 1280, height: 800 } }, old);
+  const { at, pull } = hands(p);
+  await p.evaluate((text) => game.build(text), SIX);
+  const next = () => p.evaluate(() => game.save.design[0]?.id);
+  for (let i = 0, first = await next(); i < 9 && first; i++, first = await next()) {
+    await ruhe(p);
     await pull(await at(first), { x: 450, y: 720 });
   }
   assert.equal((await design(p)).length, 0);
@@ -436,7 +444,7 @@ async function exact() {
   await from('Fins', 'fin-2', 520, 420); assert.equal(await fins(p), 'fin-2');
   await from('Warhead', 'nose-2', 300, 400); assert.equal(await stack(p), 'nose-2 body-2 engine-2');
   assert.ok(await p.isEnabled('.workshop .go'));
-  await p.waitForTimeout(500);
+  await ruhe(p);
   const marks = await p.evaluate(() => JSON.stringify([game.workshop.marks(), game.workshop.scale, game.workshop.camera.position]));
   assert.ok(!/null|NaN/.test(marks), marks);
   await p.screenshot({ path: '.shots/bau/e-neu.png' });
@@ -446,7 +454,7 @@ async function exact() {
   await tab(p, 'Airframe'); await p.dblclick('[data-part=body-1]'); await p.click('[aria-label="Remove"]');
   assert.equal(JSON.stringify(await design(p)), before);
   await close();
-  return `Anfassen: ${count} Teile bei drei Drehungen, von null gebaut`;
+  return 'Alles abgenommen, von null neu gebaut';
 }
 
 /** Auseinandergezogen: jedes Teil ein Schild, Schilder decken sich nicht, anfassen und umstecken rückt alles zusammen */
@@ -457,7 +465,7 @@ async function views() {
   const built = () => p.evaluate(() => game.save.design.map((s) => s.id).join(' '));
   const apart = () => p.evaluate(() => game.workshop.apart);
   assert.equal(await p.locator('.callout').count(), 0);
-  await p.keyboard.press('v'); await p.waitForTimeout(900);
+  await p.keyboard.press('v'); await ruhe(p);
   assert.equal(await apart(), true);
   assert.equal(await p.locator('[aria-label^="Exploded view"]').filter({ visible: true }).getAttribute('aria-pressed'), 'true');
   assert.deepEqual((await p.locator('.callout b').allTextContents()).sort(), ['Booster S', 'Broad Fins', 'Broad Fins', 'Charge S', 'Decoupler', 'Gale', 'Image Seeker', 'Spark', 'Tank M', 'Tank M', 'Wedge'].sort());
@@ -477,18 +485,18 @@ async function views() {
   // ein Teil dazu: rückt zusammen und wieder zurück ist nichts verändert
   await p.keyboard.press('Escape');
   const from = await middle(p, '[data-part=nose-1]');
-  await p.mouse.move(from.x, from.y); await p.mouse.down(); await p.mouse.move(420, 420, { steps: 8 }); await p.waitForTimeout(150);
+  await p.mouse.move(from.x, from.y); await p.mouse.down(); await p.mouse.move(420, 420, { steps: 8 }); await ruhe(p);
   assert.equal(await apart(), false, 'beim Umstecken zusammen');
   assert.equal(await p.locator('.callout').count(), 0);
-  await p.mouse.move(from.x, from.y, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(200);
+  await p.mouse.move(from.x, from.y, { steps: 6 }); await p.mouse.up(); await ruhe(p);
   assert.equal(await built(), 'nose-2 seek-3 charge-1 body-2 engine-2 split-1 body-2 engine-1');
   // ein montiertes Teil ins Regal gelegt ist weg
   const wedge = await p.evaluate(() => { const s = game.workshop.parts().find((q) => q.spot.section === 2 && q.spot.fin === undefined); return s.at; });
-  await p.mouse.move(wedge.x, wedge.y); await p.mouse.down(); await p.mouse.move(wedge.x, wedge.y + 40, { steps: 5 }); await p.mouse.move(130, 350, { steps: 8 }); await p.waitForTimeout(150); await p.mouse.up(); await p.waitForTimeout(150);
+  await p.mouse.move(wedge.x, wedge.y); await p.mouse.down(); await p.mouse.move(wedge.x, wedge.y + 40, { steps: 5 }); await p.mouse.move(130, 350, { steps: 8 }); await ruhe(p); await p.mouse.up(); await ruhe(p);
   assert.equal(await built(), 'nose-2 seek-3 body-2 engine-2 split-1 body-2 engine-1', 'ins Regal zurückgelegt');
   await p.keyboard.press('ControlOrMeta+z');
   assert.equal(await built(), 'nose-2 seek-3 charge-1 body-2 engine-2 split-1 body-2 engine-1');
-  await p.waitForTimeout(400);
+  await ruhe(p);
   // Knopf, einmal hin und zurück
   const kept = await p.evaluate(() => localStorage.getItem('missile-forge'));
   await p.locator('[aria-label^="Exploded view"]').filter({ visible: true }).click(); assert.equal(await apart(), true);
@@ -500,8 +508,8 @@ async function views() {
   return 'Auseinandergezogen: Schilder, wählen, umstecken, Knopf und Taste';
 }
 
-const stop = setTimeout(() => { console.log('Zeit um'); process.exit(1); }, 45000);
-const done = await Promise.allSettled((process.env.TEIL ?? 'maus,lose,stufen,genau,gruppen,test,ansicht').split(',').map((n) => ({ maus: mouse, lose: loses, stufen: staged, genau: exact, gruppen: kits, test: range, ansicht: views })[n]()));
+const stop = setTimeout(() => { console.log('Zeit um'); process.exit(1); }, 28000);
+const done = await Promise.allSettled((process.env.TEIL ?? 'maus,lose,stufen,genau,neu,gruppen,test,ansicht').split(',').map((n) => ({ maus: mouse, lose: loses, stufen: staged, genau: exact, neu: anew, gruppen: kits, test: range, ansicht: views })[n]()));
 clearTimeout(stop);
 for (const d of done) console.log(d.status === 'fulfilled' ? `ok: ${d.value}` : `FEHLER ${d.reason.stack}`);
 console.log(errors.length ? `Seitenfehler:\n${errors.join('\n')}` : 'keine Seitenfehler');

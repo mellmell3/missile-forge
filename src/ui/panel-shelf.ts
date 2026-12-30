@@ -111,7 +111,7 @@ export function createShelf({ hooks, save, builder, space, proto, names, kits, s
       }
     }, 'Assemblies'));
     const kitCards = save[kits].filter((k) => (wanted ? k.name.toLowerCase().includes(wanted) : shelf === 'kits')).map((k) => h('div.kit', null,
-      h('button.card', { type: 'button', 'data-kit': k.name, title: k.name, disabled: lacking(k.design, save).length > 0, onpointerdown: press(k.design), onclick: () => { if (!pulled) builder.place(k.design); } },
+      h('button.part-card', { type: 'button', 'data-kit': k.name, title: k.name, disabled: lacking(k.design, save).length > 0, onpointerdown: press(k.design), onclick: () => { if (!pulled) builder.place(k.design); } },
         picture(k.design, 330), h('strong', null, k.name),
         h('span.tag', null, lacking(k.design, save).length ? `Needs ${lacking(k.design, save).map(wareName).join(', ')}` : `${coins(pounds(balanceOf(k.design).mass))} lb · ${(feet(lengthOf(k.design)) * (space ? SCALE : 1)).toFixed(space ? 0 : 1)} ft`)),
       h('button.step', { type: 'button', 'aria-label': `Delete ${k.name}`, title: 'Delete', onclick: () => {
@@ -138,7 +138,7 @@ export function createShelf({ hooks, save, builder, space, proto, names, kits, s
       else if (owned) tag = h('span.tag', null, gist(part.id));
       else if (viewed) tag = h(poor ? 'span.tag.poor' : 'span.tag.buy', null, poor ? `Need ${money(part.price - save.coins)}` : 'Buy');
       else tag = h(poor ? 'span.tag.price.dear' : 'span.tag.price', null, money(part.price));
-      return h('button.card', {
+      return h('button.part-card', {
         type: 'button', 'data-part': part.id, 'data-on': on ? '' : undefined, 'data-view': viewed ? '' : undefined,
         'data-off': owned ? undefined : '', 'data-locked': locked ? '' : undefined, onpointerdown: press(part.id), onpointerenter: read(part.id), onpointerleave: () => { leaflet.hidden = true; },
         onclick: (e: MouseEvent) => { if (!pulled) locked ? (part.loot ? hooks.chart(part.loot) : hooks.research(tech.id)) : builder.tap(part.id, e.detail > 0 && (e as PointerEvent).pointerType !== 'touch' ? e : undefined); }

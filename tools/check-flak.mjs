@@ -1,6 +1,7 @@
 /** Sonderfälle von Flak und Ton (Testserver auf 5183): node tools/check-flak.mjs */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
+import { frist, ruhe } from './warten.mjs';
 const errors = [];
 const open = async () => {
   const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
@@ -8,8 +9,8 @@ const open = async () => {
   p.on('pageerror', (e) => errors.push(e.stack));
   p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await p.goto((process.env.MF ?? 'http://localhost:5183/'));
-  await p.waitForFunction('window.game', null, { timeout: 25000 });
-  await p.waitForSelector('#loading', { state: 'detached', timeout: 25000 });
+  await p.waitForFunction('window.game', null, { timeout: frist(25000) });
+  await p.waitForSelector('#loading', { state: 'detached', timeout: frist(25000) });
   return { p, close: () => b.close() };
 };
 const run = (p, until, max = 40) => p.evaluate(`game.run(() => ${until}, ${max})`);
@@ -47,30 +48,30 @@ async function quitAndPause() {
   const { p, close } = await open();
   await parts(p); await guns(p, 12, 30);
   await p.click('.tabs button:nth-child(2)');
-  await p.waitForFunction('game.sound.state().ready >= 34', null, { timeout: 9000 });
+  await p.waitForFunction('game.sound.state().ready >= 34', null, { timeout: frist(9000) });
   await p.evaluate("game.go('corvette')");
   await run(p, `${under} && game.battle.readout.hull < 0.9`);
   // Seite weg: Spiel und Ton halten an
   await p.evaluate("game.draw(performance.now(), 0); Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); game.draw(performance.now(), 0);");
-  await p.waitForFunction("game.sound.state().context === 'suspended'", null, { timeout: 3000 });
+  await p.waitForFunction("game.sound.state().context === 'suspended'", null, { timeout: frist(3000) });
   await p.evaluate("Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); game.draw(performance.now(), 0);");
   await p.waitForTimeout(150);
   assert.equal(await p.evaluate('game.sound.state().context'), 'suspended', 'bleibt bis «Weiter» still');
   await p.click('.sheet .go');
-  await p.waitForFunction("game.sound.state().context === 'running'", null, { timeout: 3000 });
+  await p.waitForFunction("game.sound.state().context === 'running'", null, { timeout: frist(3000) });
   // X mitten im Feuer: nichts getroffen, also gleich zurück in die Werkstatt
   await p.click('[aria-label="End mission"]');
   assert.ok(await p.isVisible('.purse'));
   await p.evaluate("window.t = setInterval(() => game.draw(performance.now(), 0.016), 30)");
-  await p.waitForTimeout(3200);
+  await p.waitForFunction("Object.entries(game.sound.state().loops).every(([n, g]) => (n === 'music' ? g > 0.1 : g < 0.01))", null, { timeout: frist(6000) }).catch(() => {});
   const loops = await p.evaluate('game.sound.state().loops');
   for (const [name, gain] of Object.entries(loops)) assert.ok(name === 'music' ? gain > 0.1 : gain < 0.01, `${name} ${gain}`);
   // Sound off mit M und mit dem Knopf wieder an
   await p.keyboard.press('KeyM');
-  await p.waitForFunction("game.sound.state().context === 'suspended'", null, { timeout: 3000 });
+  await p.waitForFunction("game.sound.state().context === 'suspended'", null, { timeout: frist(3000) });
   assert.equal(await p.evaluate("JSON.parse(localStorage.getItem('missile-forge')).sound"), false);
   await p.click('[aria-label="Sound on"]:visible');
-  await p.waitForFunction("game.sound.state().context === 'running'", null, { timeout: 3000 });
+  await p.waitForFunction("game.sound.state().context === 'running'", null, { timeout: frist(3000) });
   assert.ok(await p.isVisible('[aria-label="Sound off"]:visible'));
   await close();
   return 'Pause, X und Sound on/aus';
@@ -79,7 +80,7 @@ async function quitAndPause() {
 async function sinkUnderFire() {
   const { p, close } = await open();
   await p.click('.tabs button:nth-child(2)');
-  await p.waitForFunction('game.sound.state().ready >= 34', null, { timeout: 9000 });
+  await p.waitForFunction('game.sound.state().ready >= 34', null, { timeout: frist(9000) });
   await parts(p); await guns(p, 0, 1);
   // Geschütze feuern bis zuletzt, damit beim Treffer noch Granaten unterwegs sind
   await p.evaluate("Object.assign(game.flakStop, { time: 0.2, gap: 40 })");
@@ -93,7 +94,7 @@ async function sinkUnderFire() {
   // das lange Ächzen darf nicht in der Werkstatt weiterlaufen
   assert.ok(await p.evaluate('game.sound.state().voices') > 0, 'Sinken ist zu hören');
   await p.evaluate('game.toWorkshop()');
-  await p.waitForFunction('game.sound.state().voices === 0', null, { timeout: 1500 });
+  await p.waitForFunction('game.sound.state().voices === 0', null, { timeout: frist(1500) });
   const memory = [];
   for (let i = 0; i < 4; i++) {
     await p.evaluate("game.toWorkshop(); game.go('frigate')");
@@ -105,7 +106,7 @@ async function sinkUnderFire() {
   return `Sinken unter Feuer, Speicher ${memory}`;
 }
 
-const stop = setTimeout(() => { console.log('Zeit um'); process.exit(1); }, 45000);
+const stop = setTimeout(() => { console.log('Zeit um'); process.exit(1); }, 28000);
 const done = await Promise.allSettled([shotDown(), quitAndPause(), sinkUnderFire()]);
 clearTimeout(stop);
 for (const d of done) console.log(d.status === 'fulfilled' ? `ok: ${d.value}` : `FEHLER ${d.reason.stack}`);

@@ -1,28 +1,29 @@
 /** Seitenstapel im Spiel: mit der Maus stecken und lösen, fliegen, speichern und teilen: TEIL=stecken,loesen,flug,salve,ablage,streben,bruch,gross node tools/check-racks.mjs */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
+import { frist, ruhe } from './warten.mjs';
 const only = process.env.TEIL?.split(',');
 const errors = [];
 const TRIAD = 'nose-2 body-2 body-2 engine-2 | fin-2@3.9 arm-2[p1](nose-14+body-2+engine-1)@2.2';
 const open = async (width = 1440, height = 900) => {
   const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
   const p = await b.newPage({ viewport: { width, height } });
-  p.setDefaultTimeout(6000);
+  p.setDefaultTimeout(frist(6000));
   p.on('pageerror', (e) => errors.push(e.stack));
   p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await p.goto(process.env.MF ?? 'http://localhost:5183/', { timeout: 25000 });
-  await p.waitForFunction('window.game', null, { timeout: 25000 });
-  await p.waitForSelector('#loading', { state: 'detached', timeout: 25000 });
+  await p.goto(process.env.MF ?? 'http://localhost:5183/', { timeout: frist(25000) });
+  await p.waitForFunction('window.game', null, { timeout: frist(25000) });
+  await p.waitForSelector('#loading', { state: 'detached', timeout: frist(25000) });
   const plan = () => p.evaluate(() => game.save.design.map((s) => s.id + s.fins.map((f) => `{${f.id}${f.feed ? '+line' : ''}${f.brace ? '+strut' : ''}${f.stack ? ` ${f.stack.map((x) => x.id).join('+')}` : ''}}`).join('')).join(' '));
   const point = (z, angle) => p.evaluate((j) => game.workshop.point(j), { z, angle });
-  const tab = async (name) => { await p.click(`.tabs button:has-text("${name}"):visible`); await p.waitForTimeout(80); };
+  const tab = async (name) => { await p.click(`.tabs button:has-text("${name}"):visible`); await ruhe(p); };
   /** Teil aus dem Regal nehmen und an diese Naht klicken */
   const put = async (id, z, angle) => {
     await p.click(`[data-part="${id}"]:visible`);
     await p.mouse.move(700, 700, { steps: 3 }); await p.waitForTimeout(480);
     const q = await point(z, angle);
-    await p.mouse.move(q.x, q.y, { steps: 4 }); await p.waitForTimeout(250);
-    await p.mouse.down(); await p.mouse.up(); await p.waitForTimeout(250);
+    await p.mouse.move(q.x, q.y, { steps: 4 }); await ruhe(p);
+    await p.mouse.down(); await p.mouse.up(); await ruhe(p);
   };
   return { p, plan, point, tab, put, close: () => b.close() };
 };
@@ -30,8 +31,8 @@ const PARTS = {
   /** alles einzeln mit der Maus */
   async stecken() {
     const { p, plan, tab, put, close } = await open();
-    await p.evaluate("game.save.coins = 50000; game.everything(); game.build('nose-2 body-2 body-2 engine-2 | fin-2@3.9')"); await p.waitForTimeout(400);
-    await tab('Staging'); await p.click('[data-part="line-1"]:visible'); await p.mouse.move(700, 700, { steps: 3 }); await p.waitForTimeout(400);
+    await p.evaluate("game.save.coins = 50000; game.everything(); game.build('nose-2 body-2 body-2 engine-2 | fin-2@3.9')"); await ruhe(p);
+    await tab('Staging'); await p.click('[data-part="line-1"]:visible'); await p.mouse.move(700, 700, { steps: 3 }); await ruhe(p);
     await p.keyboard.press('Escape');
     await put('arm-2', 2.2); assert.equal(await plan(), 'nose-2 body-2{arm-2} body-2{fin-2} engine-2');
     await tab('Airframe'); await put('body-2', 2.2, Math.PI);
@@ -44,14 +45,14 @@ const PARTS = {
     await p.evaluate('game.panel.builder.pick({ section: 1, fin: 0 })');
     await p.click('[data-option="feed-0"]'); assert.ok(!(await plan()).includes('+line')); await p.click('[data-option="feed-1"]'); assert.ok((await plan()).includes('+line'));
     // Doppelklick steckt ans gewählte Teil der Seite
-    await p.evaluate('game.panel.builder.pick({ section: 1, fin: 0, sub: 1 })'); await tab('Airframe'); await p.dblclick('[data-part="body-6"]:visible'); await p.waitForTimeout(200);
+    await p.evaluate('game.panel.builder.pick({ section: 1, fin: 0, sub: 1 })'); await tab('Airframe'); await p.dblclick('[data-part="body-6"]:visible'); await ruhe(p);
     assert.match(await plan(), /nose-14\+body-2\+body-6\+engine-1/);
-    await p.keyboard.press('Backspace'); await p.waitForTimeout(150); assert.match(await plan(), /nose-14\+body-2\+engine-1/);
+    await p.keyboard.press('Backspace'); await ruhe(p); assert.match(await plan(), /nose-14\+body-2\+engine-1/);
     // eine Leitung mit eingestellter Symmetrie lässt den Seitenstapel, wie er ist; ein Teil mit Flossen geht nicht an die Seite
     await p.evaluate('game.panel.builder.pick({ section: 1, fin: 0 })'); await p.click('[data-option="feed-0"]'); await p.keyboard.press('Escape');
     for (let i = 0; i < 9 && (await p.evaluate('game.panel.builder.ring')) !== 4; i++) { await p.evaluate('game.panel.builder.pick(null)'); await p.keyboard.press('x'); }
     assert.equal(await p.evaluate('game.panel.builder.ring'), 4);
-    await tab('Staging'); await p.dblclick('[data-part="line-1"]:visible'); await p.waitForTimeout(200);
+    await tab('Staging'); await p.dblclick('[data-part="line-1"]:visible'); await ruhe(p);
     assert.ok((await plan()).includes('+line')); assert.equal(await p.evaluate('game.save.design[1].fins[0].count ?? 2'), 2);
     await close();
     return 'Pylon, Tank, Antrieb, Spitze, Leitung';
@@ -59,22 +60,22 @@ const PARTS = {
   /** anfassen, wegziehen, umhängen, rückgängig, Symmetrie */
   async loesen() {
     const { p, plan, point, close } = await open();
-    await p.evaluate((t) => { game.save.coins = 50000; game.everything(); game.build(t); }, TRIAD); await p.waitForTimeout(700);
+    await p.evaluate((t) => { game.save.coins = 50000; game.everything(); game.build(t); }, TRIAD); await ruhe(p);
     const whole = await plan();
     const tank = () => p.evaluate('game.workshop.parts().find((x) => x.spot.sub === 1).at');
     let q = await tank();
     // kurz gezupft: bleibt, wo es ist
-    await p.mouse.move(q.x, q.y); await p.mouse.down(); await p.mouse.move(q.x + 2, q.y + 20, { steps: 4 }); await p.waitForTimeout(300); await p.mouse.up(); await p.waitForTimeout(400);
+    await p.mouse.move(q.x, q.y); await p.mouse.down(); await p.mouse.move(q.x + 2, q.y + 20, { steps: 4 }); await ruhe(p); await p.mouse.up(); await ruhe(p);
     assert.equal(await plan(), whole);
-    q = await tank(); await p.mouse.move(q.x, q.y); await p.mouse.down(); await p.mouse.move(q.x + 4, q.y + 260, { steps: 8 }); await p.waitForTimeout(400);
+    q = await tank(); await p.mouse.move(q.x, q.y); await p.mouse.down(); await p.mouse.move(q.x + 4, q.y + 260, { steps: 8 }); await ruhe(p);
     assert.equal(await p.evaluate('game.panel.builder.holding'), true);
-    const r = await point(0.9); await p.mouse.move(r.x, r.y, { steps: 5 }); await p.waitForTimeout(400); await p.mouse.up(); await p.waitForTimeout(300);
+    const r = await point(0.9); await p.mouse.move(r.x, r.y, { steps: 5 }); await ruhe(p); await p.mouse.up(); await ruhe(p);
     assert.equal(await plan(), 'nose-2 body-2 body-2{arm-2+line nose-14+engine-1} body-2{fin-2} engine-2');
-    await p.keyboard.press('Meta+z'); await p.waitForTimeout(300); assert.equal(await plan(), whole);
-    await p.evaluate('game.panel.builder.pick({ section: 1, fin: 0 })'); await p.click('[data-option="count-4"]'); await p.waitForTimeout(200);
+    await p.keyboard.press('Meta+z'); await ruhe(p); assert.equal(await plan(), whole);
+    await p.evaluate('game.panel.builder.pick({ section: 1, fin: 0 })'); await p.click('[data-option="count-4"]'); await ruhe(p);
     assert.equal(await p.evaluate('game.save.design[1].fins[0].count'), 4);
     // die ganze Seite samt Stapel wegwerfen
-    await p.keyboard.press('Backspace'); await p.waitForTimeout(200); assert.equal(await plan(), 'nose-2 body-2 body-2{fin-2} engine-2');
+    await p.keyboard.press('Backspace'); await ruhe(p); assert.equal(await plan(), 'nose-2 body-2 body-2{fin-2} engine-2');
     await close();
     return 'zupfen, umhängen, zurück, löschen';
   },
@@ -127,7 +128,7 @@ const PARTS = {
   /** Strebe und Mehrfachhalter mit der Maus, Warnung im Datenblatt */
   async streben() {
     const { p, plan, tab, put, close } = await open();
-    await p.evaluate("game.save.coins = 50000; game.everything(); game.build('nose-2 body-2 body-2 engine-2 | fin-2@3.9 arm-1(nose-14+body-3+engine-2)@2.2')"); await p.waitForTimeout(400);
+    await p.evaluate("game.save.coins = 50000; game.everything(); game.build('nose-2 body-2 body-2 engine-2 | fin-2@3.9 arm-1(nose-14+body-3+engine-2)@2.2')"); await ruhe(p);
     const warned = () => p.evaluate(() => document.body.innerText.includes('tears off'));
     await tab('Staging'); await put('strut-1', 2.2, 0);
     assert.equal(await plan(), 'nose-2 body-2{arm-1+strut nose-14+body-3+engine-2} body-2{fin-2} engine-2');
@@ -136,12 +137,12 @@ const PARTS = {
     assert.equal(await warned(), false);
     // Halter: Doppelklick setzt ihn vor den Antrieb, der nächste ersetzt ihn
     await p.keyboard.press('Escape'); await p.evaluate('game.panel.builder.pick(null)'); await tab('Propulsion');
-    await p.dblclick('[data-part="mount-2"]:visible'); await p.waitForTimeout(250); assert.match(await plan(), /body-2\{fin-2\} mount-2 engine-2$/);
-    await p.dblclick('[data-part="mount-4"]:visible'); await p.waitForTimeout(250); assert.match(await plan(), /body-2\{fin-2\} mount-4 engine-2$/);
+    await p.dblclick('[data-part="mount-2"]:visible'); await ruhe(p); assert.match(await plan(), /body-2\{fin-2\} mount-2 engine-2$/);
+    await p.dblclick('[data-part="mount-4"]:visible'); await ruhe(p); assert.match(await plan(), /body-2\{fin-2\} mount-4 engine-2$/);
     // an die Seite geht er nicht, der Bauplan bleibt heil
-    const before = await plan(); await p.evaluate('game.panel.builder.pick({ section: 1, fin: 0, sub: 1 })'); await p.dblclick('[data-part="mount-2"]:visible'); await p.waitForTimeout(250);
+    const before = await plan(); await p.evaluate('game.panel.builder.pick({ section: 1, fin: 0, sub: 1 })'); await p.dblclick('[data-part="mount-2"]:visible'); await ruhe(p);
     assert.ok((await plan()).includes('nose-14+body-3+engine-2'), before);
-    await p.keyboard.press('Meta+z'); await p.waitForTimeout(150);
+    await p.keyboard.press('Meta+z'); await ruhe(p);
     await p.reload(); await p.waitForFunction('window.game'); await p.waitForSelector('#loading', { state: 'detached' });
     assert.ok((await plan()).includes('+strut'), 'Strebe gespeichert');
     await close();
@@ -175,7 +176,7 @@ const PARTS = {
   async gross() {
     const { p, tab, put, close } = await open();
     const plan = () => p.evaluate(() => game.save.rocket.map((s) => s.id + s.fins.map((f) => `{${f.id}${f.feed ? '+line' : ''}${f.brace ? '+strut' : ''}${f.stack ? ` ${f.stack.map((x) => x.id).join('+')}` : ''}}`).join('')).join(' '));
-    await p.evaluate("game.save.coins = 50000; game.everything(); game.rocket('sat-1 tank-1[s-3] bell-4 ring-1 tank-2 bell-2', 'Test')"); await p.waitForTimeout(500);
+    await p.evaluate("game.save.coins = 50000; game.everything(); game.rocket('sat-1 tank-1[s-3] bell-4 ring-1 tank-2 bell-2', 'Test')"); await ruhe(p);
     // Naht 2.3 m hinter der Spitze, mitten im grossen Tank
     await tab('Staging'); await put('arm-4', 2.3); assert.match(await plan(), /tank-2\{arm-4\} bell-2$/);
     await tab('Tanks'); await put('tank-2', 2.3, 0);
@@ -183,11 +184,11 @@ const PARTS = {
     await tab('Payload'); await put('cone-1', 1.45, 0);
     assert.match(await plan(), /tank-2\{arm-4 cone-1\+tank-2\+bell-2\} bell-2$/);
     // eine Nutzlast hat an der Seite nichts verloren
-    await p.evaluate('game.panel.builder.pick({ section: 4, fin: 0, sub: 1 })'); await p.dblclick('[data-part="sat-2"]:visible'); await p.waitForTimeout(250);
+    await p.evaluate('game.panel.builder.pick({ section: 4, fin: 0, sub: 1 })'); await p.dblclick('[data-part="sat-2"]:visible'); await ruhe(p);
     assert.match(await plan(), /^sat-1 .*arm-4 cone-1\+tank-2\+bell-2/); assert.ok((await p.locator('body').innerText()).includes('Only fits the main stack'));
     const warned = () => p.evaluate(() => document.querySelector('.workshop:not([hidden])').innerText.includes('needs a strut'));
     await p.evaluate('game.panel.builder.pick(null)');
-    if (!(await warned())) { await p.click('.workshop:not([hidden]) button:has-text("Advice")'); await p.waitForTimeout(150); }
+    if (!(await warned())) { await p.click('.workshop:not([hidden]) button:has-text("Advice")'); await ruhe(p); }
     assert.equal(await warned(), true, 'Rat nennt die fehlende Strebe');
     await tab('Staging'); await put('strut-1', 2.3, 0); await put('line-1', 2.3, 0);
     assert.match(await plan(), /arm-4\+line\+strut cone-1\+tank-2\+bell-2/); assert.equal(await warned(), false);
@@ -201,14 +202,14 @@ const PARTS = {
   /** speichern, neu laden, teilen, als Baugruppe ablegen, auseinanderziehen */
   async ablage() {
     const { p, plan, close } = await open();
-    await p.evaluate((t) => { game.save.coins = 50000; game.everything(); game.build(t); }, TRIAD); await p.waitForTimeout(400);
+    await p.evaluate((t) => { game.save.coins = 50000; game.everything(); game.build(t); }, TRIAD); await ruhe(p);
     const whole = await plan();
     // ein Handgriff am Teil speichert den Bauplan
-    await p.evaluate('game.panel.builder.pick({ section: 1, fin: 0, sub: 1 })'); await p.click('.pick [data-page="paint"]'); await p.click('[data-option="color-3"]:visible'); await p.waitForTimeout(200);
+    await p.evaluate('game.panel.builder.pick({ section: 1, fin: 0, sub: 1 })'); await p.click('.pick [data-page="paint"]'); await p.click('[data-option="color-3"]:visible'); await ruhe(p);
     await p.reload(); await p.waitForFunction('window.game'); await p.waitForSelector('#loading', { state: 'detached' });
     assert.equal(await plan(), whole); assert.equal(await p.evaluate('game.save.design[1].fins[0].stack[1].color'), 3);
     const kit = await p.evaluate(() => { game.panel.builder.pick({ section: 1, fin: 0, sub: 1 }); const [one] = game.panel.builder.piece(); return one.id; }); assert.equal(kit, 'body-2');
-    await p.evaluate('game.workshop.explode(true)'); await p.waitForTimeout(700);
+    await p.evaluate('game.workshop.explode(true)'); await ruhe(p);
     assert.equal(await p.evaluate('new Set(game.workshop.parts().map((x) => JSON.stringify(x.spot))).size'), 9, 'jedes Teil hat genau ein Schild');
     await close();
     return 'neu geladen, Farbe geblieben';

@@ -43,7 +43,7 @@ export function createRefit(hooks: Hooks): RefitSheet {
     hooks.changed();
     sketch();
     draw();
-    root.querySelector(`[data-refit='${id}']`)!.classList.add('fresh');
+    root.querySelector(`[data-refit='${id}']`)!.classList.add('refit-fresh');
   };
   /** von der Karte zum Bauteil: erst gerade, dann schräg, am Ende ein Punkt */
   const link = () => {

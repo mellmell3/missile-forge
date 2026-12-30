@@ -1,6 +1,7 @@
 /** Angriffsplan und Salve von Hand gespielt: TEIL=wahl,tief,verlust,salve,wrack,abschuss,flut,esc,speicher,weit,holz,geleit,land node tools/check-salvo.mjs */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
+import { frist } from './warten.mjs';
 const only = process.env.TEIL?.split(',');
 const errors = [];
 const HEAVY = 'nose-6 charge-1 body-2 body-2 engine-3 | fin-2@3.4';
@@ -12,8 +13,8 @@ const open = async (width = 1280, height = 720) => {
   p.on('pageerror', (e) => errors.push(e.stack));
   p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await p.goto(process.env.MF ?? 'http://localhost:5183/');
-  await p.waitForFunction('window.game', null, { timeout: 25000 });
-  await p.waitForSelector('#loading', { state: 'detached', timeout: 25000 });
+  await p.waitForFunction('window.game', null, { timeout: frist(25000) });
+  await p.waitForSelector('#loading', { state: 'detached', timeout: frist(25000) });
   // mitschreiben, was gemeldet wird
   await p.evaluate(`{ window.log = []; for (const k of ['onNext', 'onImpact']) { const was = game.battle[k]; game.battle[k] = (o, d, z, g) => { log.push([k === 'onNext' ? 'next' : 'end', o, Math.round(d)].join(' ')); was(o, d, z, g); }; } }`);
   return { p, close: () => b.close() };
@@ -143,7 +144,7 @@ const PARTS = {
     await p.evaluate("game.pilot.on = true; game.battle.peace = true; game.battle.mission.hp = 1; game.battle.dropNow()");
     await run(p, "game.battle.phase === 'impact'", 30);
     await run(p, 'false', 1);
-    await p.waitForSelector('.card .loss', { timeout: 9000 });
+    await p.waitForSelector('.card .loss', { timeout: frist(9000) });
     assert.match(await p.textContent('.card .loss'), /Aircraft lost−\$/);
     await p.screenshot({ path: '.shots/z/salvo-verlust.png' });
     await close();
@@ -198,7 +199,7 @@ const PARTS = {
     const s = await state(p);
     assert.deepEqual(s.shots, ['shot', 'hit']);
     await run(p, 'false', 3);
-    await p.waitForSelector('.hud .card', { timeout: 9000 });
+    await p.waitForSelector('.hud .card', { timeout: frist(9000) });
     await close();
     return 'Abschuss: die zweite trifft, danach die Abrechnung';
   },
@@ -243,7 +244,7 @@ const PARTS = {
     const s = await state(p);
     assert.deepEqual(s.shots, ['sunk']);
     await run(p, 'false', 1);
-    await p.waitForSelector('.hud .card', { timeout: 9000 });
+    await p.waitForSelector('.hud .card', { timeout: frist(9000) });
     const text = await p.textContent('.hud .card');
     assert.match(text, /Long shot|bonuses/);
     await close();
@@ -262,7 +263,7 @@ const PARTS = {
     const s = await state(p);
     assert.equal(s.shots[0], 'mock');
     assert.equal(s.shots.length, 2);
-    await p.waitForSelector('.lighttable:not([hidden])', { timeout: 6000 });
+    await p.waitForSelector('.lighttable:not([hidden])', { timeout: frist(6000) });
     await close();
     return `Sperrholz: ${s.shots.join(', ')}, danach die Bilder`;
   },

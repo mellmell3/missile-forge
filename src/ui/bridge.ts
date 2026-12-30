@@ -25,8 +25,8 @@ function gyro() {
   rose.append(bug);
   const blind = (BLIND * 180) / Math.PI;
   const svg = node('svg', { viewBox: '-54 -54 108 108', 'aria-hidden': 'true' },
-    node('circle', { r: 50, class: 'glass' }), node('path', { class: 'blind', d: `M0 0L${at(-blind, 49)}A49 49 0 0 1 ${at(blind, 49)}Z` }), rose,
-    node('path', { class: 'ship', d: 'M0 -17Q5 -8 4.500 13H-4.500Q-5 -8 0 -17Z' }), node('path', { class: 'lubber', d: 'M0 -53V-36' }));
+    node('circle', { r: 50, class: 'cic-glass' }), node('path', { class: 'blind', d: `M0 0L${at(-blind, 49)}A49 49 0 0 1 ${at(blind, 49)}Z` }), rose,
+    node('path', { class: 'cic-ship', d: 'M0 -17Q5 -8 4.500 13H-4.500Q-5 -8 0 -17Z' }), node('path', { class: 'lubber', d: 'M0 -53V-36' }));
   return { svg, rose, bug };
 }
 

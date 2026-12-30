@@ -22,30 +22,32 @@ Der Spielstand auf localhost:5183 gehört dem Auftraggeber: nie darin testen, ni
 | Ordner | Inhalt |
 | --- | --- |
 | `src/core` | Regeln und Rechnung ohne Browser und ohne three: Teile, Bauplan, Flug, Schaden, Wachen, Forschung, Aufstieg, Spielstand. Dazu gehören die Kerntests in `tests/` |
-| `src/game` | Ablauf mit Bild: `battle.ts` (Angriff), `launch.ts` (Raketenstart), `homing.ts` (Landung), Kameras, Nachbearbeitung |
-| `src/models` | 3D-Modelle: `missiles.ts`, `rockets.ts`, `ship-*.ts`, `jet-*.ts`, `base*.ts`, Werkstatt `workshop.ts` |
+| `src/game` | Ablauf mit Bild: `battle.ts` (Angriff; dazu `battle-camera`, `-defence`, `-types`), `launch.ts` (Raketenstart; `launch-camera`, `-report`, `-types`), `homing.ts` (Landung), Nachbearbeitung |
+| `src/models` | 3D-Modelle: `missiles.ts` mit `missile-*.ts` (Haut, Spitze, Rumpf, Flossen, Motor …), `rockets.ts`, `ship-*.ts`, `jet-*.ts`, `base*.ts`, Werkstatt `workshop.ts` mit `workshop-*.ts` |
 | `src/world` | Himmel, Meer, Licht, Effekte, Weltraum |
-| `src/ui` | Oberfläche aus DOM mit `h()` aus `dom.ts`: `panel.ts` und `builder.ts` (Werkbank), `hud.ts` (Flug), `central.ts` (CIC), `ready.ts`, `chart.ts`, `research.ts` |
+| `src/ui` | Oberfläche aus DOM mit `h()` aus `dom.ts`: `panel.ts` mit `panel-*.ts` und `builder.ts` (Werkbank), `hud.ts` (Flug), `central.ts` (CIC), `ready.ts`, `chart.ts`, `research.ts` |
 | `src/cic` | Der Raum der Zentrale: Radar, Tafeln, Papiere, Waffenpult |
 | `src/sound` | Klänge, gerechnet in einem Worker |
-| `src/main.ts` | verbindet alles |
+| `src/main.ts` | verbindet alles; `main-keys.ts` (Tasten, Maus), `main-flights.ts` (Raketenflüge), `main-booking.ts` (Abrechnung) |
 
-Fast jede Datei beginnt mit einer Zeile, was sie tut. Masse intern in Metern und Sekunden, Anzeige über `core/units.ts`. Aufstieg und Missionen: `core/campaign.ts`. Erster Tag (Führer, welche Werkzeuge die Werkbank schon zeigt): `core/first-day.ts`. CSS ist global: vor einer neuen Klasse mit `grep` prüfen, ob es sie schon gibt.
+Fast jede Datei beginnt mit einer Zeile, was sie tut. Masse intern in Metern und Sekunden, Anzeige über `core/units.ts`. Aufstieg und Missionen: `core/campaign.ts`. Erster Tag (Führer, welche Werkzeuge die Werkbank schon zeigt): `core/first-day.ts`. Die Wache der Zentrale: `core/watch.ts` mit `core/watch-*.ts`. Geteilte Dateien: Von aussen wird nur die Hauptdatei importiert.
+
+CSS ist global, darum gehört jeder Klassenname einem Bereich. Gibt es ihn schon, bekommt der neue das Präfix seines Bereichs (`launch-`, `ready-`, `lab-` …). Was mehrere brauchen, steht in `style.css`. `node tools/klassen.mjs` meldet Doppelte, `node tools/klassen.mjs card` zeigt, wo ein Name steht.
 
 ## Arbeiten
 
 Nicht im Hauptordner, dort läuft das Spiel des Auftraggebers. Eigene Arbeitskopie mit `git worktree add`, `node_modules` als Verknüpfung (nie committen, nie `git add -A`).
 
 1. `sh tools/bauen`: Testbau nach `.shots/test` (mit `window.game`), nach jeder Änderung an `src`
-2. `TEIL=finger tools/ohne tools/check.mjs`: eine Browserprüfung, ohne Server und Port. Welche Teile es gibt, steht in `tools/runde.sh`
-3. `sh tools/unit.sh`: alle Kerntests, wenige Sekunden
+2. `TEIL=finger tools/ohne tools/check.mjs`: eine Browserprüfung, ohne Server und Port. Welche Teile es gibt, steht in `tools/pruefungen.txt`
+3. `node tools/runde.mjs kern`: Kernrunde vor jedem Commit, baut selbst (Typen, Klassennamen, Kerntests, Querschnitt im Browser)
 4. `tools/uebernehmen "English text"`: Typen prüfen, committen, Fast-Forward nach main, Blick auf localhost. Neue Dateien vorher einzeln mit `git add`. `TRAILER` = Zeile am Ende des Commits
 
-Ganze Runde nur vor einem neuen Stand (rund 15 Minuten, im Hintergrund): `for g in 9 5 4 3 1 2 6 7 8 u; do sh tools/runde.sh $g; done`. Grün heisst: jede Zeile endet mit `: 0 …`. «Zeit um» unter Last: den Teil einzeln wiederholen. Während eine Runde läuft, nicht neu bauen (sonst `sh tools/bauen .shots/test2` und `ORDNER=.shots/test2`).
+Ganze Runde nur vor einem neuen Stand, im Hintergrund: `node tools/runde.mjs ganz`. Einzelne: `node tools/runde.mjs 'mis-.*' tag1`. Rot heisst rot; «wackelt» heisst: unter Last rot, allein grün. Während eine Runde läuft, nicht neu bauen (sonst `sh tools/bauen .shots/test2` und `ORDNER=.shots/test2`). In Prüfungen nie eine Zeit schätzen, sondern auf den Zustand warten: `waitForFunction` oder `ruhe(p)` aus `tools/warten.mjs`.
 
-Echter Bau: `npx vite build`, dann `TEIL=finger node tools/check-build.mjs` und `TEIL=tasten …`.
+Echter Bau: `npx vite build`, dann `TEIL=finger node tools/check-build.mjs`, ebenso `TEIL=forschen` und `TEIL=tasten`.
 
-Ein Testlauf im unsichtbaren Chrome muss unter 25 Sekunden bleiben, danach beendet er sich. Immer `--mute-audio`.
+Der unsichtbare Chrome beendet sich auf dem Mac nach 30 Sekunden selbst. Eine Prüfung soll darum allein unter 15 Sekunden bleiben, sonst reicht es unter Last nicht: teilen, nicht länger warten (die Runde nennt am Schluss alles über 22 s). Fristen für einzelnes Warten als `frist(ms)`: Eine Runde verdoppelt sie, weil vier Prüfungen gleichzeitig laufen. Immer `--mute-audio`.
 
 Im Testbau startet das Spiel an der Werkbank. `?base&test` und `?base&career` starten auf der Basis.
 

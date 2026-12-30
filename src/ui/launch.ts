@@ -85,10 +85,10 @@ export function createLaunchHud(launcher: Launcher, hooks: { quit(): void; photo
     return `<path d="M${(c * R).toFixed(1)} ${(-s * R).toFixed(1)}L${(c * (R - long)).toFixed(1)} ${(-s * (R - long)).toFixed(1)}"/>`;
   };
   dial.innerHTML = `<svg viewBox="-14 -112 134 158" aria-hidden="true"><path class="arc" d="M0 ${-R}A${R} ${R} 0 0 1 ${(Math.cos(-0.44) * R).toFixed(1)} ${(-Math.sin(-0.44) * R).toFixed(1)}"/>`
-    + `<g class="ticks">${Array.from({ length: 12 }, (_, i) => tick(90 - i * 10)).join('')}</g><path class="level" d="M0 0H${R - 14}"/>`
+    + `<g class="ticks">${Array.from({ length: 12 }, (_, i) => tick(90 - i * 10)).join('')}</g>`
     + `<text x="0" y="-100">90</text><text x="${R + 13}" y="4">0</text><text x="${(R + 11) * 0.72}" y="${-(R + 7) * 0.72}">45</text>`
-    + `<g class="path"><circle cx="${R - 16}" cy="0" r="4.5"/></g><g class="want"><path d="M${R + 2} 0l12 -7v14z"/><path class="line" d="M24 0H${R - 2}"/></g>`
-    + `<g class="nose"><path d="M0 0H${R - 6}"/><path class="tip" d="M${R - 4} 0l-13 -5v10z"/></g><circle class="hub" r="5"/></svg>`;
+    + `<g class="path"><circle cx="${R - 16}" cy="0" r="4.5"/></g><g class="want"><path d="M${R + 2} 0l12 -7v14z"/><path class="launch-line" d="M24 0H${R - 2}"/></g>`
+    + `<g class="nose"><path d="M0 0H${R - 6}"/><path class="launch-tip" d="M${R - 4} 0l-13 -5v10z"/></g><circle class="hub" r="5"/></svg>`;
   const part = (name: string) => dial.querySelector<SVGGElement>(`.${name}`)!;
   const needles = { path: part('path'), want: part('want'), nose: part('nose') };
   const error = h('span.error');
@@ -118,7 +118,7 @@ export function createLaunchHud(launcher: Launcher, hooks: { quit(): void; photo
   const photo = h('button.quiet.snapshot', { type: 'button', 'aria-label': 'Photo mode', title: 'Photo mode (F)', onclick: () => hooks.photo() }, icons.photo());
   const hint = h('p.keys', null, ...[['A D', 'nose'], ['W S', 'throttle'], ['Space', 'next step'], ['C', 'camera'], ['F', 'photo']].flatMap(([k, t]) => [h('kbd', null, k!), t!]));
   const sheet = h('div.sheet');
-  const root = h('div.ascent', { hidden: true }, cloud, h('section.mission', null, h('div', null, clock, craft), log), h('section.chart', null, map, h('div.tools', null, photo, quit)), flight, helm, burnbox, hint, banner, sheet);
+  const root = h('div.ascent', { hidden: true }, cloud, h('section.launch-mission', null, h('div', null, clock, craft), log), h('section.chart', null, map, h('div.tools', null, photo, quit)), flight, helm, burnbox, hint, banner, sheet);
 
   // ───────────── Lageplan ─────────────
   const base = document.createElement('canvas');
@@ -198,7 +198,7 @@ export function createLaunchHud(launcher: Launcher, hooks: { quit(): void; photo
       const main = h('b');
       const side = h('b');
       const time = h('span.left');
-      const li = h('li', null, numbered && h('i.number', null, String(i + 1)), h('strong', null, s.name), time, h('span.bar', null, main), h('span.bar.strap', { hidden: s.side === null && !(numbered && launcher.state()?.v.stages[i]?.sides) }, side));
+      const li = h('li', null, numbered && h('i.launch-number', null, String(i + 1)), h('strong', null, s.name), time, h('span.bar', null, main), h('span.bar.strap', { hidden: s.side === null && !(numbered && launcher.state()?.v.stages[i]?.sides) }, side));
       return { li, main, side, time };
     });
     const all = rows.map((x) => x.li);

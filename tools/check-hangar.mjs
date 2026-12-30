@@ -2,6 +2,7 @@
 import { chromium } from 'playwright-core';
 import { statSync } from 'node:fs';
 import assert from 'node:assert/strict';
+import { frist, ruhe } from './warten.mjs';
 const only = process.env.TEIL?.split(',');
 const errors = [];
 const open = async (width = 1280, height = 720) => {
@@ -10,8 +11,8 @@ const open = async (width = 1280, height = 720) => {
   p.on('pageerror', (e) => errors.push(e.stack));
   p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await p.goto(process.env.MF ?? 'http://localhost:5183/');
-  await p.waitForFunction('window.game', null, { timeout: 25000 });
-  await p.waitForSelector('#loading', { state: 'detached', timeout: 25000 });
+  await p.waitForFunction('window.game', null, { timeout: frist(25000) });
+  await p.waitForSelector('#loading', { state: 'detached', timeout: frist(25000) });
   return { p, close: () => b.close() };
 };
 const saved = (p, what) => p.evaluate(`JSON.stringify((({ ${what} }) => ({ ${what} }))(JSON.parse(localStorage.getItem('missile-forge') ?? '{}')))`).then(JSON.parse);
@@ -83,18 +84,18 @@ const PARTS = {
     const sunk = '{ dinghy: 3, speedboat: 2, trawler: 1, patrol: 1, corvette: 1 }';
     await p.evaluate(`game.save.sunk = ${sunk}; game.save.coins = 90000; game.pilot.on = true; game.battle.peace = true; game.panel.refresh()`);
     await p.click('.workshop:not([hidden]) [data-shelf=nose]');
-    await p.locator('.card[data-part="nose-13"]:visible').scrollIntoViewIfNeeded();
-    assert.equal(await p.locator('.card[data-part="nose-13"]:visible .tag').innerText(), 'Grey Wolf');
-    await p.waitForTimeout(300);
+    await p.locator('.part-card[data-part="nose-13"]:visible').scrollIntoViewIfNeeded();
+    assert.equal(await p.locator('.part-card[data-part="nose-13"]:visible .tag').innerText(), 'Grey Wolf');
+    await ruhe(p);
     await p.screenshot({ path: '.shots/z/beute-regal.png' });
-    await p.locator('.card[data-part="nose-13"]:visible').click();
+    await p.locator('.part-card[data-part="nose-13"]:visible').click();
     assert.equal(await p.locator('.seachart .area h2').textContent(), 'North Atlantic');
     assert.match(await p.locator('.foe-row[data-flag] .loot').textContent(), /Carries: Wolf Tooth/);
     await p.screenshot({ path: '.shots/z/beute-karte.png' });
     await p.keyboard.press('Escape');
     // im Versuchsbau frei, bestellen geht nicht: der Knopf zeigt das Flaggschiff
     await p.evaluate("game.swapBench('protos')");
-    await p.locator('.card[data-part="nose-13"]:visible').dblclick();
+    await p.locator('.part-card[data-part="nose-13"]:visible').dblclick();
     assert.equal(await p.getByRole('button', { name: 'Capture', exact: true }).count(), 1);
     await p.getByRole('button', { name: 'Capture', exact: true }).click();
     assert.equal(await p.locator('.seachart .area h2').textContent(), 'North Atlantic');
@@ -105,22 +106,22 @@ const PARTS = {
     await p.waitForFunction("game.battle.phase === 'fly'");
     await p.evaluate('game.battle.mission.hp = 5');
     await p.evaluate("game.run(() => game.battle.phase !== 'fly', 90)");
-    await p.waitForFunction("document.querySelector('.hud .sheet.on')?.textContent.includes('Captured')", null, { timeout: 12000 });
+    await p.waitForFunction("document.querySelector('.hud .sheet.on')?.textContent.includes('Captured')", null, { timeout: frist(12000) });
     assert.match(await p.locator('.hud .sheet.on').innerText(), /Area clear: North Atlantic\. Captured: Wolf Tooth/);
     await p.screenshot({ path: '.shots/z/beute-karte2.png' });
     const s = await saved(p, 'owned, flags');
     assert.ok(s.owned.includes('nose-13'));
     assert.deepEqual(s.flags, { ocean: 1 });
     await p.evaluate("game.toWorkshop(); game.swapBench('missiles')");
-    assert.notEqual(await p.locator('.card[data-part="nose-13"]:visible .tag').innerText(), 'Grey Wolf');
-    await p.locator('.card[data-part="nose-13"]:visible').dblclick();
+    assert.notEqual(await p.locator('.part-card[data-part="nose-13"]:visible .tag').innerText(), 'Grey Wolf');
+    await p.locator('.part-card[data-part="nose-13"]:visible').dblclick();
     assert.equal((await saved(p, 'design')).design[0].id, 'nose-13');
     // zweites Mal: keine zweite Beute
     await p.evaluate("game.boss('ocean')");
     await p.waitForFunction("game.battle.phase === 'fly'");
     await p.evaluate('game.battle.mission.hp = 1');
     await p.evaluate("game.run(() => game.battle.phase !== 'fly', 90)");
-    await p.waitForFunction("document.querySelector('.hud .sheet.on')", null, { timeout: 12000 });
+    await p.waitForFunction("document.querySelector('.hud .sheet.on')", null, { timeout: frist(12000) });
     assert.equal((await saved(p, 'owned')).owned.filter((x) => x === 'nose-13').length, 1);
     await close();
     return 'Regal, Karte, Versuchsbau, Versenken, einbauen';
@@ -149,7 +150,7 @@ const PARTS = {
     await p.mouse.move(700, 420); await p.mouse.down(); await p.mouse.move(820, 430, { steps: 5 }); await p.mouse.up();
     assert.notEqual(await turn(), a);
     await p.mouse.wheel(0, -300);
-    await p.waitForTimeout(400);
+    await ruhe(p);
     assert.notEqual(await eye(), y0);
     await p.screenshot({ path: '.shots/z/hangar-pruef.png' });
     // älteres Flugzeug nehmen
@@ -161,7 +162,7 @@ const PARTS = {
     assert.equal((await saved(p, 'plane')).plane, 0);
     assert.match(await p.locator('.plane:visible').innerText(), /Avenger/);
     // gesperrtes führt zum Forschungsplan
-    await p.waitForTimeout(400);
+    await ruhe(p);
     await p.locator('.plane:visible').click();
     await p.locator('.planes [data-tier="3"]').click();
     assert.ok(await p.locator('[data-paint="sea"]').isDisabled());
@@ -191,14 +192,14 @@ const PARTS = {
     await p.evaluate("game.battle.mission.hp = 5");
     const flown = await p.evaluate("go(() => game.battle.phase !== 'fly')");
     await p.evaluate("go(() => false, 75)");
-    await p.waitForSelector('.hud .sheet.card', { timeout: 9000 });
+    await p.waitForSelector('.hud .sheet.card', { timeout: frist(9000) });
     const film = await p.evaluate("(() => { const f = game.reel.take(); return { n: f.frames.length, from: f.frames[0].t, to: f.frames.at(-1).t, target: f.target, sunk: f.sunk }; })()");
     assert.equal(film.target, 'Trawler');
     assert.ok(film.sunk && film.n > 60 && film.from < -2.2 && film.to > 1.6, JSON.stringify(film));
     await p.screenshot({ path: '.shots/z/film-karte.png' });
     await p.getByRole('button', { name: 'Film' }).click();
     assert.ok(await p.locator('.movie').isVisible());
-    await p.waitForTimeout(700);
+    await p.waitForTimeout(300);
     await p.screenshot({ path: '.shots/z/film-3.png' });
     await p.keyboard.press('Space');
     assert.equal(await p.locator('.movie .quiet').first().innerText(), 'Play');
@@ -206,7 +207,7 @@ const PARTS = {
     const at = async (k, name) => { await p.mouse.click(bar.x + bar.width * k, bar.y + 14); await p.screenshot({ path: `.shots/z/film-${name}.png` }); };
     await at(0.36, 'a'); await at(0.55, 'b'); await at(0.7, 'c');
     // als Video speichern: ein Durchlauf, dann eine Datei
-    const [file] = await Promise.all([p.waitForEvent('download', { timeout: 14000 }), p.getByRole('button', { name: 'Save' }).click()]);
+    const [file] = await Promise.all([p.waitForEvent('download', { timeout: frist(14000) }), p.getByRole('button', { name: 'Save' }).click()]);
     const size = statSync(await file.path()).size;
     assert.ok(size > 60000 && /^gun-camera\.(mp4|webm)$/.test(file.suggestedFilename()), `${file.suggestedFilename()} ${size}`);
     await p.keyboard.press('Escape');

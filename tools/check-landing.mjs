@@ -3,6 +3,7 @@
  */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
+import { frist } from './warten.mjs';
 const [width, height] = (process.argv[2] ?? '1280x720').split('x').map(Number);
 const parts = (process.env.TEIL ?? 'auto').split(',');
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
@@ -10,7 +11,7 @@ const stop = setTimeout(() => { console.log('Zeit um'); process.exitCode = 1; vo
 const errors = [];
 const open = async (plan, site = 'cape') => {
   const p = await (await b.newContext({ viewport: { width, height } })).newPage();
-  p.setDefaultTimeout(8000);
+  p.setDefaultTimeout(frist(8000));
   p.on('pageerror', (e) => errors.push(e.stack));
   p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await p.goto(process.env.MF ?? 'http://localhost:5183/');

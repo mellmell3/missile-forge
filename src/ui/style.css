@@ -174,8 +174,8 @@ button:disabled { cursor: default; }
 .trail { display: grid; justify-items: center; gap: 6px; margin: 0; }
 .trail svg { display: block; width: 264px; border-radius: 3px; background: linear-gradient(rgb(170 190 180 / 0.13) 1px, transparent 1px) 0 0 / 12px 12px, linear-gradient(90deg, rgb(170 190 180 / 0.13) 1px, transparent 1px) 0 0 / 12px 12px, #171d1d; }
 .trail path { fill: none; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
-.trail .ship { fill: rgb(214 226 232 / 0.75); }
-.trail .track { stroke: var(--brass); stroke-dasharray: 5 3; }
+.trail .trail-ship { fill: rgb(214 226 232 / 0.75); }
+.trail .trail-track { stroke: var(--brass); stroke-dasharray: 5 3; }
 .trail .end { stroke: #ff7a52; stroke-width: 2.5; }
 .trail .gap { stroke: #ff7a52; stroke-width: 1; opacity: 0.7; }
 .trail .scale { stroke: var(--dim); stroke-width: 1; }
@@ -248,3 +248,43 @@ button:disabled { cursor: default; }
 .hud[data-post] .ammo { font: 400 25px/1 var(--label); gap: 4px; align-items: center; }
 .hud[data-post]:is(:not([data-flying]), [data-carried]) .tools button:last-child { visibility: hidden; }
 @media (max-width: 420px) { .post { padding: 0 11px; } }
+
+/* Bausteine, die mehrere Bereiche brauchen */
+.step { height: 64px; display: grid; place-items: center; color: var(--dim); }
+.step:hover:not(:disabled) { color: var(--text); }
+.step .icon { width: 24px; height: 24px; }
+.step:disabled { opacity: 0.2; }
+.swatch { display: block; width: 100%; aspect-ratio: 1; }
+.swatch { --c: #596166; --d: color-mix(in srgb, var(--c) 45%, #14181b); --e: #b9bcb8; }
+.swatch::before {
+  content: ''; display: block; width: 100%; aspect-ratio: 1; border-radius: 50%;
+  background: radial-gradient(circle at 34% 26%, rgb(255 255 255 / 0.5), rgb(255 255 255 / 0) 42%), radial-gradient(circle at 50% 45%, rgb(0 0 0 / 0) 45%, rgb(0 0 0 / 0.5) 78%), var(--p, linear-gradient(var(--c) 0 0));
+}
+.swatch[data-plain]::before { --p: linear-gradient(90deg, #5b6052 34%, #58636a 0 67%, #50575c 0); }
+.swatch[data-wrap='1']::before { --p: radial-gradient(ellipse 34% 22% at 32% 34%, var(--d) 98%, transparent), radial-gradient(ellipse 24% 32% at 72% 58%, var(--d) 98%, transparent), radial-gradient(ellipse 30% 16% at 38% 80%, var(--d) 98%, transparent), linear-gradient(var(--c) 0 0); }
+.swatch[data-wrap='2']::before { --p: repeating-linear-gradient(90deg, var(--c) 0 25%, var(--e) 0 42%); }
+.swatch[data-wrap='3']::before { --p: repeating-conic-gradient(var(--c) 0 25%, var(--e) 0 50%) 0 0 / 34% 34%; }
+.swatch[data-metal='alu']::before { --p: linear-gradient(#596166 0 0); }
+.swatch[data-metal='steel']::before { --p: linear-gradient(155deg, #8d9297, #d4d9dc 34%, #767b80 58%, #b3b8bc); }
+.swatch[data-metal='titan']::before { --p: linear-gradient(155deg, #746b60, #b5aa9b 34%, #655d53 60%, #92887a); }
+.swatch[data-metal='stealth']::before { --p: conic-gradient(from 20deg, #26292d, #3b4046, #1b1e21, #33383d, #26292d); }
+.swatch[data-metal='carbon']::before { --p: repeating-linear-gradient(45deg, #1b1e20 0 3px, #3a3f43 0 6px); }
+.year { margin-left: auto; font: 400 20px/1 var(--label); color: var(--dim); padding-top: 3px; }
+.year b { font-weight: 400; color: var(--text); font-size: 26px; }
+.points { display: flex; align-items: center; gap: 7px; font: 400 20px/1 var(--label); color: var(--dim); }
+.points b { font-weight: 400; font-size: 30px; color: var(--brass); padding-top: 2px; }
+.points .icon { color: var(--brass); }
+.sleeve { display: block; }
+.sleeve svg { display: block; width: 100%; }
+.ribbon { display: block; height: 19px; border: 1.3px dashed rgb(44 48 50 / 0.42); border-radius: 1px; }
+.ribbon[data-on] { border: 0; box-shadow: 0 1px 2px rgb(0 0 0 / 0.5); }
+.shape svg { display: block; fill: var(--pen); }
+/* Neuigkeiten auf der Ergebniskarte */
+.news.up { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 10px; color: var(--text); font-weight: 500; }
+.news.up b { display: block; font: 400 13px/1.2 inherit; color: var(--dim); }
+.news.up em { font: 400 19px/1 var(--label); font-style: normal; color: var(--brass); }
+.news .sleeve { width: 34px; }
+.news .ribbon { width: 40px; height: 13px; }
+.sheet li.order span { display: inline-flex; align-items: center; gap: 5px; color: var(--brass); }
+.sheet li.order .icon { width: 15px; height: 15px; }
+@media (max-height: 740px) { .sheet.card { gap: 9px; padding-block: 14px; } .sheet.card .hits { max-width: 270px; } }

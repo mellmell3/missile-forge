@@ -1,26 +1,27 @@
 /** Windkanal: ein und aus, pendeln, kippen, abreissen, festhalten: TEIL=pendeln,kippen,bruch,griff node tools/check-tunnel.mjs */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
+import { frist, ruhe } from './warten.mjs';
 const only = process.env.TEIL?.split(',');
 const errors = [];
 const open = async (width = 1440, height = 900) => {
   const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
   const p = await b.newPage({ viewport: { width, height } });
-  p.setDefaultTimeout(6000);
+  p.setDefaultTimeout(frist(6000));
   p.on('pageerror', (e) => errors.push(e.stack));
   p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await p.goto(process.env.MF ?? 'http://localhost:5183/', { timeout: 25000 });
-  await p.waitForFunction('window.game', null, { timeout: 25000 });
-  await p.waitForSelector('#loading', { state: 'detached', timeout: 25000 });
+  await p.goto(process.env.MF ?? 'http://localhost:5183/', { timeout: frist(25000) });
+  await p.waitForFunction('window.game', null, { timeout: frist(25000) });
+  await p.waitForSelector('#loading', { state: 'detached', timeout: frist(25000) });
   /** Zustand des Kanals; null = aus */
   const air = () => p.evaluate(() => {
     const a = game.workshop.air;
     return a && { goal: a.goal, wind: a.wind, deg: (a.angle * 180) / Math.PI, drag: a.drag, torn: a.torn, cruise: a.model.cruise };
   });
-  const build = async (text) => { await p.evaluate((t) => game.build(t), text); await p.waitForTimeout(300); };
+  const build = async (text) => { await p.evaluate((t) => game.build(t), text); await ruhe(p, 400); };
   /** warten, bis es stimmt */
   const until = async (test, what, max = 6000) => {
-    const end = Date.now() + max;
+    const end = Date.now() + frist(max);
     let a;
     while (Date.now() < end) { if (test((a = await air()))) return a; await p.waitForTimeout(60); }
     assert.fail(`${what}: ${JSON.stringify(a)}`);
@@ -66,10 +67,10 @@ const PARTS = {
     // Flossen dran, und sie richtet sich auf, ohne den Kanal auszuschalten
     await build('nose-2 body-2 engine-2 | fin-2@3.9');
     await until((a) => a && Math.abs(a.deg) < 4, 'mit Flossen richtet sie sich auf');
-    await build('nose-2 body-2 body-2 engine-2 | fin-2@5.8 arm-2[p1,n1,t0](nose-14+body-2+engine-1)@2.2');
-    await p.waitForTimeout(1500);
-    const one = await air();
-    assert.ok(one && Math.abs(one.deg) > 1.5, `einseitig: ${JSON.stringify(one)}`);
+    await build('nose-2 body-2 body-2 engine-2 | fin-2@5.8 arm-2[p1,n1,t90](nose-14+body-2+engine-1)@2.2');
+    // schwingt zuerst aus: schief heisst länger als ein halber Schwung auf derselben Seite
+    let held = 0;
+    const one = await until((a) => (held = a && a.deg > 5 ? held + 1 : 0) > 25, 'einseitig hält schief', 9000);
     await close();
     return `einseitig ${one.deg.toFixed(1)}°`;
   },
@@ -81,7 +82,7 @@ const PARTS = {
     await until((a) => a && a.wind === a.cruise, 'Wind');
     await p.locator('.gale:visible input').evaluate((s) => { s.value = '620'; s.dispatchEvent(new Event('input')); });
     await until((a) => a.wind > 500 || a.torn, 'mehr Wind');
-    for (let i = 0; i < 3 && !(await p.evaluate('game.workshop.air.torn')); i++) { await p.keyboard.press('g'); await p.waitForTimeout(500); }
+    for (let i = 0; i < 3 && !(await p.evaluate('game.workshop.air.torn')); i++) { await p.keyboard.press('g'); await p.waitForFunction('game.workshop.air.torn', null, { timeout: frist(500) }).catch(() => {}); }
     await until((a) => a.torn, 'reisst ab', 2500);
     assert.match(await p.locator('.toast:visible').innerText(), /Tore off/);
     await until((a) => !a.torn, 'kommt zurück', 7000);
@@ -95,17 +96,15 @@ const PARTS = {
     await button.click();
     await until((a) => a && a.wind === a.cruise, 'Wind');
     const w = await p.evaluate('game.workshop.marks().weight');
-    const pull = async (dx) => {
-      await p.mouse.move(w.x + dx, w.y); await p.mouse.down(); await p.mouse.move(w.x + dx, w.y - 70, { steps: 5 }); await p.waitForTimeout(250);
-      const a = await air();
+    const pull = async (dx, test, what) => {
+      await p.mouse.move(w.x + dx, w.y); await p.mouse.down(); await p.mouse.move(w.x + dx, w.y - 70, { steps: 5 });
+      const a = await until(test, what);
       await p.mouse.up();
       return a.deg;
     };
-    const nose = await pull(-190);
-    assert.ok(nose > 15, `Nase hoch: ${nose}`);
+    const nose = await pull(-190, (a) => a.deg > 15, 'Nase hoch');
     await until((a) => Math.abs(a.deg) < 4, 'losgelassen');
-    const tail = await pull(170);
-    assert.ok(tail < -15, `Heck hoch: ${tail}`);
+    const tail = await pull(170, (a) => a.deg < -15, 'Heck hoch');
     // nichts abgebaut
     assert.equal(await p.evaluate('game.save.design.length'), 3);
     await until((a) => Math.abs(a.deg) < 4, 'wieder ruhig');
@@ -116,11 +115,11 @@ const PARTS = {
     assert.ok(Math.abs((await air()).deg) < 1.5, 'steht still');
     await p.keyboard.press('Escape');
     // auseinandergezogen = aus
-    await p.keyboard.press('v'); await p.waitForTimeout(300);
+    await p.keyboard.press('v'); await ruhe(p);
     assert.equal(await air(), null); assert.equal(await p.locator('.gale:visible').count(), 0);
-    await p.keyboard.press('v'); await p.waitForTimeout(300);
+    await p.keyboard.press('v'); await ruhe(p);
     await p.keyboard.press('w'); await until((a) => a, 'wieder an');
-    await p.evaluate("game.swapBench('protos')"); await p.waitForTimeout(200);
+    await p.evaluate("game.swapBench('protos')"); await ruhe(p);
     assert.equal(await air(), null); assert.equal(await p.locator('.gale:visible').count(), 0);
     await close();
     return `Nase ${nose.toFixed(0)}°, Heck ${tail.toFixed(0)}°`;

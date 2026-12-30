@@ -1,17 +1,18 @@
 /** Pannen im Spiel: jede Ursache einmal geflogen, Blindgänger, verlorener Einsatz, Zentrale: TEIL=pannen,haken,blind,einsatz,zentrale,bus,busse,bussink node tools/check-fails.mjs */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
+import { frist } from './warten.mjs';
 const only = process.env.TEIL?.split(',');
 const errors = [];
 const open = async (width = 1280, height = 720) => {
   const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
   const p = await b.newPage({ viewport: { width, height } });
-  p.setDefaultTimeout(9000);
+  p.setDefaultTimeout(frist(9000));
   p.on('pageerror', (e) => errors.push(e.stack));
   p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await p.goto(process.env.MF ?? 'http://localhost:5183/');
-  await p.waitForFunction('window.game', null, { timeout: 25000 });
-  await p.waitForSelector('#loading', { state: 'detached', timeout: 25000 });
+  await p.waitForFunction('window.game', null, { timeout: frist(25000) });
+  await p.waitForSelector('#loading', { state: 'detached', timeout: frist(25000) });
   // von Hand weiterdrehen, ohne zu zeichnen
   await p.evaluate(() => {
     window.fly = (max = 40) => {

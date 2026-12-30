@@ -28,7 +28,7 @@ export function createHangarSheet(hooks: Hooks): HangarSheet {
   const { save } = hooks;
   let seen: JetTier = 0;
   const list = h('nav.planes', { 'aria-label': 'Aircraft' });
-  const facts = h('dl.facts');
+  const facts = h('dl.hangar-facts');
   const coats = h('div.coats', { role: 'group', 'aria-label': 'Paint' });
   const input = (label: string, clean: (text: string) => string, key: 'number' | 'tail') => {
     const field = h('input', {

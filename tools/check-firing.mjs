@@ -1,6 +1,7 @@
 /** Zündfolge im Spiel: ziehen, Tasten, zurück auf Auto, und was im Flug daraus wird: TEIL=ziehen,tasten,flug,pannen node tools/check-firing.mjs */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
+import { frist, ruhe } from './warten.mjs';
 const only = process.env.TEIL?.split(',');
 const errors = [];
 const TWO = 'nose-2 ballast-1 body-1 engine-2 split-1 body-2 engine-1 | fin-1@1.98 fin-2@4.55';
@@ -8,12 +9,12 @@ const LOOSE = 'nose-2 body-2 body-2 engine-2 | arm-2(nose-14+body-2+engine-1)@2.
 const open = async (width = 1440, height = 900) => {
   const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
   const p = await b.newPage({ viewport: { width, height } });
-  p.setDefaultTimeout(6000);
+  p.setDefaultTimeout(frist(6000));
   p.on('pageerror', (e) => errors.push(e.stack));
   p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await p.goto(process.env.MF ?? 'http://localhost:5183/', { timeout: 25000 });
-  await p.waitForFunction('window.game', null, { timeout: 25000 });
-  await p.waitForSelector('#loading', { state: 'detached', timeout: 25000 });
+  await p.goto(process.env.MF ?? 'http://localhost:5183/', { timeout: frist(25000) });
+  await p.waitForFunction('window.game', null, { timeout: frist(25000) });
+  await p.waitForSelector('#loading', { state: 'detached', timeout: frist(25000) });
   /** Schritte von unten nach oben, so wie sie dastehen */
   const order = () => p.evaluate(() => [...document.querySelectorAll('.workshop:not([hidden]) .firing li')].reverse().map((li) => [...li.querySelectorAll('.act')].map((a) => a.dataset.act).join('+')));
   const act = (id) => p.locator(`.workshop:not([hidden]) [data-act="${id}"]`);
@@ -24,7 +25,7 @@ const open = async (width = 1440, height = 900) => {
     await p.mouse.move(from.x, from.y); await p.mouse.down(); await p.mouse.move(from.x - 8, from.y - 6, { steps: 3 }); await p.mouse.move(x, y, { steps: 5 }); await p.waitForTimeout(60); await p.mouse.up(); await p.waitForTimeout(120);
   };
   const row = (n) => p.locator(`.workshop:not([hidden]) .firing [data-step="${n}"]`);
-  const bench = async (text) => { await p.evaluate((t) => { game.save.coins = 50000; game.everything(); game.build(t); }, text); await p.waitForTimeout(400); await p.click('[data-order="true"]:visible'); };
+  const bench = async (text) => { await p.evaluate((t) => { game.save.coins = 50000; game.everything(); game.build(t); }, text); await ruhe(p); await p.click('[data-order="true"]:visible'); };
   return { p, order, act, drag, row, middle, bench, close: () => b.close() };
 };
 /** fliegen, bis es vorbei ist: Flammen und Abgeworfenes unterwegs */
@@ -67,9 +68,9 @@ const PARTS = {
     r = await middle(row(2));
     await drag('light-3', r.x, r.top + 3);
     assert.deepEqual(await order(), ['light-6', 'cut-4', 'light-3'], 'oben an der Kante: neuer Schritt danach');
-    await p.keyboard.press('Meta+z'); await p.waitForTimeout(150);
+    await p.keyboard.press('Meta+z'); await ruhe(p);
     assert.deepEqual(await order(), ['light-3+light-6', 'cut-4']);
-    await p.click('.reset:visible'); await p.waitForTimeout(150);
+    await p.click('.reset:visible'); await ruhe(p);
     assert.deepEqual(await order(), ['light-6', 'light-3+cut-4']);
     assert.equal(await p.evaluate('game.save.design.some((s) => s.go || s.cut)'), false);
     // nie: Das Fach erscheint erst beim Ziehen
@@ -77,7 +78,7 @@ const PARTS = {
     const from = await middle(act('light-3'));
     await p.mouse.move(from.x, from.y); await p.mouse.down(); await p.mouse.move(from.x, from.y + 30, { steps: 4 });
     r = await middle(p.locator('.unlit:visible'));
-    await p.mouse.move(r.x, r.y, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(120);
+    await p.mouse.move(r.x, r.y, { steps: 4 }); await p.mouse.up(); await ruhe(p);
     assert.deepEqual(await order(), ['light-6', 'cut-4']);
     assert.equal(await p.locator('.unlit:visible .act').count(), 1);
     assert.match(await row(2).innerText(), /No ignition/);
@@ -87,10 +88,10 @@ const PARTS = {
     assert.deepEqual(await order(), ['light-6', 'cut-4']);
     assert.equal(await p.locator('.act-ghost').count(), 0);
     // Klick wählt das Teil, und es bleibt nach dem Neuladen
-    await act('light-6').click(); await p.waitForTimeout(100);
+    await act('light-6').click(); await ruhe(p);
     assert.equal(await p.evaluate('game.panel.builder.spot?.section'), 6);
     const saved = await p.evaluate('JSON.stringify(game.save.design)');
-    await p.waitForTimeout(700); await p.reload(); await p.waitForFunction('window.game'); await p.waitForSelector('#loading', { state: 'detached' });
+    await ruhe(p); await p.reload(); await p.waitForFunction('window.game'); await p.waitForSelector('#loading', { state: 'detached' });
     assert.equal(await p.evaluate('JSON.stringify(game.save.design)'), saved);
     await close();
     return 'verschieben, dazwischen, nie, Auto';
@@ -99,22 +100,22 @@ const PARTS = {
     const { p, order, act, bench, close } = await open(1280, 720);
     await bench(LOOSE);
     assert.deepEqual(await order(), ['light-1-0+light-3']);
-    await act('light-3').focus(); await p.keyboard.press('ArrowUp'); await p.waitForTimeout(100);
+    await act('light-3').focus(); await p.keyboard.press('ArrowUp'); await ruhe(p);
     assert.deepEqual(await order(), ['light-1-0', 'light-3']);
-    await p.keyboard.press('ArrowDown'); await p.waitForTimeout(100);
+    await p.keyboard.press('ArrowDown'); await ruhe(p);
     assert.deepEqual(await order(), ['light-1-0+light-3']);
-    await p.keyboard.press('ArrowDown'); await p.waitForTimeout(100);
+    await p.keyboard.press('ArrowDown'); await ruhe(p);
     assert.deepEqual(await order(), ['light-3', 'light-1-0']);
-    await p.keyboard.press('Delete'); await p.waitForTimeout(100);
+    await p.keyboard.press('Delete'); await ruhe(p);
     assert.deepEqual(await order(), ['light-1-0']);
-    await p.keyboard.press('ArrowUp'); await p.waitForTimeout(100);
+    await p.keyboard.press('ArrowUp'); await ruhe(p);
     assert.deepEqual(await order(), ['light-1-0+light-3']);
     // eine neue Stufe reiht sich von selbst vorne ein
-    await p.keyboard.press('ArrowUp'); await p.click('[data-order="false"]:visible'); await p.click('[data-extend]:visible'); await p.waitForTimeout(200); await p.click('[data-order="true"]:visible');
+    await p.keyboard.press('ArrowUp'); await p.click('[data-order="false"]:visible'); await p.click('[data-extend]:visible'); await ruhe(p); await p.click('[data-order="true"]:visible');
     const now = await order();
     assert.equal(now.length, 3); assert.match(now[0], /^light-6$/);
     // Träger ohne Stufen: kein Reiter
-    await p.evaluate("game.build('1111')"); await p.waitForTimeout(200);
+    await p.evaluate("game.build('1111')"); await ruhe(p);
     assert.equal(await p.locator('.order-tabs:visible').count(), 0); assert.equal(await p.locator('.stages:visible').count(), 1);
     await close();
     return 'Pfeile, Entfernen, neue Stufe';

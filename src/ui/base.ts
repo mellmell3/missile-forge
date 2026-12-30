@@ -157,7 +157,7 @@ export function createBaseSheet(hooks: Hooks): BaseSheet {
         const shut = hooks.locked(d.id);
         return h('button.door', { type: 'button', 'data-door': d.id, 'data-shut': !!shut, onclick: () => enter(d) }, h('strong', null, shut && icons.lock(), d.name, hooks.first() === d.id && h('em', null, 'Start here')), h('span', null, shut ?? d.about), icons.right());
       }),
-      h('button.quiet.back', { type: 'button', onclick: () => close() }, icons.left(), 'Base')
+      h('button.quiet.base-back', { type: 'button', onclick: () => close() }, icons.left(), 'Base')
     );
   }
 

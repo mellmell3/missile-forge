@@ -3,6 +3,7 @@
  */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
+import { frist, ruhe } from './warten.mjs';
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const stop = setTimeout(() => { console.log('Zeit um'); process.exitCode = 1; void b.close(); }, 27000);
 const errors = [];
@@ -33,7 +34,7 @@ const pressed = (p) => p.getAttribute('.pads [aria-pressed=true]', 'data-pad');
 const ready = (p) => p.evaluate(() => game.tick(() => game.central.watch.hangar.jet?.state === 'ready', 40));
 /** Flug von Hand bis zum Ende; Treffer durch Setzen auf das Ziel zu */
 const land = async (p) => {
-  await p.waitForFunction(() => game.battle.phase === 'fly', null, { timeout: 9000 });
+  await p.waitForFunction(() => game.battle.phase === 'fly', null, { timeout: frist(9000) });
   await p.evaluate(() => { game.run(() => game.battle.carry === 0 && game.battle.state().flight.time > 0.3, 14); });
 };
 
@@ -111,7 +112,7 @@ const tests = {
     assert.ok(gap > 1100 && gap < 1800, `Abwurf nah am Ziel: ${Math.round(gap)} m`);
     assert.ok(Math.hypot(s.x - at.x, s.z - at.z) < 450, `${Math.round(Math.hypot(s.x - at.x, s.z - at.z))} m neben dem Radarbild`);
     await p.evaluate(() => { game.pilot.on = true; game.run(() => game.battle.phase !== 'fly', 60); });
-    await p.waitForSelector('.sheet .go', { timeout: 8000 });
+    await p.waitForSelector('.sheet .go', { timeout: frist(8000) });
     await p.click('.sheet .go');
     await p.waitForFunction(() => game.central.root.hidden === false);
     assert.ok(await w(p, "s.lines.some((l) => ['sunk', 'hit', 'miss'].includes(l.code))"));
@@ -134,7 +135,7 @@ const tests = {
     assert.deepEqual(names, ['shore-battery']);
     await p.evaluate(() => { game.pilot.on = true; game.run(() => game.battle.phase !== 'fly', 60); });
     assert.deepEqual(await w(p, '[s.missiles, s.coast.left]'), [before[0], before[1] - 1]);
-    await p.waitForSelector('.sheet .go', { timeout: 8000 });
+    await p.waitForSelector('.sheet .go', { timeout: frist(8000) });
     await p.click('.sheet .go');
     await p.waitForFunction(() => game.central.root.hidden === false);
     assert.ok(await w(p, "s.lines.some((l) => ['sunk', 'hit', 'miss'].includes(l.code))"));
@@ -172,7 +173,7 @@ const tests = {
     assert.deepEqual(names, ['own-boat']);
     await p.evaluate(() => { game.pilot.on = true; game.run(() => game.battle.phase !== 'fly', 60); });
     assert.deepEqual(await w(p, '[s.missiles, s.boat.left, s.boat.state]'), [before[0], before[1] - 1, 'diving']);
-    await p.waitForSelector('.sheet .go', { timeout: 8000 });
+    await p.waitForSelector('.sheet .go', { timeout: frist(8000) });
     await p.click('.sheet .go');
     await p.waitForFunction(() => game.central.root.hidden === false);
     assert.ok(await w(p, "s.lines.some((l) => ['sunk', 'hit', 'miss'].includes(l.code))"));
@@ -229,7 +230,7 @@ const tests = {
     await p.evaluate(() => game.central.go('scope', true));
     for (const [width, height] of [[1024, 640], [1180, 760], [1280, 720], [1366, 768], [1440, 900], [1920, 1080]]) {
       await p.setViewportSize({ width, height });
-      await p.waitForTimeout(60);
+      await ruhe(p);
       const bad = await p.evaluate(() => {
         const strip = document.querySelector('.central .strip').getBoundingClientRect();
         const out = [...document.querySelectorAll('.central .strip button, .central .strip .track dl')].filter((e) => e.offsetParent).filter((e) => { const r = e.getBoundingClientRect(); return r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || e.scrollWidth > e.clientWidth + 1; }).map((e) => e.textContent);

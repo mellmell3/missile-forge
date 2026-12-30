@@ -12,15 +12,15 @@ export interface MoonHud { root: HTMLElement; begin(name: string): void; frame()
 export function createMoonHud(r: MoonReadout, hooks: { skip(): void }): MoonHud {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('class', 'sight');
-  svg.innerHTML = '<g class="marks"></g><g class="cross"><path d="M-22 0H-7M7 0H22M0 -22V-7M0 7V22"/></g><g class="aim"><circle class="area"/><circle class="spot"/><path d="M-5 0H5M0 -5V5"/></g><path class="way" d="M0 -9L16 0L0 9Z"/>';
+  svg.innerHTML = '<g class="moon-marks"></g><g class="cross"><path d="M-22 0H-7M7 0H22M0 -22V-7M0 7V22"/></g><g class="aim"><circle class="moon-area"/><circle class="spot"/><path d="M-5 0H5M0 -5V5"/></g><path class="way" d="M0 -9L16 0L0 9Z"/>';
   const at = (name: string) => svg.querySelector<SVGElement>(`.${name}`)!;
-  const [marks, cross, aim, area, spot, way] = [at('marks'), at('cross'), at('aim'), at('area'), at('spot'), at('way')];
+  const [marks, cross, aim, area, spot, way] = [at('moon-marks'), at('cross'), at('aim'), at('moon-area'), at('spot'), at('way')];
   const cell = (name: string) => { const b = h('b'); return { b, el: h('div', null, h('small', null, name), b) }; };
   const [height, speed, left, off] = [cell('Altitude'), cell('Speed'), cell('Impact in'), cell('Off target')];
   const gas = h('b');
   const frame = h('b.count');
   const title = h('strong');
-  const strip = h('ol.shots', { 'aria-label': 'Pictures received' });
+  const strip = h('ol.moon-shots', { 'aria-label': 'Pictures received' });
   const note = h('p.word', { role: 'status' });
   const root = h('div.lunar', { hidden: true }, svg,
     h('header', null, title, frame),

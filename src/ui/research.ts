@@ -122,7 +122,7 @@ export function createResearch(hooks: Hooks): Research {
       const lane = y1 + row / 2;
       const d = detour ? `M${x1} ${y1}h9V${lane}H${turn}V${y2}H${x2}` : y1 === y2 ? `M${x1} ${y1}H${x2}` : `M${x1} ${y1}H${turn}V${y2}H${x2}`;
       const [f, t] = [techById(from)!, techById(to)!];
-      const look = knows(save, t) ? 'done' : knows(save, f) ? 'next' : 'far';
+      const look = knows(save, t) ? 'done' : knows(save, f) ? 'next' : 'lab-far';
       return `<path d="${d}" class="${look}${to === chosen || from === chosen ? ' on' : ''}"/>`;
     }).join('');
   };
@@ -199,16 +199,16 @@ export function createResearch(hooks: Hooks): Research {
       ...(state !== 'done' && needs.some((n) => n.cost) ? [h('h3', null, 'Requires'), h('ul.needs', null, ...needs.filter((n) => n.cost).map((n) => h('li', { 'data-ok': knows(save, n) ? '' : undefined }, h('button', { type: 'button', onclick: () => api.pick(n.id) }, `${n.name}, ${n.year}`))))] : []),
       ...(next.length ? [h('h3', null, 'Leads to'), h('ul.needs.next', null, ...next.map((n) => h('li', { 'data-ok': knows(save, n) ? '' : undefined }, h('button', { type: 'button', onclick: () => api.pick(n.id) }, `${n.name}, ${n.year}`))))] : []),
       ...(early && state !== 'done' ? [h('p.early', null, `Opens with the missions of ${ERAS[era - 1]!.from}.`)] : []),
-      state === 'done' ? h('div.stamp', null, tech.cost ? 'Approved' : 'In service') : go);
+      state === 'done' ? h('div.lab-stamp', null, tech.cost ? 'Approved' : 'In service') : go);
   };
   const approve = (tech: Tech) => {
     if (!study(save, tech.id)) return;
     hooks.heard('stamp');
     hooks.changed();
     draw();
-    file.classList.remove('fresh');
+    file.classList.remove('lab-fresh');
     void file.offsetWidth;
-    file.classList.add('fresh');
+    file.classList.add('lab-fresh');
   };
   const draw = () => {
     drawHead();

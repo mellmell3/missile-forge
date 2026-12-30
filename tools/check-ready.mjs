@@ -1,6 +1,7 @@
 /** Ready Room: Befehle, Akte, Erkennungsbuch, Abrechnung, Übungsschiessen. TEIL=brett|karte|wache|ueben|groessen node --import ./tools/ohne-server.mjs tools/check-ready.mjs */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
+import { frist, ruhe } from './warten.mjs';
 const part = process.env.TEIL ?? 'brett';
 const errors = [];
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
@@ -15,7 +16,7 @@ const open = async (save, viewport = { width: 1440, height: 900 }) => {
   const c = await b.newContext({ viewport });
   if (save) await c.addInitScript((s) => { if (!sessionStorage.seen) { sessionStorage.seen = 1; localStorage.setItem('missile-forge', s); } }, JSON.stringify({ ...base, ...save }));
   const p = await c.newPage();
-  p.setDefaultTimeout(6000);
+  p.setDefaultTimeout(frist(6000));
   p.on('pageerror', (e) => errors.push(e.stack));
   p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await p.goto(process.env.MF ?? 'http://localhost:5183/');
@@ -41,7 +42,7 @@ const parts = {
     assert.ok(await shown(p));
     assert.equal(await p.locator('.slip').count(), 4);
     // Tauschen gibt einen anderen Befehl und bleibt gespeichert
-    await p.locator('.slip .another').first().click();
+    await p.locator('.slip .ready-another').first().click();
     const after = await saved(p);
     assert.notEqual(after.orders[0], 'ship:patrol:few:2');
     assert.equal(after.orders[1], 'ship:patrol:clean:0');
@@ -82,7 +83,7 @@ const parts = {
     assert.equal((await saved(p)).coins, coins + sum + 1000);
     await tidy(p, 'Karte');
     await p.click('.sheet .quiet');
-    await p.waitForTimeout(400);
+    await ruhe(p);
     assert.equal((await saved(p)).orders.length, 3);
     await p.keyboard.press('o');
     assert.equal(await p.locator('.slip').count(), 4);
@@ -133,7 +134,7 @@ const parts = {
     await p.evaluate(() => (game.pilot.on = true));
     await p.waitForFunction(() => document.querySelector('.hint').textContent === 'Good. Hold it there');
     assert.ok(await hint());
-    await p.waitForSelector('.sheet.tape.on', { timeout: 14000 });
+    await p.waitForSelector('.sheet.tape.on', { timeout: frist(14000) });
     assert.deepEqual((await saved(p) ?? {}).sunk ?? {}, {});
   },
   async groessen() {

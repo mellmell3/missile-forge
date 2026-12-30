@@ -2,10 +2,10 @@
 .ascent { position: absolute; inset: 0; --plate: rgb(12 16 19 / 0.7); text-shadow: 0 1px 4px rgb(0 0 0 / 0.55); }
 .ascent section { position: absolute; }
 .cloud { position: absolute; inset: 0; background: radial-gradient(ellipse at 40% 30%, #d9dcdd, #aeb4b7); opacity: 0; }
-.mission { left: 22px; top: 16px; width: 260px; }
-.mission > div { display: flex; align-items: baseline; gap: 12px; }
-.clock { font: 400 40px/1 var(--label); font-variant-numeric: tabular-nums; }
-.mission strong { font: 400 22px/1 var(--label); opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.launch-mission { left: 22px; top: 16px; width: 260px; }
+.launch-mission > div { display: flex; align-items: baseline; gap: 12px; }
+.clock { font: 400 21px/1 var(--label); letter-spacing: 0.03em; }
+.launch-mission strong { font: 400 22px/1 var(--label); opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .calls { list-style: none; width: max-content; margin: 10px 0 0 -8px; padding: 6px 10px; background: var(--plate); border-radius: 3px; display: grid; gap: 3px; font-size: 13.5px; }
 .calls li { display: flex; gap: 9px; color: var(--dim); }
 .calls li:last-child { color: var(--text); }
@@ -28,13 +28,12 @@
 .dial svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.6)); }
 .dial .arc { fill: none; stroke: rgb(214 226 232 / 0.55); stroke-width: 2; }
 .dial .ticks path { stroke: rgb(214 226 232 / 0.55); stroke-width: 1.6; }
-.dial .level { stroke: rgb(214 226 232 / 0.22); stroke-width: 1; stroke-dasharray: 3 5; }
 .dial text { fill: var(--dim); font: 400 13px var(--label); text-anchor: middle; }
 .dial .path circle { fill: none; stroke: var(--text); stroke-width: 1.6; }
 .dial .want path { fill: var(--brass); }
-.dial .want .line { stroke: var(--brass); stroke-width: 2; stroke-dasharray: 2 5; }
+.dial .want .launch-line { stroke: var(--brass); stroke-width: 2; stroke-dasharray: 2 5; }
 .dial .nose path { stroke: var(--text); stroke-width: 3; }
-.dial .nose .tip { fill: var(--text); stroke: none; }
+.dial .nose .launch-tip { fill: var(--text); stroke: none; }
 .dial .hub { fill: var(--text); }
 .lean { width: 38px; height: 62px; display: grid; place-items: center; color: var(--dim); border-radius: var(--cut); pointer-events: auto; }
 .lean:hover { color: var(--text); }
@@ -52,7 +51,7 @@
 .burns { right: 18px; bottom: 20px; width: 262px; padding: 12px 14px; display: grid; gap: 10px; background: var(--plate); border-radius: var(--cut); }
 .stack { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
 .stack li { display: grid; grid-template-columns: 22px 1fr auto; gap: 3px 8px; align-items: baseline; color: var(--dim); }
-.stack .number { grid-row: span 3; align-self: center; font: normal 400 25px/1 var(--label); }
+.stack .launch-number { grid-row: span 3; align-self: center; font: normal 400 25px/1 var(--label); }
 .stack strong { font-size: 13.5px; font-weight: 600; }
 .stack .left { font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .stack .bar { grid-column: 2 / -1; height: 5px; }
@@ -77,7 +76,7 @@
 .ascent .sheet { bottom: auto; top: 50%; transform: translate(-50%, -50%); text-shadow: none; }
 .ascent[data-phase='over'] :is(.helm, .burns, .quit, .snapshot, .keys) { visibility: hidden; }
 .ascent[data-moon] { background: rgb(7 9 10 / 0.8); }
-.ascent[data-moon] :is(.mission, .chart, .flight, .helm, .burns, .keys, .cloud, .banner) { display: none; }
+.ascent[data-moon] :is(.launch-mission, .chart, .flight, .helm, .burns, .keys, .cloud, .banner) { display: none; }
 .ascent:is([data-phase='freed'], [data-phase='over']) :is(.turns, .helm) { display: none; }
 .ascent .sum { min-height: 32px; }
 .ascent .sum .gain { margin-left: 0; }

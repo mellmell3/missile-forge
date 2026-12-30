@@ -1,6 +1,7 @@
 /** Jeder Knopf auf jeder Werkbank tut etwas oder sagt, warum nicht: TEIL=gut|leer|schlecht node tools/check-knoepfe.mjs */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
+import { frist } from './warten.mjs';
 const PLANS = {
   gut: ['nose-2 body-2 body-2 engine-2 | fin-2@3.9 wing-2@2.98', 'sat-2 comp-1 tank-1[s-2] bell-4 ring-1 tank-1[s2] bell-1 | strap-1@2.7'],
   leer: ['', ''],
@@ -12,7 +13,7 @@ const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--u
 const p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
 p.on('pageerror', (e) => errors.push(e.stack));
 await p.goto(`${process.env.MF ?? 'http://localhost:5183/'}?base&test`);
-await p.waitForSelector('#loading', { state: 'detached', timeout: 25000 });
+await p.waitForSelector('#loading', { state: 'detached', timeout: frist(25000) });
 const dead = await p.evaluate(async ([missile, rocket]) => {
   const beat = (ms) => new Promise((go) => setTimeout(go, ms));
   const dead = [];

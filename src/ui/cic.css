@@ -111,11 +111,11 @@
 .bridge [data-bridge='quarters'][data-on] { background: linear-gradient(#a83a26, #7a2114); }
 .gyro { display: grid; justify-items: center; }
 .gyro svg { width: 118px; height: 118px; fill: none; stroke: none; }
-.gyro .glass { fill: #0d1211; stroke: #59645f; stroke-width: 2.500; }
+.gyro .cic-glass { fill: #0d1211; stroke: #59645f; stroke-width: 2.500; }
 .gyro g path { stroke: #cfd8d0; }
 .gyro g text { fill: #e2e8e2; font-family: var(--label); }
 .gyro .blind { fill: rgb(240 138 106 / 0.16); }
-.gyro .ship { fill: #7d8983; }
+.gyro .cic-ship { fill: #7d8983; }
 .gyro .lubber { stroke: var(--amber); stroke-width: 2; }
 .gyro .bug { fill: var(--amber); stroke: none; }
 .gyro strong { margin-top: 4px; font: 400 23px/1 var(--label); font-variant-numeric: tabular-nums; }

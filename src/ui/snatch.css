@@ -10,7 +10,7 @@
 .snatch .data { position: absolute; right: 22px; top: 18px; display: flex; gap: 22px; padding: 10px 16px; border-radius: 4px; background: rgb(10 13 14 / 0.62); }
 .snatch .data div { display: grid; gap: 2px; min-width: 74px; }
 .snatch .data small { color: var(--dim); font-size: 12.5px; }
-.snatch .data b { font: 400 22px/1 var(--label); font-variant-numeric: tabular-nums; }
+.snatch .data b { margin-left: 6px; font: 400 22px/1 var(--label); font-variant-numeric: tabular-nums; }
 .snatch .word { position: absolute; left: 0; right: 0; top: 19%; margin: 0; text-align: center; font: 400 42px/1 var(--label); text-shadow: 0 2px 14px rgb(0 0 0 / 0.75); opacity: 0; }
 .snatch .word.on { animation: word 2.6s ease both; }
 .snatch .keys { background: rgb(10 13 14 / 0.62); bottom: 26px; }

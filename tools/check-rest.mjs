@@ -1,6 +1,7 @@
 /** Verbindungen zwischen den Teilen des Spiels: TEIL=weltraum,gemischt,knapp,wellenpause,auftrag,zentrale,mond,daneben,schicht,sturm,klappen,fotomodus,film,nass,anflug node --import ./tools/ohne-server.mjs tools/check-rest.mjs */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
+import { frist, ruhe, samen } from './warten.mjs';
 const parts = (process.env.TEIL ?? 'weltraum').split(',');
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const stop = setTimeout(() => { console.log('Zeit um'); process.exitCode = 1; void b.close(); }, 27000);
@@ -8,7 +9,7 @@ const errors = [];
 const open = async () => {
   const c = await b.newContext({ viewport: { width: 1280, height: 720 } });
   const p = await c.newPage();
-  p.setDefaultTimeout(7000);
+  p.setDefaultTimeout(frist(7000));
   p.on('pageerror', (e) => errors.push(e.stack));
   p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await p.goto(process.env.MF ?? 'http://localhost:5183/');
@@ -16,11 +17,10 @@ const open = async () => {
   await p.waitForSelector('#loading', { state: 'detached' });
   return p;
 };
-const seeded = (p, seed) => p.evaluate((s) => { Math.random = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; }, seed);
 /** aufhören, bis die Ergebniskarte steht; merkt sich das Konto davor */
 const quit = async (p) => {
   await p.evaluate("window.had = game.save.coins; game.hud.root.querySelector('.tools button:last-child').click()");
-  await p.waitForSelector('.sheet.card', { timeout: 7000 });
+  await p.waitForSelector('.sheet.card', { timeout: frist(7000) });
 };
 /** genau so viel, wie auf der Karte steht, ist aufs Konto gegangen (Beförderung kommt extra) */
 const account = async (p) => {
@@ -58,10 +58,10 @@ const tests = {
   /** erst die Radarjägerin, dann die Panzerbrechende: zweite Rakete aus dem Regal, Radar tot, Konto stimmt auf den Dollar */
   async gemischt() {
     const p = await open();
-    await seeded(p, 7);
+    await samen(p, 7);
     await p.evaluate(`game.build('nose-9 charge-1 body-4 body-3 engine-3 | fin-2@4.6'); const moth = game.save.design;
       game.build('nose-6 body-1 body-4 body-4 engine-4 | fin-2@4.6'); const pierce = game.save.design; game.save.tech = game.everything();
-      game.save.design = moth; game.save.craft = 'Moth'; game.save.crafts = [{ name: 'Moth', design: moth }, { name: 'Chisel', design: pierce }]; game.battle.peace = false; game.pilot.on = false; game.go('frigate')`);
+      game.save.design = moth; game.save.craft = 'Moth'; game.save.crafts = [{ name: 'Moth', design: moth }, { name: 'Chisel', design: pierce }]; game.battle.peace = true; game.pilot.on = false; game.go('frigate')`);
     await p.waitForFunction("game.battle.phase === 'fly'");
     await p.evaluate("game.run(() => game.battle.phase !== 'fly', 90)");
     const look = () => p.evaluate('({ dark: game.battle.mission.damage.dark, hp: game.battle.mission.hp, max: game.battle.mission.ship.hp, shots: game.battle.mission.shots.length })');
@@ -69,9 +69,10 @@ const tests = {
     assert.equal(first.dark, true, JSON.stringify(first));
     await p.waitForSelector('.sheet.racked');
     await p.getByRole('button', { name: /Chisel/ }).click();
-    await p.evaluate('game.battle.peace = true; game.pilot.on = true');
+    await p.evaluate('game.pilot.on = true');
     await p.locator('.sheet [data-primary]').click();
     await p.waitForFunction("game.battle.phase === 'fly'");
+    await samen(p, 7);
     await p.evaluate("game.run(() => game.battle.phase !== 'fly', 90)");
     const second = await look();
     assert.ok(second.dark && second.shots === 2 && second.hp > 0 && second.hp < first.hp, JSON.stringify([first, second]));
@@ -82,7 +83,7 @@ const tests = {
   /** Beinahetreffer: gibt auch dann Coins, wenn man danach aufhört */
   async knapp() {
     const p = await open();
-    await seeded(p, 5);
+    await samen(p, 5);
     await p.evaluate("game.build('nose-7 body-1 body-4 body-4 engine-4 | fin-2@4.6'); game.save.tech = game.everything(); game.battle.peace = true; Object.assign(game.pilot, { on: true, missX: 0, missY: 24 }); game.go('frigate')");
     await p.waitForFunction("game.battle.phase === 'fly'");
     await p.evaluate("game.run(() => game.battle.phase !== 'fly', 90)");
@@ -100,7 +101,7 @@ const tests = {
     await p.evaluate("game.battle.mission.hp = 1; game.run(() => game.battle.phase !== 'fly', 90)");
     const hide = (on) => p.evaluate((on) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => on }); document.dispatchEvent(new Event('visibilitychange')); }, on);
     await hide(true);
-    await p.waitForFunction("game.battle.phase === 'fly'", null, { timeout: 6000 });
+    await p.waitForFunction("game.battle.phase === 'fly'", null, { timeout: frist(6000) });
     await hide(false);
     const at = () => p.evaluate('game.battle.readout.distance');
     const d = await at();
@@ -115,7 +116,7 @@ const tests = {
   /** Mondrakete aus dem Ordner: Start, drei Stufen, Sonde frei, lenken mit den echten Tasten, Einschlag, Ergebnis, Forschung */
   async mond() {
     const p = await open();
-    await seeded(p, 11);
+    await samen(p, 11);
     await p.evaluate("game.save.tech = game.everything(); game.save.orders = ['space:moon-1', '', '']; game.save.coins = 5000");
     await p.evaluate((t) => { game.renderer.setAnimationLoop(null); game.rocket(t, 'Paper Moon'); game.startLaunch(); }, MOON);
     await p.keyboard.press('Space');
@@ -153,7 +154,7 @@ const tests = {
     assert.match(sheet, /First on the moon/);
     assert.equal(await p.evaluate('game.save.coins'), 7400, 'Befehl bezahlt');
     assert.equal(await p.locator('.ascent .sheet .contacts canvas').count(), 6);
-    await p.waitForTimeout(1200);
+    await ruhe(p);
     await p.screenshot({ path: '.shots/z/mond-3.png' });
     const saved = await p.evaluate(() => ({ firsts: game.save.firsts, sats: game.save.sats.length }));
     assert.ok(saved.firsts.includes('x-moon') && saved.firsts.includes('x-spot') && !saved.sats, JSON.stringify(saved));
@@ -164,7 +165,7 @@ const tests = {
   /** zu früh ausgesetzt: kein Mond. Danach Pause, Loslassen beim Verlassen, Überspringen */
   async daneben() {
     const p = await open();
-    await seeded(p, 5);
+    await samen(p, 5);
     await p.evaluate((t) => { game.renderer.setAnimationLoop(null); game.rocket(t, 'Paper Moon'); game.startLaunch(); }, MOON);
     const orbit = (apo) => `{ apo: ${apo}, peri: 185e3, ecc: 0.9, period: 1e5 }`;
     const flown = "{ id: 'moon-1', top: 200, apo: 9000, end: null, orbit: null, site: 'cape', g: 4, hand: false, miss: null }";
@@ -184,14 +185,14 @@ const tests = {
     await p.locator('.lunar .quit').click();
     await p.evaluate('for (let i = 0; i < 60; i++) game.draw(9000 + i * 16, 1 / 60)');
     assert.match(await p.locator('.ascent .sheet h2').innerText(), /On the moon/);
-    await p.waitForTimeout(1200);
+    await ruhe(p);
     await p.screenshot({ path: '.shots/z/mond-4.png' });
     return 'zu kurz, vorbei, überspringen';
   },
   /** Wer entkommt, kommt wieder: Befehl nennt ihn, der Horcher kennt sein Radar, danach ist die Rechnung beglichen; Glasen bis zur Ablösung */
   async schicht() {
     const p = await open();
-    await seeded(p, 21);
+    await samen(p, 21);
     await p.evaluate(() => {
       game.renderer.setAnimationLoop(null);
       game.save.grudges = ['frigate:900:night', 'patrol:70:strobe'];
@@ -232,7 +233,7 @@ const tests = {
   /** Sturmnacht: Helo bleibt an Deck, nach der Warnung liegt auf derselben Taste der Schuss vor den Bug, einmal je Schiff */
   async sturm() {
     const p = await open();
-    await seeded(p, 9);
+    await samen(p, 9);
     await p.evaluate(() => {
       game.renderer.setAnimationLoop(null);
       game.watch('storm');
@@ -274,7 +275,7 @@ const tests = {
   /** Bauauftrag: Zettel hakt sich beim Bauen ab, Zufallsrakete, zusammenfalten, tauschen, Treffer liefert ihn */
   async auftrag() {
     const p = await open();
-    await seeded(p, 5);
+    await samen(p, 5);
     await p.evaluate("game.save.tech = game.everything(); game.save.sunk = { dinghy: 1, speedboat: 1, trawler: 1 }; game.build('nose-7 body-1 body-4 body-4 engine-4 | fin-2@4.6'); game.save.contract = 'LANTERN|mass:1250,range:7500,has:nose-7|540|13'; game.panel.refresh()");
     const ticks = () => p.locator('.tender:visible li[data-ok]').count();
     assert.equal(await ticks(), 2);
@@ -301,7 +302,7 @@ const tests = {
     await p.waitForFunction("game.battle.phase === 'fly'");
     await p.evaluate("window.had = game.save.coins; game.run(() => game.battle.phase !== 'fly', 90)");
     if (await p.evaluate('game.battle.mission.hp > 0')) await quit(p);
-    await p.waitForSelector('.sheet.card', { timeout: 7000 });
+    await p.waitForSelector('.sheet.card', { timeout: frist(7000) });
     assert.match(await p.locator('.sheet.card').innerText(), /Project LANTERN/);
     const paid = await account(p);
     assert.equal(await p.evaluate('game.save.contracts'), 1);

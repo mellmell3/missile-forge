@@ -38,6 +38,6 @@
 .steps { display: flex; gap: 5px; }
 .steps i { width: 13px; height: 13px; border: 1.8px solid var(--pen); }
 .steps i[data-done] { background: var(--red); border-color: var(--red); }
-.job.fresh .steps i[data-done]:last-of-type, .job.fresh { animation: fitted 0.5s ease-out; }
+.job.refit-fresh .steps i[data-done]:last-of-type, .job.refit-fresh { animation: fitted 0.5s ease-out; }
 @keyframes fitted { from { background: rgb(168 48 31 / 0.45); } }
-@media (prefers-reduced-motion: reduce) { .job.fresh { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .job.refit-fresh { animation: none; } }

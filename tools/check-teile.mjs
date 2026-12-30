@@ -1,18 +1,19 @@
 /** Tune: Farbe, Muster, Material, Länge mit echter Maus und Touch: node tools/check-teile.mjs [adresse] */
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
+import { frist, ruhe } from './warten.mjs';
 const url = process.argv[2] ?? process.env.MF ?? 'http://localhost:5183/';
 const errors = [];
 const FREE = ['nose-1', 'body-1', 'fin-1', 'engine-1'];
 const open = async (options, save) => {
   const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
   const p = await (await b.newContext(options)).newPage();
-  p.setDefaultTimeout(6000);
+  p.setDefaultTimeout(frist(6000));
   p.on('pageerror', (e) => errors.push(e.stack));
   p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await p.addInitScript((s) => { if (!sessionStorage.seen) { sessionStorage.seen = 1; localStorage.setItem('missile-forge', JSON.stringify({ version: 1, sound: false, ...s })); } }, save);
   await p.goto(url);
-  await p.waitForSelector('#loading', { state: 'detached', timeout: 25000 });
+  await p.waitForSelector('#loading', { state: 'detached', timeout: frist(25000) });
   return { p, close: () => b.close() };
 };
 const saved = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('missile-forge')));
@@ -30,10 +31,10 @@ const tidy = (p, where) => p.evaluate(() => {
     const r = el.getBoundingClientRect();
     if (r.width && (r.left < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || r.top < -1)) bad.push(`${el.className || el.tagName} ragt hinaus`);
   }
-  for (const c of document.querySelectorAll('.card')) for (const el of c.children) if (el.scrollWidth > c.clientWidth + 1) bad.push(`${c.textContent} zu breit`);
+  for (const c of document.querySelectorAll('.part-card')) for (const el of c.children) if (el.scrollWidth > c.clientWidth + 1) bad.push(`${c.textContent} zu breit`);
   const boxes = ['.pick', '.dock', '.desk', '.catalog', '.side'].map((n) => [n, document.querySelector(n).getBoundingClientRect()]).filter(([, r]) => r.width);
   boxes.forEach(([a, r], i) => boxes.slice(i + 1).forEach(([b, q]) => { if (r.left < q.right - 1 && q.left < r.right - 1 && r.top < q.bottom - 1 && q.top < r.bottom - 1) bad.push(`${a} über ${b}`); }));
-  for (const el of document.querySelectorAll('.pick .gist, .pick .line, .stage .leg, .stage .figures, .card strong')) if (el.scrollWidth > el.clientWidth + 1 && !el.closest('.card')) bad.push(`${el.className}: ${el.textContent} zu breit`);
+  for (const el of document.querySelectorAll('.pick .gist, .pick .line, .stage .leg, .stage .figures, .part-card strong')) if (el.scrollWidth > el.clientWidth + 1 && !el.closest('.part-card')) bad.push(`${el.className}: ${el.textContent} zu breit`);
   return bad;
 }).then((bad) => assert.deepEqual(bad, [], where));
 
@@ -41,13 +42,13 @@ async function mouse() {
   const { p, close } = await open({ viewport: { width: 1280, height: 800 } }, { coins: 1000, owned: FREE, tech: ['a2', 'a4', 'a5'] });
   const shot = (n) => p.screenshot({ path: `.shots/teile/${n}.png` });
   const whole = async () => { if (!(await p.locator('.whole input').count())) await p.click('[data-page=paint]'); await p.click('.whole input'); };
-  await tab(p, 'Airframe'); await p.evaluate(() => game.panel.builder.pick({ section: 0 })); await p.dblclick('[data-part=body-1]'); await p.waitForTimeout(300);
+  await tab(p, 'Airframe'); await p.evaluate(() => game.panel.builder.pick({ section: 0 })); await p.dblclick('[data-part=body-1]'); await ruhe(p);
   const before = await values(p);
-  await pick(p, 'color-5'); await p.waitForTimeout(250); await shot('m1-farbe'); await tidy(p, 'Paint');
+  await pick(p, 'color-5'); await ruhe(p); await shot('m1-farbe'); await tidy(p, 'Paint');
   assert.deepEqual((await saved(p)).design.filter((s) => s.color).map((s) => s.color), [5]);
   assert.deepEqual(await values(p), before, 'Lack ändert keine Werte');
   await whole();
-  await pick(p, 'wrap-1'); await pick(p, 'wrap-3'); await p.waitForTimeout(250); await shot('m2-muster');
+  await pick(p, 'wrap-1'); await pick(p, 'wrap-3'); await ruhe(p); await shot('m2-muster');
   assert.ok((await saved(p)).design.every((s) => s.wrap === 3 && s.fins.every((f) => f.wrap === 3)));
   // Material: ansehen, dann kaufen
   await whole();
@@ -61,7 +62,7 @@ async function mouse() {
   assert.equal(now.coins, 600); assert.deepEqual(now.metals, ['steel']);
   assert.equal(now.design.filter((s) => s.metal === 'steel').length, 1);
   await pick(p, 'carbon'); assert.match(await deal(), /Need \$/); await shot('m4-zu-teuer');
-  await pick(p, 'size-5'); await p.waitForTimeout(400); await shot('m5-laenge'); await tidy(p, 'Length');
+  await pick(p, 'size-5'); await ruhe(p); await shot('m5-laenge'); await tidy(p, 'Length');
   assert.equal((await saved(p)).design.filter((s) => s.metal === 'carbon').length, 0, 'angesehenes Material bleibt nicht');
   assert.notDeepEqual(await values(p), before);
   now = await saved(p);
@@ -82,7 +83,7 @@ async function mouse() {
   await pick(p, 'limit-0');
   // Kranz: Anzahl und Winkel
   await p.evaluate(() => { const s = game.save.design.findIndex((x) => x.fins.length); game.panel.builder.pick({ section: s, fin: 0 }); });
-  await pick(p, 'count-6'); await p.keyboard.press('e'); await p.waitForTimeout(250); await shot('m6-kranz'); await tidy(p, 'Kranz');
+  await pick(p, 'count-6'); await p.keyboard.press('e'); await ruhe(p); await shot('m6-kranz'); await tidy(p, 'Kranz');
   const ring = (await saved(p)).design.flatMap((s) => s.fins)[0];
   assert.equal(ring.count, 6); assert.ok(ring.turn);
   await p.click('.pick [aria-label="Done"]');
@@ -113,7 +114,7 @@ async function extras() {
   await p.click('[aria-label="Next marking"]'); assert.equal((await item(2)).decal, 1);
   await p.click('[aria-label="Lower number"]'); assert.equal((await item(2)).serial, 99);
   await p.click('[aria-label="Higher number"]'); await p.click('[aria-label="Higher number"]'); assert.equal((await item(2)).serial, 2);
-  await p.waitForTimeout(300); await tidy(p, 'Marking'); await p.screenshot({ path: '.shots/teile/x2-nummer.png' });
+  await ruhe(p); await tidy(p, 'Marking'); await p.screenshot({ path: '.shots/teile/x2-nummer.png' });
   assert.deepEqual(await values(p), before, 'nichts davon ändert die vier Werte');
   await p.click('[aria-label="Previous marking"]'); await p.click('[aria-label="Previous marking"]');
   assert.equal((await item(2)).decal, 6); assert.equal(await p.locator('[aria-label="Lower number"]').count(), 0);
@@ -136,11 +137,11 @@ async function sizes() {
     const spots = await p.evaluate(() => { const seen = new Set(); return game.save.design.flatMap((s, section) => [[s.id, { section }], ...s.fins.map((f, fin) => [f.id, { section, fin }])]).filter(([id]) => !seen.has(id) && seen.add(id)).map(([, s]) => JSON.stringify(s)); });
     assert.ok(spots.length > 6, spots.join());
     for (const at of spots) {
-      await p.evaluate(`game.panel.builder.pick(${at})`); await p.waitForTimeout(80);
+      await p.evaluate(`game.panel.builder.pick(${at})`); await ruhe(p);
       assert.ok(await p.isVisible('.pick'), `${at} ist gewählt`);
       await tidy(p, `${width} ${at}`);
       const other = p.locator('.pages [aria-selected=false]');
-      if (await other.count()) { await other.click(); await p.waitForTimeout(40); await tidy(p, `${width} ${at}, andere Seite`); }
+      if (await other.count()) { await other.click(); await ruhe(p); await tidy(p, `${width} ${at}, andere Seite`); }
     }
     await p.screenshot({ path: `.shots/teile/g-${width}.png` });
   }
