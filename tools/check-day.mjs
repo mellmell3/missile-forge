@@ -111,11 +111,12 @@ const parts = {
       game.hud.frame({ ...r, target: { ...r.target, x, y, size, behind: false } }, { stick: null }, true);
       const box = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom }; };
       const m = document.querySelector('.hud .mark').style; const rad = parseFloat(m.getPropertyValue('--r'));
-      return { gauges: box('.hud .gauges'), text: box('.hud .mark span'), mark: { l: x - rad, r: x + rad, t: y - rad, b: y + rad } };
+      return { gauges: box('.hud .gauges'), text: box('.hud .mark span'), clear: m.opacity === '0', mark: { l: x - rad, r: x + rad, t: y - rad, b: y + rad } };
     }, [x, y, size]);
     const over = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
-    for (const [x, y, size] of [[640, 360, 20], [640, 670, 30], [200, 660, 40], [150, 600, 90], [1100, 650, 40], [900, 640, 60], [200, 680, 20]]) {
-      const { gauges, text, mark } = await lay(x, y, size);
+    for (const [x, y, size] of [[640, 360, 20], [640, 670, 30], [200, 660, 40], [150, 600, 90], [1100, 650, 40], [900, 640, 60], [200, 680, 20], [640, 360, 300], [640, 400, 260], [500, 420, 250]]) {
+      const { gauges, text, mark, clear } = await lay(x, y, size);
+      if (clear) { assert.ok(size > 200, `Marke fehlt bei ${x}/${y}`); continue; }
       assert.ok(!over(gauges, mark), `Marke über den Anzeigen bei ${x}/${y}`);
       assert.ok(!over(gauges, text), `Entfernung über den Anzeigen bei ${x}/${y}`);
       assert.ok(text.b <= 720, `Entfernung aus dem Bild bei ${x}/${y}`);

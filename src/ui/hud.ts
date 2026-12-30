@@ -130,11 +130,15 @@ export function createHud(hooks: { camera(): void; photo(): void; quit(): void; 
     const heads = mission.shots.at(-1)?.heads;
     return heads?.hit ? `${heads.hit} of ${heads.of} warheads hit` : '';
   };
+  /** Abstand zur Bordwand, ab 100 auf Zehner gerundet */
+  const gapText = (metres: number): string => {
+    const n = Math.max(1, yards(metres));
+    return `${coins(n < 100 ? Math.round(n) : Math.round(n / 10) * 10)} yd`;
+  };
   /** warum daneben: Seite und Abstand zur Bordwand */
   const passed = (w: Wide | undefined): string => {
     if (!w) return '';
-    const near = Math.max(1, yards(w.gap));
-    const gap = `${coins(near < 100 ? Math.round(near) : Math.round(near / 10) * 10)} yd`;
+    const gap = gapText(w.gap);
     return w.side === 'short' ? (w.dry ? `Out of fuel ${gap} short` : `${gap} short`) : w.side === 'high' ? `Passed ${gap} over the target` : `Passed ${gap} ${w.side}`;
   };
   /** kleine Karte von oben: Flugrichtung nach oben, das Ziel in der Mitte des Wegs */
@@ -249,10 +253,12 @@ export function createHud(hooks: { camera(): void; photo(): void; quit(): void; 
         // Die Entfernung bleibt im Bild, und die Anzeigen machen dem Ziel Platz
         mark.toggleAttribute('data-up', target.y + r + 34 > ht);
         const wide = Math.min(340, w * 0.44) + 40;
-        if (target.y + r + 30 > ht - 84) {
-          if (target.x - r < wide && gauges.dataset.side !== 'right') gauges.dataset.side = 'right';
-          else if (target.x + r > w - wide && target.x - r > wide) delete gauges.dataset.side;
-        }
+        const low = target.y + r + 30 > ht - 84;
+        const [left, right] = [low && target.x - r < wide, low && target.x + r > w - wide];
+        if (left && !right) gauges.dataset.side = 'right';
+        else if (right && !left) delete gauges.dataset.side;
+        // reicht es auf beide Seiten, füllt das Schiff schon das Bild: Dann braucht es keine Marke mehr
+        if (left && right) mark.style.opacity = '0';
         const metres = Math.round(data.distance / 10) * 10;
         if (metres !== lastRange) {
           lastRange = metres;
@@ -473,7 +479,7 @@ export function createHud(hooks: { camera(): void; photo(): void; quit(): void; 
       const fact = (label: string, value: string) => h('li', null, h('span', null, label), h('b', null, value));
       sheet.className = 'sheet on card tape';
       sheet.replaceChildren(
-        h('h2', null, fail ? fail.title : hits.length ? `Hit: ${zoneName(ship.id, hits.at(-1)!.zone).toLowerCase()}` : miss ? `Missed by ${coins(Math.max(1, yards(miss.distance)))} yd, ${miss.side}` : 'Lost'),
+        h('h2', null, fail ? fail.title : hits.length ? `Hit: ${zoneName(ship.id, hits.at(-1)!.zone).toLowerCase()}` : miss ? `Missed by ${gapText(mission.shots.at(-1)?.wide?.gap ?? miss.distance)}, ${miss.side}` : 'Lost'),
         ...(fail ? [h('p.why', null, fail.why)] : []),
         strip(tape, before, ship.distance),
         h('ul', null,
