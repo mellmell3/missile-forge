@@ -104,6 +104,8 @@ interface Hooks {
   open(): boolean;
   /** nur anschauen und drehen, nichts umbauen */
   only(): boolean;
+  /** Symmetrie und Raster schon im Angebot */
+  extras(): boolean;
   /** Bauplan geändert: speichern */
   changed(): void;
   draw(): void;
@@ -513,8 +515,8 @@ export function createBuilder(hooks: Hooks): Builder {
       return key === 'y' || e.shiftKey ? builder.redo() : builder.undo();
     }
     if (e.altKey) return;
-    if (e.code === 'KeyX') return builder.mirror();
-    if (e.code === 'KeyC') return builder.toggleSnap();
+    if (hooks.extras() && e.code === 'KeyX') return builder.mirror();
+    if (hooks.extras() && e.code === 'KeyC') return builder.toggleSnap();
     if (e.code === 'KeyQ' || e.code === 'KeyE') return builder.spin(e.code === 'KeyE' ? 1 : -1, e.shiftKey);
     if (hold && (e.code === 'KeyW' || e.code === 'KeyS')) return builder.tilt(e.code === 'KeyW' ? 1 : -1, e.shiftKey);
     if (e.code === 'KeyA' || (hold && e.code === 'KeyD')) return builder.flip();

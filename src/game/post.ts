@@ -21,6 +21,10 @@ export interface Film {
   /** Fernsehbild aus der Raketenspitze, 0…1; torn = Bild reisst ab */
   tv?: number;
   torn?: number;
+  /** Blick aus der Raketenspitze: heller und klarer als andere Fernsehbilder, damit man das Ziel findet, 0…1 */
+  eye?: number;
+  /** … und wie stark er das Licht verstärkt */
+  gain?: number;
   /** Wärmebild: Himmel und Meer sind kalt, 0…1 */
   heat?: number;
   /** Schnee (positiv) oder Asche (negativ), −1…1 */
@@ -106,6 +110,7 @@ uniform float uTime;
 uniform vec4 uFilm;   // Glühen, Rand, Korn, Sättigung
 uniform vec4 uMore;   // Strahlen, Regen, Fernsehbild, abgerissen
 uniform float uCold;
+uniform vec2 uEye;
 uniform float uFlakes;
 uniform vec2 uSharp;   // Schärfe, Belichtung
 varying vec2 vUv;
@@ -170,6 +175,12 @@ void main() {
     float to = clamp(mid + (mid * 4.0 - around.x - around.y - around.z - around.w) * amount, low * 0.8, min(high * 1.15, 0.99));
     col *= (to / max(1.0 - to, 0.01)) / max(mid / max(1.0 - mid, 0.01), 1e-4);
   }
+  if (uEye.x > 0.0) {
+    // Umrisse kräftiger: Was sich von seiner Umgebung abhebt, hebt sich mehr ab
+    vec2 px = 5.0 / uSize;
+    vec3 near = (texture2D(uScene, uv + px).rgb + texture2D(uScene, uv - px).rgb + texture2D(uScene, uv + vec2(px.x, -px.y)).rgb + texture2D(uScene, uv - vec2(px.x, -px.y)).rgb) * 0.25;
+    col = clamp(col + (col - near) * 0.45 * uEye.x, col * 0.45, col * 1.9 + 0.002);
+  }
   col += texture2D(uGlow, uv).rgb * uFilm.x;
   col += texture2D(uRays, uv).rgb * uMore.x;
   if (uMore.y > 0.0) {
@@ -187,7 +198,7 @@ void main() {
   col *= 1.0 - 0.72 * uCold;
   vec2 c = vUv - 0.5;
   float edge = dot(c, c) * 2.0;
-  col *= 1.0 - uFilm.y * edge * (0.55 + 0.45 * edge);
+  col *= 1.0 - uFilm.y * (1.0 - 0.7 * uEye.x) * edge * (0.55 + 0.45 * edge);
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   // Filmfarbe: entsättigt, kühle Schatten, warme Lichter
@@ -196,9 +207,11 @@ void main() {
   g *= mix(vec3(0.955, 1.0, 1.035), vec3(1.025, 1.0, 0.95), smoothstep(0.02, 0.6, l));
   if (tv > 0.001) {
     float grey = pow(clamp(l * 1.25, 0.0, 1.0), 0.86);
+    // die Kamera regelt nach: Schatten hoch, Lichter laufen weich aus
+    grey = mix(grey, 0.96 * pow(1.0 - exp(-uEye.y * l), 0.74), uEye.x);
     grey *= 0.86 + 0.14 * cos(vUv.y * 262.0 * 6.2831853);
     grey += (hash(gl_FragCoord.xy * 0.5 + fract(uTime) * 311.0) - 0.5) * (0.05 + 0.9 * torn);
-    grey *= 1.0 - 1.1 * edge * edge;
+    grey *= 1.0 - (1.1 - 0.65 * uEye.x) * edge * edge;
     vec2 rim = smoothstep(vec2(0.0), vec2(0.012), uv) * smoothstep(vec2(0.0), vec2(0.012), 1.0 - uv);
     grey *= rim.x * rim.y;
     g = mix(g, vec3(0.93, 1.0, 0.95) * max(grey, 0.0), tv);
@@ -236,7 +249,7 @@ export function createPost(renderer: WebGLRenderer): Post {
   const shine = pass(RAYS, { uFrom: { value: null }, uSun: { value: new Vector2() } });
   const finish = pass(FINISH, {
     uScene: { value: picture.texture }, uGlow: { value: wide[0]!.texture }, uRays: { value: rays.texture }, uSize: { value: new Vector2(1, 1) },
-    uTime: { value: 0 }, uFilm: { value: new Vector4() }, uMore: { value: new Vector4() }, uCold: { value: 0 }, uFlakes: { value: 0 }, uSharp: { value: new Vector2() }
+    uTime: { value: 0 }, uFilm: { value: new Vector4() }, uMore: { value: new Vector4() }, uCold: { value: 0 }, uEye: { value: new Vector2() }, uFlakes: { value: 0 }, uSharp: { value: new Vector2() }
   }, true);
   const size = new Vector2();
 
@@ -289,6 +302,7 @@ export function createPost(renderer: WebGLRenderer): Post {
       (finish.uniforms.uFilm!.value as Vector4).set(film.bloom, film.edge, film.grain, film.color);
       (finish.uniforms.uMore!.value as Vector4).set(sun ? sun.z : 0, film.rain ?? 0, film.tv ?? 0, film.torn ?? 0);
       finish.uniforms.uCold!.value = film.heat ?? 0;
+      (finish.uniforms.uEye!.value as Vector2).set(film.eye ?? 0, film.gain ?? 3);
       finish.uniforms.uFlakes!.value = film.flakes ?? 0;
       (finish.uniforms.uSharp!.value as Vector2).set(0.3, film.exposure);
       finish.uniforms.uTime!.value = time % 1000;

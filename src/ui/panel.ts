@@ -22,6 +22,7 @@ import { checked, parseContract, specText, wildCraft, wildName } from '../core/c
 import { reachOf } from '../core/watch.ts';
 import { SITES, siteById, spinOf } from '../core/sites.ts';
 import { TITLES } from '../core/faults.ts';
+import { benchTools, blooded, FIRST_PART, GUIDE, guideStep, type BenchTools } from '../core/first-day.ts';
 import { onBench } from '../core/parts.ts';
 import { releaseOf, spreadOf } from '../core/bus.ts';
 import { BRACE, isArm, stackOf } from '../core/racks.ts';
@@ -140,8 +141,10 @@ export function createPanel(hooks: Hooks): Panel {
     return v && !list.some((i) => i.level === 'stop') ? [{ level: 'stop', spot: { section: v.section }, text: TITLES[v.cause] }, ...list] : list;
   };
   const check = space ? (d: Design) => rocketReport(d, site()) : advice;
+  /** am ersten Tag liegt nur bereit, was man braucht; Versuchsbau und Trägerraketen zeigen immer alles */
+  const tools = (): BenchTools => (space || proto ? { basics: true, tunnel: true, stages: true, hotfire: true } : benchTools(save, desk.design));
   const unfit = space ? (d: Design) => rocketMissing(d, site()) : grounded;
-  let shelf: Shelf | 'kits' = 'nose';
+  let shelf: Shelf | 'kits' = !space && !proto && guideStep(save, 'build') === 'part' ? partById(FIRST_PART)!.shelf : 'nose';
   let wanted = '';
   /** Lack, Muster und Material für die ganze Rakete */
   let all = false;
@@ -257,7 +260,8 @@ export function createPanel(hooks: Hooks): Panel {
     drawGoal();
   };
   const fleet = h('div.fleet', null, h('button', { type: 'button', hidden: true, 'aria-label': 'Older aircraft', onclick: other(-1) }, icons.left()), plane, h('button', { type: 'button', hidden: true, 'aria-label': 'Newer aircraft', onclick: other(1) }, icons.right()));
-  const side = h('section.side', null, lineHead, stats, h('div.verdict', null, balance, h('div.shots', null, fireButton, testButton)), h('div.works', null, orderTabs, stages, firing.root), tender, goal, fleet, launch, onward);
+  const works = h('div.works', null, orderTabs, stages, firing.root);
+  const side = h('section.side', null, lineHead, stats, h('div.verdict', null, balance, h('div.shots', null, fireButton, testButton)), works, tender, goal, fleet, launch, onward);
 
   // ───────────── Unten ─────────────
   const ringButton = h('button.wide', { type: 'button', title: 'Symmetry for new rings (X)', onclick: () => builder.mirror() });
@@ -281,7 +285,18 @@ export function createPanel(hooks: Hooks): Panel {
   const keys = h('p.inhand', { hidden: true }, ...([['Q E', 'turn'], ['W S', 'tilt'], ['A', 'flip'], ['Del', 'discard']] as const).map(([key, does]) => h('span', null, h('kbd', null, key), does)));
   /** lose Teile, solange welche herumschweben */
   const spares = h('button.spares', { type: 'button', hidden: true, title: 'Take all loose parts away', onclick: () => builder.sweep() });
-  const root = h('div.workshop', null, tags, weight, air, top, catalog, side, dock, pick, sheet, leaflet, tunnel.root, stand.root, keys, spares, toast);
+  /** drei Handgriffe zum ersten Flug, danach nie wieder */
+  const steps = h('aside.first-steps', { role: 'status', hidden: true });
+  const drawSteps = () => {
+    const step = space || proto || hooks.duty() || builder.holding ? null : guideStep(save, sheets() === 'build' ? 'build' : 'line');
+    if (builder.holding && root.dataset.guide) return;
+    steps.hidden = !step;
+    if (!step) return void delete root.dataset.guide;
+    root.dataset.guide = step;
+    const { n, text, why } = GUIDE[step];
+    steps.replaceChildren(h('span', { 'aria-label': `Step ${n} of 3` }, ...[1, 2, 3].map((i) => h('i', { 'data-on': i <= n ? '' : undefined }))), h('strong', null, text), h('small', null, why));
+  };
+  const root = h('div.workshop', null, tags, weight, air, top, catalog, side, dock, pick, sheet, leaflet, tunnel.root, stand.root, keys, spares, steps, toast);
   let toastTimer = 0;
 
   const toggle = (which: 'report' | 'plans') => {
@@ -295,7 +310,7 @@ export function createPanel(hooks: Hooks): Panel {
     toastTimer = window.setTimeout(() => (toast.hidden = true), 2600);
   };
   const builder = createBuilder({
-    save, desk, free: true, workshop: hooks.workshop, canvas: hooks.canvas, open: hooks.open, only: () => sheets() === 'line', changed: hooks.changed, heard: hooks.heard, note,
+    save, desk, free: true, extras: () => tools().basics, workshop: hooks.workshop, canvas: hooks.canvas, open: hooks.open, only: () => sheets() === 'line', changed: hooks.changed, heard: hooks.heard, note,
     draw: () => draw()
   });
 
@@ -516,9 +531,9 @@ export function createPanel(hooks: Hooks): Panel {
     balance.replaceChildren(h('i'), h('span', null, `${coins(pounds(mass))} lb · ${space ? feet(lengthOf(builder.shown) * SCALE).toFixed(0) : feet(lengthOf(builder.shown)).toFixed(0)} ft`),
       h('b', null, lock ?? (empty ? 'empty' : space ? `${stagesOf(builder.shown).length} stage${stagesOf(builder.shown).length > 1 ? 's' : ''}` : `stability ${margin.toFixed(1)}`)));
     testButton.hidden = space || proto || empty;
-    fireButton.hidden = space || empty;
+    fireButton.hidden = space || empty || !tools().hotfire;
     fireButton.setAttribute('aria-pressed', String(stand.on));
-    const off = empty || !markers || space || hooks.workshop.apart || stand.on;
+    const off = empty || !markers || !tools().basics || space || hooks.workshop.apart || stand.on;
     for (const el of [weight, air]) el.hidden = off;
     const { focus } = { focus: peek ?? (builder.spot ? null : builder.stage) };
     hooks.workshop.focus(focus !== null && stagesOf(builder.shown).length > 1 ? focus : null);
@@ -737,7 +752,8 @@ export function createPanel(hooks: Hooks): Panel {
   };
   // ───────────── Regal ─────────────
   const drawCards = () => {
-    tabs.replaceChildren(...SHELVES.map((s) => h('button', {
+    const { basics } = tools();
+    tabs.replaceChildren(...SHELVES.filter((s) => basics || s !== 'stage').map((s) => h('button', {
       type: 'button', role: 'tab', 'data-shelf': s, 'aria-selected': String(!wanted && s === shelf),
       onclick: () => {
         shelf = s;
@@ -746,7 +762,7 @@ export function createPanel(hooks: Hooks): Panel {
         if (builder.preview) builder.clear();
         else draw();
       }
-    }, names[s])), h('button', {
+    }, names[s])), !basics ? '' : h('button', {
       type: 'button', role: 'tab', 'data-shelf': 'kits', 'aria-selected': String(!wanted && shelf === 'kits'),
       onclick: () => {
         shelf = 'kits';
@@ -859,11 +875,13 @@ export function createPanel(hooks: Hooks): Panel {
   };
 
   const drawDock = () => {
+    const { basics, tunnel: wind } = tools();
+    dock.hidden = !basics;
     markButton.hidden = space;
     ringButton.replaceChildren(icons.ring(), h('span', null, 'Symmetry'), h('b', null, builder.ring ? `${builder.ring} ×` : 'auto'));
     snapButton.replaceChildren(icons.snap(), h('span', null, 'Snap'), h('b', null, builder.snap ? 'on' : 'off'));
     markButton.replaceChildren(icons.radar(), h('span', null, 'Balance'), h('b', null, markers ? 'on' : 'off'));
-    windButton.hidden = space;
+    windButton.hidden = space || !wind;
     windButton.setAttribute('aria-pressed', String(tunnel.on));
     windButton.replaceChildren(icons.wind(), h('span', null, 'Wind tunnel'), h('b', null, tunnel.on ? 'on' : 'off'));
     reportButton.replaceChildren(icons.check(), h('span', null, 'Advice'), h('b', null, 'ask'));
@@ -1055,7 +1073,7 @@ export function createPanel(hooks: Hooks): Panel {
         h('span.pips', null, ...list.map((s) => h('i', { 'data-now': s === ship && !ship.flag ? '' : undefined, 'data-done': save.sunk[s.id] ? '' : undefined })))),
       h('button.step', { type: 'button', 'aria-label': land ? 'Next target' : 'Larger ship', disabled: at === list.length - 1, onclick: take(list[at + 1] ?? ship) }, icons.right()),
       ...(attack ? [attack] : []),
-      ...(proto ? [] : [memo((o) => (o.kind === 'ship' && o.ship === ship.id ? RULES[o.rule].short(o.n) : null))]));
+      ...(proto || !blooded(save) ? [] : [memo((o) => (o.kind === 'ship' && o.ship === ship.id ? RULES[o.rule].short(o.n) : null))]));
     if (proto) {
       start.disabled = !!lack;
       start.textContent = lack ?? 'Test flight';
@@ -1070,7 +1088,7 @@ export function createPanel(hooks: Hooks): Panel {
 
   const draw = () => {
     // wer noch nie geschossen hat, übt zuerst
-    testButton.textContent = Object.keys(save.sunk).length || Object.keys(save.marks).length ? 'Test flight' : 'Practice shot';
+    testButton.textContent = blooded(save) ? 'Test flight' : 'Practice shot';
     purse.replaceChildren(money(save.coins));
     const tilt = save.steering === 'tilt';
     steerButton.replaceChildren(tilt ? icons.tilt() : icons.finger(), tilt ? 'Tilt' : 'Touch');
@@ -1081,6 +1099,7 @@ export function createPanel(hooks: Hooks): Panel {
     undoButton.disabled = !builder.canUndo;
     redoButton.disabled = !builder.canRedo;
     plansButton.setAttribute('aria-pressed', String(popup === 'plans'));
+    works.hidden = !tools().stages;
     drawStats();
     drawStages();
     drawPick();
@@ -1095,13 +1114,14 @@ export function createPanel(hooks: Hooks): Panel {
     // beim Umstecken bleibt das Regal stehen, sonst verliert der Finger seine Karte
     if (!builder.holding) drawCards();
     drawGoal();
+    drawSteps();
   };
   window.addEventListener('keydown', (e) => {
     if (hooks.open() && sheets() === 'line') return;
     if (e.key.toLowerCase() === 'v' && hooks.open() && !builder.holding && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(e)) apartButton.click();
     if (e.key.toLowerCase() === 't' && hooks.open() && !builder.holding && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(e)) fly();
     if (!space && hooks.open() && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(e)) {
-      if (e.key.toLowerCase() === 'w' && !builder.holding) windButton.click();
+      if (e.key.toLowerCase() === 'w' && !builder.holding && !windButton.hidden) windButton.click();
       if (e.key.toLowerCase() === 'g') tunnel.nudge();
       if (e.key.toLowerCase() === 'f' && !builder.holding && !fireButton.hidden) fireButton.click();
     }
@@ -1159,7 +1179,7 @@ export function createPanel(hooks: Hooks): Panel {
       const left = catalog.getBoundingClientRect().right;
       const right = side.getBoundingClientRect().left;
       const y = top.getBoundingClientRect().bottom;
-      return { x: left, y, width: Math.max(80, right - left), height: Math.max(80, (tunnel.on ? tunnel.root : stand.on ? stand.root : dock).getBoundingClientRect().top - y) };
+      return { x: left, y, width: Math.max(80, right - left), height: Math.max(80, (tunnel.on ? tunnel.root.getBoundingClientRect().top : stand.on ? stand.root.getBoundingClientRect().top : dock.hidden ? innerHeight - 60 : dock.getBoundingClientRect().top) - y) };
     },
     note,
     reveal(id) {

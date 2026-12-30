@@ -2,6 +2,7 @@ import './ui/style.css';
 import './ui/workshop.css';
 import './ui/tunnel.css';
 import './ui/launch.css';
+import { blooded } from './core/first-day.ts';
 import { type Craft, lacking } from './core/blueprint.ts';
 import { crownAt, grounded, lengthOf, statsOf, type Design } from './core/design.ts';
 import { jetByTier, jetFor, jetNeeded, tooMuch } from './core/jets.ts';
@@ -329,7 +330,7 @@ function pursue(o: Order): void {
   const first = takeAim(save, { id: o.ship }) ? null : SHIPS.filter((s) => isUnlocked(save, s.id)).at(-1)!;
   if (first) takeAim(save, first);
   persist();
-  toBench('missiles', 'line');
+  toBench('missiles', save.guided ? 'line' : 'build');
   panel.refresh();
   if (first) panel.note(`Sink a ${first.name.toLowerCase()} first`);
 }
@@ -446,13 +447,14 @@ const baseSheet = createBaseSheet({
   funds: () => ({ coins: save.coins, science: save.science, ready: affordable(save) > 0 }),
   volume,
   badge: (id) => badgeOf(id),
+  first: () => (blooded(save) ? null : 'bench'),
   locked: (door) => ((door === 'rockets' || door === 'pad') && !knows(save, techOf('sat-1')) ? 'Needs the Space Program' : null),
   enter: (door) => enterDoor(door),
   heard: (kind) => sound.tap(kind)
 });
 /** was an einem Gebäude gerade wartet */
 function badgeOf(id: PlaceId): string | null {
-  if (id === 'hangar') return Object.keys(save.sunk).length || Object.keys(save.marks).length ? null : 'Start here';
+  if (id === 'hangar') return blooded(save) ? null : 'Start here';
   if (id === 'lab') return affordable(save) > 0 ? 'Project ready' : null;
   if (id === 'pad') return save.film ? 'Film capsule' : null;
   return null;
@@ -579,6 +581,8 @@ let up: Honors = { ribbons: [], rank: null };
 
 /** Testflug: kostet nichts, bringt nichts, ändert nichts am Spielstand */
 let trial: { design: Design; ship: ShipDef; /** erster Schuss überhaupt: mit Anleitung */ coach: boolean } | null = null;
+/** erster Einsatz überhaupt: auch er mit Anleitung */
+let maiden = false;
 /** Übungsschiessen: ein Handgriff nach dem andern, statt einer Erklärung */
 function teach(): void {
   const { target, aim, carried, distance } = battle.readout;
@@ -592,6 +596,7 @@ let lastTape: Tape | null = null;
 function enterBattle(): void {
   cancel();
   trial = null;
+  maiden = false;
   sound.hush();
   screen = 'battle';
   paused = false;
@@ -620,9 +625,13 @@ async function startMission(def: ShipDef): Promise<void> {
   contact = null;
   lookout.clear();
   flying = save.design;
+  if (!save.guided) {
+    maiden = save.guided = true;
+    persist();
+  }
   battle.begin(def, save.design, carrier(), undefined, moodOf(def), false, { run: save.run, salvo: save.salvo, region: regionOf(def).id });
   recon.begin();
-  if (battle.phase !== 'recon') return hud.begin(battle.mission!, hint());
+  if (battle.phase !== 'recon') return hud.begin(battle.mission!, maiden ? '' : hint());
   hud.begin(battle.mission!, '');
   // noch fliegt keine Rakete: Anzeigen weg
   delete hud.root.dataset.flying;
@@ -690,7 +699,7 @@ async function startTest(design: Design, ship: ShipDef): Promise<void> {
   if (battle.tape?.samples.length) lastTape = battle.tape;
   enterBattle();
   contact = null;
-  trial = { design, ship, coach: !Object.keys(save.sunk).length && !Object.keys(save.marks).length };
+  trial = { design, ship, coach: !blooded(save) };
   lookout.clear();
   // auf dem Testgelände findet sich immer ein Flugzeug, das sie tragen kann
   const jet = tooMuch(carrier(), design) ? jetNeeded(design) : carrier();
@@ -716,7 +725,7 @@ async function shootAt(target: Contact): Promise<void> {
   const [x, z] = [target.x - shotFrom.x, target.z - shotFrom.z];
   lookout.clear();
   battle.begin(def, save.design, carrier(), { x, z, heading, hp, speed: target.halt > 0 ? 0 : target.speed, armed: target.side === 'hostile' && target.act !== 'decoy' && !target.muted, dress: dressOf(target), hurt: target.hurt, course: watch.course, refits: save.refits, pad, ...(pad === 'hangar' && { jet: from }) }, moodAt(watch.duty.start, watch.duty.rough));
-  hud.begin(battle.mission!, Object.keys(save.sunk).length || Object.keys(save.marks).length ? '' : hint(), { name: title(target), left: padStock(watch, pad) });
+  hud.begin(battle.mission!, blooded(save) ? '' : hint(), { name: title(target), left: padStock(watch, pad) });
 }
 // ───────────── Raketenstart ─────────────
 /** jeder Start zu einer anderen Tageszeit, nie im Dunkeln */
@@ -963,7 +972,7 @@ function toBench(next: Bench, bay: Bay = 'build'): void {
   if (bench !== next) swapBench(next);
   benches[next].turnTo(bay);
   if (bay !== 'build') return;
-  if (fresh && !told) panel.note(`Drag parts onto the ${next === 'rockets' ? 'rocket' : 'missile'}`);
+  if (fresh && !told && (next !== 'missiles' || save.guided)) panel.note(`Drag parts onto the ${next === 'rockets' ? 'rocket' : 'missile'}`);
   told = true;
 }
 
@@ -1146,7 +1155,7 @@ battle.onImpact = (outcome, damage, zone, guard) => {
     later(outcome === 'sunk' ? 3800 : 2200, finish);
   } else {
     const torpedo = statsOf(flying).effect === 'torpedo';
-    const offer = (): void => hud.offerNext(mission.left, rack(), (shot, salvo) => {
+    const offer = (): void => hud.offerNext(mission, rack(), (shot, salvo) => {
       if (shot) flying = shot.design;
       battle.shoot(shot?.design, salvo);
       hud.begin(mission, '');
@@ -1467,7 +1476,7 @@ function draw(now: number, dt: number): void {
     battle.update(dt * battle.tempo);
     recon.frame();
     hud.frame(battle.readout, input, battle.phase === 'fly');
-    if (trial?.coach && battle.phase === 'fly') teach();
+    if ((trial?.coach || maiden) && battle.phase === 'fly') teach();
   }
   if (recon.due) {
     // das Foto selbst ist scharf, nicht das Fernsehbild der Drohne

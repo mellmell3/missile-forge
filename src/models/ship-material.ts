@@ -2,7 +2,7 @@
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, BackSide, LinearFilter, LinearMipmapLinearFilter,
   MeshDepthMaterial, MeshStandardMaterial, Points, RepeatWrapping, RGBAFormat, ShaderMaterial, UniformsLib, UniformsUtils,
-  Vector2, Vector4, type WebGLProgramParametersWithUniforms
+  Vector2, Vector3, Vector4, type WebGLProgramParametersWithUniforms
 } from 'three';
 import { planOf } from '../core/damage.ts';
 import type { TargetId } from '../core/ships.ts';
@@ -162,7 +162,7 @@ export interface ShipLook {
 }
 
 /** Wärmebild aus der Raketenspitze, für alle Schiffe gemeinsam: Stärke 0…1 und Helligkeit (gleicht die Belichtung aus) */
-export const thermal = { value: new Vector2(0, 1) };
+export const thermal = { value: new Vector3(0, 1, 0) };
 
 /** wärmste Stelle aus dem Schadenplan */
 export function warmth(id: TargetId, out: Vector4, cold = false): void {
@@ -249,7 +249,7 @@ uniform vec4 uHits[${MAX_HITS}];
 uniform vec4 uHeat;
 uniform vec3 uBottom;
 uniform vec4 uPad;
-uniform vec2 uThermal;
+uniform vec3 uThermal;
 uniform vec4 uWarm;
 ${TEAR}
 vec3 ember(float t) {
@@ -413,6 +413,9 @@ function patch(shader: WebGLProgramParametersWithUniforms, own: Record<string, {
         heat *= (0.3 + 0.7 * clamp(vExtra.y, 0.0, 1.0)) * (0.45 + 0.55 * abs(normal.z)) * (0.8 + 0.4 * mid.r);
         heat = heat * uWarm.w + 3.0 * min(1.0, dot(shipGlow, vec3(0.3)));
         gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(max(heat, 0.05) * uThermal.y), uThermal.x);
+      } else if (uThermal.z > 0.0) {
+        // Fernsehkopf bei wenig Licht: Der Rumpf hebt sich vom dunklen Wasser ab, Attrappen genauso
+        gl_FragColor.rgb += (0.12 + diffuseColor.rgb) * uThermal.z * uThermal.y * (0.3 + 0.7 * abs(normal.z)) * (0.4 + 0.6 * vExtra.y);
       }`)
     .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += shipGlow;')
     .replace('#include <aomap_fragment>', `

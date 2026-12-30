@@ -1,3 +1,4 @@
+import type { Wide } from './recorder.ts';
 import { closeness, PAY, type RunId } from './attack.ts';
 import { newDamage, type Damage, type Zone } from './damage.ts';
 import { statsOf, type Design } from './design.ts';
@@ -11,6 +12,8 @@ export interface Shot {
   zone: Zone | null;
   /** so nah kam sie an die Bordwand, in Metern */
   near: number;
+  /** daneben: auf welcher Seite, mit der Spur von oben */
+  wide?: Wide;
   /** Startgewicht in kg */
   mass: number;
   seeker: boolean;

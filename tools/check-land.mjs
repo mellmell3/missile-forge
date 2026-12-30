@@ -144,7 +144,7 @@ const PARTS = {
     await pick(p, true);
     await p.evaluate('game.pilot.on = true; game.pilot.missX = 120; window.kinds = []; const n = game.battle.onNoise; game.battle.onNoise = (k, ...r) => { kinds.push(k); n(k, ...r); }');
     await run(p, "game.battle.phase === 'impact'");
-    assert.equal(await p.textContent('.banner'), 'Miss');
+    assert.match(await p.textContent('.banner'), /^MissPassed [\d,]+ yd (left|right)$/);
     assert.ok(!(await p.evaluate("kinds.includes('splash')")), 'kein Platschen an Land');
     assert.ok(await p.evaluate("kinds.includes('blast')"));
     await run(p, 'false', 0.6);

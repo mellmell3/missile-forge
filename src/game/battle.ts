@@ -14,7 +14,7 @@ import { newSmoke, SMOKE, stepSmoke, veiled, type Float, type Smoke } from '../c
 import { applyHit, award, fire, newMission, seep, SKIM, skimPay, type Mission, type Shot } from '../core/mission.ts';
 import { dropOf, LOW, PAY, runFor, runIn, salvoFor, TRAIL, weave, type RunId, type Salvo } from '../core/attack.ts';
 import { aimPoint, BURST_GAP, copyDamage, lowOf, record, stepDamage, zoneName, type Blow, type Damage, type Zone } from '../core/damage.ts';
-import { closeTape, mark, newTape, tapeStep, type Tape } from '../core/recorder.ts';
+import { closeTape, mark, newTape, newTrace, tapeStep, traceStep, wideOf, type Tape } from '../core/recorder.ts';
 import { EAGER, headings, headStats } from '../core/bus.ts';
 import { balanceOf, legsOf, sameSpot, statsOf, STARTER, type Design, type Leg, type Spot } from '../core/design.ts';
 import type { Telemetry } from '../core/research.ts';
@@ -227,7 +227,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
   const deck = createFlightDeck(scene, fx);
   const rafts = createRafts(scene);
 
-  const film = { exposure: 1, color: 1, bloom: 0.22, edge: 0.42, grain: 0.16, sun: new Vector3(), rain: 0, tv: 0, torn: 0, heat: 0, flakes: 0 };
+  const film = { exposure: 1, color: 1, bloom: 0.22, edge: 0.42, grain: 0.16, sun: new Vector3(), rain: 0, tv: 0, torn: 0, eye: 0, gain: 3, heat: 0, flakes: 0 };
 
   let width = 1;
   let height = 1;
@@ -307,6 +307,11 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
   let torches: { lure: Lure; fire: Emitter; at: Vector3 }[] = [];
   let sinking = false;
   let tape: Tape | null = null;
+  /** Spur dieser Rakete, für jeden Flug */
+  let trace = newTrace();
+  const follows = (f: Flight): void => {
+    if (track && def) traceStep(trace, f, { x: track.x, y: marked.y + def.length * 0.03 + 1.5, z: track.z }, track.heading);
+  };
   let tempo = 1;
   /** Rakete mit abgerissener Flosse zieht zur Seite */
   const torn = { x: 0, y: 0 };
@@ -545,6 +550,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
     torn.x = torn.y = readout.torn = 0;
     readout.lock = readout.fooled = readout.smoke = readout.silent = false;
     closest = Infinity;
+    trace = newTrace();
     view = 'auto';
     blend = wide = dip = 0;
     readPose(flight, 0);
@@ -596,8 +602,10 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
   const blow = (f = flight): Blow => ({ effect: stats.effect, dive: f ? Math.asin(Math.max(-1, Math.min(1, -direction(f).y))) : 0 });
   /** wie nah die Rakete der Bordwand kam */
   let closest = Infinity;
-  const log = (outcome: Shot['outcome'], zone: Zone | null = null, silenced = false, fail?: Shot['fail']) =>
-    mission?.shots.push({ outcome, zone, ...(fail && { fail }), near: closest, mass: design ? balanceOf(design).mass : 0, seeker: !!stats.seek, low: skim >= SKIM.meters, silenced, ...(!post && !tape && { run, from: dropped }), ...(design && { design }) });
+  const log = (outcome: Shot['outcome'], zone: Zone | null = null, silenced = false, fail?: Shot['fail']) => {
+    const wide = outcome === 'miss' && def && !struck.n ? wideOf(trace, closest, def.length / 2, !swim && !!stats.speed && flight?.phase === 'empty') : null;
+    mission?.shots.push({ outcome, zone, ...(fail && { fail }), ...(wide && { wide }), near: closest, mass: design ? balanceOf(design).mass : 0, seeker: !!stats.seek, low: skim >= SKIM.meters, silenced, ...(!post && !tape && { run, from: dropped }), ...(design && { design }) });
+  };
   /** Treffer eintragen und zeigen; share = Anteil der Wirkung, wenn es daneben im Boden einschlägt */
   const hurt = (local: { x: number; y: number; z: number }, share = 1, f = flight) => {
     if (!ship || !def || !mission || !track) return null;
@@ -747,6 +755,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
     // Blasenspur: alle paar Meter ein heller Fleck
     if (Math.floor(w.left / 2.4) !== Math.floor((w.left + SWIM.speed * STEP) / 2.4)) env.addFoam(w.x + Math.random() * 0.9 - 0.45, w.z + Math.random() * 0.9 - 0.45, 0.9 + Math.random() * 1.1);
     closest = Math.min(closest, gapTo(track, def, f.pos));
+    follows(f);
     const pose = { x: track.x, y: ship.group.position.y, z: track.z, heading: track.heading };
     const hit = sweepBoxes(toShip(before, pose), toShip(now, pose), ship.boxes, hitMargin(def.length));
     if (hit) return strike({ ...snapToBoxes(hit, ship.boxes), y: SWIM.depth });
@@ -1193,6 +1202,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
       telemetry.speed = Math.max(telemetry.speed, f.speed);
       telemetry.flown = f.flown;
       closest = Math.min(closest, gapTo(track, def, f.pos, marked.y));
+      follows(f);
       if (f.pos.y < SKIM.height) skim += Math.hypot(f.pos.x - ax, f.pos.z - az);
     }
     if ((f.leg ?? 0) !== was) {
@@ -1585,13 +1595,16 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
       w.applyMatrix4(through.projectionMatrix);
       const out = Math.max(Math.abs(w.x), Math.abs(w.y));
       film.sun.set(w.x * 0.5 + 0.5, w.y * 0.5 + 0.5, ahead > 0 ? 0.34 * Math.max(0, Math.min(1, (1.7 - out) / 0.9)) : 0);
-      thermal.value.set(0, 1);
-      if (phase === 'recon') return Object.assign(film, { exposure, color: 0, rain: 0, tv: 0.8, torn: 0, heat: 0, flakes: 0 });
+      thermal.value.set(0, 1, 0);
+      if (phase === 'recon') return Object.assign(film, { exposure, color: 0, rain: 0, tv: 0.8, torn: 0, eye: 0, heat: 0, flakes: 0 });
       const nose = phase === 'fly' ? smooth(Math.max(0, blend * 2 - 1)) : 0;
       // Wärmesucher sehen Maschinen, nicht Farben: Eine Attrappe aus Sperrholz bleibt dunkel
       const heat = stats.bait === 'flare' ? nose : 0;
-      thermal.value.set(heat, 1 / exposure);
-      return Object.assign(film, { exposure, color, heat, flakes: env.weather.flakes ?? 0, rain: rain > 0.9 ? 1 : 0, tv: nose, torn: nose * Math.max(0, 1 - readout.distance / 45) });
+      // der Fernsehkopf regelt nach: je dunkler das Wetter, desto kräftiger
+      const glare = env.weather.fog[1] * exposure;
+      const eye = nose - heat;
+      thermal.value.set(heat, 1 / exposure, eye * 0.5 * Math.max(0, Math.min(1, (0.34 - glare) / 0.24)));
+      return Object.assign(film, { exposure, color, heat, flakes: env.weather.flakes ?? 0, rain: rain > 0.9 ? 1 : 0, tv: nose, eye, gain: 1.4 / Math.sqrt(Math.max(0.03, glare)), torn: nose * Math.max(0, 1 - readout.distance / 45) });
     },
     begin(shipDef, parts, next, from, wanted = 'dusk', range = false, attack = { run: 'level', salvo: 1 }) {
       battle.leave();
@@ -1719,6 +1732,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
       readout.silent = readout.wall = false;
       skim = 0;
       closest = Infinity;
+      trace = newTrace();
       readout.smoke = false;
       readout.sam = null;
       torn.x = torn.y = readout.torn = 0;
@@ -1977,7 +1991,7 @@ export function createBattle(renderer: WebGLRenderer, input: Input, livery?: (ti
       dropMissile();
       dropWing();
       late = [];
-      thermal.value.set(0, 1);
+      thermal.value.set(0, 1, 0);
       falling.clear();
       guards.clear();
       interceptors.clear();

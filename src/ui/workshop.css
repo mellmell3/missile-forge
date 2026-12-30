@@ -33,6 +33,7 @@ input { font: inherit; color: inherit; background: none; border: 0; outline-offs
 .where { font: 400 26px/1 var(--label); letter-spacing: 0.04em; text-transform: uppercase; padding: 2px 0 0 2px; }
 .tabs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
 .tabs button { grid-column: span 2; height: 32px; padding-top: 2px; font: 400 18px/1 var(--label); color: var(--dim); background: rgb(214 226 232 / 0.05); border-radius: 3px; }
+.tabs:not(:has(> :nth-child(5))) button { grid-column: span 3; }
 .tabs button:hover { color: var(--text); }
 .tabs button[aria-selected='true'] { color: var(--ink); background: var(--text); }
 .search { height: 32px; padding: 0 10px; font-size: 13px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--line); }
@@ -339,3 +340,15 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
 [data-bay='line'] .attack { margin-top: 24px; }
 [data-bay='line'] .memo { margin-top: 18px; }
 [data-bay='line'] .pips { margin-top: 10px; }
+
+/* Führer des ersten Tages: ein Satz oben, dazu leuchtet, was gemeint ist */
+.first-steps { position: absolute; z-index: 2; top: 66px; left: calc(50% + (var(--left) - var(--right)) / 2); transform: translateX(-50%); display: grid; justify-items: center; gap: 3px; padding: 10px 20px 9px; background: var(--plate); border-radius: var(--cut); box-shadow: inset 0 2px 0 var(--brass); white-space: nowrap; pointer-events: none; }
+.first-steps > span { display: flex; gap: 5px; margin-bottom: 3px; }
+.first-steps i { width: 22px; height: 3px; background: var(--line); }
+.first-steps i[data-on] { background: var(--brass); }
+.first-steps strong { font: 400 26px/1 var(--label); }
+.first-steps small { font-size: 13px; color: var(--dim); }
+[data-guide] .toast { top: 152px; }
+[data-guide='part']:not([data-holding]) .card[data-part='body-6'], [data-guide='line'] .onward, [data-guide='launch'] .go:not(:disabled) { animation: first-step 1.6s ease-in-out infinite; }
+@keyframes first-step { 0%, 100% { box-shadow: 0 0 0 2px var(--brass); } 50% { box-shadow: 0 0 0 5px rgb(214 173 96 / 0.35); } }
+@media (prefers-reduced-motion: reduce) { [data-guide] :is(.card, .onward, .go) { animation: none; } [data-guide='part'] .card[data-part='body-6'], [data-guide='line'] .onward, [data-guide='launch'] .go { box-shadow: 0 0 0 2px var(--brass); } }

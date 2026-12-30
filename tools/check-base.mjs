@@ -128,6 +128,8 @@ const tests = {
     assert.equal(await p.locator('.done-of i[data-on]').count(), 3);
     await p.click('.mission');
     assert.deepEqual(await p.evaluate(() => [game.screen, game.bench, game.save.target]), ['workshop', 'missiles', 'dinghy']);
+    // am ersten Tag führt der Auftrag zuerst an die Werkbank
+    await p.click('.workshop:not([hidden]) .onward');
     await p.evaluate(() => { game.pilot.on = true; game.battle.peace = true; });
     await p.locator('.workshop:not([hidden]) .go').click();
     await p.waitForFunction(() => game.battle.phase === 'fly', null, { timeout: 9000 });

@@ -15,6 +15,7 @@ import { advance, CAMPAIGN, taskPay, tasksOf, watchEra, watchFrom, watchTo, type
 import { DUTIES, FIRST_TWELVE, type CraftId, type DutyId } from './duties.ts';
 import type { Mission } from './mission.ts';
 import { DAILY, daily, draft, idOf, parseOrder, reward, SLOTS, type Order, type Reach } from './orders.ts';
+import { blooded } from './first-day.ts';
 import { earned, eraBefore, eraOf, FIRSTS, implied, inTime, jetsOf, knows, paidFor, techById, techOf, techOfMetal, watchScience, withNeeds, type Progress } from './research.ts';
 import { ageAll, dropFilm, parseSats, SPACE_FIRSTS, type Sat } from './satellites.ts';
 import { nextCost, parseRefits, type RefitId, type Refits } from './refit.ts';
@@ -95,6 +96,8 @@ export interface Save extends Progress {
   /** alles, was wir versenkt oder abgeschossen haben, auch auf Wache */
   kills: Partial<Record<Trophy, number>>;
   steering: Steering;
+  /** der Führer durch den ersten Flug hat ausgedient, siehe first-day.ts */
+  guided: boolean;
   sound: boolean;
   /** Lautstärke 0,05…1 */
   volume: number;
@@ -123,7 +126,7 @@ export const FIRST_ROCKET: Design = planOf(ROCKETS[0]!.text);
 export const newSave = (): Save => ({
   version: 1, era: 0, missions: [], coins: 0, owned: PARTS.filter((p) => p.price === 0 && !p.space).map((p) => p.id),
   metals: [], design: STARTER, sam: '', fish: '', craft: 'Trainer', crafts: [], proto: STARTER, protoName: 'Prototype', rocket: FIRST_ROCKET, rocketName: ROCKETS[0]!.name, rockets: [], kits: [], rocketKits: [], sats: [], sites: ['cape'], site: 'cape', refits: {}, sunk: {}, target: 'dinghy', science: 0, tech: [], firsts: [], marks: {},
-  orders: [], orderNo: 0, film: false, grudges: [], contract: '', contractNo: 0, contracts: 0, daily: { day: '', id: '', done: false }, ordersDone: 0, dailies: 0, streak: 0, best: 0, ribbons: [], rank: 0, kills: {}, flags: {}, steering: 'finger', sound: true, volume: 1, run: 'level', salvo: 1
+  orders: [], orderNo: 0, film: false, grudges: [], contract: '', contractNo: 0, contracts: 0, daily: { day: '', id: '', done: false }, ordersDone: 0, dailies: 0, streak: 0, best: 0, ribbons: [], rank: 0, kills: {}, flags: {}, steering: 'finger', guided: false, sound: true, volume: 1, run: 'level', salvo: 1
 });
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -275,6 +278,8 @@ export function parseSave(text: string | null): Save {
     save.rank = rankOf(save);
   } else save.rank = Math.min(RANKS.length - 1, count(raw.rank));
   if (raw.steering === 'tilt') save.steering = 'tilt';
+  // ältere Spielstände kennen das Feld nicht: Wer schon getroffen oder umgebaut hat, braucht keinen Führer
+  save.guided = raw.guided === undefined ? blooded(save) || save.era > 0 || JSON.stringify(save.design) !== JSON.stringify(STARTER) : raw.guided === true;
   if (RUN_IDS.includes(raw.run as RunId)) save.run = raw.run as RunId;
   if (SALVOS.includes(raw.salvo as Salvo)) save.salvo = raw.salvo as Salvo;
   if (ALL_JETS.includes(raw.plane as JetTier)) save.plane = raw.plane as JetTier;

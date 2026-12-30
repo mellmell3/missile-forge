@@ -33,6 +33,7 @@ export function unlockAll(save: Save): Save {
   save.science = Math.max(save.science, 9999);
   save.era = CAMPAIGN.length;
   save.missions = [];
+  save.guided = true;
   save.tech = TECHS.filter((t) => t.cost).map((t) => t.id);
   for (const { id } of TARGETS) save.sunk[id] ||= 1;
   for (const { id } of REGIONS) save.flags[id] ||= 1;

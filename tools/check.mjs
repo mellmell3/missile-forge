@@ -186,7 +186,7 @@ async function missRun() {
     await p.waitForTimeout(100);
   }
   console.log('Daneben:', await p.textContent('.banner'), 'leer geflogen:', empty);
-  assert.equal(await p.textContent('.banner'), 'Miss');
+  assert.match(await p.textContent('.banner'), /^MissOut of fuel [\d,]+ yd short$/);
   assert.ok(empty);
   await p.screenshot({ path: '.shots/main/check-miss.png' });
   await p.context().close();

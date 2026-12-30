@@ -34,6 +34,8 @@ interface Hooks {
   volume: VolumeHooks;
   /** kurzer Hinweis am Schild, etwa «2 orders»; null = keiner */
   badge(id: PlaceId): string | null;
+  /** Tür, durch die der erste Tag beginnt; danach null */
+  first(): DoorId | null;
   /** verschlossen: warum */
   locked(door: DoorId): string | null;
   enter(door: DoorId): void;
@@ -153,7 +155,7 @@ export function createBaseSheet(hooks: Hooks): BaseSheet {
       h('h2', null, name),
       ...doors.map((d) => {
         const shut = hooks.locked(d.id);
-        return h('button.door', { type: 'button', 'data-door': d.id, 'data-shut': !!shut, onclick: () => enter(d) }, h('strong', null, shut && icons.lock(), d.name), h('span', null, shut ?? d.about), icons.right());
+        return h('button.door', { type: 'button', 'data-door': d.id, 'data-shut': !!shut, onclick: () => enter(d) }, h('strong', null, shut && icons.lock(), d.name, hooks.first() === d.id && h('em', null, 'Start here')), h('span', null, shut ?? d.about), icons.right());
       }),
       h('button.quiet.back', { type: 'button', onclick: () => close() }, icons.left(), 'Base')
     );

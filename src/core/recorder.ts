@@ -68,3 +68,73 @@ export const summary = (tape: Tape): Summary => {
   const max = (of: (s: Sample) => number) => samples.reduce((n, s) => Math.max(n, of(s)), 0);
   return { speed: max((s) => s.speed), g: max((s) => s.g), seconds: last?.t ?? 0, flown: last?.along ?? 0, top: max((s) => s.y) };
 };
+
+/** Spur jedes Schusses von oben, damit man nach einem Fehlschuss sieht, wo sie vorbeiging. Gehört nicht zum Testgelände. */
+export interface Trace {
+  tape: Tape;
+  path: { x: number; z: number }[];
+  /** als sie am nächsten war: Lage des Schiffs und Richtung der Rakete */
+  at: { x: number; z: number; heading: number; dx: number; dz: number } | null;
+}
+export const newTrace = (): Trace => ({ tape: newTape(), path: [], at: null });
+export function traceStep(trace: Trace, f: Flight, target: Vec3, heading: number): void {
+  const { tape } = trace;
+  const [n, near] = [tape.samples.length, tape.near];
+  tapeStep(tape, f, target);
+  if (tape.samples.length > n) trace.path.push({ x: f.pos.x, z: f.pos.z });
+  if (tape.near !== near) {
+    const d = direction(f);
+    const flat = Math.hypot(d.x, d.z) || 1;
+    trace.at = { x: target.x, z: target.z, heading, dx: d.x / flat, dz: d.z / flat };
+  }
+}
+/** Fehlschuss für die Karte: alles so gedreht, dass die Rakete nach oben fliegt und das Schiff in der Mitte liegt */
+export interface Wide {
+  side: Miss['side'];
+  /** Meter bis zur Bordwand */
+  gap: number;
+  /** Treibstoff war aus, bevor sie ankam */
+  dry: boolean;
+  /** rechts und voraus, in Metern vom Schiff aus */
+  path: { x: number; y: number }[];
+  /** Drehung des Bugs gegen die Flugrichtung, im Uhrzeigersinn von oben */
+  turn: number;
+}
+/** gap = Abstand zur Bordwand; size = halbe Länge des Ziels */
+export function wideOf(trace: Trace, gap: number, size: number, dry: boolean): Wide | null {
+  const miss = closeTape(trace.tape, false, size);
+  const { at, path } = trace;
+  if (!miss || !at || path.length < 2) return null;
+  const { dx, dz } = at;
+  const see = (p: { x: number; z: number }) => ({ x: (p.x - at.x) * -dz + (p.z - at.z) * dx, y: (p.x - at.x) * dx + (p.z - at.z) * dz });
+  const bow = { x: Math.cos(at.heading), z: -Math.sin(at.heading) };
+  const nose = see({ x: at.x + bow.x, z: at.z + bow.z });
+  return { side: miss.side, gap: Number.isFinite(gap) ? gap : miss.distance, dry: dry && miss.side === 'short', path: path.map(see), turn: Math.atan2(nose.x, nose.y) };
+}
+/** Karte zur Spur, in Punkten eines Bildes: das Schiff, die engste Stelle und so viel vom Weg, wie danebenpasst */
+export function trailMap(w: Wide, ship: { length: number; beam: number }, width = 220, height = 132) {
+  const end = w.path.at(-1)!;
+  const close = w.path.reduce((a, b) => (Math.hypot(b.x, b.y) < Math.hypot(a.x, a.y) ? b : a));
+  const half = ship.length / 2;
+  // flog sie noch weit weiter, zählt der Einschlag nicht mehr zum Bild
+  const reach = 2 * Math.max(Math.hypot(close.x, close.y), ship.length);
+  const last = Math.hypot(end.x, end.y) < reach ? [end] : [];
+  const seen = [close, ...last, { x: 0, y: -reach * 0.35 }];
+  const xs = [-half, half, ...seen.map((p) => p.x)];
+  const ys = [-half, half, ...seen.map((p) => p.y)];
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const k = Math.min((width - 44) / (x1 - x0), (height - 40) / (y1 - y0), 1.6);
+  const round = (n: number) => Math.round(n * 10) / 10;
+  const see = (p: { x: number; y: number }) => ({ x: round(width / 2 + (p.x - (x0 + x1) / 2) * k), y: round(height / 2 - 4 - (p.y - (y0 + y1) / 2) * k) });
+  const at = see({ x: 0, y: 0 });
+  // ganz kurz vor dem Einschlag endet die Aufzeichnung; der Weg davor läuft unten aus dem Bild
+  const line = w.path.map(see).filter((p) => p.y < height + 90 && p.y > -90 && p.x > -200 && p.x < width + 200);
+  const long = Math.max(7, half * k);
+  const yards = [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].filter((n) => n * 0.9144 * k <= 74).at(-1) ?? 5;
+  return {
+    width, height, end: last.length ? see(end) : null, close: see(close), path: line.map((p, i) => `${i ? 'L' : 'M'}${p.x} ${p.y}`).join(''),
+    ship: { ...at, turn: Math.round((w.turn * 180) / Math.PI), half: { length: round(long), beam: round(Math.max(2.5, (long * ship.beam) / ship.length)) } },
+    // Massstab in der Ecke, in der das Schiff nicht liegt
+    scale: { yards, px: round(yards * 0.9144 * k), left: at.x > width / 2 }
+  };
+}

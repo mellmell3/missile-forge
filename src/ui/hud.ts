@@ -10,7 +10,7 @@ import type { First } from '../core/research.ts';
 import { zoneName, type Zone } from '../core/damage.ts';
 import { flakTip, payout, STREAK, type Mission } from '../core/mission.ts';
 import { feet, knots, range as far, yards } from '../core/units.ts';
-import { summary, type Tape } from '../core/recorder.ts';
+import { summary, trailMap, type Tape, type Wide } from '../core/recorder.ts';
 import { strip } from './strip.ts';
 import { coins, h, icons, money } from './dom.ts';
 import type { Patrol } from '../core/patrol.ts';
@@ -28,7 +28,7 @@ export interface Hud {
   /** Salve: kurz melden, was die vorige Rakete getan hat; gelenkt wird schon die nächste */
   next(outcome: Outcome, damage: number, mission: Mission, zone: Zone | null, guard?: Escort): void;
   /** «Nächste Rakete» anbieten; photos = nochmals die Bilder der Drohne ansehen */
-  offerNext(left: number, rack: readonly Shot[], go: (shot: Shot | null, salvo: Salvo) => void, photos?: () => void, salvo?: { now: Salvo; most: number }): void;
+  offerNext(mission: Mission, rack: readonly Shot[], go: (shot: Shot | null, salvo: Salvo) => void, photos?: () => void, salvo?: { now: Salvo; most: number }): void;
   /** zurück ans Radar, statt zu warten */
   offerBack(go: () => void, mission: Mission): void;
   /** science = Forschungspunkte samt Bestmarken, news = was neu frei ist */
@@ -130,10 +130,28 @@ export function createHud(hooks: { camera(): void; photo(): void; quit(): void; 
     const heads = mission.shots.at(-1)?.heads;
     return heads?.hit ? `${heads.hit} of ${heads.of} warheads hit` : '';
   };
+  /** warum daneben: Seite und Abstand zur Bordwand */
+  const passed = (w: Wide | undefined): string => {
+    if (!w) return '';
+    const near = Math.max(1, yards(w.gap));
+    const gap = `${coins(near < 100 ? Math.round(near) : Math.round(near / 10) * 10)} yd`;
+    return w.side === 'short' ? (w.dry ? `Out of fuel ${gap} short` : `${gap} short`) : w.side === 'high' ? `Passed ${gap} over the target` : `Passed ${gap} ${w.side}`;
+  };
+  /** kleine Karte von oben: Flugrichtung nach oben, das Ziel in der Mitte des Wegs */
+  const trail = (mission: Mission): HTMLElement | false => {
+    const w = mission.shots.at(-1)?.wide;
+    if (!w || mission.shots.at(-1)?.outcome !== 'miss') return false;
+    const { width, height, path, end, close, ship, scale } = trailMap(w, mission.ship);
+    const from = scale.left ? 10 : width - 10 - scale.px;
+    const hull = isLand(mission.ship.id) ? 'M-1 -1H1V1H-1Z' : 'M0 -1C.7 -.62 1 -.2 1 .3L.8 1H-.8L-1 .3C-1 -.2 -.7 -.62 0 -1Z';
+    const box = h('figure.trail', null, h('figcaption', null, passed(w)));
+    box.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Track from above"><path class="ship" d="${hull}" transform="translate(${ship.x} ${ship.y}) rotate(${ship.turn}) scale(${ship.half.beam} ${ship.half.length})"/><path class="gap" d="M${ship.x} ${ship.y}L${close.x} ${close.y}"/><path class="track" d="${path}"/>${end ? `<path class="end" d="M${end.x - 5} ${end.y - 5}l10 10m0 -10l-10 10"/>` : ''}<path class="scale" d="M${from} ${height - 14}v5h${scale.px}v-5"/><text x="${from + scale.px / 2}" y="${height - 14}">${coins(scale.yards)} yd</text></svg>`);
+    return box;
+  };
   /** Überschrift und kleine Zeile zu einem Einschlag */
   const say = (outcome: Outcome, damage: number, mission: Mission, zone: Zone | null, guard?: Escort): [string, string] => [
     outcome === 'fail' ? mission.shots.at(-1)?.fail?.title ?? 'Missile lost' : outcome === 'mock' ? 'Plywood!' : outcome === 'miss' ? 'Miss' : outcome === 'shot' ? 'Shot down' : outcome === 'jet' ? 'Aircraft lost' : outcome === 'abort' ? 'Destroyed' : outcome === 'sunk' ? `Target ${isLand(mission.ship.id) ? 'destroyed' : 'sunk'}` : guard ? `${guard.def.name} ${guard.sunk ? 'sunk' : guard.quiet ? 'silenced' : 'hit'}` : damage ? `Hit −${coins(damage)}` : 'Hit',
-    (outcome === 'fail' && mission.shots.at(-1)?.fail?.why) || (!guard && split(mission)) || (!guard && outcome === 'hit' && mission.damage.hits.at(-1)?.note) || (zone && zone !== 'hull' ? zoneName(guard ? guard.def.id : mission.ship.id, zone) : outcome === 'mock' ? 'A decoy site' : outcome === 'jet' ? 'Crew picked up' : '')
+    (outcome === 'fail' && mission.shots.at(-1)?.fail?.why) || (!guard && split(mission)) || (!guard && outcome === 'hit' && mission.damage.hits.at(-1)?.note) || (zone && zone !== 'hull' ? zoneName(guard ? guard.def.id : mission.ship.id, zone) : outcome === 'mock' ? 'A decoy site' : outcome === 'jet' ? 'Crew picked up' : outcome === 'miss' ? passed(mission.shots.at(-1)?.wide) : '')
   ];
   /** selbst verschuldete Verluste, der letzte mit Grund */
   const failures = (mission: Mission) => {
@@ -189,6 +207,7 @@ export function createHud(hooks: { camera(): void; photo(): void; quit(): void; 
       quit.setAttribute('aria-label', post ? 'Self-destruct' : 'End mission');
       life.style.width = `${(mission.hp / mission.ship.hp) * 100}%`;
       hinting = !!text;
+      delete gauges.dataset.side;
       torn = false;
       hint.textContent = text;
       hint.hidden = !text;
@@ -227,6 +246,13 @@ export function createHud(hooks: { camera(): void; photo(): void; quit(): void; 
         move(mark, target.x, target.y);
         mark.style.setProperty('--r', `${r.toFixed(1)}px`);
         mark.style.opacity = String(Math.max(0, Math.min(1, (w * 0.4 - target.size) / (w * 0.15))));
+        // Die Entfernung bleibt im Bild, und die Anzeigen machen dem Ziel Platz
+        mark.toggleAttribute('data-up', target.y + r + 34 > ht);
+        const wide = Math.min(340, w * 0.44) + 40;
+        if (target.y + r + 30 > ht - 84) {
+          if (target.x - r < wide && gauges.dataset.side !== 'right') gauges.dataset.side = 'right';
+          else if (target.x + r > w - wide && target.x - r > wide) delete gauges.dataset.side;
+        }
         const metres = Math.round(data.distance / 10) * 10;
         if (metres !== lastRange) {
           lastRange = metres;
@@ -360,7 +386,9 @@ export function createHud(hooks: { camera(): void; photo(): void; quit(): void; 
       clearTimeout(ending);
       ending = window.setTimeout(() => (banner.className = 'banner'), 1500);
     },
-    offerNext(left, rack, go, photos, salvo = { now: 1, most: 1 }) {
+    offerNext(mission, rack, go, photos, salvo = { now: 1, most: 1 }) {
+      const { left } = mission;
+      const map = trail(mission);
       let many = salvo.now;
       const sizes = SALVOS.filter((n) => n <= salvo.most);
       if (!sizes.includes(many)) many = sizes.at(-1)!;
@@ -382,11 +410,11 @@ export function createHud(hooks: { camera(): void; photo(): void; quit(): void; 
           cards.forEach((c, k) => c.setAttribute('aria-pressed', String(k === i)));
         }
       }, h('strong', null, r.name), h('small', null, r.note)));
-      sheet.className = `sheet on${cards.length ? ' racked' : ''}`;
-      sheet.replaceChildren(...(cards.length ? [h('div.rack', { role: 'group', 'aria-label': 'Missile' }, ...cards)] : []), h('div.row', null, photos ? h('button.quiet', { type: 'button', onclick: photos }, 'Photos') : false, pick, fire));
+      sheet.className = `sheet on${cards.length || map ? ' racked' : ''}`;
+      sheet.replaceChildren(map || '', ...(cards.length ? [h('div.rack', { role: 'group', 'aria-label': 'Missile' }, ...cards)] : []), h('div.row', null, photos ? h('button.quiet', { type: 'button', onclick: photos }, 'Photos') : false, pick, fire));
     },
     offerBack(go, mission) {
-      const map = hitMap(mission);
+      const map = trail(mission) || hitMap(mission);
       sheet.className = `sheet on${map ? ' mapped' : ''}`;
       sheet.replaceChildren(...(map ? [map] : []), primary('Back to CIC', go));
     },
@@ -402,7 +430,7 @@ export function createHud(hooks: { camera(): void; photo(): void; quit(): void; 
       sheet.className = 'sheet on card';
       sheet.replaceChildren(
         h('h2', null, `${mission.ship.name} ${isLand(mission.ship.id) ? (sunk ? 'destroyed' : 'still standing') : sunk ? 'sunk' : 'escaped'}`),
-        hitMap(mission) || '',
+        hitMap(mission) || trail(mission) || '',
         ...failures(mission),
         h('ul', null, line(isLand(mission.ship.id) ? 'Target' : 'Ship', pay.ship), line('Hits', pay.hits), line('Missiles left', pay.spare),
           ...pay.extra.filter((e) => e.coins < 0).map((e) => h('li.loss', null, h('span', null, e.label), h('b', null, `−${money(-e.coins)}`))),
