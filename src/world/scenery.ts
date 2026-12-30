@@ -1,13 +1,14 @@
 /** Was am Horizont liegt: Festland, Inseln, ein Vulkan oder Eisberge. Die Form kommt aus core/regions.ts, damit Raketen dort auch wirklich einschlagen. */
 import {
-  BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, ShaderMaterial, UniformsLib, UniformsUtils, Vector3
+  BufferAttribute, BufferGeometry, Color, CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, ShaderMaterial, UniformsLib, UniformsUtils, Vector3
 } from 'three';
 import { rise, rockAt, ROCKS, type RegionId, type Rock } from '../core/regions.ts';
 import { hills } from '../core/shore.ts';
 import { waveHeight } from '../core/waves.ts';
-import { blend, createSoil, palms } from '../models/shore.ts';
+import { blend, createSoil } from '../models/shore.ts';
 import { random, smooth, type V3 } from '../models/ship-build.ts';
 import type { Weather } from './moods.ts';
+import { createWoods, TOWER, woodAt } from './woods.ts';
 
 export interface Scenery {
   group: Group;
@@ -24,6 +25,8 @@ const SAND: V3 = [0.36, 0.33, 0.25];
 const BLACK: V3 = [0.045, 0.043, 0.042];
 const BUSH: V3 = [0.075, 0.1, 0.05];
 const HEATH: V3 = [0.115, 0.125, 0.075];
+/** Waldboden */
+const SHADE: V3 = [0.036, 0.05, 0.024];
 const ROCK: V3 = [0.15, 0.145, 0.135];
 const CINDER: V3 = [0.1, 0.09, 0.082];
 /** karges Grün auf Asche */
@@ -59,6 +62,7 @@ function mesh(id: RegionId, k: Rock): BufferGeometry {
     } else {
       c = blend(id === 'reef' ? BUSH : HEATH, ROCK, Math.max(smooth(0.45, 0.8, steep), smooth(0.62, 0.8, n(110, x, z, 3)) * 0.5));
       c = blend(id === 'reef' ? SAND : ROCK, c, smooth(2, 5, y + (n(40, x, z, 5) - 0.5) * 2));
+      c = blend(c, SHADE, woodAt(id, k.x + x, k.z + z, y) * 0.8);
     }
     const tint = 0.8 + 0.4 * n(k.r * 0.06, x, z, 4);
     color.set([c[0] * tint, c[1] * tint, c[2] * tint], at);
@@ -180,29 +184,12 @@ export function createScenery(id: RegionId): Scenery | null {
   const rnd = random(77);
   const [m4, at, turn, size, up] = [new Matrix4(), new Vector3(), new Quaternion(), new Vector3(), new Vector3(0, 1, 0)];
 
-  // Palmen und Büsche: aus dieser Entfernung zählt nur der Umriss
-  if (id === 'reef' || id === 'home') {
-    const palm = id === 'reef';
-    const shape = palm ? palms() : new ConeGeometry(0.34, 1, 5, 1, true).translate(0, 0.5, 0);
-    const leaf = new MeshStandardMaterial({ color: palm ? 0x3a4630 : 0x323c2a, roughness: 1, side: 2 });
-    const trees = new InstancedMesh(shape, leaf, 900);
-    let n = 0;
-    for (let i = 0; i < 16000 && n < 900; i++) {
-      const k = rocks[Math.floor(rnd() * rocks.length)]!;
-      const [x, z] = palm ? [k.x + (rnd() * 2 - 1) * k.r, k.z + (rnd() * 2 - 1) * k.r] : [(rnd() * 2 - 1) * 4200, k.z - rnd() * 900];
-      const y = rise(id, x, z);
-      if (y < 3 || hills(9, x / 130 + 50, z / 130 + 50) < 0.42) continue;
-      const s = palm ? 9 + rnd() * 9 : 12 + rnd() * 12;
-      turn.setFromAxisAngle(up, rnd() * 6.28);
-      trees.setMatrixAt(n++, m4.compose(at.set(x, y - 0.4, z), turn, size.set(s, s, s)));
-    }
-    trees.count = n;
-    group.add(trees);
-  }
+  const woods = createWoods(id);
+  if (woods) group.add(woods);
   // Leuchtturm auf der Landspitze
   let lamp: MeshStandardMaterial | null = null;
   if (id === 'home') {
-    const x = 620;
+    const x = TOWER;
     let z = -4200;
     while (rise(id, x, z) < 4) z -= 10;
     const y = rise(id, x, z) - 1;
