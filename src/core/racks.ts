@@ -9,6 +9,11 @@ import type { Design, Fin, Section, Spot } from './design.ts';
 /** So viele Teile und so lang darf ein Seitenstapel sein */
 export const RACK_PARTS = 8;
 export const RACK_LENGTH = 4.2;
+/** Eine Ladung an der Seite trifft nur zu einem Viertel, und alle zusammen bringen höchstens ein Viertel der stärksten Ladung: Mehr davon ersetzt keine Forschung */
+const BESIDE = 0.25;
+/** main = Ladung im Rumpf, beside = jede einzelne Ladung an der Seite */
+export const sideDamage = (main: number, beside: readonly number[]): number =>
+  Math.round(BESIDE * Math.min(beside.reduce((n, d) => n + d, 0), Math.max(main, ...beside)));
 /** Mehrere Antriebe zusammen: jeder weitere bringt weniger; ein einzelner bleibt, wie er ist */
 const TEAM = 0.4;
 const EPS = 1e-6;

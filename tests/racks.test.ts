@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import { attach, balanceOf, layout, legsOf, mount, overall, parseDesign, partsIn, piecesIn, pipe, plain, remove, report, shift, sideSlots, stackAt, statsOf, trimAll, trimAt, verdict, type Design } from '../src/core/design.ts';
 import { design, lacking } from '../src/core/blueprint.ts';
 import { readShared, shareText } from '../src/core/share.ts';
-import { clashes, phasesOf, type Rack } from '../src/core/racks.ts';
+import { clashes, phasesOf, sideDamage, type Rack } from '../src/core/racks.ts';
+import { punch } from '../src/core/damage.ts';
+import { JETS, tooMuch } from '../src/core/jets.ts';
+import { BASICS, techOf } from '../src/core/research.ts';
+import { LAND, SHIPS } from '../src/core/ships.ts';
 import { PARTS } from '../src/core/parts.ts';
 
 const ALL = PARTS.filter((p) => !p.space).map((p) => p.id);
@@ -99,8 +103,8 @@ test('Flug: Seitenantriebe machen schneller, Leitung bringt weiter, tote Tanks b
   assert.equal(stay[0]!.racks!.gone.length, 0);
   assert.ok(stay[1]!.speed < push[1]!.speed);
   assert.ok(stay[1]!.balance.mass < stay[0]!.balance.mass, 'leere Tanks wiegen weniger');
-  // Sprengkopf an der Seite zählt, solange er dranhängt
-  assert.equal(statsOf(rack('arm-1', 'nose-1')).damage, plain0.damage + 120);
+  // Sprengköpfe an der Seite zählen zu einem Viertel, siehe unten
+  assert.equal(statsOf(rack('arm-1', 'nose-1')).damage, plain0.damage + 28);
   // nur Seitenantriebe gehen auch
   const wide = design('nose-2 body-2 body-1 | fin-2@3.3 arm-1(nose-14+body-1+engine-1)@2');
   assert.equal(verdict(wide), null);
@@ -173,4 +177,28 @@ test('Nur Seitenantriebe reichen, und hintereinander heizen sie sich ein', () =>
   assert.match(verdict(row)!.text, /^Spark on the side fired straight into the Nose Cone behind it\.$/);
   // quer dazu passiert nichts
   assert.equal(verdict(design('nose-2 body-2 body-2 body-2 engine-2 | fin-2@5.4 arm-1(body-6+engine-1)@1.4 arm-1[t90](nose-14+body-6)@3.4')), null);
+});
+
+test('Ladungen an der Seite ersetzen keine Forschung', () => {
+  assert.equal(sideDamage(60, []), 0);
+  assert.equal(sideDamage(400, [60]), 15, 'eine kleine zählt zu einem Viertel');
+  assert.equal(sideDamage(60, [60, 60, 60, 60, 60, 60]), 15, 'viele bringen nicht mehr als eine');
+  assert.equal(sideDamage(0, [60, 60]), 15, 'nur an der Seite: schwach, aber kein Blindgänger');
+  assert.equal(sideDamage(60, [400]), 100, 'eine erforschte schwere hilft auch dort');
+  // nur Teile, die 1944 ohne Forschung da sind, in jeder Länge und mit jedem Kranz
+  const cores = [1, 2, 3, 4, 5, 6].map((n) => Array(n).fill('body-1').join(' '));
+  const seen = cores.flatMap((core, k) => [0, 1, 2, 3, 4].flatMap((rings) => [2, 3, 4, 6, 8].flatMap((n) => {
+    const end = 0.56 + (k + 1) * 0.9;
+    if (rings && 0.7 + (rings - 1) * 0.75 > end - 0.3) return [];
+    const arms = Array.from({ length: rings }, (_, i) => `arm-1[n${n}](nose-1)@${(0.7 + i * 0.75).toFixed(2)}`).join(' ');
+    const d = design(`nose-1 ${core} engine-1 | fin-1@${(end - 0.15).toFixed(2)} ${arms}`);
+    return report(d).some((i) => i.level === 'stop') ? [] : [d];
+  })));
+  assert.ok(seen.length > 60);
+  assert.ok(seen.every((d) => partsIn(d).every((id) => BASICS.includes(techOf(id).id))));
+  assert.ok(Math.max(...seen.filter((d) => !tooMuch(JETS[0]!, d)).map((d) => statsOf(d).damage)) <= 90);
+  const sinks = (id: string) => seen.some((d) => { const t = [...SHIPS, ...LAND].find((x) => x.id === id)!; return punch(statsOf(d), t) * t.missiles >= t.hp; });
+  for (const id of ['dinghy', 'speedboat', 'trawler']) assert.ok(sinks(id), id);
+  for (const id of ['patrol', 'corvette', 'frigate', 'cruiser', 'carrier', 'battleship', 'station', 'bunker', 'base']) assert.ok(!sinks(id), `${id} braucht ein erforschtes Teil`);
+  assert.ok(report(rack('arm-1', 'nose-1')).some((i) => i.text === 'Side warheads add only a quarter'));
 });

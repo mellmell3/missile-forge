@@ -10,7 +10,7 @@ import {
 import { isManual, manualLegs, qualms } from './staging.ts';
 import { FALLS, faultOf, hasRush, inKnots, plumbing, rushOf, TITLES, tiltOf, WEAK, type Fault } from './faults.ts';
 import { busOf, headDamage, headsWeigh } from './bus.ts';
-import { clashes, clusterOf, isArm, isAside, phasesOf, RACK_LENGTH, RACK_PARTS, rackLength, racksOf, stackOf, team, type Rack } from './racks.ts';
+import { clashes, clusterOf, isArm, isAside, phasesOf, RACK_LENGTH, RACK_PARTS, rackLength, racksOf, sideDamage, stackOf, team, type Rack } from './racks.ts';
 
 /** at = Mitte der Flosse in Metern ab Vorderkante des Teils, an dem sie sitzt */
 export interface Fin extends Trim {
@@ -636,6 +636,10 @@ export function report(design: Design): Issue[] {
     else if (has('engine') && !lit.length && !item.feed) out.push({ level: 'warn', spot, text: 'Side motor has no fuel' });
     else if (has('tank') && !lit.length && !item.feed) out.push({ level: 'warn', spot, text: 'Side tanks need a fuel line' });
     if (ringOf(item) === 1 && stack.length) out.push({ level: 'warn', spot, text: 'Side stack pulls to one side' });
+    if (!said.has('beside') && stack.some((s) => sectionPart(s.id).damage)) {
+      said.add('beside');
+      out.push({ level: 'warn', spot, text: 'Side warheads add only a quarter' });
+    }
   }
   design.forEach((s, section) => {
     if (kindOf(s) === 'mount' && kindOf(design[section + 1]) !== 'engine') out.push({ level: 'warn', spot: { section }, text: `${sectionPart(s.id).name} holds no motor` });
@@ -810,6 +814,8 @@ export function measure(design: Design, from: number, side?: 'boost' | 'pod', bu
   const pipes = burn ? { ...own, lit: [...burn.core] } : own;
   const bus = busOf(design);
   let damage = 0;
+  /** Ladungen an der Seite */
+  const beside: number[] = [];
   let range = 0;
   let power = 0;
   const drag = dragOf(design).reduce((n, q) => n + q.drag, 0);
@@ -873,7 +879,7 @@ export function measure(design: Design, from: number, side?: 'boost' | 'pod', bu
       const n = ringOf(f.item);
       for (const s of stack) {
         const q = sectionOf(s);
-        damage += (q.damage ?? 0) * n;
+        if (q.damage) beside.push(...Array.from({ length: n }, () => q.damage!));
         smart ||= q.kind === 'brain';
         if (q.kind === 'gyro' && !q.bends) turn = Math.hypot(turn, q.turn! * Math.sqrt(n));
         if (q.jam) quiet *= 1 - q.jam;
@@ -908,9 +914,9 @@ export function measure(design: Design, from: number, side?: 'boost' | 'pod', bu
   const nervous = clamp(1.2 - 0.08 * margin, 0.78, 1.16);
   const speed = power * slim ** 0.16 * light ** 0.05;
   // ein Stapel allein auf einer Seite zieht die Rakete herum: brennend nach der einen, tot nach der anderen
-  const beside = racksOf(design, starts);
+  const racks = racksOf(design, starts);
   const spread = (q: Rack) => Array.from({ length: q.n }, (_, i) => q.angle + (i / q.n) * 2 * Math.PI);
-  const lone = beside.filter((q) => q.n === 1).map((q) => {
+  const lone = racks.filter((q) => q.n === 1).map((q) => {
     const hot = burn?.lit.find((r) => r.front === q.front && r.angle === q.angle);
     return { angle: q.angle, n: hot ? hot.power * 0.75 : -4 - 4 * q.length };
   });
@@ -922,12 +928,12 @@ export function measure(design: Design, from: number, side?: 'boost' | 'pod', bu
   const nimble = Math.round(AGILE * Math.tanh(agility / AGILE));
   const fault = faultOf(design, { from, speed, side, pipes, power, mass, margin, smart, agility: nimble, tilt,
     ...(burn && { racks: burn.lit.map((q) => ({ stack: q.stack, section: q.spot.section, motors: q.motors, tail: q.front + q.length, angles: spread(q),
-      behind: beside.filter((o) => o.front > q.front + q.length - 0.05).map((o) => ({ id: o.stack[0]!.id, z: o.front, angles: spread(o) })) })) }), z: (section, at) => starts[section]! + at });
-  const snap = weakest(design, beside);
+      behind: racks.filter((o) => o.front > q.front + q.length - 0.05).map((o) => ({ id: o.stack[0]!.id, z: o.front, angles: spread(o) })) })) }), z: (section, at) => starts[section]! + at });
+  const snap = weakest(design, racks);
   return {
     speed: Math.round(speed),
     range: Math.round((work * (1 + glide) * slim ** 0.1 * light ** 0.03) / 10) * 10,
-    damage,
+    damage: damage + sideDamage(damage, beside),
     agility: nimble,
     wobble: clamp((CALM - margin - (smart ? 0.9 : 0)) / 1.8, 0, 1) * (rolls ? 0.4 : 1),
     soft: Math.round((soft / area) * 100) / 100,
