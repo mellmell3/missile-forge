@@ -39,7 +39,7 @@ const t = (id: string, year: number, name: string, cost: number, needs: string, 
 
 /** Der Buchstabe der Kennung ist die Reihe: w Spitzen, a Rumpf, f Flossen, e Antrieb, s Stufen, b Lenkung, p Flugzeuge, c Zentrale, r Weltraum */
 export const TECHS: readonly Tech[] = [
-  t('w0', 1944, 'Blast Warhead', 0, '', 'A bomb with a glass nose. It is a start.', { parts: ['nose-1', 'nose-14'] }),
+  t('w0', 1944, 'Blast Warhead', 0, '', 'A bomb with a television eye. It is a start.', { parts: ['nose-1', 'nose-14'] }),
   t('w1', 1945, 'Booster Charge', 8, 'w0', 'Stack more explosive behind the warhead.', { parts: ['charge-1'] }),
   t('w2', 1950, 'Ogive Nose', 16, 'w0 p1', 'Slim noses cut the air instead of pushing it.', { parts: ['nose-2'] }),
   t('w3', 1961, 'Heavy Blast', 34, 'w2 p3', 'For ships that shrug off the small stuff.', { parts: ['nose-3', 'charge-2'] }),

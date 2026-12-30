@@ -356,7 +356,7 @@ export const PARTS: readonly Part[] = [
 
 /** Baujahr (für die Forschung) und ein Satz für das Regal */
 export const LORE: Record<PartId, readonly [year: number, about: string]> = {
-  'nose-1': [1944, 'Blunt glass nose with a small charge. Forgiving and cheap.'],
+  'nose-1': [1944, 'Cast bomb nose with a television eye under the chin. Small charge, forgiving and cheap.'],
   'nose-2': [1950, 'Slim cone. Less drag, a bit more punch.'],
   'nose-3': [1961, 'Fat blast head. Hits hard, flies like a barn door.'],
   'nose-4': [1985, 'The heaviest head on the shelf. Needs a big aircraft.'],
@@ -369,7 +369,7 @@ export const LORE: Record<PartId, readonly [year: number, about: string]> = {
   'nose-12': [1963, 'A torpedo by airmail. Drop it short of the ship and let it swim. Works on submarines too.'],
   'nose-11': [2012, 'No explosives. One microwave burst, and everything electric goes dark.'],
   'nose-13': [1972, 'Forged tip out of the Grey Wolf’s magazine. Digs in, and light jets can carry it.'],
-  'body-1': [1944, 'Short tank. Good for upper stages.'],
+  'body-1': [1944, 'Short riveted tank. Good for upper stages.'],
   'body-2': [1947, 'The everyday tank.'],
   'body-3': [1957, 'Most fuel per foot, but one long piece.'],
   'body-4': [1999, 'Wound composite shell. Lighter, holds more.'],
@@ -385,7 +385,7 @@ export const LORE: Record<PartId, readonly [year: number, about: string]> = {
   'seek-4': [2011, 'Talks to ships and satellites. Flies itself from launch.'],
   'seek-5': [1983, 'Seeker from the Ice King, chilled with nitrogen. Flares do not fool it.'],
   'jam-1': [1977, 'Confuses enemy fire control. More flak goes wide.'],
-  'fin-1': [1944, 'Simple steering fins. Best at the very back.'],
+  'fin-1': [1944, 'Sheet metal steering fins. Best at the very back.'],
   'fin-2': [1949, 'Wide steering fins with more bite.'],
   'fin-3': [1972, 'Lattice fins. Strong steering, lots of drag.'],
   'fin-4': [1992, 'Small fins up front. Quick on the nose.'],

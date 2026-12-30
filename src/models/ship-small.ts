@@ -1,376 +1,350 @@
-/** Schlauchboot (7 m) und Schnellboot (15 m): werden aus nächster Nähe gesehen, darum runde, feine Teile. */
+/** Hölzerne Pinasse (7 m) und Torpedoboot (15 m) der Kriegsjahre: werden aus nächster Nähe gesehen, darum runde, feine Teile. */
+import type { Dress } from '../core/dress.ts';
 import { Builder, mix, smooth, type V3 } from './ship-build.ts';
 import { Hull, taper, tuck } from './ship-hull.ts';
-import { louvre, rail, ring, strake, whip } from './ship-kit.ts';
+import { bollards, rail, ring, rope, staff, strake, vent, whip } from './ship-kit.ts';
 import { GREEN, RED, WHITE, type ShipModel } from './ship-types.ts';
 
-export function dinghy(): ShipModel {
-  const b = new Builder(11);
-  const hull = new Hull({
-    length: 7, stations: 40,
-    nodes: [
-      { y: (s) => -0.46 + 0.12 * smooth(0.3, 0, s) + 0.72 * smooth(0.55, 1, s) ** 1.6, w: () => 0.015 },
-      { y: (s) => 0.02 + 0.4 * smooth(0.45, 1, s), w: (s) => 0.96 * taper(0.5, 2)(s), rows: 5, crease: true, curve: (t) => t ** 0.9 },
-      { y: (s) => 0.4 + 0.34 * smooth(0.5, 1, s), w: (s) => 1.12 * taper(0.55, 2.3)(s), rows: 4 }
-    ],
-    stem: (y) => -0.5 - 0.35 * (1 - Math.min(1, Math.max(0, (y + 0.1) / 0.8))),
-    stern: () => 0.45,
-    decks: [{ s0: 0, s1: 0.94, y: (s) => 0.27 + 0.2 * smooth(0.6, 0.95, s), edge: 0.02, cells: 6 }]
-  });
-  hull.build(b, {
-    side: () => b.paint(0x596064, { rough: 0.42, wear: 0.6, kind: 1 }),
-    deck: () => b.paint(0x43484a, { rough: 0.9, wear: 0.9 })
-  });
+const WOOD = { rough: 0.72, wear: 0.9 } as const;
+const STEEL = { rough: 0.45, metal: 0.55, wear: 0.6 } as const;
 
-  // Schlauch als Hufeisen: Heck Backbord → Bug → Heck Steuerbord
-  const R = 0.275;
-  const W = 1.4 - R;
-  const line = (t: number): V3 => {
-    // t 0…1 je Seite, 1 = Bugspitze
-    const flat = 0.6;
-    if (t < flat) return [mix(-3.42, 0.95, t / flat), 0.4 + 0.03 * (t / flat), W];
-    const a = ((t - flat) / (1 - flat)) * Math.PI * 0.5;
-    return [0.95 + Math.sin(a) ** 0.92 * (3.5 - R - 0.95), 0.43 + 0.4 * Math.sin(a) ** 2.2, W * Math.cos(a) ** 0.86];
-  };
-  const path: V3[] = [];
-  const M = 44;
-  for (let i = 0; i <= M; i++) path.push(line(i / M));
-  for (let i = M - 1; i >= 0; i--) {
-    const p = line(i / M);
-    path.push([p[0], p[1], -p[2]]);
-  }
-  const hide = { rough: 0.62, wear: 0.75 } as const;
-  b.paint(0x5a6266, hide).tube(path, R, 26, {
-    // Enden laufen kegelig aus
-    caps: true, radius: (t) => mix(0.34, 1, Math.min(1, Math.min(t, 1 - t) / 0.055) ** 0.7)
-  });
-  b.both(() => {
-    // Nahtbänder zwischen den Kammern
-    b.paint(0x3c4245, hide);
-    for (const t of [0.09, 0.3, 0.52, 0.76, 0.93]) {
-      const [p, q] = [line(t - 0.006), line(t + 0.006)];
-      b.cyl(p, q, R + 0.006, R + 0.006, 24, 0);
+/** Maschinengewehr auf Dreibein oder Säule, Lauf nach +X. twin = zwei Rohre */
+function machineGun(b: Builder, x: number, y: number, z: number, high: number, twin: boolean): void {
+  b.whole(() => b.at({ x, y, z }, () => {
+    b.paint(0x2e3335, STEEL).cyl([0, 0, 0], [0, high, 0], 0.07, 0.045, 12);
+    b.cyl([0, 0, 0], [0, 0.05, 0], 0.2, 0.18, 14);
+    for (const s of twin ? [-0.09, 0.09] : [0]) {
+      b.paint(0x1b1e20, STEEL).box(0.02, high - 0.02, s, 0.62, 0.15, 0.085);
+      b.cyl([0.3, high + 0.06, s], [0.98, high + 0.1, s], 0.036, 0.036, 12);
+      b.cyl([0.95, high + 0.1, s], [1.32, high + 0.125, s], 0.017, 0.015, 9);
+      b.paint(0x4c5340, { rough: 0.7, wear: 0.7 }).box(0.04, high - 0.1, s + (s < 0 ? -0.14 : 0.14), 0.26, 0.24, 0.16);
     }
-    // Scheuerleiste aussen
-    b.paint(0x15181a, { rough: 0.8, wear: 0.7 });
-    const around = (t: number, angle: number, r: number): V3 => {
-      const p = line(t);
-      const q = line(t - 0.01);
-      const [dx, dz] = [p[0] - q[0], p[2] - q[2]];
-      const l = Math.hypot(dx, dz) || 1;
-      return [p[0] - (dz / l) * Math.cos(angle) * r, p[1] + Math.sin(angle) * r, p[2] + (dx / l) * Math.cos(angle) * r];
-    };
-    const outer: V3[] = [];
-    for (let i = 2; i < M; i++) outer.push(around(i / M, -0.08, R));
-    const [tipX, tipY] = around(1, -0.08, R);
-    outer.push([tipX, tipY, 0]);
-    b.tube(outer, 0.045, 8, {});
-    // Halteleine in Bögen mit Laschen
-    const loops = 7;
-    for (let i = 0; i <= loops; i++) {
-      const t0 = mix(0.09, 0.93, i / loops);
-      b.paint(0x1b1f21, { rough: 0.85 }).ball(around(t0, 0.75, R), 0.055, 0.045, 0.055, 10, 6);
-      if (i === loops) break;
-      const cord: V3[] = [];
-      for (let k = 0; k <= 8; k++) cord.push(around(mix(t0, mix(0.09, 0.93, (i + 1) / loops), k / 8), 0.75 - 0.55 * Math.sin((k / 8) * Math.PI), R + 0.018));
-      b.paint(0xa9a698, { rough: 0.9 }).tube(cord, 0.013, 5, { thin: true });
-    }
-    // Ventile und Griffe
-    b.paint(0x0f1112, { rough: 0.5 });
-    for (const t of [0.2, 0.62]) {
-      const p = line(t);
-      b.cyl([p[0], p[1] + R * 0.72, p[2] - R * 0.7], [p[0], p[1] + R * 0.8, p[2] - R * 0.78], 0.035, 0.035, 12);
-    }
-    b.tube([[-1.9, 0.62, W - 0.1], [-1.86, 0.74, W - 0.1], [-1.66, 0.74, W - 0.1], [-1.62, 0.62, W - 0.1]], 0.016, 6, { thin: true });
-  });
-
-  // Heckspiegel mit Aussenborder
-  b.paint(0x5a6064, { rough: 0.5, wear: 0.6 }).soft(-2.98, 0.0, 0, 0.09, 0.72, 1.7, 0.035, 2);
-  b.whole(() => {
-    b.paint(0x3a4045, { rough: 0.28, wear: 0.35 });
-    // Haube: nach hinten schmaler, Oberkante gewölbt
-    b.soft(-3.33, 0.86, 0, 0.62, 0.5, 0.42, 0.13, 5, (p) => {
-      const k = (p[1] - 0.86) / 0.5;
-      const aft = Math.max(0, (-3.33 - p[0]) / 0.31);
-      return [p[0] - 0.05 * k, p[1] - 0.07 * aft * k, p[2] * (1 - 0.2 * aft - 0.1 * (1 - k))];
-    });
-    b.paint(0x6d7478, { rough: 0.35, metal: 0.3, wear: 0.4 }).soft(-3.32, 0.82, 0, 0.64, 0.075, 0.44, 0.03, 2);
-    b.paint(0x25292c, { rough: 0.45, metal: 0.3, wear: 0.5 });
-    b.soft(-3.3, 0.1, 0, 0.36, 0.74, 0.2, 0.07, 3);
-    b.soft(-3.34, -0.62, 0, 0.26, 0.8, 0.09, 0.04, 2);
-    b.soft(-3.42, -0.18, 0, 0.5, 0.03, 0.32, 0.014, 1);
-    b.tube([[-3.05, -0.62, 0], [-3.2, -0.62, 0], [-3.4, -0.62, 0], [-3.6, -0.62, 0]], 0.09, 12, { caps: true, radius: (t) => 0.35 + 0.65 * Math.sin(Math.min(1, t * 1.6) * Math.PI * 0.5) });
-    b.both(() => b.box(-3.05, 0.42, 0.13, 0.16, 0.34, 0.03, { bottom: true }));
-    b.paint(0x7f8689, { rough: 0.3 }).quad([-3.6, 1.06, 0.212], [-3.1, 1.06, 0.212], [-3.12, 1.1, 0.212], [-3.62, 1.1, 0.212]);
-  });
-  b.addShade([-3.65, 0.1, -0.25], [-3.0, 1.35, 0.25]);
-
-  // Steuerstand
-  const plate = { rough: 0.5, wear: 0.6 } as const;
-  b.paint(0x848b8e, plate).soft(-0.25, 0.22, 0, 0.62, 0.92, 0.78, 0.09, 4, (p) => [p[0] - Math.max(0, (p[1] - 0.6) * 0.28) * (p[0] > -0.25 ? 1 : 0.2), p[1], p[2]]);
-  b.addShade([-0.56, 0.22, -0.39], [0.06, 1.14, 0.39]);
-  // Armaturen, schwach leuchtend
-  b.paint(0x141719, { rough: 0.35 }).quad([-0.52, 1.16, -0.3], [-0.52, 1.16, 0.3], [-0.38, 1.155, 0.3], [-0.38, 1.155, -0.3]);
-  b.paint(0x4fd6c4, { rough: 0.3, glow: 0.35 });
-  b.quad([-0.568, 0.94, -0.24], [-0.568, 0.94, -0.04], [-0.565, 1.06, -0.04], [-0.565, 1.06, -0.24]);
-  b.paint(0xffa24a, { rough: 0.3, glow: 0.3 });
-  b.quad([-0.568, 0.96, 0.06], [-0.568, 0.96, 0.14], [-0.565, 1.04, 0.14], [-0.565, 1.04, 0.06]);
-  // Scheibe, gewölbt, mit Rahmen
-  const pane = (y: number, dx: number, w: number): V3[] => Array.from({ length: 13 }, (_, i): V3 => {
-    const a = mix(-1, 1, i / 12);
-    return [0.05 + dx - 0.2 * a * a, y, -a * w];
-  });
-  b.glass().surface([pane(1.1, -0.1, 0.36), pane(1.28, -0.2, 0.35), pane(1.46, -0.31, 0.32)]);
-  b.paint(0x1a1d1f, { rough: 0.4 });
-  const top = pane(1.46, -0.31, 0.32);
-  b.tube([pane(1.1, -0.1, 0.36)[0]!, ...top, pane(1.1, -0.1, 0.36)[12]!], 0.015, 7, {});
-  // Steuerrad und Gashebel
-  b.at({ x: -0.68, y: 0.94, z: 0, ry: Math.PI / 2, rx: 0 }, () => {
-    ring(b, [0, 0, 0], 0.17, 0.016, 0x101213, 22, 7);
-    for (let i = 0; i < 3; i++) b.cyl([0, 0, 0.02], [Math.cos(i * 2.09 + 0.5) * 0.17, Math.sin(i * 2.09 + 0.5) * 0.17, 0], 0.011, 0.011, 5, 0);
-  });
-  b.paint(0x202426, { rough: 0.4, metal: 0.3 }).cyl([-0.55, 0.94, 0], [-0.69, 0.94, 0], 0.025, 0.02, 8);
-  b.soft(-0.5, 1.08, 0.33, 0.14, 0.09, 0.08, 0.02, 2);
-  b.cyl([-0.5, 1.15, 0.33], [-0.54, 1.29, 0.33], 0.012, 0.018, 7);
-  rail(b, [[0.1, 0.34, -0.42], [0.1, 0.34, 0.42]], { h: 0.92, wires: 1, step: 0.84, r: 0.018, color: 0x9a9fa1 });
-
-  // Sitzbank, Rahmen, Ladung
-  b.paint(0x747b7e, plate).soft(-1.32, 0.22, 0, 0.86, 0.5, 0.5, 0.07, 3);
-  b.paint(0x2c3032, { rough: 0.8, wear: 0.5 }).soft(-1.3, 0.7, 0, 0.92, 0.15, 0.46, 0.065, 4);
-  b.soft(-1.72, 0.82, 0, 0.13, 0.42, 0.44, 0.06, 3);
-  b.addShade([-1.76, 0.22, -0.25], [-0.88, 0.86, 0.25]);
-  b.whole(() => {
-    b.paint(0x7d8588, { rough: 0.35, metal: 0.55, wear: 0.4 });
-    const arch = (x: number, h: number): V3[] => [[x + 0.3, 0.4, -0.92], [x + 0.14, 1.2, -0.84], [x, h - 0.12, -0.72], [x - 0.02, h, -0.58], [x - 0.02, h, 0], [x - 0.02, h, 0.58], [x, h - 0.12, 0.72], [x + 0.14, 1.2, 0.84], [x + 0.3, 0.4, 0.92]];
-    b.tube(arch(-2.55, 1.82), 0.028, 10, {});
-    b.both(() => b.cyl([-2.48, 1.35, 0.8], [-1.95, 0.45, 0.93], 0.02, 0.02, 8));
-    b.cyl([-2.57, 1.82, 0], [-2.57, 2.05, 0], 0.018, 0.018, 7);
-    b.paint(0xc9ccc8, { rough: 0.35 }).cyl([-2.57, 2.05, 0], [-2.57, 2.12, 0], 0.03, 0.03, 10);
-    b.paint(0x1c2022, { rough: 0.45 }).soft(-2.55, 1.84, 0.34, 0.16, 0.12, 0.2, 0.03, 2);
-    b.paint(0xbfc3c1, { rough: 0.4, wear: 0.3 }).ball([-2.56, 1.93, -0.34], 0.14, 0.09, 0.14, 16, 8);
-    whip(b, -2.55, 1.8, 0.6, 1.5, -0.35);
-  });
-  // Tank und Kanister
-  b.paint(0x5b2a22, { rough: 0.5, wear: 0.8 }).soft(-2.35, 0.25, 0.5, 0.52, 0.3, 0.36, 0.07, 3);
-  b.paint(0x39402f, { rough: 0.6, wear: 0.8 });
-  for (const z of [-0.36, -0.58]) b.soft(-2.4, 0.25, z, 0.34, 0.44, 0.17, 0.04, 2);
-  b.paint(0x17191a, { rough: 0.7 });
-  b.tube([[-2.6, 0.42, 0.45], [-2.8, 0.55, 0.3], [-2.95, 0.78, 0.15], [-3.1, 0.86, 0.08]], 0.018, 6, {});
-  // Plane über der Ladung im Bug, mit Gurten
-  const heap = (x: number, z: number): number => {
-    const e = Math.max(0, 1 - (Math.abs(x - 1.25) / 0.92) ** 3.2) * Math.max(0, 1 - (Math.abs(z) / 0.72) ** 3.2);
-    return hull.deck(hull.station(x, 0.3)) + 0.004 + 0.4 * e ** 0.45 * (0.88 + 0.1 * Math.sin(x * 5.1 + z * 3) + 0.07 * Math.sin(z * 9 - x * 4));
-  };
-  /** Zum Bug hin schmaler, wie der Boden darunter */
-  const slim = (x: number): number => 1 - 0.42 * smooth(1.1, 2.2, x);
-  b.paint(0x5a6250, { rough: 0.88, wear: 0.9 });
-  const cloth: V3[][] = [];
-  for (let j = 0; j <= 18; j++) cloth.push(Array.from({ length: 23 }, (_, i): V3 => {
-    const [x, z] = [mix(0.33, 2.17, i / 22), mix(0.72, -0.72, j / 18)];
-    return [x, heap(x, z), z * slim(x)];
+    b.paint(0x1b1e20, STEEL);
+    b.both(() => b.tube([[-0.28, high + 0.04, 0.03], [-0.44, high + 0.02, 0.09], [-0.46, high + 0.12, 0.09]], 0.016, 7, {}));
+    b.cyl([0.2, high + 0.13, 0], [0.2, high + 0.26, 0], 0.01, 0.01, 6);
+    b.at({ x: 0.2, y: high + 0.3, z: 0, ry: Math.PI / 2 }, () => ring(b, [0, 0, 0], 0.055, 0.007, 0x1b1e20, 14, 5));
   }));
-  b.surface(cloth, { uv: (p) => [p[0], p[2]] });
-  b.addShade([0.42, 0.24, -0.62], [2.08, 0.62, 0.62]);
-  b.paint(0x14160f, { rough: 0.8 });
-  for (const x of [0.85, 1.65]) b.tube(Array.from({ length: 15 }, (_, i): V3 => {
-    const z = mix(0.72, -0.72, i / 14);
-    return [x, heap(x, z) + 0.008, z * slim(x)];
-  }), 0.02, 5, {});
-  // Paddel und Tauwerk
-  b.paint(0x8a7a5a, { rough: 0.7 }).cyl([-0.4, 0.36, 0.72], [1.1, 0.4, 0.76], 0.018, 0.018, 7);
-  b.paint(0x2b2f31, { rough: 0.6 }).soft(1.3, 0.36, 0.77, 0.42, 0.03, 0.17, 0.013, 2);
-  for (let k = 0; k < 3; k++) b.at({ x: 2.52, y: 0.4 + k * 0.045, z: 0, rx: Math.PI / 2 }, () => ring(b, [0, 0, 0], 0.15 - k * 0.012, 0.024, 0x8a8674, 18, 6));
+}
 
-  b.addHit([-3.6, -0.5, -1.4], [1.6, 0.7, 1.4]);
-  b.addHit([1.6, -0.5, -1.0], [3.5, 1.0, 1.0]);
-  b.addHit([-2.7, 0.7, -0.75], [0.1, 1.5, 0.75]);
+export function dinghy(dress?: Dress): ShipModel {
+  const b = new Builder(11);
+  const sheer = (s: number): number => 0.7 + 0.42 * smooth(0.35, 1, s) ** 1.5 + 0.1 * smooth(0.3, 0, s);
+  const wide = (s: number): number => 1.36 * taper(0.42, 2.1)(s) * tuck(0.8, 0.35)(s);
+  const sole = (s: number): number => 0.14 + 0.24 * smooth(0.7, 0.98, s);
+  const hull = new Hull({
+    length: 7, stations: 44,
+    nodes: [
+      { y: (s) => -0.5 + 0.1 * smooth(0.25, 0, s) + 0.66 * smooth(0.6, 1, s) ** 1.9, w: () => 0.03 },
+      { y: (s) => mix(-0.5 + 0.1 * smooth(0.25, 0, s) + 0.66 * smooth(0.6, 1, s) ** 1.9, sheer(s), 0.45), w: (s) => 0.9 * wide(s), rows: 8, curve: (t) => Math.sin(t * Math.PI * 0.5) ** 0.8 },
+      { y: sheer, w: wide, rows: 7, curve: (t) => t ** 0.8 }
+    ],
+    stem: (y) => -0.62 * (1 - Math.min(1, Math.max(0, (y + 0.4) / 1.3))) ** 1.4,
+    stern: (y) => 0.05 + 0.1 * Math.max(0, 0.6 - y),
+    decks: [
+      { s0: 0, s1: 0.8, y: sole, edge: 0.05, cells: 8 },
+      { s0: 0.8, s1: 1, y: (s) => sheer(s) - 0.06, edge: 0.03, cells: 5, paint: () => b.paint(0x6b675b, WOOD) }
+    ]
+  });
+  const planks = (): unknown => b.paint(0x5f676a, { rough: 0.6, wear: 1, kind: 1 });
+  hull.build(b, {
+    side: planks, inner: () => b.paint(0x7a6246, WOOD), cap: () => b.paint(0x8a7150, WOOD), deck: () => b.paint(0x5d503e, WOOD)
+  });
+  const topAt = (x: number): number => sheer(hull.station(x, 0.7));
+  const halfAt = (x: number, y: number): number => hull.half(hull.station(x, y), y);
+  // Klinkerplanken: jede Kante wirft eine Linie
+  b.paint(0x596164, { rough: 0.65, wear: 1 });
+  for (let k = 1; k < 8; k++) {
+    const y = (s: number): number => mix(-0.36 + 0.62 * smooth(0.6, 1, s) ** 1.9, sheer(s), k / 8);
+    strake(b, hull, y, 0.014, 0.0, 0.985, 44, 5);
+  }
+  b.paint(0x8a7150, WOOD);
+  strake(b, hull, (s) => sheer(s) - 0.035, 0.04, 0, 0.995, 48, 8);
+  // Kiel, Vorsteven, Ruder
+  b.whole(() => {
+    b.paint(0x4b4337, WOOD).box(3.41, 0.82, 0, 0.1, 0.4, 0.09);
+    b.box(-3.5, -0.4, 0, 0.09, 1.05, 0.05);
+    b.cyl([-3.5, 0.66, 0], [-2.7, 0.86, 0.05], 0.026, 0.02, 8);
+    b.paint(0x2e3335, STEEL).box(-3.46, 0.1, 0, 0.14, 0.05, 0.08);
+  });
+  // Spanten und Bodenbretter
+  b.both(() => {
+    b.paint(0x6b563d, WOOD);
+    for (let x = -3.05; x < 1.9; x += 0.42) {
+      const rib: V3[] = [0.16, 0.34, 0.52, topAt(x) - 0.05].map((y): V3 => [x, y, halfAt(x, y) - 0.065]);
+      b.tube(rib, 0.022, 6, {});
+    }
+    // Bank rundum
+    b.paint(0x836c4c, WOOD);
+    const bench = (y: number, w: number): V3[] => Array.from({ length: 12 }, (_, i): V3 => { const x = mix(-3.1, 1.5, i / 11); return [x, y, halfAt(x, 0.5) - w]; });
+    b.surface([bench(0.47, 0.07), bench(0.47, 0.42)], { uv: (p) => [p[0], p[2]] });
+    b.surface([bench(0.47, 0.42), bench(0.42, 0.42)]);
+  });
+  for (const x of [-2.55, -0.4, 1.35]) b.paint(0x836c4c, WOOD).box(x, 0.46, 0, 0.26, 0.045, 2 * halfAt(x, 0.5) - 0.12, { bottom: true });
+  // Motorkasten mit Auspuff und Lüfter
+  b.whole(() => {
+    b.paint(0x5d6467, { rough: 0.6, wear: 0.9 }).soft(-1.45, 0.14, 0, 1.15, 0.72, 0.74, 0.05, 2);
+    b.paint(0x4d5457, { rough: 0.6, wear: 0.9 }).box(-1.45, 0.86, 0, 1.22, 0.05, 0.8);
+    b.paint(0x2e3335, STEEL).box(-1.45, 0.91, 0, 0.5, 0.03, 0.06);
+    for (let i = 0; i < 5; i++) b.box(-0.87, 0.36 + i * 0.075, 0, 0.02, 0.03, 0.42);
+    b.paint(0x4a3a30, { rough: 0.8, wear: 1, rust: 0.7 }).tube([[-1.85, 0.9, 0.22], [-1.85, 1.35, 0.22], [-1.93, 1.5, 0.22]], 0.045, 10, {});
+  });
+  b.addShade([-2.05, 0.14, -0.4], [-0.85, 0.9, 0.4]);
+  // Steuerstand: Rad an einer Säule, Windschutz
+  b.whole(() => {
+    b.paint(0x7a6246, WOOD).soft(-0.32, 0.14, 0.0, 0.3, 0.86, 0.5, 0.04, 2);
+    b.at({ x: -0.5, y: 0.98, z: 0, ry: -Math.PI / 2, rx: -0.3 }, () => {
+      ring(b, [0, 0, 0], 0.2, 0.017, 0x4e3a26, 22, 7);
+      b.paint(0x4e3a26, WOOD);
+      for (let i = 0; i < 6; i++) b.cyl([0, 0, 0], [Math.cos(i * 1.047) * 0.26, Math.sin(i * 1.047) * 0.26, 0], 0.011, 0.013, 6);
+    });
+    b.paint(0x9b8240, { rough: 0.3, metal: 0.7 }).cyl([-0.24, 1.0, 0.1], [-0.24, 1.07, 0.1], 0.07, 0.07, 14);
+    b.paint(0x5d6467, { rough: 0.5, wear: 0.7 });
+    b.both(() => b.cyl([0.05, 0.5, 0.86], [-0.08, 1.52, 0.8], 0.022, 0.02, 8));
+    b.tube([[-0.08, 1.52, -0.8], [-0.08, 1.53, 0], [-0.08, 1.52, 0.8]], 0.022, 8, {});
+    b.glass().quad([0.0, 1.0, 0.8], [0.0, 1.0, -0.8], [-0.075, 1.5, -0.78], [-0.075, 1.5, 0.78]);
+  });
+  // Plane über Kisten im Vorschiff
+  const heap = (x: number, z: number): number => {
+    const e = Math.max(0, 1 - (Math.abs(x - 0.95) / 0.72) ** 3.4) * Math.max(0, 1 - (Math.abs(z) / 0.74) ** 3.4);
+    return 0.5 + 0.44 * e ** 0.4 * (0.9 + 0.08 * Math.sin(x * 5.1 + z * 3) + 0.06 * Math.sin(z * 9 - x * 4));
+  };
+  // … oder das Geschütz
+  if (!dress?.gun) {
+  b.paint(0x5b5f49, { rough: 0.92, wear: 0.9 });
+  b.surface(Array.from({ length: 19 }, (_, j) => Array.from({ length: 21 }, (_, i): V3 => {
+    const [x, z] = [mix(0.24, 1.66, i / 20), mix(0.74, -0.74, j / 18)];
+    return [x, heap(x, z), z];
+  })), { uv: (p) => [p[0], p[2]] });
+  b.addShade([0.3, 0.14, -0.7], [1.6, 0.95, 0.7]);
+  b.paint(0xa39a7c, { rough: 0.9 });
+  for (const x of [0.65, 1.25]) b.tube(Array.from({ length: 15 }, (_, i): V3 => { const z = mix(0.74, -0.74, i / 14); return [x, heap(x, z) + 0.008, z]; }), 0.013, 5, {});
+  }
+  // Kanister, Tauwerk, Riemen, Rettungsring
+  b.paint(0x4c5340, { rough: 0.6, wear: 0.9 });
+  for (const [x, z] of [[-2.75, 0.52], [-2.75, 0.72], [-2.5, -0.62]] as const) b.soft(x, 0.5, z, 0.32, 0.42, 0.16, 0.035, 2);
+  for (let k = 0; k < 3; k++) b.at({ x: 2.42, y: topAt(2.4) - 0.02 + k * 0.045, z: 0.1, rx: Math.PI / 2 }, () => ring(b, [0, 0, 0], 0.17 - k * 0.012, 0.025, 0x9a8f70, 20, 6));
+  b.paint(0x8a7150, WOOD).cyl([-2.2, 0.56, -0.98], [1.3, 0.6, -0.92], 0.026, 0.022, 8);
+  b.cyl([-1.9, 0.6, -0.92], [1.6, 0.62, -0.84], 0.026, 0.022, 8);
+  // Poller, Ankertau, MG auf dem Vordeck
+  b.whole(() => {
+    b.paint(0x4b4337, WOOD).box(2.86, topAt(2.86) - 0.06, 0, 0.12, 0.3, 0.12);
+    b.paint(0x2e3335, STEEL).cyl([2.86, topAt(2.86) + 0.12, -0.16], [2.86, topAt(2.86) + 0.12, 0.16], 0.02, 0.02, 8);
+  });
+  if (!dress) machineGun(b, 2.1, topAt(2.1) - 0.06, 0, 0.72, false);
+  // Mast mit Laterne, Stander
+  b.whole(() => {
+    b.paint(0x8a7150, WOOD).cyl([-0.95, 0.9, -0.3], [-0.95, 2.5, -0.3], 0.03, 0.02, 9);
+    b.paint(0xc9ccc8, { rough: 0.35 }).cyl([-0.95, 2.5, -0.3], [-0.95, 2.6, -0.3], 0.035, 0.035, 10);
+  });
+  rope(b, [-0.95, 2.45, -0.3], [3.2, topAt(3.2) + 0.05, 0], 0.12, 0.008);
+  rope(b, [-0.95, 2.45, -0.3], [-3.35, topAt(-3.35), 0], 0.1, 0.008);
+
+  b.addHit([-3.6, -0.5, -1.4], [1.6, 0.8, 1.4]);
+  b.addHit([1.6, -0.5, -1.0], [3.5, 1.1, 1.0]);
+  b.addHit([-2.7, 0.7, -0.8], [0.1, 1.5, 0.8]);
   return {
-    build: b, hull, floor: 0.4, skin: 0x33383b, shade: 0.16,
-    look: { bottom: 0x23282b, bootTop: 0.04, frame: 0.35, tear: 0.17 },
-    lamps: [{ x: -2.57, y: 2.15, z: 0, color: WHITE, size: 0.5 }, { x: 2.75, y: 1.02, z: 0.2, color: GREEN, size: 0.26 }, { x: 2.75, y: 1.02, z: -0.2, color: RED, size: 0.26 }],
-    trim: { angle: 0.055, pivot: -2.4, lift: 0.1 }
+    build: b, hull, floor: 0.4, skin: 0x5b4b36, shade: 0.16,
+    look: { bottom: 0x4a2a22, bootTop: 0.02, frame: 0.35, tear: 0.17 },
+    lamps: [{ x: -0.95, y: 2.62, z: -0.3, color: WHITE, size: 0.5 }, { x: 2.6, y: 1.12, z: 0.35, color: GREEN, size: 0.22 }, { x: 2.6, y: 1.12, z: -0.35, color: RED, size: 0.22 }],
+    trim: { angle: 0.03, pivot: -2.4, lift: 0.04 }
   };
 }
 
-export function speedboat(): ShipModel {
+/** ohne Flagge des Gegners ein ziviles Motorboot: gleiche Schale, keine Waffen */
+export function speedboat(dress?: Dress): ShipModel {
+  const war = !dress || dress.gun === 'open';
   const b = new Builder(12);
-  const sheer = (s: number): number => 1.32 + 0.42 * Math.sin(Math.min(1, s * 1.12) * Math.PI * 0.62) - 0.1 * smooth(0.75, 1, s);
-  const wide = (s: number): number => 2.1 * taper(0.4, 2.15)(s) * tuck(0.9, 0.25)(s);
+  const sheer = (s: number): number => 1.16 + 0.62 * smooth(0.28, 1, s) ** 1.35;
+  const wide = (s: number): number => 2.08 * taper(0.45, 2.3)(s) * tuck(0.86, 0.4)(s);
+  const chine = (s: number): number => 0.04 + 0.92 * smooth(0.42, 1, s) ** 1.55;
   const hull = new Hull({
-    length: 15, stations: 60,
+    length: 15, stations: 64,
     nodes: [
-      { y: (s) => -0.78 + 1.0 * smooth(0.5, 1, s) ** 1.7, w: () => 0.02 },
-      { y: (s) => 0.02 + 0.72 * smooth(0.35, 1, s) ** 1.4, w: (s) => 1.72 * taper(0.42, 1.8)(s) * tuck(0.94, 0.2)(s), rows: 7, crease: true, curve: (t) => t ** 0.92 },
-      { y: (s) => mix(0.08 + 0.72 * smooth(0.35, 1, s) ** 1.4, sheer(s), 0.08), w: (s) => 1.84 * taper(0.42, 1.8)(s) * tuck(0.94, 0.2)(s), rows: 1, crease: true },
-      { y: (s) => sheer(s) - 0.2, w: wide, rows: 6, curve: (t, s) => t ** (0.72 + 0.7 * smooth(0.5, 1, s)), crease: true },
-      { y: sheer, w: (s) => Math.max(0, wide(s) - 0.07 * Math.min(1, (1 - s) * 12)), rows: 1 }
+      { y: (s) => -0.72 + 1.05 * smooth(0.55, 1, s) ** 2, w: () => 0.02 },
+      { y: chine, w: (s) => 1.74 * taper(0.42, 1.75)(s) * tuck(0.92, 0.3)(s), rows: 7, crease: true, curve: (t) => t ** 0.95 },
+      { y: (s) => sheer(s) - 0.12, w: wide, rows: 8, curve: (t, s) => t ** (0.8 + 0.75 * smooth(0.5, 1, s)), crease: true },
+      { y: sheer, w: (s) => Math.max(0, wide(s) - 0.05 * Math.min(1, (1 - s) * 12)), rows: 1 }
     ],
-    stem: (y) => -3.4 * (1 - Math.min(1, Math.max(0, (y + 0.8) / 2.5))) ** 1.35,
-    stern: (y) => (y < 0.55 ? 0 : 0.55 * (y - 0.55)),
-    decks: [
-      { s0: 0.045, s1: 0.36, y: sheer, hole: 1.42, cells: 4, edge: 0.01 },
-      { s0: 0.36, s1: 1, y: sheer, cells: 10, edge: 0.01 }
-    ]
+    stem: (y) => -1.9 * (1 - Math.min(1, Math.max(0, (y + 0.7) / 2.5))) ** 1.5,
+    stern: (y) => 0.12 * Math.max(0, y),
+    decks: [{ s0: 0, s1: 1, y: sheer, cells: 12, edge: 0.01 }]
   });
-  const gloss = { rough: 0.2, wear: 0.35, kind: 1 } as const;
-  const deck = (): unknown => b.paint(0x7d8387, { rough: 0.55, wear: 0.6 });
-  hull.build(b, { side: () => b.paint(0x222a31, gloss), deck });
-  // Zierstreifen über der Kimm und Scheuerleiste
-  b.paint(0x6e2c22, { rough: 0.4, wear: 0.5 });
-  b.both(() => {
-    const a: V3[] = [];
-    const c: V3[] = [];
-    for (let i = 0; i <= 34; i++) {
-      const s = mix(0.01, 0.93, i / 34);
-      const y = sheer(s) - 0.44 + 0.1 * s;
-      const h = 0.07;
-      for (const [list, yy] of [[a, y], [c, y + h]] as const) list.push([hull.x(s, yy), yy, hull.half(s, yy) + 0.012]);
-    }
-    b.surface([a, c]);
-  });
-  b.paint(0x9aa0a2, { rough: 0.3, metal: 0.8, wear: 0.4 });
-  strake(b, hull, (s) => sheer(s) - 0.11, 0.032, 0.0, 0.995, 48, 8);
-  // Fenster im Rumpf
-  b.both(() => {
-    for (const [s0, s1] of [[0.53, 0.63], [0.65, 0.75]] as const) {
-      const row = (y: number, a: number, c: number): V3[] => Array.from({ length: 9 }, (_, i): V3 => {
-        const s = mix(a, c, i / 8);
-        const yy = y + 0.12 * (s - 0.5);
-        return [hull.x(s, yy), yy, hull.half(s, yy) + 0.014];
-      });
-      b.glass().surface([row(1.02, s0 + 0.008, s1 - 0.018), row(1.13, s0, s1 - 0.006), row(1.24, s0 + 0.012, s1)]);
-    }
-  });
+  const paintHull = { rough: 0.55, wear: 1, kind: 1 } as const;
+  const house = { rough: 0.6, wear: 0.9 } as const;
+  const HULL = war ? 0x66727a : 0x9b9b8f;
+  const HOUSE = war ? 0x707b81 : 0x7a5f40;
+  hull.build(b, { side: () => b.paint(HULL, paintHull), deck: () => b.paint(0x474e50, { rough: 0.85, wear: 1 }) });
+  const top = (x: number): number => sheer(hull.station(x, 1.4));
+  const edge = (x: number, y = 1.2): number => hull.half(hull.station(x, y), y);
+  // Scheuerleisten: Deckskante und Kimm; Doppelleiste mittschiffs
+  b.paint(0x4d585e, { rough: 0.6, wear: 1 });
+  strake(b, hull, (s) => sheer(s) - 0.1, 0.05, 0, 0.992, 56, 8);
+  strake(b, hull, (s) => chine(s) + 0.02, 0.035, 0, 0.985, 56, 7);
+  strake(b, hull, (s) => mix(chine(s), sheer(s), 0.52), 0.03, 0.02, 0.62, 40, 7);
+  // Decksnähte und Trittleiste aus Holz
+  b.paint(0x3f4648, { rough: 0.9, wear: 0.9 });
+  for (const z of [-0.9, -0.45, 0, 0.45, 0.9]) b.tube(Array.from({ length: 10 }, (_, i): V3 => { const x = mix(2.2, 6.2 - Math.abs(z) * 1.6, i / 9); return [x, top(x) + 0.004, z * mix(1, 0.62, i / 9)]; }), 0.012, 4, { thin: true });
 
-  // Offenes Cockpit achtern: Boden, Wände, Bank, Motorabdeckung
-  const [ca, cb] = [hull.x(0.045, 1.4), hull.x(0.36, 1.4)];
-  const floorY = 0.62;
-  b.paint(0x6a5743, { rough: 0.7, wear: 0.8 });
-  b.surface(Array.from({ length: 7 }, (_, j) => Array.from({ length: 13 }, (_, i): V3 => [mix(ca, cb, i / 12), floorY, mix(1.42, -1.42, j / 6)])), { uv: (p) => [p[0], p[2]] });
-  b.paint(0x50575b, { rough: 0.5, wear: 0.5 });
-  b.both(() => {
-    const at = (x: number, y: number): V3 => [x, y, 1.42];
-    const top = (x: number): number => sheer(hull.station(x, 1.4));
-    const xs = Array.from({ length: 9 }, (_, i) => mix(cb, ca, i / 8));
-    b.surface([xs.map((x) => at(x, floorY)), xs.map((x) => at(x, top(x)))]);
-  });
-  b.quad([ca, floorY, -1.42], [ca, floorY, 1.42], [ca, sheer(0.045), 1.42], [ca, sheer(0.045), -1.42]);
-  b.quad([cb, floorY, 1.42], [cb, floorY, -1.42], [cb, sheer(0.36), -1.42], [cb, sheer(0.36), 1.42]);
-  b.quad([hull.x(0, 1.4), sheer(0) - 0.01, 1.8], [ca, sheer(0.045), 1.42], [ca, sheer(0.045), -1.42], [hull.x(0, 1.4), sheer(0) - 0.01, -1.8]);
-  b.addShade([ca - 0.3, floorY, -1.6], [ca, 1.6, 1.6]);
-  b.both(() => b.addShade([ca, floorY, 1.42], [cb, 1.5, 1.9]));
-  const cushion = { rough: 0.75, wear: 0.4 } as const;
-  b.paint(0x2a2f33, { rough: 0.5 }).soft(-6.25, floorY, 0, 0.95, 0.42, 2.7, 0.08, 3);
-  b.paint(0x8f8a7e, cushion).soft(-6.22, 1.02, 0, 0.92, 0.16, 2.62, 0.07, 4);
-  b.soft(-6.62, 1.1, 0, 0.18, 0.42, 2.62, 0.08, 4);
-  b.addShade([-6.7, floorY, -1.35], [-5.76, 1.18, 1.35]);
-  b.both(() => {
-    // zwei Sitze hinter dem Steuerstand
-    b.paint(0x2a2f33, { rough: 0.5 }).cyl([-3.2, floorY, 0.62], [-3.2, 1.05, 0.62], 0.09, 0.09, 12);
-    b.paint(0x8f8a7e, cushion).soft(-3.2, 1.05, 0.62, 0.56, 0.16, 0.6, 0.07, 4);
-    b.soft(-3.48, 1.15, 0.62, 0.17, 0.74, 0.58, 0.08, 4, (p) => [p[0] - (p[1] - 1.15) * 0.16, p[1], p[2]]);
-    b.addShade([-3.6, 1.0, 0.32], [-2.9, 1.3, 0.92]);
-  });
-  // Badeplattform und drei Aussenborder
-  b.paint(0x2a2f33, { rough: 0.6, wear: 0.6 }).soft(-7.42, 0.36, 0, 0.6, 0.12, 3.3, 0.05, 2);
-  for (const z of [-1.05, 0, 1.05]) {
-    b.whole(() => b.at({ x: -7.62, y: 0.02, z, s: 1.25 }, () => {
-      b.paint(0x23282c, { rough: 0.24, wear: 0.35 });
-      b.soft(-0.1, 0.78, 0, 0.62, 0.52, 0.42, 0.14, 4, (p) => {
-        const aft = Math.max(0, (-0.1 - p[0]) / 0.31);
-        const k = (p[1] - 0.78) / 0.52;
-        return [p[0] - 0.05 * k, p[1] - 0.08 * aft * k, p[2] * (1 - 0.2 * aft)];
-      });
-      b.paint(0x9ba1a4, { rough: 0.3, metal: 0.4 }).soft(-0.1, 0.72, 0, 0.64, 0.08, 0.44, 0.03, 2);
-      b.paint(0x2b3034, { rough: 0.45, metal: 0.3 }).soft(-0.08, 0.05, 0, 0.36, 0.7, 0.2, 0.07, 2);
-      b.soft(-0.12, -0.75, 0, 0.26, 0.86, 0.1, 0.04, 2);
-    }));
-  }
-  b.addShade([-8.1, 0.3, -1.4], [-7.4, 1.65, 1.4]);
-
-  // Kajüte: flacher Keil mit dunkler Glasfront und Hardtop
-  const base = (x: number): number => sheer(hull.station(x, 1.6)) - 0.02;
-  const outline = (y: number, x0: number, x1: number, w: number, round: number): V3[] => {
-    const pts: V3[] = [];
-    for (let i = 0; i <= 26; i++) {
-      const a = mix(-1, 1, i / 26);
+  // ── Aufbau: niedriges Ruderhaus, dahinter die offene Brücke ──
+  const base = (x: number): number => top(x) - 0.03;
+  const outline = (x0: number, x1: number, w: number, round: number): readonly (readonly [number, number])[] => {
+    const pts: [number, number][] = [];
+    for (let i = 0; i <= 20; i++) {
+      const a = mix(-1, 1, i / 20);
       const k = Math.abs(a);
-      // Seiten gerade, Front gerundet
-      const x = k > 0.55 ? mix(x1 - round, x0, (k - 0.55) / 0.45) : x1 - round * (1 - Math.cos((k / 0.55) * Math.PI * 0.5)) ** 1.0;
-      const z = k > 0.55 ? w : w * Math.sin((k / 0.55) * Math.PI * 0.5);
-      pts.push([x, y, -Math.sign(a) * z]);
+      const front = 0.5;
+      const x = k > front ? mix(x1 - round, x0, (k - front) / (1 - front)) : x1 - round * (1 - Math.cos((k / front) * Math.PI * 0.5));
+      pts.push([x, -Math.sign(a) * (k > front ? w : w * Math.sin((k / front) * Math.PI * 0.5) ** 0.75)]);
     }
     return pts;
   };
-  const shell = { rough: 0.3, wear: 0.4 } as const;
-  const low = outline(0, -2.45, 3.7, 1.52, 2.6).map((p): V3 => [p[0], base(p[0]), p[2]]);
-  const sill = outline(2.02, -2.45, 2.75, 1.46, 2.2);
-  const head = outline(2.66, -2.5, 0.75, 1.24, 1.15);
-  b.paint(0x666d72, shell).surface([low, low.map((p, i): V3 => [mix(p[0], sill[i]![0], 0.55), mix(p[1], 2.02, 0.62), mix(p[2], sill[i]![2], 0.4)]), sill]);
-  b.glass().surface([sill, sill.map((p, i): V3 => [mix(p[0], head[i]![0], 0.5), 2.36, mix(p[2], head[i]![2], 0.42)]), head]);
-  // Streben im Glas
-  b.paint(0x14181b, { rough: 0.35 });
-  for (const i of [3, 7, 11, 15, 19, 23]) b.tube([sill[i]!, [mix(sill[i]![0], head[i]![0], 0.5), 2.365, mix(sill[i]![2], head[i]![2], 0.42)], head[i]!], 0.028, 7, {});
-  b.tube(sill, 0.022, 7, {});
-  // Hardtop mit gerundeter Kante
-  const roof = (y: number, k: number): V3[] => outline(y, -3.6, 1.05, 1.38, 1.25).map((p): V3 => [mix(-1.4, p[0], k), y, p[2] * k]);
-  b.paint(0x2a3035, { rough: 0.26, wear: 0.4 });
-  b.surface([roof(2.64, 0.9), roof(2.66, 0.97), roof(2.7, 1), roof(2.75, 0.985), roof(2.79, 0.93), roof(2.83, 0.6), roof(2.845, 0.02)]);
-  b.quad([-3.6, 2.7, -1.34], [-3.6, 2.7, 1.34], [-3.52, 2.79, 1.28], [-3.52, 2.79, -1.28]);
-  b.addShade([-3.6, 2.6, -1.35], [0.9, 2.85, 1.35]);
-  b.addShade([-2.45, 1.5, -1.45], [1.8, 2.6, 1.45]);
-  // Rückwand mit Durchgang
-  b.paint(0x50575b, { rough: 0.5 }).quad([-2.45, 1.45, -1.46], [-2.45, 1.45, -0.42], [-2.5, 2.66, -0.42], [-2.5, 2.66, -1.24]);
-  b.quad([-2.45, 1.45, 0.42], [-2.45, 1.45, 1.46], [-2.5, 2.66, 1.24], [-2.5, 2.66, 0.42]);
-  b.paint(0x0a0c0d, { rough: 0.8 }).quad([-2.3, floorY, -0.45], [-2.3, floorY, 0.45], [-2.3, 2.66, 0.45], [-2.3, 2.66, -0.45]);
-  // Streben des Hardtops achtern
-  b.paint(0x2a3035, { rough: 0.3 });
-  b.both(() => b.surface([
-    [[-3.5, 1.5, 1.62], [-2.95, 1.5, 1.62]], [[-3.3, 2.1, 1.5], [-2.8, 2.1, 1.5]], [[-3.45, 2.7, 1.28], [-2.7, 2.7, 1.28]]
-  ]));
-  // Dach: Luke, Radarbügel, Funk
-  b.glass().soft(-0.9, 2.82, 0, 1.0, 0.05, 1.1, 0.02, 2);
-  b.whole(() => {
-    b.paint(0x2a3035, { rough: 0.3 });
-    const arch: V3[] = [[-2.5, 2.76, 1.1], [-2.85, 3.15, 0.95], [-3.0, 3.3, 0.7], [-3.02, 3.34, 0], [-3.0, 3.3, -0.7], [-2.85, 3.15, -0.95], [-2.5, 2.76, -1.1]];
-    b.tube(arch, 0.07, 12, {});
-    b.paint(0xc3c6c3, { rough: 0.35, wear: 0.3 });
-    b.ball([-3.0, 3.55, -0.42], 0.24, 0.2, 0.24, 20, 10);
-    b.cyl([-3.0, 3.3, -0.42], [-3.0, 3.42, -0.42], 0.09, 0.09, 12);
-    b.paint(0x1c2023, { rough: 0.4 }).cyl([-3.02, 3.34, 0], [-3.02, 3.85, 0], 0.025, 0.02, 8);
-    whip(b, -2.9, 3.2, 0.85, 2.4, -0.6);
-    whip(b, -2.9, 3.2, -0.85, 2.0, -0.5);
-  });
-  // Vorschiff: Luken, Klampen, Anker, Reling
-  for (const [x, w] of [[4.35, 0.62], [5.5, 0.44]] as const) {
-    b.paint(0x2a2f33, { rough: 0.4 }).soft(x, base(x) + 0.015, 0, w + 0.1, 0.05, w + 0.1, 0.02, 2);
-    b.glass().soft(x, base(x) + 0.03, 0, w, 0.05, w, 0.02, 2);
-  }
-  b.paint(0xa8adae, { rough: 0.25, metal: 0.85, wear: 0.3 });
+  const level = (o: readonly (readonly [number, number])[], y: number | ((x: number) => number)): V3[] => o.map(([x, z]): V3 => [x, typeof y === 'number' ? y : y(x), z]);
+  // Kajütdach vorn, flach
+  b.paint(HOUSE, house);
+  const trunk = outline(1.0, 3.5, 1.02, 1.0);
+  b.surface([level(trunk, base), level(outline(1.0, 3.45, 0.99, 1.0), 1.86)]);
+  b.surface([level(outline(1.0, 3.45, 0.99, 1.0), 1.86), level(outline(1.0, 3.3, 0.85, 0.95), 1.91), level(outline(1.0, 2.2, 0.02, 0.4), 1.93)]);
+  // Bullaugen in der Kajüte
+  b.both(() => { for (const x of [1.35, 1.95, 2.5]) b.at({ x, y: 1.66, z: x > 2.3 ? 0.99 : 1.02 }, () => { ring(b, [0, 0, 0.004], 0.095, 0.02, 0x8d8a63, 18, 6); b.glass().quad([-0.07, -0.07, 0.008], [0.07, -0.07, 0.008], [0.07, 0.07, 0.008], [-0.07, 0.07, 0.008]); }); });
+  // Ruderhaus mit Fensterband
+  const lower = outline(-0.75, 1.25, 1.12, 0.62);
+  const upper = outline(-0.75, 1.02, 1.04, 0.6);
+  b.paint(HOUSE, house).surface([level(lower, base), level(lower, 2.08)]);
+  b.glass().surface([level(outline(-0.75, 1.235, 1.11, 0.62), 2.08), level(upper, 2.44)]);
+  b.paint(HOUSE, house);
+  for (const i of [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20]) b.tube([[lower[i]![0], 2.06, lower[i]![1]], [upper[i]![0], 2.46, upper[i]![1]]], 0.034, 7, {});
+  b.surface([level(outline(-0.78, 1.2, 1.12, 0.62), 2.43), level(outline(-0.78, 1.22, 1.14, 0.62), 2.47), level(outline(-0.78, 1.18, 1.11, 0.62), 2.52), level(outline(-0.78, 0.9, 0.7, 0.5), 2.56), level(outline(-0.78, 0.2, 0.02, 0.2), 2.57)]);
+  b.addShade([-0.75, 1.4, -1.1], [1.1, 2.5, 1.1]);
+  // Brücke: Schanzkleid mit Splittermatten, Windschutz, Innenraum dunkel
+  const [bx0, bx1] = [-2.75, -0.75];
   b.both(() => {
-    for (const x of [6.0, 0.2, -5.6]) {
-      const z = hull.half(hull.station(x, 1.5), 1.5) - 0.16;
-      b.cyl([x - 0.13, base(x) + 0.07, z], [x + 0.13, base(x) + 0.07, z], 0.018, 0.018, 7);
-      for (const k of [-0.05, 0.05]) b.cyl([x + k, base(x), z], [x + k, base(x) + 0.07, z], 0.015, 0.015, 6);
-    }
-    const line: V3[] = [];
-    for (let i = 0; i <= 12; i++) {
-      const x = mix(2.9, 6.95, i / 12);
-      const s = hull.station(x, 1.6);
-      line.push([x, base(x) + 0.02, Math.max(0.02, hull.half(s, sheer(s)) - 0.1)]);
-    }
-    rail(b, line, { h: 0.4, wires: 2, step: 1.35, r: 0.014, color: 0x969c9e });
-    louvre(b, -5.2, 0.98, wide(0.15) + 0.0, 0, 0.7, 0.2);
+    const wallAt = (z: number, y: number | ((x: number) => number)): V3[] => Array.from({ length: 7 }, (_, i): V3 => { const x = mix(bx1, bx0, i / 6); return [x, typeof y === 'number' ? y : y(x), z]; });
+    b.paint(HOUSE, house).surface([[...wallAt(1.12, base)].reverse(), [...wallAt(1.12, 2.3)].reverse()]);
+    b.surface([[...wallAt(1.12, 2.3)].reverse(), [...wallAt(1.05, 2.33)].reverse()]);
+    b.paint(0x4b5458, house).surface([wallAt(1.05, 1.24), wallAt(1.05, 2.33)]);
+    // gesteppte Matten aussen
+    if (!war) return;
+    b.paint(0x6d6d58, { rough: 0.95, wear: 0.8 });
+    for (let i = 0; i < 4; i++) b.soft(-1.0 - i * 0.48, 1.5, 1.15, 0.45, 0.72, 0.09, 0.035, 2);
   });
-  b.soft(7.0, base(7) + 0.02, 0, 0.5, 0.08, 0.16, 0.03, 2);
+  b.paint(0x3d3a33, WOOD).quad([bx0, 1.24, 1.05], [bx1, 1.24, 1.05], [bx1, 1.24, -1.05], [bx0, 1.24, -1.05]);
+  b.paint(HOUSE, house).quad([bx0, base(bx0), -1.12], [bx0, base(bx0), 1.12], [bx0, 1.86, 1.12], [bx0, 1.86, -1.12]);
+  b.quad([bx1, 1.24, 1.05], [bx1, 1.24, -1.05], [bx1, 2.5, -1.02], [bx1, 2.5, 1.02]);
+  b.addShade([bx0, 1.24, -1.05], [bx1, 1.7, 1.05]);
+  b.whole(() => {
+    b.paint(0x2e3335, STEEL).box(-0.9, 1.95, 0.2, 0.22, 0.34, 0.9);
+    b.at({ x: -1.12, y: 2.05, z: 0.3, ry: -Math.PI / 2, rx: -0.35 }, () => { ring(b, [0, 0, 0], 0.23, 0.018, 0x4e3a26, 22, 7); b.paint(0x4e3a26, WOOD); for (let i = 0; i < 4; i++) b.cyl([0, 0, 0], [Math.cos(i * 1.57) * 0.23, Math.sin(i * 1.57) * 0.23, 0], 0.012, 0.012, 6); });
+    // Zielgerät für die Torpedos
+    if (war) {
+      b.cyl([-1.0, 2.3, -0.45], [-1.0, 2.62, -0.45], 0.03, 0.025, 8);
+      b.box(-1.0, 2.62, -0.45, 0.34, 0.06, 0.1);
+    }
+    b.paint(0x5f676a, house);
+    b.both(() => b.cyl([-0.78, 2.5, 0.98], [-0.9, 2.82, 0.95], 0.016, 0.016, 7));
+    b.tube([[-0.9, 2.82, -0.95], [-0.86, 2.83, 0], [-0.9, 2.82, 0.95]], 0.016, 7, {});
+    b.glass().quad([-0.775, 2.52, 0.95], [-0.775, 2.52, -0.95], [-0.88, 2.81, -0.93], [-0.88, 2.81, 0.93]);
+  });
+
+  // ── Torpedorohre: beidseits, vorn leicht nach aussen gestellt ──
+  if (war) {
+  b.both(() => b.whole(() => b.at({ x: 0.25, y: 1.44, z: 1.5, ry: -0.1 }, () => {
+    const R = 0.285;
+    b.paint(0x5b666c, { rough: 0.5, metal: 0.2, wear: 1, rust: 0.25 });
+    b.cyl([-2.55, 0.14, 0], [2.5, 0.2, 0], R, R, 30, 0);
+    b.cyl([2.5, 0.2, 0], [2.78, 0.203, 0], R + 0.012, R + 0.04, 30, 0);
+    b.paint(0x4b555a, { rough: 0.5, metal: 0.3, wear: 1 });
+    for (const x of [-2.3, -1.5, -0.6, 0.3, 1.2, 2.1]) b.cyl([x - 0.045, 0.17, 0], [x + 0.045, 0.171, 0], R + 0.026, R + 0.026, 30);
+    // Verschluss hinten: Kammer mit Pulverladung
+    b.cyl([-2.8, 0.138, 0], [-2.55, 0.14, 0], R * 0.72, R + 0.02, 26);
+    b.cyl([-2.98, 0.136, 0], [-2.8, 0.138, 0], 0.09, 0.11, 14);
+    b.cyl([-2.5, 0.42, 0], [-2.0, 0.44, 0], 0.075, 0.075, 12);
+    // Mündungsklappe
+    b.paint(0x59463a, { rough: 0.8, wear: 1, rust: 0.4 }).cyl([2.77, 0.203, 0], [2.81, 0.204, 0], R + 0.02, R - 0.03, 28);
+    // Sättel
+    b.paint(0x4b555a, { rough: 0.6, wear: 1 });
+    for (const x of [-1.9, 0, 1.7]) b.prism([[x - 0.09, 0.3], [x + 0.09, 0.3], [x + 0.09, -0.3], [x - 0.09, -0.3]], -0.12, 0.02);
+  })));
+  b.both(() => b.addShade([-2.4, 1.3, 1.15], [2.9, 1.9, 1.85]));
+
+  // ── Zwillings-MG im Drehkranz hinter der Brücke ──
+  b.whole(() => {
+    const x = -3.55;
+    b.paint(HOUSE, house).cyl([x, base(x), 0], [x, 1.72, 0], 0.66, 0.66, 30, 0);
+    b.paint(0x4b5458, house).cyl([x, 1.66, 0], [x, 1.7, 0], 0.63, 0.63, 30);
+    b.at({ x, y: 1.73, z: 0, rx: Math.PI / 2 }, () => ring(b, [0, 0, 0], 0.66, 0.035, 0x3a4144, 34, 8));
+    b.addShade([x - 0.6, 1.2, -0.6], [x + 0.6, 1.7, 0.6]);
+  });
+  b.at({ x: -3.55, y: 0, z: 0, ry: Math.PI }, () => machineGun(b, 0, 1.68, 0, 0.62, true));
+  }
+
+  // ── Mast mit Rah, Antennen, Laterne ──
+  b.whole(() => {
+    b.paint(0x5f676a, house).cyl([-2.6, 1.8, 0], [-2.72, 4.6, 0], 0.055, 0.03, 12);
+    b.both(() => b.cyl([-2.3, 2.3, 0.75], [-2.68, 3.7, 0.03], 0.022, 0.022, 8));
+    b.paint(0x5f676a, STEEL).cyl([-2.69, 3.95, -1.1], [-2.69, 3.95, 1.1], 0.022, 0.022, 8);
+    b.both(() => { for (const z of [0.55, 1.05]) b.cyl([-2.69, 3.95, z], [-2.69, 4.32, z], 0.012, 0.009, 5); });
+    b.paint(0xc9ccc8, { rough: 0.35 }).cyl([-2.72, 4.6, 0], [-2.72, 4.72, 0], 0.045, 0.045, 10);
+  });
+  whip(b, -0.4, 2.55, 0.85, 2.6, -0.5);
+  rope(b, [-2.7, 4.5, 0], [6.7, top(6.7) + 0.5, 0], 0.3, 0.008);
+  rope(b, [-2.7, 4.5, 0], [-7.3, top(-7.3) + 0.8, 0], 0.2, 0.008);
+
+  // ── Achterdeck: Maschinenluke, Lüfter, Rettungsfloss, Wasserbomben ──
+  b.whole(() => {
+    b.paint(HOUSE, house).soft(-5.0, base(-5), 0, 1.5, 0.3, 1.5, 0.05, 2);
+    b.both(() => { b.paint(0x596267, house); for (const x of [-5.36, -4.64]) b.box(x, base(-5) + 0.29, 0.38, 0.62, 0.035, 0.66); });
+    b.addShade([-5.75, 1.1, -0.75], [-4.25, 1.42, 0.75]);
+  });
+  // Carley-Floss auf der Luke
+  b.whole(() => {
+    b.paint(0x767a6c, { rough: 0.85, wear: 1 });
+    const loop = (sx: number, sz: number, y: number): V3[] => Array.from({ length: 29 }, (_, i): V3 => { const a = (i / 28) * Math.PI * 2; return [-5 + Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** 0.6 * sx, y, Math.sign(Math.sin(a)) * Math.abs(Math.sin(a)) ** 0.6 * sz]; });
+    b.tube(loop(0.72, 0.46, 1.56), 0.1, 12, { closed: true });
+    b.paint(0x7a6246, WOOD);
+    for (let i = 0; i < 6; i++) b.box(-5.45 + i * 0.18, 1.5, 0, 0.09, 0.025, 0.8);
+  });
+  b.both(() => {
+    vent(b, -4.0, base(-4), 0.86, 0.17, 0.55, 0x66727a);
+    vent(b, -6.0, base(-6), 0.62, 0.15, 0.45, 0x66727a);
+    // Wasserbomben in Gestellen
+    if (war) for (const x of [-6.05, -6.75]) b.whole(() => {
+      b.paint(0x3f4744, { rough: 0.6, wear: 1, rust: 0.4 }).cyl([x, base(x) + 0.3, 1.02], [x, base(x) + 0.3, 1.62], 0.23, 0.23, 22);
+      b.cyl([x, base(x) + 0.3, 1.0], [x, base(x) + 0.3, 1.64], 0.09, 0.09, 12);
+      b.paint(0x2e3335, STEEL).box(x, base(x), 1.32, 0.52, 0.09, 0.5);
+      for (const k of [1.16, 1.48]) b.cyl([x, base(x) + 0.3, k - 0.02], [x, base(x) + 0.3, k + 0.02], 0.242, 0.242, 22);
+    });
+    // Auspuffrohre am Spiegel, mit Russ
+    b.paint(0x4a3a30, { rough: 0.8, wear: 1, rust: 0.8 });
+    for (const z of [0.42, 1.12]) b.tube([[-7.3, 0.62, z], [-7.52, 0.6, z], [-7.66, 0.52, z]], 0.1, 14, {});
+    b.paint(0x17191a, { rough: 0.95 });
+    for (const z of [0.42, 1.12]) b.quad([-7.41, 0.7, z - 0.2], [-7.41, 0.7, z + 0.2], [-7.39, 1.05, z + 0.14], [-7.39, 1.05, z - 0.14]);
+    // Reling achtern und vorn
+    const line = (x0: number, x1: number, n: number): V3[] => Array.from({ length: n + 1 }, (_, i): V3 => { const x = mix(x0, x1, i / n); return [x, top(x), Math.max(0.03, edge(x, top(x)) - 0.09)]; });
+    rail(b, line(-7.3, -4.4, 5), { h: 0.62, wires: 2, step: 1.0, r: 0.013, color: 0x596267 });
+    rail(b, line(3.4, 7.05, 8), { h: 0.55, wires: 2, step: 0.95, r: 0.013, color: 0x596267 });
+    bollards(b, 5.2, top(5.2), 0.75, 0.36);
+    bollards(b, -7.0, top(-7), 1.4, 0.36);
+    // Welle und Ruder
+    b.paint(0x5a4a34, { rough: 0.5, metal: 0.4, wear: 0.8 }).box(-7.05, -0.85, 0.7, 0.32, 0.8, 0.04);
+  });
+  // Nebelfass am Heck, Anker und Luke vorn, Flaggenstock
+  b.whole(() => {
+    b.paint(0x7d8485, { rough: 0.6, wear: 1, rust: 0.3 }).cyl([-7.05, base(-7) + 0.24, -0.45], [-7.05, base(-7) + 0.24, 0.45], 0.2, 0.2, 20);
+    b.paint(0x2e3335, STEEL);
+    for (const z of [-0.3, 0.3]) b.box(-7.05, base(-7), z, 0.4, 0.12, 0.07);
+    b.paint(HOUSE, house).soft(4.35, base(4.35), 0, 0.62, 0.14, 0.62, 0.04, 2);
+    b.paint(0x2e3335, STEEL).box(5.6, base(5.6) + 0.03, 0.1, 0.85, 0.06, 0.07);
+    b.tube([[5.95, base(5.9) + 0.05, -0.26], [6.05, base(5.9) + 0.07, 0.1], [5.95, base(5.9) + 0.05, 0.46]], 0.035, 8, {});
+  });
+  staff(b, -7.36, top(-7.3), 1.1);
 
   hull.boxes(b, [0, 0.55, 0.8, 1]);
   b.addHit([-3.6, 1.4, -1.45], [2.2, 2.85, 1.45]);
-  b.addRoom([-2.3, 1.5, -1.35], [2.2, 2.6, 1.35]);
+  b.addRoom([-0.7, 1.5, -1.05], [1.0, 2.4, 1.05]);
   return {
-    build: b, hull, floor: 0.9, skin: 0x1b2127, shade: 0.28,
-    look: { bottom: 0x14181b, bootTop: 0.12, frame: 0.6, tear: 0.33 },
-    lamps: [{ x: -3.02, y: 3.9, z: 0, color: WHITE, size: 0.8 }, { x: 5.6, y: 1.75, z: 0.75, color: GREEN, size: 0.45 }, { x: 5.6, y: 1.75, z: -0.75, color: RED, size: 0.45 }],
+    build: b, hull, floor: 0.9, skin: 0x4d4334, shade: 0.28,
+    look: { bottom: 0x4a2a22, bootTop: 0.08, frame: 0.6, tear: 0.33 },
+    lamps: [{ x: -2.72, y: 4.76, z: 0, color: WHITE, size: 0.8 }, { x: 0.3, y: 2.62, z: 1.05, color: GREEN, size: 0.4 }, { x: 0.3, y: 2.62, z: -1.05, color: RED, size: 0.4 }],
     trim: { angle: 0.052, pivot: -5.2, lift: 0.22 }
   };
 }

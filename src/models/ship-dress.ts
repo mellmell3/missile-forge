@@ -9,8 +9,8 @@ const STEEL = { rough: 0.5, metal: 0.35, wear: 0.5 } as const;
 
 /** Standort und Breite der Flagge, Platz des Deckgeschützes */
 const SPOTS: Record<ShipId, { flag: V3; wide: number; gun?: V3 }> = {
-  dinghy: { flag: [-2.58, 2.95, 0], wide: 1.15, gun: [0.62, 0.3, 0] },
-  speedboat: { flag: [-3.0, 4.3, 0], wide: 1.7, gun: [4.5, 1.86, 0] },
+  dinghy: { flag: [-0.98, 2.45, -0.3], wide: 1.05, gun: [0.95, 0.2, 0] },
+  speedboat: { flag: [-2.75, 3.85, 0], wide: 1.6, gun: [4.6, 1.52, 0] },
   trawler: { flag: [-4.9, 9.6, 0], wide: 2.6, gun: [7.2, 3.1, 0] },
   patrol: { flag: [0.9, 13.8, 0], wide: 4.2 },
   corvette: { flag: [2.4, 19.4, 0], wide: 5.8 },
@@ -57,9 +57,9 @@ function covered(b: Builder, [x, y, z]: V3, s: number): void {
     for (const k of [-0.7, 0.2]) b.tube([[x + k * s, y + 0.05, z - 0.92 * s], [x + k * s, y + 1.25 * s, z - 0.52 * s], [x + k * s, y + 1.62 * s, z], [x + k * s, y + 1.25 * s, z + 0.52 * s], [x + k * s, y + 0.05, z + 0.92 * s]], 0.025, 5, { thin: true });
   });
 }
-/** Schleppnetz vom Heckgalgen ins Wasser, dahinter Bojen */
+/** Schleppnetz vom Besanbaum ins Wasser, dahinter Bojen */
 function nets(b: Builder): void {
-  const at = (u: number, v: number): V3 => [mix(-11.4, -17.5, u), mix(5.2, -0.4, u ** 0.7) - 0.5 * Math.sin(u * Math.PI), (v - 0.5) * mix(3.2, 6.4, u)];
+  const at = (u: number, v: number): V3 => [mix(-12.5, -17.5, u), mix(3.7, -0.4, u ** 0.7) - 0.4 * Math.sin(u * Math.PI), (v - 0.5) * mix(0.9, 6.4, u ** 0.6)];
   b.fine(() => {
     b.paint(0x55604e, { rough: 0.95 });
     for (let i = 0; i <= 14; i++) b.tube(Array.from({ length: 9 }, (_, k) => at(k / 8, i / 14)), 0.03, 4, { thin: true });

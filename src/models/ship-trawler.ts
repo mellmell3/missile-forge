@@ -1,8 +1,8 @@
-/** Fischkutter, 26 m: hoher Bug, Steuerhaus achtern, Ausleger und Netzgalgen, viel Rost. */
+/** Fischkutter, 26 m: hoher Bug, Steuerhaus achtern, Dampferschlot, Ausleger und Besan, viel Rost. */
 import { Builder, mix, smooth, type V3 } from './ship-build.ts';
 import { Hull, taper, tuck } from './ship-hull.ts';
 import {
-  bollards, door, floodlight, house, hullRail, lifebuoy, louvre, radarBar, raft, rail, ring, rope, stairs, STEEL, stepWall, strake, vent, whip, winch
+  bollards, davit, door, floodlight, house, hullRail, lifebuoy, louvre, rail, ring, rope, stairs, STEEL, stepWall, strake, vent, whaler, whip, winch
 } from './ship-kit.ts';
 import { GREEN, RED, WARM, WHITE, type ShipModel } from './ship-types.ts';
 
@@ -59,7 +59,7 @@ export function trawler(): ShipModel {
   stairs(b, xs - 1.35, work(step), -1.6, fore(step), 1.35, 0.6);
 
   // Deckshaus und Steuerhaus
-  const white = (): void => { b.paint(0xb4b2a4, { rough: 0.55, wear: 1, panel: 0.6, rust: 0.6 }); };
+  const white = (): void => { b.paint(0xa3a091, { rough: 0.55, wear: 1, panel: 0.6, rust: 0.6 }); };
   const roof = (): void => { b.paint(0x6c6f68, { rough: 0.8, wear: 1, rust: 0.5 }); };
   const y0 = 1.24;
   house(b, {
@@ -67,7 +67,7 @@ export function trawler(): ShipModel {
     win: { side: { y0: 1.25, y1: 1.65, w: 0.4, gap: 0.95, margin: 0.9, lit: 0.6 } }
   }, white);
   house(b, {
-    x0: -7.1, x1: -3.1, y0: 3.75, y1: 6.05, w: 2.05, front: -0.32, side: -0.05, back: 0.1, cutFront: [0.55, 0.65], roof, hit: true, lip: 0.24,
+    x0: -7.1, x1: -3.1, y0: 3.75, y1: 6.05, w: 2.05, front: 0.02, side: 0.0, back: 0.1, cutFront: [0.55, 0.65], roof, hit: true, lip: 0.24,
     win: {
       front: { y0: 1.0, y1: 1.92, w: 0.62, gap: 0.09, margin: 0.1, lit: 0.2 }, corner: { y0: 1.0, y1: 1.92, w: 0.56, gap: 0.1, margin: 0.08 },
       side: { y0: 1.0, y1: 1.85, w: 0.68, gap: 0.12, margin: 0.25, lit: 0.25 }, back: { y0: 1.05, y1: 1.75, w: 0.6, gap: 0.5, margin: 0.5 }
@@ -89,24 +89,32 @@ export function trawler(): ShipModel {
   rail(b, [[-9.45, 3.75, 2.25], [-9.5, 3.75, 0], [-9.45, 3.75, -2.25]], { step: 1.2 });
   rail(b, [[-6.8, 6.15, 1.95], [-3.4, 6.15, 2.0]], { h: 0.5, wires: 1, step: 1.1 });
   rail(b, [[-6.8, 6.15, -1.95], [-3.4, 6.15, -2.0]], { h: 0.5, wires: 1, step: 1.1 });
-  raft(b, -8.4, 3.75, 1.55, 0);
+  whaler(b, -7.9, 4.05, 1.55, 3.6);
+  davit(b, -9.2, 3.75, 1.0, 2.2, 0.55);
+  davit(b, -6.65, 3.75, 1.0, 2.2, 0.55);
   // Kamin
   b.paint(0x3a464a, { rough: 0.6, wear: 1, rust: 0.6, panel: 0.3 });
-  b.soft(-8.2, 3.7, -0.35, 1.3, 2.5, 1.1, 0.25, 3);
+  // hoch und rund, wie bei einem Dampfer
+  b.cyl([-8.0, 3.7, -0.35], [-8.35, 7.6, -0.35], 0.6, 0.55, 26, 0);
+  b.cyl([-7.99, 3.7, -0.35], [-8.03, 4.05, -0.35], 0.68, 0.66, 26);
   b.addShade([-8.8, 3.7, -0.9], [-7.6, 6.2, 0.2]);
-  b.paint(0x0f1010, { rough: 0.95, wear: 1 }).soft(-8.2, 5.72, -0.35, 1.34, 0.42, 1.14, 0.2, 2);
-  for (const z of [-0.6, -0.12]) b.cyl([-8.2, 6.0, z], [-8.45, 6.75, z], 0.13, 0.12, 12);
+  b.paint(0x0f1010, { rough: 0.95, wear: 1 }).cyl([-8.3, 7.0, -0.35], [-8.37, 7.75, -0.35], 0.575, 0.57, 26, 0);
+  b.cyl([-8.36, 7.7, -0.35], [-8.37, 7.72, -0.35], 0.56, 0.56, 26);
+  b.paint(0x8f6a3a, { rough: 0.6, wear: 1, rust: 0.4 }).cyl([-8.2, 6.0, -0.35], [-8.24, 6.45, -0.35], 0.59, 0.585, 26, 0);
+  b.paint(0x8f8d80, STEEL).cyl([-7.45, 4.0, -0.35], [-7.72, 7.9, -0.35], 0.05, 0.05, 8);
   // auf dem Steuerhaus
   b.whole(() => {
     b.paint(0x8f8d80, STEEL).cyl([-5.9, 6.1, 0], [-5.95, 9.3, 0], 0.1, 0.06, 10);
     b.cyl([-5.9, 7.3, -0.95], [-5.9, 7.3, 0.95], 0.04, 0.04, 6);
     b.cyl([-5.92, 8.4, -0.55], [-5.92, 8.4, 0.55], 0.03, 0.03, 6);
-    b.box(-5.55, 7.0, 0, 0.7, 0.06, 0.5, { bottom: true });
     b.cyl([-5.25, 6.1, 0], [-5.85, 8.2, 0], 0.04, 0.04, 6);
     b.fine(() => b.cyl([-5.92, 9.3, 0], [-5.92, 9.9, 0], 0.02, 0.01, 5));
   });
-  b.paint(0xb9bab0, { rough: 0.4, wear: 0.6 }).ball([-4.0, 6.45, 1.2], 0.32, 0.34, 0.32, 14, 8);
-  b.cyl([-4, 6.1, 1.2], [-4, 6.3, 1.2], 0.12, 0.12, 8);
+  // Magnetkompass und Suchscheinwerfer
+  b.paint(0x8d7a3c, { rough: 0.35, metal: 0.6 }).ball([-4.6, 6.75, 0], 0.17, 0.17, 0.17, 14, 8);
+  b.paint(0x5d4a33, { rough: 0.7 }).cyl([-4.6, 6.1, 0], [-4.6, 6.7, 0], 0.15, 0.13, 12);
+  b.paint(0x3a4144, STEEL).cyl([-3.7, 6.1, 1.25], [-3.7, 6.5, 1.25], 0.05, 0.05, 8);
+  b.cyl([-3.86, 6.62, 1.25], [-3.52, 6.65, 1.25], 0.17, 0.2, 18);
   floodlight(b, -3.0, 6.15, 0.9, Math.PI / 2, 0.8);
   floodlight(b, -3.0, 6.15, -0.9, Math.PI / 2, 0.8);
   whip(b, -6.6, 6.1, 1.6, 4.4, -0.3);
@@ -156,31 +164,18 @@ export function trawler(): ShipModel {
     rope(b, [-0.6, 4.6, 4.0], [1.9, 2.7, 3.95], 0, 0.018);
   }));
 
-  // Netzgalgen am Heck mit Netztrommel
+  // Besanmast mit gerefftem Segel, Fischluke, aufgeschossenes Netz
   b.whole(() => {
-    iron();
-    b.both(() => {
-      b.cyl([-11.6, work(0.05), 2.75], [-11.9, 5.0, 2.2], 0.15, 0.13, 12);
-      b.cyl([-10.3, work(0.1), 2.75], [-11.8, 4.2, 2.35], 0.09, 0.09, 8);
-      b.paint(0x2b2a27, STEEL).ball([-12.0, 4.55, 1.9], 0.2, 0.28, 0.1, 10, 6);
-      iron();
-    });
-    b.cyl([-11.9, 5.0, -2.35], [-11.9, 5.0, 2.35], 0.15, 0.15, 12);
-    floodlight(b, -11.7, 5.15, 0.8, Math.PI / 2, 0.9);
-    floodlight(b, -11.7, 5.15, -0.8, Math.PI / 2, 0.9);
+    b.paint(0x7a6246, { rough: 0.75, wear: 1 }).cyl([-9.75, 1.3, 0], [-9.85, 8.4, 0], 0.12, 0.07, 12);
+    b.cyl([-9.8, 3.2, 0], [-12.6, 3.7, 0], 0.07, 0.055, 10);
+    b.paint(0x5a3b2c, { rough: 0.95, wear: 1 });
+    b.tube(Array.from({ length: 9 }, (_, i): V3 => [mix(-9.95, -12.4, i / 8), mix(3.42, 3.86, i / 8), 0]), 0.16, 10, { caps: true, radius: (t) => 0.75 + 0.3 * Math.sin(t * 19) ** 2 });
+    b.paint(0x5d6a60, { rough: 0.65, wear: 1, rust: 0.6 }).soft(-10.9, 1.35, 0, 1.2, 0.4, 1.5, 0.06, 1);
+    b.paint(0x4a4330, { rough: 1, wear: 1 }).soft(-10.9, 1.72, 0.1, 1.35, 0.5, 1.7, 0.22, 4, (p) => [p[0], p[1] - 0.1 * Math.abs(Math.sin(p[0] * 5 + p[2] * 3)), p[2]]);
   });
-  b.whole(() => {
-    b.paint(0x51604f, { rough: 0.65, wear: 1, rust: 0.7 });
-    for (const z of [-1.7, 1.7]) {
-      b.cyl([-10.75, 2.25, z - 0.04], [-10.75, 2.25, z + 0.04], 0.92, 0.92, 22);
-      b.box(-10.75, 1.3, z * 1.08, 0.5, 1.0, 0.12);
-    }
-    b.paint(0x2a3b34, { rough: 1, wear: 1 });
-    const net: V3[] = [];
-    for (let i = 0; i <= 14; i++) net.push([-10.75, 2.25, mix(-1.66, 1.66, i / 14)]);
-    b.tube(net, 0.72, 18, { radius: (t) => 0.86 + 0.14 * Math.abs(Math.sin(t * 21)) });
-    b.addShade([-11.6, 1.4, -1.7], [-9.9, 3.1, 1.7]);
-  });
+  rope(b, [-9.85, 8.3, 0], [-5.95, 9.1, 0], 0.1);
+  b.both(() => rope(b, [-9.85, 8.2, 0], [-10.6, sheer(0.09), 2.9], 0.02));
+  b.addShade([-11.6, 1.4, -0.9], [-10.2, 2.1, 0.9]);
 
   // Arbeitsdeck: Winde, Luke, Kisten, Taue
   winch(b, -1.35, 1.25, 0, 2.3, 0.42);
@@ -231,10 +226,8 @@ export function trawler(): ShipModel {
 
   hull.boxes(b, [0, 0.35, 0.7, 0.88, 1]);
   b.addHit([0.6, 1.2, -0.5], [1.7, 9.5, 0.5]);
-  b.addHit([-12.2, 1.4, -2.6], [-10, 5.1, 2.6]);
-
-  const spin = new Builder(5);
-  radarBar(spin, 1.5);
+  b.addHit([-12.7, 1.4, -0.9], [-9.6, 4.0, 0.9]);
+  b.addHit([-10.1, 4.0, -0.25], [-9.6, 8.4, 0.25]);
   return {
     build: b, hull, floor: 1.9, skin: 0x26353b, shade: 0.55,
     look: { bottom: 0x4a211a, bootTop: 0.42, frame: 0.6, tear: 0.62 },
@@ -242,9 +235,8 @@ export function trawler(): ShipModel {
       { x: -5.93, y: 9.35, z: 0, color: WHITE, size: 1.5 },
       { x: -4.6, y: 6.0, z: 2.25, color: GREEN, size: 0.9 }, { x: -4.6, y: 6.0, z: -2.25, color: RED, size: 0.9 },
       { x: -2.9, y: 6.3, z: 0.9, color: WARM, size: 1.3 }, { x: -2.9, y: 6.3, z: -0.9, color: WARM, size: 1.3 },
-      { x: -11.6, y: 5.3, z: 0.8, color: WARM, size: 1.5 }, { x: -11.6, y: 5.3, z: -0.8, color: WARM, size: 1.5 },
+      { x: -9.62, y: 5.4, z: 0, color: WARM, size: 1.3 },
       { x: 10.9, y: 6.6, z: 0, color: WHITE, size: 1.1 }
     ],
-    spin: { build: spin, x: -5.55, y: 7.42, z: 0, speed: 2.4 }
   };
 }

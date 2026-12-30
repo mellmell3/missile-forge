@@ -5,6 +5,7 @@
 import { BufferGeometry, Euler, Group, Mesh, Points, Vector3 } from 'three';
 import type { CreateShip, Emitter, EmitterKind, Fx, Ship } from '../contracts.ts';
 import type { Box } from '../core/flight.ts';
+import type { Dress } from '../core/dress.ts';
 import { shipById, type ShipId } from '../core/ships.ts';
 import { waveHeight } from '../core/waves.ts';
 import { clamp, random, smooth } from './ship-build.ts';
@@ -22,7 +23,8 @@ import { corvette, frigate, patrol } from './ship-navy.ts';
 import { raft } from './ship-raft.ts';
 import { banner, dressUp } from './ship-dress.ts';
 
-const MODELS: Record<ShipId, () => ShipModel> = { dinghy, speedboat, trawler, patrol, corvette, frigate, cruiser, carrier, battleship, freighter, raft };
+/** Boote fahren auch zivil: Was an Bord steht, richtet sich nach dem Kennzeichen */
+const MODELS: Record<ShipId, (dress?: Dress) => ShipModel> = { dinghy, speedboat, trawler, patrol, corvette, frigate, cruiser, carrier, battleship, freighter, raft };
 
 interface Fire {
   emitter: Emitter;
@@ -81,7 +83,7 @@ function nearest(g: BufferGeometry, count: number, p: Vector3, out: Vector3): Ve
 
 export const createShip: CreateShip = (id, dress): Ship => {
   const def = shipById(id);
-  const model = MODELS[id]();
+  const model = MODELS[id](dress);
   const { build, hull, look } = model;
   const L = def.length;
   if (dress) dressUp(build, id, dress);

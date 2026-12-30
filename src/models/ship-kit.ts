@@ -289,6 +289,42 @@ function boatLine(w: number, y: number): V3[] {
   return out;
 }
 
+/** Rettungsboot aus Holz in Klampen, mit Plane darüber; Kiel bei y */
+export function whaler(b: Builder, x: number, y: number, z: number, length: number, ry = 0, color = 0x9a9c94): void {
+  b.whole(() => b.at({ x, y, z, ry, s: length / 7 }, () => {
+    const half = (t: number): number => 1.02 * Math.max(0.02, 1 - Math.abs(t) ** 2.6);
+    const top = (t: number): number => 0.95 + 0.28 * t * t;
+    const row = (k: number): V3[] => Array.from({ length: 19 }, (_, i): V3 => {
+      const t = mix(-1, 1, i / 18);
+      const foot = 0.42 * Math.abs(t) ** 3;
+      return [3.5 * t * mix(0.9, 1, k), mix(foot, top(t), k), half(t) * Math.sin(Math.min(1, k * 1.05) * Math.PI * 0.5) ** 0.7];
+    });
+    b.paint(color, { rough: 0.6, wear: 1 }).both(() => b.surface([0, 0.15, 0.32, 0.5, 0.7, 0.86, 1].map(row)));
+    b.paint(0x6f5a3e, { rough: 0.75, wear: 0.9 }).both(() => b.tube(row(1), 0.045, 7, {}));
+    b.paint(0x74745f, { rough: 0.95, wear: 0.8 });
+    b.surface(Array.from({ length: 9 }, (_, j) => Array.from({ length: 19 }, (_, i): V3 => {
+      const [t, q] = [mix(-1, 1, i / 18), mix(1, -1, j / 8)];
+      return [3.5 * t, top(t) + 0.34 * (1 - q * q) * (1 - t ** 4), q * half(t)];
+    })), { uv: (p) => [p[0], p[2]] });
+    b.paint(0x3f474a, STEEL);
+    for (const k of [-1.9, 1.9]) b.prism([[k - 0.09, 0.75], [k + 0.09, 0.75], [k + 0.09, -0.75], [k - 0.09, -0.75]], -0.28, 0.24);
+  }));
+}
+/** Davit: gebogener Kran für ein Rettungsboot, nach aussen (Vorzeichen von out) */
+export function davit(b: Builder, x: number, y: number, z: number, h: number, out: number): void {
+  b.paint(0x6d7678, STEEL).tube([[x, y, z], [x, y + h * 0.62, z], [x, y + h * 0.88, z + out * 0.22], [x, y + h, z + out * 0.62], [x, y + h * 0.97, z + out]], h * 0.03, 9, { caps: true });
+  b.fine(() => b.cyl([x, y + h * 0.97, z + out], [x, y + h * 0.5, z + out], 0.02, 0.02, 5, 0));
+}
+/** Entfernungsmesser oder Feuerleitstand: Trommel mit zwei Armen, quer */
+export function director(b: Builder, x: number, y: number, z: number, r: number, arm: number, color: number): void {
+  b.paint(color, { rough: 0.5, wear: 0.8, rust: 0.25 }).cyl([x, y, z], [x, y + r * 1.15, z], r, r * 0.96, 26);
+  b.cyl([x, y + r * 1.15, z], [x, y + r * 1.3, z], r * 0.96, r * 0.55, 26);
+  b.cyl([x + r * 0.15, y + r * 0.72, z - arm], [x + r * 0.15, y + r * 0.72, z + arm], r * 0.17, r * 0.17, 12);
+  b.paint(0x23282a, STEEL);
+  for (const s of [-1, 1]) b.cyl([x + r * 0.15, y + r * 0.72, z + s * arm - 0.12 * r], [x + r * 0.15, y + r * 0.72, z + s * arm + 0.12 * r], r * 0.24, r * 0.24, 12);
+  b.box(x + r * 0.9, y + r * 0.55, z, r * 0.24, r * 0.3, r * 0.8);
+}
+
 /** Treppe zwischen zwei Decks, läuft längs nach +X hoch */
 export function stairs(b: Builder, x: number, y0: number, z: number, y1: number, run: number, w = 0.7): void {
   b.fine(() => {

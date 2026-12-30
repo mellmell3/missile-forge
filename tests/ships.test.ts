@@ -152,7 +152,7 @@ for (const def of [...SHIPS, ...TRAFFIC]) {
 }
 
 test('das Radar bleibt beim Bruch auf seiner Hälfte', () => {
-  for (const id of ['trawler', 'patrol', 'corvette', 'frigate'] as const) {
+  for (const id of ['patrol', 'corvette', 'frigate'] as const) {
     const ship = createShip(id);
     const radar = meshes(ship.group).find((m) => m.position.y > 1)!;
     const cuts = radar.geometry.getAttribute('aCut');

@@ -65,6 +65,11 @@ const SOOT = tone(0x1b1a1a, 0.6, 0.75, 0, -0.8);
 const GLASS = tone(0x4b6478, 0.95, 0.05);
 const IRIS = tone(0x8f9498, 1, 0.2);
 const PUPIL = tone(0x7c2c16, 0.9, 0.07);
+const BRASS = tone(0x9a8042, 1, 0.34);
+/** Kriegsjahre: stumpfes Oliv, Blechüberlappung etwas dunkler, gelber Ring = scharf geladen */
+const OLIVE = paint(0x595d48, 0.66, 1);
+const LAP = paint(0x4f5440, 0.62, 0.8);
+const YELLOW = paint(0xa98a2e, 0.62, 0.7);
 const RED = paint(0x521f19, 0.6);
 const MARK = paint(0x8d8b80, 0.6);
 
@@ -1030,26 +1035,33 @@ const hoop = (b: Builder, t: Tone, r: number, z: number, width: number, height: 
   b.turn([t, [r - 0.004, z - width / 2], [r + height, z - width / 2], [r + height, z + width / 2], [r - 0.004, z + width / 2]], seg, Math.min(0.005, height * 0.5), z - width / 2 - height);
 
 const NOSE: Record<string, (b: Builder) => void> = {
+  // Bombenkopf der Kriegsjahre: gegossener Stahl, gelber Ring, Zünder mit Flügelrad, unten das Fernsehauge
   'nose-1': (b) => {
-    const base = paint(0x565c5c, 0.5, 0.5);
+    const base = OLIVE;
     const L = lengthOf('nose-1');
-    const eye = 0.125;
-    const lens = (a: number): readonly [number, number] => [eye * Math.sin(a), eye * (1 - Math.cos(a))];
+    const long = 0.45;
+    const cast = (t: number): readonly [number, number] => [0.034 + (R - 0.034) * Math.sin((t * Math.PI) / 2) ** 0.8, 0.075 + t * (long - 0.075)];
     b.turn([
-      ...curve(4, (t) => [...lens(t * 0.3), t < 0.6 ? PUPIL : tone(0x35120c, 0.9, 0.07)] as P), IRIS, ...curve(2, (t) => lens(0.3 + t * 0.09)),
-      GLASS, ...curve(8, (t) => lens(0.39 + t * 0.86)),
-      RUBBER, [0.128, 0.092], [0.134, 0.082], STEEL, [0.152, 0.082], [0.162, 0.094], [0.162, 0.112],
-      base, [0.170, 0.116],
-      ...curve(12, (t) => { const a = 0.857 + t * (Math.PI / 2 - 0.857); return [R * Math.sin(a), 0.36 - 0.355 * Math.cos(a)]; }),
-      [R, 0.4], DARK_IRON, [R + 0.007, 0.4], [R + 0.007, 0.436], base, [R, 0.436], ...jointOut(L)
+      STEEL, [0, 0.016], [0.013, 0.018], [0.018, 0.03], BRASS, [0.03, 0.034], [0.033, 0.075], IRON, [0.046, 0.075], [0.05, 0.083],
+      base, ...curve(7, (t) => cast(0.035 + t * 0.38)), YELLOW, ...curve(2, (t) => cast(0.415 + t * 0.085)), base, ...curve(8, (t) => cast(0.5 + t * 0.5)),
+      IRON, [R + 0.005, long], [R + 0.005, long + 0.03], base, [R, long + 0.03], ...jointOut(L)
     ], 72);
-    b.around(8, Math.PI / 8, () => b.bolt(0, 0.1625, 0.1, 0.008));
-    b.around(4, 0, () => b.box(0, R + 0.002, 0.49, 0.05, 0.016, 0.06, DARK_IRON));
+    // Flügelrad: dreht den Zünder scharf
+    b.around(2, 0.5, () => b.at(new Matrix4().makeRotationY(0.6).setPosition(0, 0.043, 0.012), () => b.box(0, 0, 0, 0.034, 0.062, 0.003, STEEL, 0.001)));
+    b.around(6, 0, () => b.bolt(0, 0.0405, 0.079, 0.0042));
+    b.around(20, Math.PI / 20, () => b.bolt(0, R + 0.004, long + 0.015, 0.0062));
+    // Kamera im Kinn: Gehäuse, Glasscheibe schräg nach vorn
+    b.around(1, Math.PI, () => {
+      b.box(0, R - 0.012, 0.36, 0.13, 0.1, 0.2, base, 0.018);
+      b.box(0, R - 0.004, 0.262, 0.1, 0.07, 0.012, RUBBER, 0.004);
+      b.box(0, R - 0.004, 0.256, 0.082, 0.052, 0.006, GLASS, 0.002);
+      for (const x of [-0.055, 0.055]) for (const z of [0.29, 0.43]) b.bolt(x * 0.8, R + 0.038, z, 0.005);
+    });
   },
   // leere Spitze: gedrücktes Blech, eine Naht, eine Reihe Nieten
   'nose-14': (b) => {
     const L = lengthOf('nose-14');
-    const skin = paint(0x6b706b, 0.55, 0.6);
+    const skin = OLIVE;
     const long = L - 0.06;
     const cone = (t: number): readonly [number, number] => [R * Math.sin((t * Math.PI) / 2) ** 0.86, 0.012 + t * (long - 0.012)];
     b.turn([STEEL, [0, 0], [0.012, 0.004], ...curve(4, (t) => cone(0.015 + t * 0.085)), skin, ...curve(16, (t) => cone(0.1 + t * 0.9)), IRON, [R + 0.004, long], [R + 0.004, long + 0.022], skin, [R, long + 0.022], ...jointOut(L)], 72);
@@ -1362,21 +1374,29 @@ const OCHRE = paint(0x7d6426, 0.6);
 /** Stelle z eines Teils in seiner Grundlänge → bei Länge L */
 type Along = (z: number) => number;
 const BODY: Record<string, (b: Builder, L: number, at: Along) => void> = {
+  // genieteter Tank: überlappende Bleche, Längsnaht, Tankdeckel
   'body-1': (b, L, at) => {
-    const skin = paint(0x5b6052, 0.55, 1);
-    const band = paint(0x3e4337, 0.55, 0);
-    b.turn([skin, ...JOINT_IN, [R, 0.12], band, [R + 0.004, 0.12], [R + 0.004, 0.2], skin, [R, 0.2],
-      [R, L - 0.12], IRON, [R + 0.005, L - 0.12], [R + 0.005, L - 0.07], skin, [R, L - 0.07], ...jointOut(L)]);
+    const skin = OLIVE;
+    const lap = LAP;
+    b.turn([lap, ...JOINT_IN, [R + 0.003, 0.004], [R + 0.003, 0.055], skin, [R, 0.056],
+      [R, L - 0.056], lap, [R + 0.003, L - 0.055], [R + 0.003, L - 0.004], ...jointOut(L)]);
+    for (const z of [0.018, 0.041, L - 0.041, L - 0.018]) b.around(28, 0, () => b.bolt(0, R + 0.0025, z, 0.0055));
+    // Mittelspant: nur seine Nietreihe ist zu sehen
+    b.around(28, 0, () => b.bolt(0, R - 0.0005, at(0.45), 0.005));
+    const rows = Math.max(4, Math.round((L - 0.14) / 0.042));
+    for (const a of [Math.PI / 2, -Math.PI / 2]) b.around(1, a, () => {
+      b.box(0, R + 0.0005, L / 2, 0.052, 0.006, L - 0.12, lap, 0.002);
+      for (let i = 0; i <= rows; i++) for (const x of [-0.016, 0.016]) b.bolt(x, R + 0.0035, 0.075 + (i / rows) * (L - 0.15), 0.0048);
+    });
+    b.around(1, 0.42, () => b.at(new Matrix4().makeRotationX(Math.PI / 2).setPosition(0, R, at(0.22)), () => b.turn([BRASS, [0, -0.012], [0.021, -0.012], [0.026, -0.006], IRON, [0.036, -0.005], [0.04, 0.004]], 22, 0.002)));
     for (const a of [0, Math.PI]) {
-      b.decal('panel', a, at(0.55), 0.3, skin);
-      b.decal('warn', a - 0.8, at(0.36), 0.12, skin);
-      b.decal('center', a + 0.72, at(0.62), 0.11, skin);
-      b.decal('port', a - 0.72, at(0.62), 0.12, skin);
+      b.decal('warn', a - 0.8, at(0.32), 0.12, skin);
+      b.decal('center', a + 0.72, at(0.66), 0.11, skin);
     }
   },
   // Minitank: ein Fass zwischen zwei Spannringen
   'body-6': (b, L) => {
-    const skin = paint(0x6a655a, 0.52, 0.9);
+    const skin = OLIVE;
     b.turn([skin, ...JOINT_IN, [R, 0.06], IRON, [R + 0.006, 0.06], [R + 0.006, 0.085], skin, [R, 0.085], ...curve(8, (t) => [R + 0.012 * Math.sin(t * Math.PI), 0.1 + t * (L - 0.2)] as const),
       IRON, [R + 0.006, L - 0.085], [R + 0.006, L - 0.06], skin, [R, L - 0.06], ...jointOut(L)]);
     for (const a of [0, Math.PI]) b.around(1, a, () => { b.box(0, R + 0.014, L / 2, 0.06, 0.016, 0.06, DARK_IRON, 0.004); b.bolt(0, R + 0.022, L / 2, 0.014); });
@@ -1843,16 +1863,21 @@ const boss = (b: Builder, ring: Ring, z: number, size = 0.055): void => {
   });
 };
 const FINS: Record<Exclude<FinId, 'strap-1' | 'strap-2' | 'strap-3' | 'vane-1' | 'vane-2' | 'wing-6' | 'sun-1' | 'sun-2' | 'dish-1' | 'leg-1'>, FinPlan> = {
+  // Leitwerk aus Blech: Holm, Rippen, Nieten, am Ende eine kleine Endscheibe
   'fin-1': {
-    fixed: (b, y, ring) => {
-      hoop(b, WING_TONES.klein, R, -0.01, 0.36, 0.009);
-      hoop(b, IRON, R + 0.006, -0.185, 0.03, 0.008);
-      hoop(b, IRON, R + 0.006, 0.165, 0.03, 0.008);
-      boss(b, ring, 0);
+    fixed: (b, _y, ring) => {
+      hoop(b, OLIVE, R, -0.01, 0.38, 0.006);
+      for (const z of [-0.18, 0.16]) { hoop(b, IRON, R + 0.004, z, 0.022, 0.005); }
+      boss(b, ring, 0, 0.045);
+      ring(() => { for (const x of [-0.026, 0.026]) for (const z of [-0.14, -0.07, 0.07, 0.13]) b.bolt(x, R + 0.006, z, 0.0055); });
     },
     blade: (b, y) => {
-      b.fin([[R + 0.02, -0.2, 0.17, 0.034], [y(0.36), 0.0, 0.19, 0.014]], WING_TONES.klein, 0.06, 0.03);
-      b.box(0, R + 0.035, -0.01, 0.05, 0.03, 0.2, IRON, 0.007);
+      const tip = y(0.36);
+      b.fin([[R + 0.018, -0.17, 0.17, 0.022], [tip, -0.09, 0.18, 0.018]], OLIVE, 0.02, 0.016);
+      b.box(0, tip, 0.045, 0.1, 0.007, 0.27, OLIVE, 0.002);
+      for (const u of [0.32, 0.62]) for (const s of [-1, 1]) b.box(s * 0.0105, R + 0.018 + (tip - R) * u, 0.035, 0.005, 0.012, 0.25, LAP, 0.0015);
+      for (const s of [-1, 1]) for (let i = 0; i < 6; i++) b.box(s * 0.0125, R + 0.05 + (tip - R - 0.08) * (i / 5), 0.0, 0.004, 0.006, 0.006, STEEL, 0.001);
+      b.box(0, R + 0.03, -0.01, 0.036, 0.026, 0.16, IRON, 0.006);
     }
   },
   'fin-2': {
@@ -1868,7 +1893,7 @@ const FINS: Record<Exclude<FinId, 'strap-1' | 'strap-2' | 'strap-3' | 'vane-1' |
   // Sperrholz: heller Lack auf Birke, mit Leisten und Nägeln
   'fin-6': {
     fixed: (b, _y, ring) => {
-      hoop(b, WING_TONES.klein, R, 0, 0.3, 0.007);
+      hoop(b, OLIVE, R, 0, 0.3, 0.007);
       ring(() => { for (const x of [-0.024, 0.024]) b.box(x, R + 0.02, 0, 0.022, 0.034, 0.4, PLY_EDGE, 0.004); });
     },
     blade: (b, y) => {
@@ -1952,8 +1977,8 @@ const FINS: Record<Exclude<FinId, 'strap-1' | 'strap-2' | 'strap-3' | 'vane-1' |
       hoop(b, IRON, R, -0.55, 0.05, 0.009);
       hoop(b, IRON, R, 0.55, 0.05, 0.009);
       ring(() => {
-        b.fin([[R - 0.02, -0.6, 0.6, 0.034], [y(0.13), -0.42, 0.58, 0.016]], WING_TONES.klein, 0.05, 0.03);
-        b.box(0, R + 0.008, 0, 0.07, 0.026, 1.0, paint(0x3a4043), 0.007);
+        b.fin([[R - 0.02, -0.6, 0.6, 0.034], [y(0.13), -0.42, 0.58, 0.016]], OLIVE, 0.05, 0.03);
+        b.box(0, R + 0.008, 0, 0.07, 0.026, 1.0, LAP, 0.007);
         for (let i = 0; i < 5; i++) for (const x of [-0.026, 0.026]) b.bolt(x, R + 0.021, -0.42 + i * 0.21, 0.0055);
       });
     }
@@ -2224,17 +2249,22 @@ function strut(b: Builder, y0: number, z0: number, y1: number, z1: number, size:
 }
 
 const ENGINE: Record<string, (b: Builder) => void> = {
+  // kleiner Feststoffmotor: genieteter Blechkegel, geschweisster Flansch, kurze Düse aus Stahlguss
   'engine-1': (b) => {
     const L = lengthOf('engine-1');
-    const skin = paint(0x4b4f49, 0.55, 0.3);
+    const end = 0.33;
+    const cone = (t: number): readonly [number, number] => [R - 0.085 * t ** 1.5, 0.06 + t * (end - 0.06)];
     b.turn([
-      skin, ...JOINT_IN, [R, 0.04], ...curve(8, (t) => [R - 0.062 * t * t, 0.05 + t * 0.17] as const),
-      IRON, [0.172, 0.22], [0.172, 0.255], DARK_IRON, [0.118, 0.255], [0.1, 0.262],
-      ...curve(8, (t) => [0.1 + 0.052 * t, 0.262 + t * (L - 0.262), heat(0.1 + t * 0.9)] as const),
-      IRON, [0.158, L - 0.004], [0.158, L], [0.14, L], SOOT, ...curve(4, (t) => [0.14 - 0.095 * t, L - t * 0.2] as const), VOID, [0, L - 0.2]
+      LAP, ...JOINT_IN, [R + 0.003, 0.004], [R + 0.003, 0.055], OLIVE, ...curve(9, cone),
+      IRON, [0.182, end], [0.186, end + 0.004], [0.186, end + 0.03], [0.176, end + 0.034], DARK_IRON, [0.112, end + 0.036], [0.1, end + 0.044],
+      ...curve(6, (t) => [0.1 + 0.03 * t, end + 0.046 + t * (L - end - 0.06), heat(0.15 + t * 0.5)] as const),
+      IRON, [0.142, L - 0.014], [0.142, L], [0.122, L], SOOT, ...curve(4, (t) => [0.12 - 0.07 * t, L - t * 0.16] as const), VOID, [0, L - 0.16]
     ], 64, 0.003);
-    hoop(b, STEEL, 0.142, L - 0.05, 0.016, 0.006);
-    b.around(8, Math.PI / 8, () => b.bolt(0, 0.172, 0.238, 0.009));
+    b.around(24, 0, () => b.bolt(0, R + 0.0025, 0.03, 0.0055));
+    b.around(8, Math.PI / 8, () => b.bolt(0, 0.186, end + 0.017, 0.0085));
+    b.around(8, 0, () => { for (const t of [0.2, 0.42, 0.64, 0.86]) { const [r, z] = cone(t); b.bolt(0, r - 0.0005, z, 0.0045); } });
+    // Zündkabel von aussen in die Düse
+    b.around(1, 0.7, () => { b.box(0, 0.145, end + 0.07, 0.012, 0.09, 0.012, tone(0x7e6549, 1, 0.38), 0.004); b.box(0, 0.187, end - 0.01, 0.026, 0.02, 0.05, IRON, 0.005); });
   },
   'engine-2': (b) => {
     const L = lengthOf('engine-2');
