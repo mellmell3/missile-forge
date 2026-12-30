@@ -3,9 +3,10 @@ import test from 'node:test';
 import { Mesh, Object3D, Vector3 } from 'three';
 import type { Emitter, Fx } from '../src/contracts.ts';
 import { rankOf } from '../src/core/career.ts';
-import { newDamage, planOf, punch, record, stepDamage, zoneAt, zoneName } from '../src/core/damage.ts';
+import { aimPoint, newDamage, planOf, punch, record, stepDamage, zoneAt, zoneName } from '../src/core/damage.ts';
 import { GUARDS } from '../src/core/escort.ts';
 import { GUNS } from '../src/core/flak.ts';
+import { radarOf } from '../src/core/emcon.ts';
 import { newMission } from '../src/core/mission.ts';
 import { hitsFor } from '../src/core/mission.ts';
 import { RACKS } from '../src/core/sam.ts';
@@ -74,6 +75,10 @@ test('Das Bild der Küste stimmt mit dem Boden überein', () => {
 test('Anlagen: Geschütze, Kästen und Zonen sitzen auf den Gebäuden', () => {
   for (const id of IDS) {
     const fort = createFort(id);
+    const gap = (p: { x: number; y: number; z: number }) => Math.min(...fort.boxes.map((b) => Math.hypot(...[p.x, p.y, p.z].map((v, i) => Math.max(b.min[i]! - v, 0, v - b.max[i]!)))));
+    const radar = radarOf(id);
+    if (radar) assert.equal(gap(radar), 0, 'Radar steht neben dem Trefferkasten');
+    for (const aim of [0, 1, 2, 3]) assert.ok(gap(aimPoint(id, aim)) < 1, `Ziel ${aim} liegt in der Luft`);
     fort.place(0, 0, 0, 0);
     const level = levelOf(id);
     const tris = meshes(fort.group).reduce((n, m) => n + (m.geometry.getIndex()?.count ?? 0) / 3, 0);

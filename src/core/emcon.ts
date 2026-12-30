@@ -10,7 +10,8 @@ import type { TargetId } from './ships.ts';
 export const EMCON = { gap: 1900, odds: 0.55, silent: 6.5 };
 /** Wo die Antenne am Modell wirklich steht; ohne Eintrag oben in der Mitte der Brücke. Muss im Trefferkasten liegen, sonst fliegt der Jäger daneben. */
 const MAST: Partial<Record<TargetId, { x: number; y: number; z: number }>> = {
-  patrol: { x: 1, y: 11.5, z: 0 }, corvette: { x: 14, y: 12, z: 0 }, frigate: { x: 24.5, y: 14, z: 0 }, cruiser: { x: 27, y: 24, z: 0 }, carrier: { x: -7, y: 38.5, z: 26.4 }
+  patrol: { x: 1, y: 11.5, z: 0 }, corvette: { x: 14, y: 12, z: 0 }, frigate: { x: 24.5, y: 14, z: 0 }, cruiser: { x: 27, y: 24, z: 0 }, carrier: { x: -7, y: 38.5, z: 26.4 },
+  station: { x: -1, y: 30, z: 0 }, base: { x: 56, y: 26.5, z: 0 }
 };
 /** Antenne im Schiffsraum; null = kein Feuerleitradar an Bord */
 export function radarOf(id: TargetId): { x: number; y: number; z: number } | null {
